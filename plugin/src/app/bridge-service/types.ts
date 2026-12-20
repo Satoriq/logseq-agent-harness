@@ -6,13 +6,14 @@ import type { BridgeProbe } from '../logseq-bridge-client.ts';
  * `disconnected`: it runs, but this panel has no working token. `manual`: it runs in a Terminal window and is
  * not installed.
  */
-export type BridgeServiceState = 'checking' | 'missing' | 'stopped' | 'disconnected' | 'manual' | 'running';
+export type BridgeServiceState = 'checking' | 'session' | 'missing' | 'stopped' | 'disconnected' | 'manual' | 'running';
 
 /** `command`: copy the setup command, then connect by itself once the user has run it. It works everywhere. */
-export type BridgeServiceAction = 'install' | 'turnOn' | 'connect' | 'reinstall' | 'restart' | 'uninstall' | 'command';
+export type BridgeServiceAction =
+  'start' | 'stop' | 'install' | 'turnOn' | 'connect' | 'reinstall' | 'restart' | 'uninstall' | 'command';
 
 /** What a running Bridge can do to itself when the panel asks. */
-export type BridgeSelfAction = 'install' | 'restart' | 'uninstall';
+export type BridgeSelfAction = 'stop' | 'install' | 'restart' | 'uninstall';
 
 export type BridgeServiceSnapshot = {
   state: BridgeServiceState;
@@ -24,6 +25,7 @@ export type BridgeServiceSnapshot = {
   running: BridgeServiceAction | null;
   /** Why the last action did not finish. */
   error: string | null;
+  inTerminal?: boolean;
 };
 
 /** What the buttons in the panel and on the settings page use. They all follow the same snapshot. */
@@ -42,22 +44,23 @@ export type BridgeServiceControls = {
 export type BridgeSetupCommand = { platform: BridgeSetupPlatform; terminal: string; text: string };
 
 /** What the Bridge says about itself, null where it does not; or that it does not accept this panel's token. */
-export type BridgeReport = { version: string | null; agent: BridgeAgentStatus | null } | 'refused';
+export type BridgeReport = { epoch?: string; version: string | null; agent: BridgeAgentStatus | null } | 'refused';
 
 export type BridgeServiceOptions = {
   /** Paths `bridgeSetupCommands` built: the system starts whatever program two of them name. */
   files: BridgeServiceFiles;
   setupCommand: BridgeSetupCommand;
+  commands?: Partial<Record<'start' | 'uninstall', string>>;
   /** The card shows the command as well, so a clipboard that refuses does no harm. */
-  copyCommand: () => Promise<unknown>;
-  openApp: (path: string) => Promise<void>;
+  copyCommand: (text: string) => Promise<unknown>;
+  openApp: (path: string, terminal: boolean) => Promise<void>;
   writeFile: (path: string, text: string) => void;
   /** The word the setup or uninstall app last wrote about its progress. */
   readResult: () => Promise<string>;
   /** Whether the system has the Bridge's login service, also while the Bridge is off. */
   isInstalled: () => Promise<boolean>;
   probe: () => Promise<BridgeProbe>;
-  report: () => Promise<BridgeReport>;
+  report: (token?: string) => Promise<BridgeReport>;
   /** Asks the running Bridge itself; it replaces or ends itself after its reply. */
   control: (action: BridgeSelfAction) => Promise<void>;
   /** Sends the one-time secret to the Bridge; null while it is off, too old, or refuses. */

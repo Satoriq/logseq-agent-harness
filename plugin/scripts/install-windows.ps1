@@ -22,8 +22,7 @@ if (-not $runtime) {
 Write-Host "Using $runtime"
 
 Write-Host 'Installing or repairing the Logseq AI Bridge...'
-$exitCode = Invoke-Bridge -Runtime $runtime -Script $bridgeScript -Arguments 'agent install'
-if ($exitCode -ne 0) { throw 'The Bridge could not be started. The lines above say why.' }
+Start-BridgeWithFallback $runtime $bridgeScript 'agent install'
 
 if (-not $NoToken) {
   Write-Host ''

@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import {
   AGENT_LABEL,
   agentControlStatus,
+  createAgentController,
   agentPlist,
   agentPlistPath,
   BRIDGE_SCRIPT,
@@ -62,7 +63,7 @@ test('agent plist: exact program, escaped paths, restart only after a crash', ()
   assert.match(p, new RegExp(`<key>Label</key><string>${AGENT_LABEL.replace(/\./g, '\\.')}</string>`));
   assert.match(
     p,
-    /<array><string>\/Users\/me\/n &amp; m\/node<\/string><string>\/Users\/me\/my notes\/logseq-llm\/bridge\/bin\/logseq-ai-bridge\.ts<\/string><string>start<\/string><\/array>/,
+    /<array><string>\/Users\/me\/n &amp; m\/node<\/string><string>\/Users\/me\/my notes\/logseq-llm\/bridge\/bin\/logseq-ai-bridge\.ts<\/string><string>start<\/string><string>--replace<\/string><\/array>/,
   );
   assert.match(p, /<key>WorkingDirectory<\/key><string>\/Users\/me\/my notes\/logseq-llm\/bridge<\/string>/);
   assert.match(
@@ -185,4 +186,21 @@ test('agent install refuses while a Terminal bridge holds the port; not on Linux
   const b = await deps({ platform: 'linux' });
   assert.equal(await runAgent('install', b.d), false);
   assert.match(b.lines.join('\n'), /macOS feature/);
+});
+
+test('a manual Bridge hands the port to a fresh launchd job only after replying', async (t) => {
+  let stopped = false;
+  const { d, home, calls } = await deps({
+    yieldToAgent: () => {
+      stopped = true;
+    },
+  });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const result = await createAgentController(d).install();
+  assert.ok(result.status.loaded);
+  assert.equal(stopped, false);
+  assert.match(await readFile(agentPlistPath(home), 'utf8'), /<string>--replace<\/string>/);
+  t.mock.timers.tick(1000);
+  assert.ok(stopped);
+  assert.ok(!calls.some(([command]) => command === 'kickstart'));
 });

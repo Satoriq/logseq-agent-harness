@@ -23,7 +23,13 @@ export type BridgeServiceCardOptions = {
 
 /** A Bridge in a Terminal window has no Reinstall button, so it keeps its own words. */
 function needsReinstall({ state, isOutdated }: BridgeServiceSnapshot): boolean {
-  return state === 'running' && isOutdated;
+  return (state === 'running' || state === 'session') && isOutdated;
+}
+
+function online({ state, running }: BridgeServiceSnapshot): true | undefined {
+  if (running) return undefined;
+
+  return state === 'running' || state === 'manual' || state === 'session' ? true : undefined;
 }
 
 function stateText(snapshot: BridgeServiceSnapshot): string {
@@ -48,6 +54,7 @@ function progressHint({ state, running }: BridgeServiceSnapshot, { platform, ter
 
 function hintText(snapshot: BridgeServiceSnapshot, command: BridgeSetupCommand): string {
   const { state, running } = snapshot;
+  if (running && snapshot.inTerminal) return BRIDGE_SERVICE_CARD_TEXT.fallbackHint;
   if (running) return progressHint(snapshot, command);
   if (needsReinstall(snapshot)) return BRIDGE_SERVICE_CARD_TEXT.outdatedHint;
 
@@ -81,14 +88,14 @@ export class BridgeServiceCard extends Component {
     const { doc, look, hasTitle, service } = this.#options;
     const classes = BRIDGE_SERVICE_LOOK[look];
     setChildren(this.root, [
-      hasTitle &&
-        serviceHeading(
-          doc,
-          BRIDGE_SERVICE_CARD_TEXT.title,
-          !snapshot.running && (snapshot.state === 'running' || snapshot.state === 'manual') ? true : undefined,
-        ),
+      hasTitle && serviceHeading(doc, BRIDGE_SERVICE_CARD_TEXT.title, online(snapshot)),
       createElement(doc, 'div', { className: classes.state, text: stateText(snapshot) }),
       createElement(doc, 'div', { className: classes.hint, text: hintText(snapshot, service.setupCommand) }),
+      look === 'settings' &&
+        createElement(doc, 'a', {
+          text: BRIDGE_SERVICE_CARD_TEXT.help,
+          attributes: { href: BRIDGE_SERVICE_CARD_TEXT.helpUrl, target: '_blank', rel: 'noopener noreferrer' },
+        }),
       snapshot.running === 'command' &&
         createElement(doc, 'code', { className: classes.command, text: service.setupCommand.text }),
       snapshot.error !== null && createStatusLine(doc, snapshot.error, 'bad'),
@@ -101,7 +108,7 @@ export class BridgeServiceCard extends Component {
             this.#options.openErrorLogs &&
             createButton(doc, {
               className: classes.button,
-              label: 'Open Error logs',
+              label: BRIDGE_SERVICE_CARD_TEXT.logs,
               signal: this.signal,
               onClick: this.#options.openErrorLogs,
             }),
@@ -113,13 +120,12 @@ export class BridgeServiceCard extends Component {
   #createButton(action: BridgeServiceAction, { actions, running }: BridgeServiceSnapshot): HTMLButtonElement {
     const { doc, look } = this.#options;
     const classes = BRIDGE_SERVICE_LOOK[look];
+    let className: string = classes.button;
+    if (action === 'reinstall' && look === 'panel') className = BRIDGE_SERVICE_LOOK.panel.reinstall;
+    else if (actions[0] === action && action !== 'reinstall') className = classes.mainButton;
+
     return createButton(doc, {
-      className:
-        action === 'reinstall' && look === 'panel'
-          ? 'lsai-btn2 lsai-service-reinstall'
-          : actions[0] === action && action !== 'reinstall'
-            ? classes.mainButton
-            : classes.button,
+      className,
       label: BRIDGE_SERVICE_CARD_TEXT.label[action],
       disabled: running !== null,
       signal: this.signal,

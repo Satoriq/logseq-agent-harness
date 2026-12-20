@@ -6,6 +6,8 @@
 source "$(dirname -- "${BASH_SOURCE[0]}")/lib.sh" || exit 1
 # A failed step has to reach the panel, so nothing here may end the script by itself.
 set +e
+terminal_mode="${1:-}"
+silent=false
 
 scripts_directory="$(script_directory)"
 log_directory="$(logseq_ai_data_directory)/logs"
@@ -55,19 +57,40 @@ run_in_background() {
 
   if bash "$scripts_directory/$script" "$@" >>"$log_file" 2>&1; then
     report ok
+    if [[ "$terminal_mode" == '--terminal' ]]; then echo 'Done. You can close this window.'; fi
   else
     report failed
-    show_failure "$alert_title"
+    if [[ "$silent" == false ]]; then
+      tail -n "$SHOWN_LOG_LINES" "$log_file" >&2
+      show_failure "$alert_title"
+    fi
     return 1
   fi
 }
 
-# Any web page can open a link, so this only goes on when the panel itself asked a moment ago.
-run_from_link() {
-  remove_setup_link
+# Ignore a delayed first launch once the panel has switched to the terminal.
+run_silently() {
   [[ "$(cat -- "$result_file" 2>/dev/null)" == 'pending' ]] || exit 0
+  silent=true
+  run_in_background "$@"
+}
 
-  # Logseq may be an AppImage, whose libraries would break other programs.
+# A web page can open a link too. Require a fresh panel request for this mode.
+run_from_link() {
+  local pending='pending'
+  [[ "$terminal_mode" != '--terminal' ]] || pending='pending-terminal'
+  local requested
+  requested="$(cat -- "$result_file" 2>/dev/null)"
+  if [[ "$requested" == pending* && "$requested" != "$pending" ]]; then exit 0; fi
+  remove_setup_link
+  [[ "$requested" == "$pending" ]] || exit 0
+  [[ -n "$(find "$result_file" -mmin -2 -print 2>/dev/null)" ]] || exit 0
   unset LD_LIBRARY_PATH APPDIR ARGV0 OWD
+  if [[ "$terminal_mode" == '--terminal' ]]; then
+    export LOGSEQ_AI_TERMINAL=1
+    echo 'Running Logseq AI Bridge setup…'
+  else
+    silent=true
+  fi
   run_in_background "$@"
 }

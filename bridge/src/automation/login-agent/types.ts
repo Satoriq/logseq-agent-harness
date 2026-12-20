@@ -4,6 +4,7 @@ export type LaunchctlResult = { ok: boolean; out: string };
 
 export type AgentDeps = {
   platform: string;
+  yieldToAgent?: () => void;
   home: string;
   uid: number;
   /** Absolute path of the Node that runs this command; the agent will use the same one. */
@@ -25,6 +26,9 @@ export type AgentDeps = {
 /** Safe, non-secret facts the panel may show about what starts the Bridge at login. */
 export type AgentControlStatus = {
   supported: boolean;
+  session?: boolean;
+  managed?: boolean;
+  busy?: boolean;
   installed: boolean;
   loaded: boolean;
   state: string | null;

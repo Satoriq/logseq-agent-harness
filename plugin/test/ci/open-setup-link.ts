@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { mkdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -13,22 +13,32 @@ import { openWithSetupLink } from '../../src/app/bridge-service/linux-setup-link
 
 const POLL_MS = 500;
 const MAX_POLLS = 120;
-const [opener = 'xdg-open'] = process.argv.slice(2);
+const [opener = 'xdg-open', mode] = process.argv.slice(2);
 const resultFile = fileURLToPath(new URL('../../bridge/setup-result.txt', import.meta.url));
 const script = fileURLToPath(new URL('../../scripts/logseq-ai-setup.sh', import.meta.url));
 
-writeFileSync(resultFile, 'pending');
-await openWithSetupLink(script, {
-  api: {
-    openPath: async () => undefined,
-    writeFileBytes: (path, bytes) => writeFileSync(path, bytes),
-    doAction: async ([, file]) => stat(file ?? ''),
+const terminal = mode === 'terminal';
+writeFileSync(resultFile, terminal ? 'pending-terminal' : 'pending');
+await openWithSetupLink(
+  script,
+  {
+    api: {
+      openPath: async () => undefined,
+      writeFileBytes: (path, bytes) => writeFileSync(path, bytes),
+      doAction: async ([action, file]) =>
+        action === 'readFile'
+          ? readFile(file ?? '', 'utf8')
+          : action === 'mkdir-recur'
+            ? mkdir(file ?? '', { recursive: true })
+            : stat(file ?? ''),
+    },
+    home: homedir(),
+    openLink: (url) =>
+      void execFile(opener, opener === 'gio' ? ['open', url] : [url], (error) => error && console.error(error)),
+    wait,
   },
-  home: homedir(),
-  openLink: (url) =>
-    void execFile(opener, opener === 'gio' ? ['open', url] : [url], (error) => error && console.error(error)),
-  wait,
-});
+  terminal,
+);
 
 let result = '';
 for (let poll = 0; poll < MAX_POLLS && result !== 'ok' && result !== 'failed'; poll += 1) {

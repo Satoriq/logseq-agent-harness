@@ -173,12 +173,17 @@ test('Windows scripts are plain ASCII, which every PowerShell reads the same way
 });
 
 test('the Windows buttons run only this plugin’s scripts, never download and never log the token', async () => {
-  for (const action of ['setup', 'uninstall']) {
-    const opened = await readFile(join(SCRIPTS, `logseq-ai-${action}.cmd`), 'utf8');
-    assert.match(opened, /-File "%~dp0run-in-background\.ps1" (?:install|uninstall)\r\n/);
-    assert.match(opened, /%SystemRoot%\\System32\\WindowsPowerShell/);
+  for (const action of ['start', 'setup', 'uninstall']) {
+    for (const suffix of ['', '-terminal']) {
+      const opened = await readFile(join(SCRIPTS, `logseq-ai-${action}${suffix}.cmd`), 'utf8');
+      assert.ok(opened.includes(`"%~dp0launch-bridge.cmd" ${action === 'setup' ? 'install' : action}`));
+      assert.ok(opened.includes(`LOGSEQ_AI_TERMINAL=${suffix ? 1 : 0}`));
+    }
   }
-
+  const launcher = await readFile(join(SCRIPTS, 'launch-bridge.cmd'), 'utf8');
+  assert.match(launcher, /%SystemRoot%\\System32\\WindowsPowerShell/);
+  assert.match(launcher, /PowerShell\\7\\pwsh.exe/);
+  assert.match(launcher, /-File "%~dp0run-in-background\.ps1" %1/);
   const background = await readFile(join(SCRIPTS, 'run-in-background.ps1'), 'utf8');
   assert.match(background, /'install-windows\.ps1'\) -NoToken -NoDownload/);
 });

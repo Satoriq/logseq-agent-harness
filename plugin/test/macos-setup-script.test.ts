@@ -66,6 +66,7 @@ async function runApp({ app = SETUP_SCRIPT, bridgeExitCode = 0, hasLogseq = fals
     await writeFile(join(tools, 'osascript'), `#!/bin/sh\nprintf '%s\\n' "$@" >'${alertFile}'\n`, { mode: 0o755 });
     if (hasLogseq) await writeFakeLogseq(logseqApp);
 
+    await writeFile(join(plugin, 'bridge/setup-result.txt'), 'pending');
     await writeFile(loginService, 'fixture');
     // First in every PATH: the real one would stop the Bridge of whoever runs this test.
     await writeFile(join(guard, 'launchctl'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
@@ -149,3 +150,18 @@ test('both scripts are executable, since Terminal runs them on a click', async (
     assert.equal((await stat(new URL(`../${script}`, import.meta.url))).mode & 0o111, 0o111);
   }
 });
+
+test(
+  'the silent macOS app and the visible fallback both start a session without login changes',
+  { skip: !isMacOS },
+  async () => {
+    for (const app of ['scripts/logseq-ai-start.app/Contents/MacOS/start-bridge', 'scripts/logseq-ai-start.command']) {
+      const run = await runApp({ app, hasLogseq: true });
+      assert.equal(run.exitCode, 0, run.log);
+      assert.equal(run.result, 'ok');
+      assert.match(run.commands[0] ?? '', /^session /);
+      assert.equal(run.hasLoginService, true);
+      assert.doesNotMatch(run.log, new RegExp(TOKEN));
+    }
+  },
+);

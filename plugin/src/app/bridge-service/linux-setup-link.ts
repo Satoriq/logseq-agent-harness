@@ -1,6 +1,6 @@
 import { desktopQuote } from '../../../../core/src/shared/desktop-entry.ts';
 import { BRIDGE_SERVICE_LIMIT, BRIDGE_SERVICE_TEXT } from './bridge-service-constants.ts';
-import { fileExists } from './desktop-api.ts';
+import { fileExists, readDesktopFile } from './desktop-api.ts';
 import type { DesktopApi } from './desktop-api.ts';
 
 const SCHEME = 'logseq-ai-setup';
@@ -13,13 +13,13 @@ const ASSOCIATION_FILES = ['mimeapps.list', 'defaults.list'] as const;
 export const SETUP_LINK_ASSOCIATION = `[Default Applications]\nx-scheme-handler/${SCHEME}=${ENTRY_NAME}\n`;
 
 /** The link itself goes nowhere: which script runs is fixed here, whoever opens the link. */
-export function setupLinkEntry(script: string): string {
+export function setupLinkEntry(script: string, terminal = false): string {
   return [
     '[Desktop Entry]',
     'Type=Application',
     'Name=Logseq AI setup',
-    `Exec=/usr/bin/env bash ${desktopQuote(script)}`,
-    'Terminal=false',
+    `Exec=/usr/bin/env bash ${desktopQuote(script)}${terminal ? ' --terminal' : ''}`,
+    `Terminal=${terminal}`,
     'NoDisplay=true',
     `MimeType=x-scheme-handler/${SCHEME};`,
     '',
@@ -39,17 +39,43 @@ export type LinuxSetupLinkOptions = {
  * So the panel registers the script for a link of its own and opens that; Logseq asks the user first. The script
  * removes both files when it starts.
  */
-export async function openWithSetupLink(script: string, options: LinuxSetupLinkOptions): Promise<void> {
+export async function openWithSetupLink(
+  script: string,
+  options: LinuxSetupLinkOptions,
+  terminal = false,
+): Promise<void> {
   const { api, home, openLink, wait } = options;
   if (home === null) throw new Error(BRIDGE_SERVICE_TEXT.appNotOpened);
 
+  const folder = `${home}/${APPLICATIONS_FOLDER}`;
+  if (!(await fileExists(api, folder))) await api.doAction(['mkdir-recur', folder]);
+
   const write = (name: string, text: string): void =>
     api.writeFileBytes(`${home}/${APPLICATIONS_FOLDER}/${name}`, new TextEncoder().encode(text));
-  write(ENTRY_NAME, setupLinkEntry(script));
+  const entry = `${folder}/${ENTRY_NAME}`;
+
+  if (await fileExists(api, entry)) {
+    const previous = await readDesktopFile(api, entry);
+
+    if (
+      typeof previous !== 'string' ||
+      !previous.startsWith('[Desktop Entry]\nType=Application\nName=Logseq AI setup\nExec=/usr/bin/env bash ')
+    ) {
+      throw new Error(BRIDGE_SERVICE_TEXT.appNotOpened);
+    }
+  }
+
+  write(ENTRY_NAME, setupLinkEntry(script, terminal));
 
   // A list that exists holds the user's own choices, so it stays as it is.
   for (const name of ASSOCIATION_FILES) {
-    if (await fileExists(api, `${home}/${APPLICATIONS_FOLDER}/${name}`)) continue;
+    const path = `${folder}/${name}`;
+
+    if (await fileExists(api, path)) {
+      if ((await readDesktopFile(api, path)) === SETUP_LINK_ASSOCIATION) break;
+
+      continue;
+    }
 
     write(name, SETUP_LINK_ASSOCIATION);
     break;

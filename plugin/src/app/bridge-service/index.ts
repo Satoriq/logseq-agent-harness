@@ -6,8 +6,11 @@ import {
   BRIDGE_SERVICE_TEXT,
   SETUP_RESULT,
 } from './bridge-service-constants.ts';
+import { canAutoUpdate, launcherFor, loginReady, replacementReady } from './lifecycle.ts';
+import type { Launcher } from './lifecycle.ts';
 import { createPairingSecret, pairingRequestFor } from './pairing-secret.ts';
 import type {
+  BridgeReport,
   BridgeServiceAction,
   BridgeServiceControls,
   BridgeServiceOptions,
@@ -18,22 +21,20 @@ import type {
 
 type DetectedService = Pick<BridgeServiceSnapshot, 'state' | 'version' | 'isOutdated'>;
 
-/** The setup command does nothing for a Bridge that could not be uninstalled. */
-const ACTIONS_WITH_COMMAND_FALLBACK: ReadonlySet<BridgeServiceAction> = new Set<BridgeServiceAction>([
-  'install',
-  'turnOn',
-  'connect',
-  'reinstall',
-  'restart',
-]);
+const CANCELLED = /\bcancell?ed\b/i;
 
-/**
- * The Bridge's buttons. Logseq can open a file but not run a command, so installing and uninstalling open a
- * small program from the plugin's folder, which runs the same script as the command and writes down how it went.
- * On Linux that takes a link which Logseq asks about first, so there a running Bridge reinstalls or removes
- * itself instead. A failed button offers the command to copy.
- * The panel gets its token through pairing (see `core` bridge-pairing).
- */
+class LaunchFailure extends Error {}
+class ControlUnavailable extends Error {}
+
+/** The result file and pairing request are shared by all windows of this plugin. */
+async function exclusive(work: () => Promise<void>): Promise<void> {
+  const locks = globalThis.navigator?.locks;
+  if (locks) return locks.request('logseq-ai-bridge', work);
+
+  await work();
+}
+
+/** One operation per window, serialized across desktop windows when Web Locks are available. */
 export class BridgeService implements BridgeServiceControls {
   readonly #options: BridgeServiceOptions;
   readonly #listeners = new Set<(snapshot: BridgeServiceSnapshot) => void>();
@@ -47,6 +48,9 @@ export class BridgeService implements BridgeServiceControls {
   };
   #latestRefresh = 0;
   #offersCommand = false;
+  #command: Launcher = 'setup';
+  #attemptedUpdate?: string;
+  #maintaining = false;
   #isCancelled = false;
 
   constructor(options: BridgeServiceOptions) {
@@ -58,7 +62,10 @@ export class BridgeService implements BridgeServiceControls {
   }
 
   get setupCommand(): BridgeSetupCommand {
-    return this.#options.setupCommand;
+    const { setupCommand, commands } = this.#options;
+    if (this.#command === 'setup') return setupCommand;
+
+    return { ...setupCommand, text: commands?.[this.#command] ?? setupCommand.text };
   }
 
   subscribe(listener: (snapshot: BridgeServiceSnapshot) => void): () => void {
@@ -75,22 +82,71 @@ export class BridgeService implements BridgeServiceControls {
     if (refresh === this.#latestRefresh && this.#snapshot.running === null) this.#update(detected);
   }
 
+  /** Only restart a managed, idle process from this very plugin folder. Never wake an offline Bridge. */
+  async maintain(): Promise<void> {
+    if (this.#maintaining || this.#snapshot.running) return;
+
+    this.#maintaining = true;
+
+    try {
+      await this.refresh();
+      if (!this.#snapshot.isOutdated) return;
+
+      await exclusive(async () => {
+        if (this.#snapshot.running) return;
+
+        const report = await this.#options.report();
+
+        if (report === 'refused' || !report.epoch || !canAutoUpdate(report) || this.#attemptedUpdate === report.epoch) {
+          return;
+        }
+
+        const proof = await this.#options.requestToken(await this.#writePairingRequest());
+        if (!proof || this.#snapshot.running) return;
+
+        this.#attemptedUpdate = report.epoch;
+        this.#update({ running: 'restart', error: null });
+
+        try {
+          await this.#replace('restart');
+          this.#options.onChanged();
+        } catch (error) {
+          this.#update({ error: errorMessage(error, BRIDGE_SERVICE_TEXT.noAnswer) });
+        } finally {
+          this.#update({ ...(await this.#detect()), running: null });
+        }
+      });
+    } finally {
+      this.#maintaining = false;
+    }
+  }
+
   async run(action: BridgeServiceAction): Promise<void> {
     if (this.#snapshot.running !== null) return;
 
     this.#isCancelled = false;
     this.#offersCommand = false;
+    if (action !== 'command') this.#command = launcherFor(action, this.#snapshot.state);
+
     this.#update({ running: action, error: null });
     const error = await this.#failureOf(action);
-    this.#offersCommand = error !== null && ACTIONS_WITH_COMMAND_FALLBACK.has(action);
+    this.#offersCommand = error !== null && action !== 'stop' && this.#canCopy();
     this.#update({ ...(await this.#detect()), running: null, error });
-    if (error === null && !this.#isCancelled) this.#options.notify(BRIDGE_SERVICE_TEXT.finished[action]);
+
+    if (error === null && !this.#isCancelled) {
+      const finished = action === 'command' && this.#command === 'uninstall' ? 'uninstall' : action;
+      this.#options.notify(BRIDGE_SERVICE_TEXT.finished[finished]);
+    }
 
     this.#options.onChanged();
   }
 
   cancel(): void {
     this.#isCancelled = true;
+  }
+
+  #canCopy(): boolean {
+    return this.#command === 'setup' || !!this.#options.commands?.[this.#command];
   }
 
   #update(change: Partial<BridgeServiceSnapshot>): void {
@@ -115,69 +171,138 @@ export class BridgeService implements BridgeServiceControls {
     const reported = await report();
     if (reported === 'refused') return { state: 'disconnected', version: null, isOutdated: false };
 
+    return this.#classify(reported);
+  }
+
+  #classify(reported: Exclude<BridgeReport, 'refused'>): DetectedService {
     const { version, agent } = reported;
-    const isManual = agent !== null && agent.supported && !agent.installed;
+    const isManual = agent?.supported && (!agent.installed || agent.managed === false);
     const isOutdated = version !== null && isOlderVersion(version, BRIDGE_VERSION);
+    if (agent?.session) return { state: 'session', version, isOutdated };
+
     return { state: isManual ? 'manual' : 'running', version, isOutdated };
   }
 
   async #failureOf(action: BridgeServiceAction): Promise<string | null> {
     try {
-      await this.#perform(action);
+      await exclusive(async () => {
+        if (this.#isCancelled) return;
+        if (action === 'command') return this.#waitForCommand();
+
+        await this.#perform(action);
+      });
       return null;
     } catch (error) {
       return `${BRIDGE_SERVICE_TEXT.failed[action]}: ${errorMessage(error, BRIDGE_SERVICE_TEXT.unknownError)}.`;
     }
   }
 
-  #perform(action: BridgeServiceAction): Promise<void> {
+  async #perform(action: Exclude<BridgeServiceAction, 'command'>): Promise<void> {
+    const { state } = await this.#detect();
+
     switch (action) {
-      case 'install':
-      case 'turnOn':
-      case 'reinstall':
-        return this.#replacesItself() ? this.#replace('install') : this.#setUp();
+      case 'start':
+        return this.#start(state);
       case 'connect':
         return this.#connect();
       case 'restart':
         return this.#replace('restart');
+      case 'stop':
+        if (state === 'session') await this.#end('stop');
+
+        return;
       case 'uninstall':
-        return this.#replacesItself() ? this.#uninstall() : this.#runApp(this.#options.files.apps.uninstall);
-      case 'command':
-        return this.#waitForCommand();
+        return this.#uninstall(state);
+      case 'install':
+      case 'reinstall':
+      case 'turnOn':
+        return this.#install(state, action === 'reinstall');
     }
   }
 
-  #replacesItself(): boolean {
-    const { state } = this.#snapshot;
-    if (state === 'manual') return true;
-    return this.#options.setupCommand.platform === 'linux' && state === 'running';
+  async #start(state: BridgeServiceState): Promise<void> {
+    if (state === 'disconnected') return this.#connect();
+    if (state === 'missing' || state === 'stopped') await this.#setUp('start');
   }
 
-  async #setUp(): Promise<void> {
+  async #install(state: BridgeServiceState, reinstall: boolean): Promise<void> {
+    if (state === 'running' && !reinstall) return;
+    if (state === 'manual' || state === 'session') return this.#replace('install');
+
+    if (state === 'running' && this.setupCommand.platform === 'linux') {
+      try {
+        return await this.#replace('install');
+      } catch (error) {
+        // Older Linux Bridges lack install control. Never override a busy process or an ongoing handover.
+        if (!(error instanceof ControlUnavailable) || !this.#options.files.apps.terminal) throw error;
+      }
+    }
+
+    await this.#setUp('setup');
+  }
+
+  async #uninstall(state: BridgeServiceState): Promise<void> {
+    if (state === 'running' && this.setupCommand.platform === 'linux') {
+      try {
+        return await this.#end('uninstall');
+      } catch (error) {
+        if (!this.#options.files.apps.terminal) throw error;
+      }
+    }
+
+    await this.#runApp('uninstall');
+    if (this.#isCancelled) return;
+    if (await this.#options.isInstalled()) throw new Error(BRIDGE_SERVICE_TEXT.stillInstalled);
+  }
+
+  async #setUp(action: 'start' | 'setup'): Promise<void> {
     const secret = await this.#writePairingRequest();
-    await this.#runApp(this.#options.files.apps.setup);
+    await this.#runApp(action);
+    if (this.#isCancelled) return;
+
     const token = await this.#poll(BRIDGE_SERVICE_LIMIT.answerPolls, () => this.#options.requestToken(secret));
     if (token === null) throw new Error(BRIDGE_SERVICE_TEXT.noAnswer);
 
     this.#options.saveToken(token);
+    // Logseq may still be writing settings. Check the newly paired token directly.
+    const report = await this.#options.report(token);
+    if (report === 'refused' || !report.version || !report.agent) throw new Error(BRIDGE_SERVICE_TEXT.noAnswer);
+    if (isOlderVersion(report.version, BRIDGE_VERSION)) throw new Error(BRIDGE_SERVICE_TEXT.oldProcess);
+    if (action === 'setup' && !loginReady(report)) throw new Error(BRIDGE_SERVICE_TEXT.noLogin);
   }
 
-  /** A Bridge that can pair answers at once. An older one is set up again, from this plugin's folder. */
   async #connect(): Promise<void> {
     const token = await this.#options.requestToken(await this.#writePairingRequest());
-    if (token === null) await this.#setUp();
-    else this.#options.saveToken(token);
+
+    if (token === null) {
+      throw new Error(BRIDGE_SERVICE_TEXT.noPair);
+    }
+
+    this.#options.saveToken(token);
   }
 
-  /** The running Bridge starts a new one in its place. */
+  /** An old process can still answer for a while after accepting the request. */
   async #replace(action: 'install' | 'restart'): Promise<void> {
-    await this.#options.control(action);
+    const before = await this.#options.report();
+    if (before !== 'refused' && before.agent?.busy) throw new Error(BRIDGE_SERVICE_TEXT.busy);
+
+    try {
+      await this.#options.control(action);
+    } catch (error) {
+      throw new ControlUnavailable(errorMessage(error, BRIDGE_SERVICE_TEXT.noAnswer));
+    }
+
     await this.#options.wait(BRIDGE_SERVICE_LIMIT.restartDelayMs);
-    if (!(await this.#waitUntilOnline(true))) throw new Error(BRIDGE_SERVICE_TEXT.noAnswer);
+    const ready = await this.#poll(BRIDGE_SERVICE_LIMIT.answerPolls, async () => {
+      if ((await this.#options.probe()).state !== 'online') return null;
+
+      return replacementReady(action, before, await this.#options.report()) ? true : null;
+    });
+    if (!ready) throw new Error(BRIDGE_SERVICE_TEXT.noAnswer);
   }
 
-  async #uninstall(): Promise<void> {
-    await this.#options.control('uninstall');
+  async #end(action: 'uninstall' | 'stop'): Promise<void> {
+    await this.#options.control(action);
     if (!(await this.#waitUntilOnline(false))) throw new Error(BRIDGE_SERVICE_TEXT.stillRunning);
   }
 
@@ -193,23 +318,35 @@ export class BridgeService implements BridgeServiceControls {
    */
   async #waitForCommand(): Promise<void> {
     const { commandPollIntervalMs, commandWaitMs } = BRIDGE_SERVICE_LIMIT;
-    const secret = await this.#writePairingRequest();
-    await this.#options.copyCommand();
+    await this.#options.copyCommand(this.setupCommand.text).catch(() => undefined);
+    const secret = this.#command === 'uninstall' ? null : await this.#writePairingRequest();
     let isPaired = false;
     const isFinished = await this.#poll(
       commandWaitMs / commandPollIntervalMs,
       async () => {
         if (this.#isCancelled) return true;
 
+        if (secret === null) return (await this.#detect()).state === 'missing' ? true : null;
+
         const token = isPaired ? null : await this.#options.requestToken(secret);
         if (token !== null) this.#options.saveToken(token);
 
         isPaired ||= token !== null;
-        return isPaired && !(await this.#detect()).isOutdated ? true : null;
+        if (!isPaired) return null;
+
+        return this.#commandComplete();
       },
       commandPollIntervalMs,
     );
     if (!isFinished) throw new Error(BRIDGE_SERVICE_TEXT.commandTimedOut);
+  }
+
+  async #commandComplete(): Promise<true | null> {
+    const result = await this.#detect();
+    if (result.isOutdated) return null;
+    if (result.state === 'running') return true;
+
+    return this.#command === 'start' && result.state === 'session' ? true : null;
   }
 
   async #writePairingRequest(): Promise<string> {
@@ -218,32 +355,65 @@ export class BridgeService implements BridgeServiceControls {
     return secret;
   }
 
-  async #runApp(app: string): Promise<void> {
+  async #runApp(action: Launcher): Promise<void> {
+    const { apps } = this.#options.files;
+    const app = apps[action];
+    if (!app) throw new Error(BRIDGE_SERVICE_TEXT.appNotOpened);
+
+    try {
+      await this.#launch(app, false);
+
+      // Launchers wait for health before reporting success. A child may still exit immediately afterwards.
+      if (action !== 'uninstall' && !this.#isCancelled && (await this.#options.probe()).state === 'offline') {
+        throw new LaunchFailure(BRIDGE_SERVICE_TEXT.noAnswer);
+      }
+    } catch (error) {
+      const terminal = apps.terminal?.[action];
+      if (!(error instanceof LaunchFailure) || !terminal || this.#isCancelled) throw error;
+
+      this.#update({ inTerminal: true });
+
+      try {
+        await this.#launch(terminal, true);
+      } finally {
+        this.#update({ inTerminal: false });
+      }
+    }
+  }
+
+  async #launch(app: string, terminal: boolean): Promise<void> {
     const { files, openApp, writeFile, readResult } = this.#options;
     const { resultFile } = files.apps;
-    writeFile(resultFile, SETUP_RESULT.pending);
-    const opening: { failure?: Error } = {};
-    // Not awaited: the system may report it as opened only once it has finished.
-    openApp(app).catch((error: unknown) => {
-      opening.failure = new Error(errorMessage(error, BRIDGE_SERVICE_TEXT.appNotOpened));
-    });
-
+    const pending = terminal ? SETUP_RESULT.terminal : SETUP_RESULT.pending;
+    writeFile(resultFile, pending);
+    const opening: { failure?: string } = {};
+    // Some desktops resolve openPath only when the program exits.
+    void Promise.resolve()
+      .then(() => openApp(app, terminal))
+      .catch((error: unknown) => {
+        opening.failure = errorMessage(error, BRIDGE_SERVICE_TEXT.appNotOpened);
+        if (CANCELLED.test(opening.failure)) this.#isCancelled = true;
+      });
     let polls = 0;
+    let started = false;
     const isFinished = await this.#poll(BRIDGE_SERVICE_LIMIT.appFinishPolls, async () => {
-      if (opening.failure) throw opening.failure;
-
       polls += 1;
-      const result = await readResult();
-      if (result === SETUP_RESULT.failed) throw new Error(BRIDGE_SERVICE_TEXT.appFailed);
+      const result = await readResult().catch(() => '');
+      if (result === SETUP_RESULT.ok) return true;
+      if (result === SETUP_RESULT.failed) throw new LaunchFailure(BRIDGE_SERVICE_TEXT.appFailed);
 
-      if (result === SETUP_RESULT.pending && polls >= BRIDGE_SERVICE_LIMIT.appStartPolls) {
-        // On Linux this also keeps a late answer to Logseq's question from starting it after all.
+      started ||= result === SETUP_RESULT.started;
+
+      if (!started && (this.#isCancelled || opening.failure || polls >= BRIDGE_SERVICE_LIMIT.appStartPolls)) {
         writeFile(resultFile, SETUP_RESULT.failed);
-        throw new Error(BRIDGE_SERVICE_TEXT.appNotStarted);
+        if (this.#isCancelled) return true;
+
+        throw new LaunchFailure(opening.failure ?? BRIDGE_SERVICE_TEXT.appNotStarted);
       }
 
-      return result === SETUP_RESULT.ok ? true : null;
+      return null;
     });
+    // Never overlap a running installer, even if it ran past our deadline.
     if (!isFinished) throw new Error(BRIDGE_SERVICE_TEXT.appTimedOut);
   }
 

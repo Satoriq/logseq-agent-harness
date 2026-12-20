@@ -6,25 +6,27 @@ version packaged with that plugin.
 - `install-macos.sh` registers the Bridge as a macOS LaunchAgent. It runs on the Node inside Logseq (the app's
   helper program with `ELECTRON_RUN_AS_NODE=1`), or on an installed Node 24+ if Logseq's does not work. It
   never downloads one.
-- `logseq-ai-setup.command` and `logseq-ai-uninstall.command` are what the panel's Bridge service buttons open on
-  macOS; Terminal runs them (an unsigned `.app` from a download is refused by Gatekeeper). Both use
-  `run-in-background.sh`: it runs `install-macos.sh` or `uninstall-macos.sh` with the PATH of your login shell,
-  logs to `~/Library/Application Support/logseq-ai/logs/setup.log` (never the token), writes `started`, `ok` or
-  `failed` to `bridge/setup-result.txt` for the panel, and shows an alert if it fails. They must stay executable.
+- The `logseq-ai-start`, `logseq-ai-setup` and `logseq-ai-uninstall` apps on macOS run the matching script
+  through `run-in-background.sh`. A failed launch falls back to the corresponding `.command` in Terminal.
+  The panel follows `bridge/setup-result.txt`. Logs go to `~/Library/Application Support/logseq-ai/logs/setup.log`.
+- `start-session.sh` and `start-session.ps1` run `session` without login registration. The Bridge stops after
+  three idle minutes when no authenticated clients or jobs need it.
 - `bridge.sh` runs any Bridge command on the same runtime, for example `bash bridge.sh doctor`.
 - `install-linux.sh` uses an installed Node 24+, else Logseq's own program (found through the `logseq` command it
   installs), else downloads a user-only Node. It then runs the Bridge's own `agent install`: a systemd user service,
-  else an XDG autostart entry.
+  else an XDG autostart entry. The terminal fallback tries Logseq’s runtime first if the background
+  launch failed with an installed Node.
 - `logseq-ai-setup.sh` and `logseq-ai-uninstall.sh` are what the panel's buttons start on Linux. A desktop shows a
   script in an editor, so the panel registers it for a `logseq-ai-setup:` link in `~/.local/share/applications` and
   opens that link (`src/app/bridge-service/linux-setup-link.ts`). They use `run-in-background.sh`, log to
   `~/.local/share/logseq-ai/logs/setup.log` and never download a Node. The script removes the registration first, and
-  runs only when the panel has just written `pending` to `bridge/setup-result.txt`, because a web page can open a
+  runs only when the panel has just written `pending` or `pending-terminal` to `bridge/setup-result.txt`, because a web page can open a
   link too.
 - `install-windows.ps1` uses the running or installed Logseq, else an installed Node 24+, else downloads one to
   `%LOCALAPPDATA%\LogseqAI` (not with `-NoDownload`). Then `agent install` puts one file in the user's Startup folder.
 - `logseq-ai-setup.cmd` and `logseq-ai-uninstall.cmd` are what the panel's buttons open on Windows. They run
-  `run-in-background.ps1`, the same idea as `run-in-background.sh`; its log is `%LOCALAPPDATA%\LogseqAI\setup.log`.
+  `launch-bridge.cmd` and `run-in-background.ps1`. The visible retry prefers PowerShell 7 and an installed
+  Node. If the detached child fails, PowerShell can start it directly. The log is `%LOCALAPPDATA%\LogseqAI\setup.log`.
 - `lib.sh` and `lib.ps1` hold what the scripts of one kind share, and `bridge.ps1` is `bridge.sh` for Windows.
   Windows PowerShell 5.1 misreads anything but ASCII in these files, so a test keeps them ASCII.
 - The matching uninstall scripts stop and remove only that auto-start registration. They retain

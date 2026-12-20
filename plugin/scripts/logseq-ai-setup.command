@@ -1,6 +1,5 @@
 #!/bin/bash
-# Opened by the panel's Install, Turn on and Reinstall buttons on macOS. A script opens in Terminal, where an
-# unsigned .app from a download would be refused by Gatekeeper.
+# Terminal fallback for the background setup app.
 
 source "$(dirname -- "${BASH_SOURCE[0]}")/run-in-background.sh" || exit 1
 echo 'Setting up the Logseq AI Bridge…'

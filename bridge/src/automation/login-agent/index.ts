@@ -96,7 +96,7 @@ export function agentPlist(options: AgentPlistOptions): string {
     '<plist version="1.0">',
     '<dict>',
     `  <key>Label</key>${asPlistString(AGENT_LABEL)}`,
-    `  <key>ProgramArguments</key><array>${asPlistString(options.node)}${asPlistString(options.script)}${asPlistString('start')}</array>`,
+    `  <key>ProgramArguments</key><array>${asPlistString(options.node)}${asPlistString(options.script)}${asPlistString('start')}${asPlistString('--replace')}</array>`,
     `  <key>WorkingDirectory</key>${asPlistString(dirname(dirname(options.script)))}`,
     `  <key>EnvironmentVariables</key><dict>${environmentEntries.map(([key, value]) => `<key>${escapeXml(key)}</key>${asPlistString(value)}`).join('')}</dict>`,
     '  <key>RunAtLoad</key><true/>',
@@ -249,11 +249,11 @@ async function installForCurrentBridge(dependencies: AgentDeps): Promise<AgentCo
   const before = await agentControlStatus(dependencies);
   const { target, plist, log } = agentService(dependencies);
 
-  if (!before.installed) {
-    await writeAgentPlist(dependencies);
-  }
+  // Refresh a stopped job's arguments before handing it the port.
+  if (dependencies.yieldToAgent && before.loaded) await unloadAgent(dependencies);
+  if (!before.installed || dependencies.yieldToAgent) await writeAgentPlist(dependencies);
 
-  if (!before.loaded) {
+  if (!before.loaded || dependencies.yieldToAgent) {
     await trimLog(log);
     const bootstrap = await dependencies.launchctl(['bootstrap', target, plist]);
     if (!bootstrap.ok) throw new Error(`launchctl bootstrap failed: ${bootstrap.out}`);
@@ -282,7 +282,9 @@ export function createAgentController(dependencies: AgentDeps): AgentController 
       const status = await installForCurrentBridge(dependencies);
       if (!status.loaded) throw new Error('The LaunchAgent did not load.');
 
-      scheduleAgentRestart(dependencies);
+      if (dependencies.yieldToAgent) setTimeout(dependencies.yieldToAgent, RESTART_DELAY_MS).unref();
+      else scheduleAgentRestart(dependencies);
+
       return {
         status,
         scheduled: true,

@@ -18,16 +18,16 @@ async function logseqEnvironment(): ReturnType<TermsNoticeOptions['environment']
 
 /**
  * The terms gate for the panel, backed by the plugin's FileStorage. Once accepted it answers at once for
- * the rest of the session.
+ * the rest of the session. The dialog opens in the host's document: Logseq's page or the pop-out window.
  */
-export function logseqTermsGate(doc: Document): (host: HTMLElement) => Promise<boolean> {
+export function logseqTermsGate(): (host: HTMLElement) => Promise<boolean> {
   let accepted = false;
 
   return async (host) => {
     if (accepted) return true;
 
     const options: TermsNoticeOptions = {
-      doc,
+      doc: host.ownerDocument,
       host,
       storage: logseq.FileStorage,
       openLink: (url) => void logseq.App.openExternalLink(url),

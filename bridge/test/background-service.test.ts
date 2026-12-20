@@ -7,6 +7,10 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as wait } from 'node:timers/promises';
+import { SessionLifetime } from '../src/automation/session.ts';
+import { BRIDGE_VERSION } from '../src/configuration/bridge-configuration/index.ts';
+import { loadOrCreateTokens } from '../src/security/token-authentication/index.ts';
 import { promisify } from 'node:util';
 import { createServiceController, runService } from '../src/automation/background-service/index.ts';
 import type { ServiceDeps } from '../src/automation/background-service/index.ts';
@@ -304,5 +308,86 @@ test('real processes: install, replace and uninstall on a pretend Linux', { skip
   } finally {
     await agent('uninstall').catch(() => undefined);
     await rm(home, { recursive: true, force: true });
+  }
+});
+
+test('idle sessions respect multiple clients, jobs and the grace period', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1 });
+  const lifetime = new SessionLifetime();
+  const releaseFirst = lifetime.begin();
+  const releaseSecond = lifetime.begin();
+  releaseFirst();
+  t.mock.timers.tick(200_000);
+  assert.equal(lifetime.expired(false), false);
+  releaseSecond();
+  t.mock.timers.tick(179_999);
+  assert.equal(lifetime.expired(false), false);
+  assert.equal(lifetime.expired(true), false);
+  t.mock.timers.tick(180_000);
+  assert.equal(lifetime.expired(false), true);
+});
+
+test('session starts without logseq.cmd, reuses its port, restarts and stops without login registration', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'lsai session '));
+  const port = await freePort();
+  const base = `http://127.0.0.1:${port}/v1/`;
+  const env = {
+    ...process.env,
+    HOME: home,
+    USERPROFILE: home,
+    APPDATA: home,
+    LOCALAPPDATA: home,
+    LOGSEQ_AI_DATA_DIR: home,
+    LOGSEQ_AI_AGENT: '',
+    XDG_CONFIG_HOME: home,
+    ...runtimeEnvironment(),
+  };
+  const session = () => promisify(execFile)(process.execPath, [BRIDGE_SCRIPT, 'session'], { env, timeout: 25_000 });
+  await writeFile(join(home, 'config.json'), JSON.stringify({ port, logseqBin: join(home, 'missing-logseq.cmd') }));
+  const request = async (path: string, action?: string) => {
+    const token = (await loadOrCreateTokens(join(home, 'secrets', 'tokens.json'))).plugin;
+    const response = await fetch(base + path, {
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      ...(action ? { method: 'POST', body: JSON.stringify({ action }) } : {}),
+      signal: AbortSignal.timeout(3_000),
+    });
+    assert.ok(response.ok);
+    return (await response.json()) as {
+      version: string;
+      epoch: string;
+      agent: { session: boolean; managed: boolean; busy: boolean };
+    };
+  };
+  const epoch = async () => (await request('health')).epoch;
+  try {
+    await session();
+    const first = await request('health');
+    assert.equal(first.version, BRIDGE_VERSION);
+    assert.ok(first.epoch);
+    const { agent } = await request('agent');
+    assert.ok(agent.session && !agent.managed && !agent.busy);
+    await session();
+    assert.equal(await epoch(), first.epoch);
+    await request('agent', 'restart');
+    let restarted = false;
+    for (let attempt = 0; attempt < 80; attempt += 1) {
+      await wait(200);
+      const now = await epoch().catch(() => null);
+      if (now && now !== first.epoch) {
+        restarted = true;
+        break;
+      }
+    }
+    assert.ok(restarted);
+    assert.equal((await request('agent')).agent.session, true);
+    await request('agent', 'stop');
+    for (let i = 0; i < 40 && (await epoch().catch(() => null)); i += 1) await wait(200);
+    assert.equal(await epoch().catch(() => null), null);
+  } catch (error) {
+    const log = await readFile(join(home, 'logs', 'bridge.log'), 'utf8').catch(() => '');
+    throw new Error(`Session failed. ${log.slice(-1000)}`, { cause: error });
+  } finally {
+    await request('agent', 'stop').catch(() => undefined);
+    await rm(home, { recursive: true, force: true, maxRetries: 5 });
   }
 });

@@ -60,12 +60,16 @@ async function openLog(logFile: string): Promise<Awaited<ReturnType<typeof open>
   return open(logFile, size > MAX_LOG_BYTES ? 'w' : 'a', LOG_FILE_MODE);
 }
 
-async function launchBridge({ node, script, environment }: ServiceProgram, logFile: string): Promise<void> {
+export async function launchBridge(
+  { node, script, environment }: ServiceProgram,
+  logFile: string,
+  args = ['start', '--replace'],
+): Promise<void> {
   const log = await openLog(logFile);
 
   try {
     await new Promise<void>((resolve, reject) => {
-      const bridge = spawn(node, [script, 'start', '--replace'], {
+      const bridge = spawn(node, [script, ...args], {
         cwd: dirname(dirname(script)),
         detached: true,
         env: { ...process.env, ...environment },

@@ -25,7 +25,10 @@ export function agentControllerFor(place: AgentPlace, platform: string = process
   if (isServicePlatform(platform)) return createServiceController(serviceDeps(platform, place));
 
   const { paths, port } = place;
-  return createAgentController(defaultAgentDeps({ dataDir: paths.root, logDir: paths.logs, port }));
+  const dependencies = defaultAgentDeps({ dataDir: paths.root, logDir: paths.logs, port });
+  if (process.env.LOGSEQ_AI_AGENT !== '1') dependencies.yieldToAgent = () => void process.emit('SIGTERM', 'SIGTERM');
+
+  return createAgentController(dependencies);
 }
 
 export function runAgentCommandFor(

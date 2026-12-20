@@ -4,7 +4,13 @@ import { test } from 'node:test';
 import { BRIDGE_VERSION } from '../../core/src/contracts/bridge-version.ts';
 import { isPairingSecret, parsePairingRequest } from '../../core/src/contracts/bridge-pairing.ts';
 import { BRIDGE_SERVICE_LIMIT, BRIDGE_SERVICE_TEXT } from '../src/app/bridge-service/bridge-service-constants.ts';
-import { anyFileExists, fileExists, findDesktopApi, loginServiceFiles } from '../src/app/bridge-service/desktop-api.ts';
+import {
+  anyFileExists,
+  fileExists,
+  findDesktopApi,
+  loginServiceFiles,
+  readSetupResult,
+} from '../src/app/bridge-service/desktop-api.ts';
 import { BridgeService } from '../src/app/bridge-service/index.ts';
 import { createPairingSecret } from '../src/app/bridge-service/pairing-secret.ts';
 import type { BridgeServiceOptions } from '../src/app/bridge-service/types.ts';
@@ -95,7 +101,7 @@ test('the state decides the buttons: Install, then Turn on when it is off, then 
     await service.refresh();
     return service.snapshot.actions;
   };
-  assert.deepEqual(await buttonsNow(), ['install']);
+  assert.deepEqual(await buttonsNow(), ['start', 'install']);
   mac.isInstalled = true;
   assert.deepEqual(await buttonsNow(), ['turnOn', 'uninstall']);
   mac.isOn = true;
@@ -156,7 +162,7 @@ test('a running Bridge older than the plugin’s own is outdated until it is rei
   assert.equal(service.snapshot.isOutdated, false);
 });
 
-test('Connect needs no app when the Bridge can pair, and sets an older Bridge up again', async () => {
+test('Connect needs no app when the Bridge can pair, and never registers login on a failed pairing', async () => {
   const mac = new FakeComputer();
   Object.assign(mac, { isInstalled: true, isOn: true });
   await new BridgeService(mac.options).run('connect');
@@ -172,8 +178,8 @@ test('Connect needs no app when the Bridge can pair, and sets an older Bridge up
     requestToken: async (secret) => ((asked += 1) === 1 ? null : requestToken(secret)),
   });
   await old.run('connect');
-  assert.equal(mac.events.filter((event) => event === `open ${APPS.setup}`).length, 1);
-  assert.equal(old.snapshot.error, null);
+  assert.equal(mac.events.filter((event) => event === `open ${APPS.setup}`).length, 0);
+  assert.match(old.snapshot.error ?? '', /could not pair/);
 });
 
 test('Uninstall opens only the uninstall app and leaves the token alone', async () => {
@@ -228,7 +234,7 @@ test('an app that cannot open, never starts, fails or hangs is reported, and no 
     assert.match(service.snapshot.error ?? '', expected);
     assert.equal(service.snapshot.running, null);
     assert.equal(mac.hasToken, false);
-    assert.deepEqual(service.snapshot.actions, ['install', 'command'], 'the copied command is always left');
+    assert.deepEqual(service.snapshot.actions, ['start', 'install', 'command'], 'the copied command is always left');
   }
 });
 
@@ -326,7 +332,7 @@ test('Linux: Install, Turn on and Uninstall work without a running Bridge', asyn
   const linux = new FakeComputer();
   const service = linuxService(linux);
   await service.refresh();
-  assert.deepEqual(service.snapshot.actions, ['install']);
+  assert.deepEqual(service.snapshot.actions, ['start', 'install']);
   await service.run('install');
   assert.equal(service.snapshot.state, 'running');
 
@@ -347,7 +353,7 @@ test('Linux: a setup that never starts offers the command, and can no longer sta
   await service.refresh();
   await service.run('install');
   assert.match(service.snapshot.error ?? '', /did not start/);
-  assert.deepEqual(service.snapshot.actions, ['install', 'command']);
+  assert.deepEqual(service.snapshot.actions, ['start', 'install', 'command']);
   assert.equal(linux.files.get(APPS.resultFile), 'failed');
 });
 
@@ -430,4 +436,225 @@ test('Linux: a Bridge too old to reinstall itself leaves the command', async () 
   await service.run('reinstall');
   assert.match(service.snapshot.error ?? '', /macOS only/);
   assert.deepEqual(service.snapshot.actions, ['reinstall', 'restart', 'uninstall', 'command']);
+});
+
+const LAUNCHERS = {
+  ...APPS,
+  start: 'silent-start',
+  terminal: { start: 'visible-start', setup: 'visible-setup', uninstall: 'visible-uninstall' },
+};
+const LAUNCH_FILES = { ...FILES, apps: LAUNCHERS };
+
+test('Reinstall reads Logseq Desktop status without launching Terminal again or overwriting success', async () => {
+  const mac = new FakeComputer();
+  Object.assign(mac, { isInstalled: true, isOn: true, hasToken: true });
+  const options = mac.options;
+  const api = {
+    doAction: async (action: readonly string[]) => {
+      assert.deepEqual(action, ['readFile', APPS.resultFile]);
+      return JSON.stringify(["~#'", await options.readResult()]);
+    },
+  };
+  const service = new BridgeService({
+    ...options,
+    files: LAUNCH_FILES,
+    readResult: () => readSetupResult(api, APPS.resultFile, async () => assert.fail('unexpected resource read')),
+  });
+
+  await service.run('reinstall');
+
+  assert.equal(service.snapshot.error, null);
+  assert.equal(mac.files.get(APPS.resultFile), 'ok');
+  assert.deepEqual(mac.events, [
+    `open ${APPS.setup}`,
+    `saved ${TOKEN}`,
+    BRIDGE_SERVICE_TEXT.finished.reinstall,
+    'changed',
+  ]);
+});
+
+test('the installer reads plain and Transit status words and falls back for a missing desktop file', async () => {
+  const read = (result: unknown) =>
+    readSetupResult({ doAction: async () => result }, APPS.resultFile, async () => ' pending\n');
+  for (const word of ['pending', 'pending-terminal', 'started', 'ok', 'failed']) {
+    assert.equal(await read(`${word}\r\n`), word);
+    assert.equal(await read(JSON.stringify(["~#'", `${word}\r\n`])), word);
+  }
+  assert.equal(await read(`["~#'",null]`), 'pending');
+  assert.equal(await read(null), 'pending');
+  assert.notEqual(await read(`["other","ok"]`), 'ok');
+  assert.notEqual(await read(`["~#'","ok","failed"]`), 'ok');
+});
+
+test('all platforms retry once in a terminal when the first launcher fails or never starts', async () => {
+  for (const platform of ['macos', 'windows', 'linux'] as const) {
+    for (const mode of ['reject', 'pending', 'failed', 'ok']) {
+      const computer = new FakeComputer();
+      const opened: string[] = [];
+      const service = new BridgeService({
+        ...computer.options,
+        files: LAUNCH_FILES,
+        setupCommand: { ...SETUP_COMMAND, platform },
+        openApp: async (path, visible) => {
+          opened.push(path);
+          if (!visible) {
+            if (mode === 'reject') throw new Error('execution unavailable');
+            computer.files.set(APPS.resultFile, mode);
+            return;
+          }
+          assert.equal(computer.files.get(APPS.resultFile), 'pending-terminal');
+          await computer.options.openApp(APPS.setup, true);
+        },
+      });
+      await service.run('install');
+      assert.deepEqual(opened, [APPS.setup, 'visible-setup']);
+      assert.equal(service.snapshot.error, null);
+      assert.equal(service.snapshot.state, 'running');
+      assert.equal(computer.secrets.size, 1);
+    }
+  }
+});
+
+test('never overlaps a slow launcher or retries after cancellation', async () => {
+  for (const cancel of [false, true]) {
+    const mac = new FakeComputer();
+    let launches = 0;
+    const service: BridgeService = new BridgeService({
+      ...mac.options,
+      files: LAUNCH_FILES,
+      openApp: async () => {
+        launches += 1;
+        if (cancel) service.cancel();
+        else mac.files.set(APPS.resultFile, 'started');
+      },
+    });
+    await service.run('install');
+    assert.equal(launches, 1);
+    assert.equal(mac.hasToken, false);
+    if (cancel) assert.equal(service.snapshot.error, null);
+    else assert.match(service.snapshot.error ?? '', /in time/);
+  }
+});
+
+test('the final copyable command preserves Start and Uninstall intent', async () => {
+  for (const action of ['start', 'uninstall'] as const) {
+    const mac = new FakeComputer();
+    mac.isInstalled = action === 'uninstall';
+    const commands = { start: 'run session', uninstall: 'remove service' };
+    let copied = '';
+    const service = new BridgeService({
+      ...mac.options,
+      commands,
+      files: LAUNCH_FILES,
+      openApp: async () => {
+        throw new Error('blocked');
+      },
+      copyCommand: async (text) => {
+        copied = text;
+        service.cancel();
+      },
+    });
+    await service.run(action);
+    assert.ok(service.snapshot.actions.includes('command'));
+    await service.run('command');
+    assert.equal(copied, commands[action]);
+    if (action === 'uninstall') assert.equal(mac.files.has(FILES.pairingFile), false);
+  }
+});
+
+test('two windows share a single session, which can be stopped without registration', async () => {
+  const mac = new FakeComputer();
+  let launches = 0;
+  const options: BridgeServiceOptions = {
+    ...mac.options,
+    files: LAUNCH_FILES,
+    openApp: async (path) => {
+      assert.equal(path, 'silent-start');
+      launches += 1;
+      mac.isOn = true;
+      mac.files.set(APPS.resultFile, 'ok');
+    },
+    report: async () =>
+      mac.hasToken ? { agent: { ...AGENT, session: true, installed: false }, version: BRIDGE_VERSION } : 'refused',
+    control: async (action) => {
+      assert.equal(action, 'stop');
+      mac.isOn = false;
+    },
+  };
+  const left = new BridgeService(options);
+  const right = new BridgeService(options);
+  await Promise.all([left.run('start'), right.run('start')]);
+  assert.equal(launches, 1);
+  assert.equal(right.snapshot.state, 'session');
+  await right.run('stop');
+  await left.maintain();
+  assert.equal(left.snapshot.state, 'missing');
+  assert.equal(launches, 1);
+});
+
+test('maintenance waits for idle, verifies bundle ownership and checks for a new process and version', async () => {
+  const mac = new FakeComputer();
+  Object.assign(mac, { isOn: true, hasToken: true });
+  let busy = true;
+  let managed = false;
+  let paired = false;
+  let replacement = false;
+  let calls = 0;
+  let checks = 0;
+  const service = new BridgeService({
+    ...mac.options,
+    requestToken: async () => (paired ? TOKEN : null),
+    report: async () => {
+      if (replacement) checks += 1;
+      return {
+        agent: { ...AGENT, managed, busy },
+        version: checks >= 3 ? BRIDGE_VERSION : '0.1.0',
+        epoch: checks >= 2 ? 'new' : 'old',
+      };
+    },
+    control: async (action) => {
+      assert.equal(action, 'restart');
+      calls += 1;
+      replacement = true;
+    },
+  });
+  await service.maintain();
+  managed = true;
+  await service.maintain();
+  busy = false;
+  await service.maintain();
+  assert.equal(calls, 0);
+  paired = true;
+  await service.maintain();
+  assert.equal(calls, 1);
+  assert.equal(service.snapshot.error, null);
+  assert.equal(service.snapshot.version, BRIDGE_VERSION);
+  await service.maintain();
+  assert.equal(calls, 1);
+});
+
+test('restarting into the same process never counts as a successful handoff', async () => {
+  const mac = new FakeComputer();
+  Object.assign(mac, { isOn: true, hasToken: true });
+  const service = new BridgeService({
+    ...mac.options,
+    report: async () => ({ agent: AGENT, epoch: 'original', version: BRIDGE_VERSION }),
+  });
+  await service.run('restart');
+  assert.match(service.snapshot.error ?? '', /did not answer/);
+});
+
+test('a cancelled OS launch never opens a second prompt or reports success', async () => {
+  const mac = new FakeComputer();
+  const service = new BridgeService({
+    ...mac.options,
+    files: LAUNCH_FILES,
+    openApp: async (path) => {
+      mac.events.push(path);
+      throw new Error('Operation canceled by user');
+    },
+  });
+  await service.run('start');
+  assert.deepEqual(mac.events, ['silent-start', 'changed']);
+  assert.equal(service.snapshot.error, null);
 });

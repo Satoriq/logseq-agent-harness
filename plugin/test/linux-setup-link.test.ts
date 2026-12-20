@@ -27,13 +27,22 @@ async function readText(file: string): Promise<string> {
 const desktopApi: DesktopApi = {
   openPath: async () => assert.fail('a script opens in a text editor'),
   writeFileBytes: (path, bytes) => writeFileSync(path, bytes),
-  doAction: async ([, file]) => stat(file ?? ''),
+  doAction: async ([name, file]) =>
+    name === 'readFile'
+      ? readText(file ?? '')
+      : name === 'mkdir-recur'
+        ? mkdir(file ?? '', { recursive: true })
+        : stat(file ?? ''),
 };
 
 type LinkRun = { links: string[]; registered: string[]; left: string[]; result: string; commands: string; log: string };
 
 /** Registers and "opens" the link for a pretend Linux user, then runs what the entry names. */
-async function runLink(action: 'setup' | 'uninstall', asked: string, lists: readonly string[] = []): Promise<LinkRun> {
+async function runLink(
+  action: 'start' | 'setup' | 'uninstall',
+  asked: string,
+  lists: readonly string[] = [],
+): Promise<LinkRun> {
   const root = await mkdtemp(join(tmpdir(), 'lsai link '));
   const home = join(root, 'home');
   const applications = join(home, '.local/share/applications');
@@ -44,7 +53,8 @@ async function runLink(action: 'setup' | 'uninstall', asked: string, lists: read
 
   try {
     await cp(SCRIPTS, join(plugin, 'scripts'), { recursive: true });
-    for (const folder of [applications, tools, join(plugin, 'bridge/bin')]) await mkdir(folder, { recursive: true });
+    for (const folder of [home, ...(lists.length ? [applications] : []), tools, join(plugin, 'bridge/bin')])
+      await mkdir(folder, { recursive: true });
     for (const name of lists) await writeFile(join(applications, name), OWN_CHOICES);
     await writeFile(
       join(plugin, 'bridge/bin/logseq-ai-bridge.ts'),
@@ -67,17 +77,24 @@ appendFileSync(${JSON.stringify(commandsFile)}, [...process.argv.slice(2), proce
     const links: string[] = [];
     const script = join(plugin, 'scripts', `logseq-ai-${action}.sh`);
     await writeFile(resultFile, asked);
-    await openWithSetupLink(script, {
-      api: desktopApi,
-      home,
-      openLink: (url) => void links.push(url),
-      wait: async () => undefined,
-    });
+    const terminal = asked === 'pending-terminal';
+    await openWithSetupLink(
+      script,
+      {
+        api: desktopApi,
+        home,
+        openLink: (url) => void links.push(url),
+        wait: async () => undefined,
+      },
+      terminal,
+    );
     const registered = (await readdir(applications)).sort();
-    assert.equal(await readText(join(applications, ENTRY)), setupLinkEntry(script));
+    assert.equal(await readText(join(applications, ENTRY)), setupLinkEntry(script, terminal));
 
     const env = { HOME: home, SHELL: '/bin/bash', PATH: path, LD_LIBRARY_PATH: '/tmp/.mount_Logseq/lib' };
-    await new Promise((resolve) => void execFile('/bin/bash', [script], { env }, resolve));
+    await new Promise(
+      (resolve) => void execFile('/bin/bash', terminal ? [script, '--terminal'] : [script], { env }, resolve),
+    );
     for (const name of lists) assert.equal(await readText(join(applications, name)), OWN_CHOICES);
 
     return {
@@ -100,6 +117,21 @@ test('the setup link installs the Bridge and leaves nothing of itself behind', c
   assert.deepEqual(run.left, []);
   assert.equal(run.result, 'ok', run.log);
   assert.equal(run.commands, 'agent install clean', 'without the libraries of Logseq’s AppImage');
+});
+
+test('the terminal retry recognizes Logseq’s wrapped setup entry and preserves other associations', async () => {
+  const written: string[] = [];
+  const api: DesktopApi = {
+    ...desktopApi,
+    doAction: async ([action, file]) => {
+      if (action === 'stat') return '{}';
+      const text = file?.endsWith(ENTRY) ? setupLinkEntry('/setup.sh') : OWN_CHOICES;
+      return JSON.stringify(["~#'", text]);
+    },
+    writeFileBytes: (file) => void written.push(file),
+  };
+  await openWithSetupLink('/setup.sh', { api, home: '/home/test', openLink: () => {}, wait: async () => {} }, true);
+  assert.deepEqual(written, [`/home/test/.local/share/applications/${ENTRY}`]);
 });
 
 test('the uninstall link asks the Bridge to remove itself', canRunBash, async () => {
@@ -139,4 +171,12 @@ test('the entry quotes the plugin folder, and without a home folder nothing is w
       wait: async () => undefined,
     }),
   );
+});
+
+test('on a fresh desktop the visible handler runs a session without registration', canRunBash, async () => {
+  assert.match(setupLinkEntry('/plugin/start.sh', true), / --terminal\nTerminal=true/);
+  const result = await runLink('start', 'pending-terminal');
+  assert.equal(result.result, 'ok', result.log);
+  assert.equal(result.commands, 'session clean');
+  assert.deepEqual(result.left, []);
 });

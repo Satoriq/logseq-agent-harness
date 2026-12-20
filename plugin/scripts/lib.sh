@@ -62,17 +62,18 @@ node_bin=""
 
 find_existing_node() {
   local candidate
-  if command -v node >/dev/null 2>&1; then
-    candidate="$(command -v node)"
-    if node_is_supported "$candidate"; then
+  # An older system Node can precede a compatible installation on PATH.
+  while IFS= read -r candidate; do
+    if [[ "$candidate" == /* ]] && node_is_supported "$candidate" </dev/null; then
       node_bin="$candidate"
       return 0
     fi
-  fi
+  done < <(type -aP node nodejs 2>/dev/null || true)
   local data_dir
   data_dir="$(logseq_ai_data_directory)"
   shopt -s nullglob
-  for candidate in "$data_dir"/node/node-v*/bin/node; do
+  for candidate in "$data_dir"/node/node-v*/bin/node "$HOME"/.nvm/versions/node/v*/bin/node \
+    "$HOME"/.local/share/fnm/node-versions/v*/installation/bin/node "$HOME"/.volta/tools/image/node/*/bin/node "$HOME"/.asdf/installs/nodejs/*/bin/node; do
     if node_is_supported "$candidate"; then
       node_bin="$candidate"
       shopt -u nullglob
@@ -88,8 +89,9 @@ download_file() {
   url="$1"
   output="$2"
   if command -v curl >/dev/null 2>&1; then
-    curl --fail --location --proto '=https' --tlsv1.2 --silent --show-error "$url" --output "$output"
-  elif command -v wget >/dev/null 2>&1; then
+    curl --connect-timeout 15 --retry 2 --fail --location --proto '=https' --tlsv1.2 --silent --show-error "$url" --output "$output" && return 0
+  fi
+  if command -v wget >/dev/null 2>&1; then
     wget --https-only --quiet --output-document="$output" "$url"
   else
     printf '%s\n' 'This installer needs curl or wget to download Node from nodejs.org.' >&2
@@ -199,6 +201,9 @@ linux_logseq_candidates() {
     sed -n "s/^ELECTRON_RUN_AS_NODE=1 exec '\([^']*\)' -e .*/\1/p" "$launcher" | head -n 1
   fi
   if [[ "${image##*/}" == [Ll]ogseq* ]]; then printf '%s\n' "$image"; fi
+  for program in /opt/Logseq/Logseq /opt/logseq/logseq /usr/lib/logseq/logseq /usr/lib/Logseq/Logseq; do
+    [[ -x "$program" ]] && printf '%s\n' "$program"
+  done
   for process in /proc/[0-9]*/exe; do
     program="$(readlink "$process" 2>/dev/null)" || continue
     if [[ "$program" == */[Ll]ogseq ]]; then printf '%s\n' "$program"; fi
@@ -229,8 +234,13 @@ ensure_macos_node() {
 # An installed Node first: its path stays the same when a new Logseq AppImage replaces the old one.
 ensure_linux_node() {
   local may_download="${1:-}"
+  # An executable that passed the version check may still fail to run the Bridge.
+  if [[ "${LOGSEQ_AI_TERMINAL:-}" == 1 ]] && find_linux_logseq; then
+    report_node "Logseq's built-in Node"
+    return 0
+  fi
   if find_existing_node; then report_node 'Node'; return 0; fi
-  if find_linux_logseq; then report_node "Logseq's built-in Node"; return 0; fi
+  if [[ "${LOGSEQ_AI_TERMINAL:-}" != 1 ]] && find_linux_logseq; then report_node "Logseq's built-in Node"; return 0; fi
   if [[ "$may_download" == '--no-download' ]]; then
     printf '%s\n' "No Node ${LOGSEQ_AI_MIN_NODE_MAJOR} or newer was found. The setup command can download it." >&2
     return 1
@@ -251,7 +261,9 @@ x-scheme-handler/logseq-ai-setup=logseq-ai-setup.desktop'
 # The panel registers its setup link in these files for one click; nothing needs them after that.
 remove_setup_link() {
   local folder="$HOME/.local/share/applications" file
-  rm -f -- "$folder/logseq-ai-setup.desktop"
+  if grep -Fqx 'Name=Logseq AI setup' "$folder/logseq-ai-setup.desktop" 2>/dev/null; then
+    rm -f -- "$folder/logseq-ai-setup.desktop"
+  fi
   for file in "$folder/mimeapps.list" "$folder/defaults.list"; do
     # A list with anything else in it holds your own choices.
     if [[ -f "$file" && "$(<"$file")" == "$SETUP_LINK_ASSOCIATION" ]]; then rm -f -- "$file"; fi

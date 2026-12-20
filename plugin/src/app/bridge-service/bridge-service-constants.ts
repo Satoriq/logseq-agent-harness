@@ -3,6 +3,7 @@ import type { BridgeServiceAction, BridgeServiceState } from './types.ts';
 
 export const BRIDGE_SERVICE_LIMIT = {
   secretBytes: 32,
+  heartbeatMs: 30_000,
   requestTimeoutMs: 2_000,
   pollIntervalMs: 500,
   /** The system has this long to start the app. */
@@ -20,13 +21,20 @@ export const BRIDGE_SERVICE_LIMIT = {
 } as const;
 
 /** The words `scripts/run-in-background.sh` and `.ps1` write; `pending` is the panel's own, from before the app starts. */
-export const SETUP_RESULT = { pending: 'pending', ok: 'ok', failed: 'failed' } as const;
+export const SETUP_RESULT = {
+  pending: 'pending',
+  terminal: 'pending-terminal',
+  started: 'started',
+  ok: 'ok',
+  failed: 'failed',
+} as const;
 
 type ActionsByState = Readonly<Record<BridgeServiceState, readonly BridgeServiceAction[]>>;
 
 export const ACTIONS_BY_STATE: ActionsByState = {
   checking: [],
-  missing: ['install'],
+  missing: ['start', 'install'],
+  session: ['install', 'restart', 'stop'],
   stopped: ['turnOn', 'uninstall'],
   disconnected: ['connect', 'reinstall', 'uninstall'],
   manual: ['install'],
@@ -34,16 +42,23 @@ export const ACTIONS_BY_STATE: ActionsByState = {
 };
 
 export const BRIDGE_SERVICE_TEXT = {
+  noPair: 'The running Bridge could not pair. Check its plugin folder or choose Reinstall',
+  noLogin: 'The Bridge started but could not register at login',
+  busy: 'Wait for active jobs to finish',
+  oldProcess: 'The previous Bridge is still running',
+  stillInstalled: 'Login registration is still present',
   badSecret: 'this Logseq could not make a one-time secret',
   appNotOpened: 'this system could not open the setup program',
   appNotStarted: 'this system did not start the setup program',
-  appFailed: 'the setup program reported an error. Its message and setup.log say why',
+  appFailed: 'the setup program reported an error. Check setup.log for details',
   appTimedOut: 'the setup program did not finish in time',
   noAnswer: 'the Bridge did not answer. Check the Bridge URL in the plugin settings',
   stillRunning: 'the Bridge did not stop',
   commandTimedOut: 'no Bridge answered. If the command showed an error, it says what to do',
   unknownError: 'unknown error',
   failed: {
+    start: 'Could not start the Bridge',
+    stop: 'Could not stop the Bridge',
     install: 'Could not install the Bridge',
     turnOn: 'Could not turn on the Bridge',
     connect: 'Could not connect',
@@ -53,6 +68,8 @@ export const BRIDGE_SERVICE_TEXT = {
     command: 'Could not connect',
   },
   finished: {
+    start: 'The Bridge is connected for this session.',
+    stop: 'The Bridge session has ended.',
     install: 'The Bridge is installed and connected.',
     turnOn: 'The Bridge is on.',
     connect: 'Logseq AI is connected to the Bridge.',

@@ -1,7 +1,7 @@
 # What the panel's buttons on Windows run, through logseq-ai-setup.cmd and logseq-ai-uninstall.cmd: the same
 # scripts as the copyable commands, without a window. Nothing here prints or logs the Bridge token.
 # ASCII only: Windows PowerShell 5.1 reads other characters in this file wrongly.
-param([Parameter(Mandatory = $true)][ValidateSet('install', 'uninstall')][string]$Action)
+param([Parameter(Mandatory = $true)][ValidateSet('start', 'install', 'uninstall')][string]$Action)
 
 $ErrorActionPreference = 'Stop'
 $logFolder = Join-Path $env:LOCALAPPDATA 'LogseqAI'
@@ -13,20 +13,17 @@ function Write-Result([string]$Word) {
   Set-Content -LiteralPath $resultFile -Value $Word -Encoding ASCII
 }
 
-function Show-Failure([string]$Reason) {
-  try {
-    Add-Type -AssemblyName System.Windows.Forms
-    $text = "$Reason`r`n`r`nFull log: $logFile"
-    $null = [System.Windows.Forms.MessageBox]::Show($text, "Logseq AI: could not $Action the Bridge")
-  } catch {
-    # The panel shows the failure too.
-  }
-}
+$visible = $env:LOGSEQ_AI_TERMINAL -eq '1'
+$expected = if ($visible) { 'pending-terminal' } else { 'pending' }
+if ((Get-Content -LiteralPath $resultFile -ErrorAction SilentlyContinue) -ne $expected) { exit 0 }
 
 try {
   Write-Result 'started'
   New-Item -ItemType Directory -Path $logFolder -Force | Out-Null
-  if ($Action -eq 'install') {
+  if ($visible) { Write-Host "Logseq AI Bridge - $Action" }
+  if ($Action -eq 'start') {
+    & (Join-Path $PSScriptRoot 'start-session.ps1') -NoDownload *> $logFile
+  } elseif ($Action -eq 'install') {
     & (Join-Path $PSScriptRoot 'install-windows.ps1') -NoToken -NoDownload *> $logFile
   } else {
     & (Join-Path $PSScriptRoot 'uninstall-windows.ps1') *> $logFile
@@ -36,5 +33,6 @@ try {
   $reason = "$_"
   Write-Result 'failed'
   try { Add-Content -LiteralPath $logFile -Value $reason -Encoding Unicode } catch {}
-  Show-Failure $reason
+  if ($visible) { Write-Host "$reason - See $logFile" }
+  exit 1
 }

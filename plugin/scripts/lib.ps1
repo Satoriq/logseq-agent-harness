@@ -30,7 +30,8 @@ function Start-Runtime([string]$Runtime, [string]$ArgumentLine, [int]$TimeoutSec
     $process = Start-Process -FilePath $Runtime -ArgumentList $ArgumentLine -NoNewWindow -PassThru -RedirectStandardOutput $outFile -RedirectStandardError $errorFile
     # Reading the handle now keeps the exit code readable later.
     $null = $process.Handle
-    Wait-Process -InputObject $process -Timeout $TimeoutSeconds -ErrorAction Stop
+    if (-not $process.HasExited) { Wait-Process -InputObject $process -Timeout $TimeoutSeconds -ErrorAction Stop }
+    $process.WaitForExit()
     $lines = @(Get-Content -LiteralPath $outFile, $errorFile -Encoding UTF8 -ErrorAction SilentlyContinue)
     return @{ ExitCode = $process.ExitCode; Lines = $lines }
   } finally {
@@ -59,7 +60,16 @@ function Find-Runtime {
   }
   $candidates += @(Get-Command 'node.exe' -All -ErrorAction SilentlyContinue | ForEach-Object { $_.Source })
   $candidates += @(Get-ChildItem -LiteralPath $nodeRoot -Filter 'node.exe' -Recurse -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
-  foreach ($candidate in $candidates) {
+  $nodes = @()
+  foreach ($folder in @($env:ProgramFiles, $env:LOCALAPPDATA, $env:USERPROFILE)) {
+    if ($folder) { $nodes += Join-Path $folder 'nodejs\node.exe' }
+  }
+  foreach ($folder in @($env:NVM_SYMLINK, $env:FNM_MULTISHELL_PATH)) {
+    if ($folder) { $nodes += Join-Path $folder 'node.exe' }
+  }
+  $nodes += @($candidates | Where-Object { $_ -like '*\node.exe' })
+  if ($env:LOGSEQ_AI_TERMINAL -eq '1') { $candidates = $nodes + $candidates } else { $candidates += $nodes }
+  foreach ($candidate in ($candidates | Select-Object -Unique)) {
     if (Test-Runtime $candidate) { return $candidate }
   }
   return $null
@@ -102,5 +112,49 @@ function Install-OfficialNode {
     return $node
   } finally {
     Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
+  }
+}
+
+# If the detached Node child cannot start, let Windows launch it directly.
+# Read the configured port, never stop another process and never change sign-in preferences here.
+function Start-BridgeWithFallback([string]$Runtime, [string]$Script, [string]$Operation) {
+  try {
+    if ((Invoke-Bridge $Runtime $Script $Operation) -eq 0) { return }
+  } catch { Write-Host "First launch failed. $_" }
+  $login = $Operation -eq 'agent install'
+  if ($login -and -not (Test-Path -LiteralPath $startupFile)) { throw 'Could not register the Bridge in Startup.' }
+  $data = if ($env:LOGSEQ_AI_DATA_DIR) { $env:LOGSEQ_AI_DATA_DIR } else { Join-Path $env:USERPROFILE '.local\share\logseq-ai' }
+  $config = Join-Path $data 'config.json'
+  $port = 47615
+  if (Test-Path -LiteralPath $config) {
+    $settings = Get-Content -Raw -Encoding UTF8 -LiteralPath $config | ConvertFrom-Json
+    if ($settings.port) { $port = [int]$settings.port }
+  }
+  function Test-Listener {
+    try {
+      $health = Invoke-RestMethod -UseBasicParsing -Uri "http://127.0.0.1:$port/v1/health" -TimeoutSec 2 -MaximumRedirection 0
+      return $health.ok -and $health.name -eq 'logseq-ai-bridge'
+    } catch { return $false }
+  }
+  if (Test-Listener) { throw "Another Bridge still answers on port $port. Stop it and try again." }
+  $logDir = Join-Path $data 'logs'
+  New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+  $log = Join-Path $logDir 'bridge-start.err.log'
+  $previous = $env:ELECTRON_RUN_AS_NODE
+  $oldAgent = $env:LOGSEQ_AI_AGENT
+  try {
+    $env:ELECTRON_RUN_AS_NODE = '1'
+    $env:LOGSEQ_AI_AGENT = if ($login) { '1' } else { $null }
+    $arguments = if ($login) { '"{0}" start' -f $Script } else { '"{0}" start --session' -f $Script }
+    $process = Start-Process -FilePath $Runtime -ArgumentList $arguments -WorkingDirectory (Split-Path -Parent $Script) -WindowStyle Hidden -PassThru -RedirectStandardError $log -RedirectStandardOutput (Join-Path $logDir 'bridge-start.out.log')
+    foreach ($attempt in 1..60) {
+      Start-Sleep -Milliseconds 500
+      if ($process.HasExited) { break }
+      if (Test-Listener) { return }
+    }
+    throw "The Bridge did not start. Check $log"
+  } finally {
+    $env:ELECTRON_RUN_AS_NODE = $previous
+    $env:LOGSEQ_AI_AGENT = $oldAgent
   }
 }

@@ -8,6 +8,8 @@ export type BridgeSetupPlatform = SupportedPlatform | 'unknown';
 
 /** Scripts the system runs when Logseq opens them, on a button press. */
 export type BridgeSetupApps = {
+  start?: string;
+  terminal?: Record<'start' | 'setup' | 'uninstall', string>;
   setup: string;
   uninstall: string;
   /** Where the two write how far they are. */
@@ -25,6 +27,7 @@ export type BridgeServiceFiles = {
 export type BridgeSetupCommands = {
   platform: BridgeSetupPlatform;
   terminal: string;
+  start?: string;
   install: string | null;
   uninstall: string | null;
   /** Only when the plugin folder has a safe local path. */
@@ -46,24 +49,6 @@ const SCRIPT_BY_PLATFORM: Record<SupportedPlatform, { install: string; uninstall
   linux: { install: 'install-linux.sh', uninstall: 'uninstall-linux.sh' },
 };
 
-type SetupFiles = { setup: string; uninstall: string };
-
-const APPS_BY_PLATFORM: Record<SupportedPlatform, SetupFiles> = {
-  /** Scripts that open in Terminal: Gatekeeper refuses an unsigned .app that came in a download. */
-  macos: {
-    setup: 'scripts/logseq-ai-setup.command',
-    uninstall: 'scripts/logseq-ai-uninstall.command',
-  },
-  windows: {
-    setup: 'scripts/logseq-ai-setup.cmd',
-    uninstall: 'scripts/logseq-ai-uninstall.cmd',
-  },
-  // Not opened as files but through a link (bridge-service/linux-setup-link.ts).
-  linux: {
-    setup: 'scripts/logseq-ai-setup.sh',
-    uninstall: 'scripts/logseq-ai-uninstall.sh',
-  },
-};
 const PAIRING_REQUEST_FILE = `bridge/${PAIRING_REQUEST_FILE_NAME}`;
 export const SETUP_RESULT_FILE = 'bridge/setup-result.txt';
 
@@ -72,8 +57,8 @@ const MICROPHONE_LAUNCHER_SCRIPT = 'bridge/scripts/make-logseq-launcher-macos.sh
 
 export function bridgeSetupPlatform(platform: string | undefined, userAgent = ''): BridgeSetupPlatform {
   const value = `${platform ?? ''} ${userAgent}`.toLowerCase();
-  if (value.includes('win')) return 'windows';
   if (value.includes('mac') || value.includes('darwin')) return 'macos';
+  if (value.includes('win')) return 'windows';
   if (value.includes('linux') || value.includes('x11')) return 'linux';
 
   return 'unknown';
@@ -117,7 +102,7 @@ function localPath(resourceUrl: string, platform: BridgeSetupPlatform): string |
 }
 
 function posixQuote(value: string): string {
-  return `'${value.replaceAll("'", "'\\\"'\\\"'")}'`;
+  return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 function powershellQuote(value: string): string {
@@ -131,11 +116,25 @@ function commandFor(path: string, platform: SupportedPlatform): string {
 }
 
 function setupApps(resolveResource: ResourceResolver, platform: SupportedPlatform): BridgeSetupApps | null {
-  const apps = APPS_BY_PLATFORM[platform];
-  const setup = localPath(resolveResource(apps.setup), platform);
-  const uninstall = localPath(resolveResource(apps.uninstall), platform);
+  const suffixes = {
+    macos: ['.app', '.command'],
+    windows: ['.cmd', '-terminal.cmd'],
+    linux: ['.sh', '.sh'],
+  } as const satisfies Record<SupportedPlatform, readonly [string, string]>;
+  const [extension, visible] = suffixes[platform];
+
+  const paths = (suffix: string) => {
+    const path = (action: string) => localPath(resolveResource(`scripts/logseq-ai-${action}${suffix}`), platform);
+    const start = path('start');
+    const setup = path('setup');
+    const uninstall = path('uninstall');
+    return start && setup && uninstall ? { start, setup, uninstall } : null;
+  };
+
+  const primary = paths(extension);
+  const terminal = paths(visible);
   const resultFile = localPath(resolveResource(SETUP_RESULT_FILE), platform);
-  return setup && uninstall && resultFile ? { setup, uninstall, resultFile } : null;
+  return primary && terminal && resultFile ? { ...primary, terminal, resultFile } : null;
 }
 
 function serviceFiles(resolveResource: ResourceResolver, platform: SupportedPlatform): BridgeServiceFiles | null {
@@ -191,10 +190,14 @@ export function bridgeSetupCommands(
   }
 
   const files = SCRIPT_BY_PLATFORM[platform];
+  const startPath = localPath(
+    resolveResource(platform === 'windows' ? 'scripts/start-session.ps1' : 'scripts/start-session.sh'),
+    platform,
+  );
   const installPath = localPath(resolveResource(`scripts/${files.install}`), platform);
   const uninstallPath = localPath(resolveResource(`scripts/${files.uninstall}`), platform);
 
-  if (!installPath || !uninstallPath) {
+  if (!startPath || !installPath || !uninstallPath) {
     return {
       platform,
       terminal: platform === 'windows' ? 'PowerShell' : 'Terminal',
@@ -207,6 +210,7 @@ export function bridgeSetupCommands(
   return {
     platform,
     terminal: platform === 'windows' ? 'PowerShell' : 'Terminal',
+    start: commandFor(startPath, platform),
     install: commandFor(installPath, platform),
     uninstall: commandFor(uninstallPath, platform),
     ...oneClickExtras(resolveResource, platform),

@@ -2,7 +2,7 @@ import { BRIDGE_VERSION, isOlderVersion } from '../../../core/src/contracts/brid
 
 export const BRIDGE_UPDATE_MESSAGE = {
   withButtons:
-    'Logseq AI was updated, but the old Bridge is still running. Open the plugin settings and press Reinstall under Bridge service.',
+    'Logseq AI was updated, but the old Bridge is still running. Open Bridge service in settings and choose Restart or Reinstall when your work finishes.',
   withCommands:
     'Logseq AI was updated, but the old Bridge is still running. In the Logseq AI panel, open Engine and select Reinstall under Bridge service.',
 } as const;
