@@ -81,6 +81,8 @@ export class FakeOllama {
         res.writeHead(200, { 'content-type': 'application/x-ndjson' });
         if (this.hang) return void res.write(`${JSON.stringify({ message: { content: 'Working' } })}\n`);
         const r = this.script[Math.min(this.chats.length - 1, this.script.length - 1)] ?? { content: '' };
+        if (this.chats.at(-1)?.stream === false)
+          return void res.end(JSON.stringify({ done: true, message: { content: r.content, tool_calls: r.toolCalls } }));
         const line = (o: unknown): void => void res.write(`${JSON.stringify(o)}\n`);
         for (const thinking of r.thinkingChunks ?? (r.thinking ? [r.thinking] : [])) {
           line({ message: { role: 'assistant', content: '', thinking } });

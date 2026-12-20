@@ -1,7 +1,7 @@
 import { access, mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { readRecord, readText } from '../../../../core/src/shared/field-readers.ts';
+import { readList, readRecord, readText } from '../../../../core/src/shared/field-readers.ts';
 import { CliTurnProcess } from '../cli-turn-process.ts';
 import type { CliTurnOptions } from '../cli-turn-process.ts';
 import { isSessionId } from '../provider-utils.ts';
@@ -39,6 +39,8 @@ type Emit = (event: CodexEvent) => void;
 type Fields = Record<string, unknown>;
 const CAMEL_CASE = /[A-Z]/gu;
 const MISSING_THREAD = /no rollout found|thread not found/i;
+const MODEL_LIST_REQUEST = 0;
+const THREAD_REQUEST = 2;
 const TURN_REQUEST = 3;
 const RUNNING = TURN_REQUEST + 1;
 const initialize = {
@@ -208,33 +210,49 @@ export class AppServerTurn extends CliTurnProcess {
     if (msg.id !== this.#expected || !msg.result) return this.#failed(msg);
 
     const result = readRecord(msg.result);
-    const id = ++this.#expected;
     if (msg.id === 1) {
       this.send({ method: 'initialized' });
-      const threadId = this.#args.resumeSessionId;
-      this.send({
-        id,
-        method: threadId ? 'thread/resume' : 'thread/start',
-        params: {
-          threadId,
-          cwd: this.#cwd,
-          permissions: 'logseq',
-          approvalPolicy: 'never',
-          model: this.#args.model === 'default' ? undefined : this.#args.model,
-        },
-      });
-    } else if (msg.id === 2) {
-      this.#startTurn(result, id, emit);
+      if (this.#args.resetModel) {
+        this.#expected = MODEL_LIST_REQUEST;
+        this.send({ id: MODEL_LIST_REQUEST, method: 'model/list', params: {} });
+      } else this.#openThread(this.#args.model);
+    } else if (msg.id === MODEL_LIST_REQUEST) {
+      const model = automaticModel(result);
+      if (!model) return this.stop('Codex could not identify its automatic model');
+
+      this.#openThread(model);
+    } else if (msg.id === THREAD_REQUEST) {
+      this.#expected = TURN_REQUEST;
+      this.#startTurn(result, TURN_REQUEST, emit);
     } else if (msg.id === TURN_REQUEST) {
       this.#turn = readText(readRecord(result.turn).id);
-      if (!this.#turn) this.stop('Missing Codex turn ID');
+      if (!this.#turn) return this.stop('Missing Codex turn ID');
+
+      this.#expected = RUNNING;
+      emit({ type: 'turn.started' });
     } else this.stop('Unexpected Codex response');
+  }
+
+  #openThread(model: string) {
+    const threadId = this.#args.resumeSessionId;
+    this.#expected = THREAD_REQUEST;
+    this.send({
+      id: THREAD_REQUEST,
+      method: threadId ? 'thread/resume' : 'thread/start',
+      params: {
+        threadId,
+        cwd: this.#cwd,
+        permissions: 'logseq',
+        approvalPolicy: 'never',
+        model: model === 'default' ? undefined : model,
+      },
+    });
   }
 
   #failed(msg: Fields) {
     this.resumeFailed =
-      msg.id === 2 &&
-      this.#expected === 2 &&
+      msg.id === THREAD_REQUEST &&
+      this.#expected === THREAD_REQUEST &&
       !!this.#args.resumeSessionId &&
       MISSING_THREAD.test(String(readRecord(msg.error).message));
 
@@ -272,6 +290,13 @@ export class AppServerTurn extends CliTurnProcess {
       },
     });
   }
+}
+
+function automaticModel(result: Fields) {
+  const automatic = readList(result.data)
+    .map(readRecord)
+    .find((entry) => entry.isDefault === true);
+  return readText(automatic?.model) ?? readText(automatic?.id);
 }
 
 function verifiedProfile(result: Fields) {

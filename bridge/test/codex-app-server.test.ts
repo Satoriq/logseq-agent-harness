@@ -17,7 +17,10 @@ if(process.argv.includes('private message'))process.exit(1);
 createInterface({input:process.stdin}).on('line',line=>{
  const {id,method,params}=JSON.parse(line);
  if(method==='initialize')send({id,result:{}});
- if(method==='thread/start')send({id,result:{thread:{id:threadId},approvalPolicy:'never',instructionSources:[],activePermissionProfile:{id:'logseq'},sandbox:{type:'readOnly',networkAccess:mode==='unsafe'}}});
+ if(method==='model/list')send({id,result:{data:[{model:'other'},{model:'automatic',isDefault:true}]}});
+ if(method==='thread/resume'&&(params.threadId!==threadId||params.model!=='automatic'||params.permissions!=='logseq'||params.approvalPolicy!=='never'))process.exit(1);
+ if(method==='thread/start'&&mode==='resume')process.exit(1);
+ if(method==='thread/start'||method==='thread/resume')send({id,result:{thread:{id:threadId},approvalPolicy:'never',instructionSources:[],activePermissionProfile:{id:'logseq'},sandbox:{type:'readOnly',networkAccess:mode==='unsafe'}}});
  if(method==='turn/start'){
    if(params.input[0].text!=='private message')process.exit(1);
    send({id,result:{turn:{id:turnId}}});
@@ -48,7 +51,7 @@ test(
       assert.deepEqual((await readdir(home)).sort(), ['auth.json', 'sessions']);
       const binaryPath = join(root, 'server.cjs');
       await writeFile(binaryPath, fake, { mode: 0o700 });
-      for (const mode of ['ok', 'unsafe', 'blocked', 'foreign']) {
+      for (const mode of ['ok', 'resume', 'unsafe', 'blocked', 'foreign']) {
         const server: AppServerTurn = new AppServerTurn(
           {
             binaryPath,
@@ -63,6 +66,7 @@ test(
             bridgeUrl: 'http://127.0.0.1',
             allowedTools: ['read'],
             model: 'default',
+            ...(mode === 'resume' ? { resumeSessionId: 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa', resetModel: true } : {}),
             effort: 'auto',
             web: false,
             systemPromptFile: 'test',
@@ -74,16 +78,16 @@ test(
           events.push(event);
           if (event.type === 'item.updated' && !accepted) accepted = server.steer('short');
         });
-        if (mode === 'ok') {
+        if (mode === 'ok' || mode === 'resume') {
           assert.equal(server.failure, null);
           assert.equal(await accepted, true);
           assert.deepEqual(
             events.map((e) => e.item?.text ?? e.type),
-            ['thread.started', 'first', 'first second', 'turn.completed'],
+            ['thread.started', 'turn.started', 'first', 'first second', 'turn.completed'],
           );
         } else {
           assert.match(server.failure ?? '', /privacy profile|unsupported action|Unapproved/);
-          assert.equal(events.length, mode === 'unsafe' ? 0 : 1);
+          assert.equal(events.length, mode === 'unsafe' ? 0 : 2);
         }
       }
     } finally {

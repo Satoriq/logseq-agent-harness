@@ -108,10 +108,10 @@ function parseEvent(line: string): ClaudeEvent | null {
 /** One question and its answer: no chat, no notes, no tools and no session kept. */
 export async function consultClaude(
   program: ClaudeProgram,
-  { model, question, signal }: ConsultRequest,
+  { model, question, signal, systemPrompt }: ConsultRequest,
 ): Promise<string> {
   const run = new ToollessClaude(program, {
-    commandArguments: consultArgs({ model, restricted: program.restricted }),
+    commandArguments: consultArgs({ model, systemPrompt, restricted: program.restricted }),
     input: question,
     signal,
   });

@@ -20,12 +20,12 @@ function turn(apiToolRounds = 0) {
 }
 test('CLI budgets respect the reported window, lower overrides and room for conversation', () => {
   const request = { ...turn(), contextWindowTokens: 1_000_000 };
-  assert.equal(cliBudget(request, 'claude', false).attachedChars, 750_000);
+  assert.equal(cliBudget(request).attachedChars, 750_000);
   request.limits.cliWindowTokens = 100_000;
-  assert.equal(cliBudget(request, 'claude', false).memoryChars, 15_000);
+  assert.equal(cliBudget(request).memoryChars, 15_000);
   assert.equal(toolBudget({ ...request, provider: { id: 'codex' } }), 15_000);
   request.contextWindowTokens = 50_000;
-  assert.equal(cliBudget(request, 'codex', false).memoryChars, 7500);
+  assert.equal(cliBudget(request).memoryChars, 7500);
   assert.throws(() => readWorkLimits({ attachedPercent: 95, memoryPercent: 5 }));
   assert.throws(() => readWorkLimits({ retryAttempts: -1 }));
 });

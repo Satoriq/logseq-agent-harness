@@ -34,7 +34,18 @@ export function isSessionId(value: string | undefined): value is string {
 }
 
 /** Where the messages start that a provider's saved session hasn't seen: after its own last reply. */
-export function firstUnseenIndex(conversationMessages: readonly StoredMessage[], providerId: string): number {
+export function firstUnseenIndex(
+  conversationMessages: readonly StoredMessage[],
+  providerId: string,
+  turnId?: string,
+): number {
+  if (turnId) {
+    // A stopped turn may have no assistant message. Include any steering sent during it.
+    const accepted = conversationMessages.slice(0, -1).findLastIndex((message) => message.meta?.turnId === turnId);
+    if (accepted >= 0) return accepted + 1;
+  }
+
+  // Claude and older Codex sessions have no saved turn ID.
   const lastReplyIndex = conversationMessages
     .slice(0, -1)
     .findLastIndex((message) => message.role === 'assistant' && message.meta?.provider === providerId);

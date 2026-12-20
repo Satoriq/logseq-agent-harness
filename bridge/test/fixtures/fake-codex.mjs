@@ -62,6 +62,10 @@ if (argv[0] === 'delete') {
 }
 const resumeAt = argv.indexOf('resume');
 const resumedId = resumeAt === -1 ? undefined : argv[resumeAt + 1];
+if (resumedId && sessionFolder && existsSync(join(process.env.CODEX_HOME, 'resume-busy'))) {
+  process.stderr.write('Error: thread/resume: thread/resume failed: database busy\n');
+  process.exit(1);
+}
 if (resumedId && sessionFolder && !existsSync(sessionPath(resumedId))) {
   process.stderr.write(`Error: thread/resume: thread/resume failed: no rollout found for thread id ${resumedId}\n`);
   process.exit(1);

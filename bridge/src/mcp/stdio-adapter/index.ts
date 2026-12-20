@@ -15,6 +15,24 @@ export const BRIDGE_DOWN =
   "The Logseq AI bridge isn't running. Start it with: node bin/logseq-ai-bridge.ts agent restart";
 export const NOT_CONNECTED = 'This app has no valid Logseq AI token. Run: node bin/logseq-ai-bridge.ts connect <app>';
 
+const PING_MS = 60_000;
+const PING_TIMEOUT_MS = 5_000;
+
+/** An open stdio connection can outlive the last Logseq window. No output goes to the client. */
+async function keepSessionAlive(options: StdioOptions): Promise<void> {
+  const token = await options.token();
+  if (!token) return;
+
+  const response = await fetch(`http://127.0.0.1:${options.port}/mcp`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 'session', method: 'ping' }),
+    signal: AbortSignal.timeout(PING_TIMEOUT_MS),
+    redirect: 'error',
+  });
+  await response.body?.cancel();
+}
+
 /** node:http rather than fetch: fetch gives up on a response after 5 minutes. */
 function postToBridge(port: number, token: string, body: string): Promise<StdioAnswer> {
   return new Promise((resolve, reject) => {
@@ -93,11 +111,17 @@ export async function runStdio(options: StdioOptions): Promise<void> {
   // Requests run side by side, so a slow tool call doesn't hold up a ping.
   const pending = new Set<Promise<void>>();
 
-  for await (const line of createInterface({ input: options.input, crlfDelay: Infinity })) {
-    if (line.trim() === '') continue;
+  const heartbeat = setInterval(() => void keepSessionAlive(options).catch(() => undefined), PING_MS).unref();
 
-    const pendingRequest: Promise<void> = forward(line).finally(() => pending.delete(pendingRequest));
-    pending.add(pendingRequest);
+  try {
+    for await (const line of createInterface({ input: options.input, crlfDelay: Infinity })) {
+      if (line.trim() === '') continue;
+
+      const pendingRequest: Promise<void> = forward(line).finally(() => pending.delete(pendingRequest));
+      pending.add(pendingRequest);
+    }
+  } finally {
+    clearInterval(heartbeat);
   }
 
   await Promise.all(pending);

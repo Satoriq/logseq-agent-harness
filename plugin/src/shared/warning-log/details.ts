@@ -18,7 +18,8 @@ export type WarningContext = {
     | 'plan'
     | 'gpu'
     | 'index'
-    | 'local-chat';
+    | 'local-chat'
+    | 'popout';
   provider?: string;
   catalogProviders?: string[];
   model?: string;

@@ -127,7 +127,10 @@ export class ApiProvider implements Provider {
     return models;
   }
 
-  async consult({ model, question, signal, limits, notice }: ConsultRequest): Promise<string> {
+  async consult(request: ConsultRequest) {
+    return this.complete(request);
+  }
+  async complete({ model, question, signal, limits, notice, systemPrompt }: ConsultRequest): Promise<string> {
     const { preset, secrets } = this.#dependencies;
     const apiKey = await secrets.get(preset.key);
     if (!apiKey) throw new Error(`No API key for ${preset.label}.`);
@@ -138,7 +141,7 @@ export class ApiProvider implements Provider {
       effort: 'auto',
       retries: limits?.retryAttempts,
       onRetry: notice,
-      system: CONSULT_PROMPT,
+      system: systemPrompt ?? CONSULT_PROMPT,
       messages: [{ role: 'user', text: question }],
       tools: [],
       signal: signal ?? new AbortController().signal,

@@ -138,3 +138,14 @@
 #lsai-panel .lsai-step.lsai-fail .lsai-step-icon {
   color: var(--lsai-bad);
 }
+
+/* Folding a receipt must never hide a decision that still needs an answer. */
+#lsai-panel .lsai-run:not(.lsai-run-open, .lsai-streaming) > .lsai-slot:not(:has(.lsai-card:not(.lsai-done))) {
+  display: none;
+}
+#lsai-panel .lsai-run-header .lsai-run-head {
+  min-width: 0;
+}
+#lsai-panel .lsai-run-header .lsai-run-head:enabled > svg {
+  display: block;
+}

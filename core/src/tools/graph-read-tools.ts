@@ -1,5 +1,12 @@
 import type { ToolDef } from '../contracts/tool.ts';
-import { listNodesTool, listPagesTool, listTagsTool, listTasksTool, searchTagsTool } from './graph-listing-tools.ts';
+import {
+  listNodesTool,
+  listPagesTool,
+  listTagsTool,
+  listTasksTool,
+  searchTagsTool,
+  yesterdayBlocksTool,
+} from './graph-listing-tools.ts';
 import { outlineTools } from './graph-outline-tools.ts';
 import { findByPropertyTool, listPropertiesTool, searchPropertiesTool } from './graph-property-tools.ts';
 import type { ReadToolDeps } from './graph-read-contracts.ts';
@@ -22,6 +29,7 @@ export { tagSuffix, valueText } from './graph-read-rendering.ts';
 export function readTools(dependencies: ReadToolDeps): ToolDef[] {
   return [
     ...outlineTools(dependencies),
+    yesterdayBlocksTool(dependencies),
     listTasksTool(dependencies),
     listPagesTool(dependencies),
     listTagsTool(dependencies),
