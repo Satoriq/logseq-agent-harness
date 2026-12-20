@@ -1,6 +1,6 @@
 # AI chats memory, background memory suggestions, and memory compacting
 
-Plan from 2026-12-16. Nothing here is built yet. The research behind it is in
+Plan from 2026-12-16. Implemented together in Bridge 0.28.140 and panel 0.30.184. See the manual test checklist in [TESTING.md](TESTING.md). The research behind it is in
 [`MEMORY-RESEARCH.md`](MEMORY-RESEARCH.md).
 
 ## Context
