@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { copyText } from '../src/shared/dom/clipboard.ts';
+import { copyText, copyTextFromFocused } from '../src/shared/dom/clipboard.ts';
 import { isNode } from '../src/shared/dom/element.ts';
 import { STATE_CLASS } from '../src/shared/dom/state-classes.ts';
 import { statusLineClassName } from '../src/shared/dom/status-line.ts';
@@ -32,6 +32,28 @@ test('copying text reports whether the clipboard accepted it', async () => {
   });
   assert.equal(await copyText(refusing, 'npm test'), false);
   assert.equal(await copyText(documentWithClipboard(undefined), 'npm test'), false);
+});
+
+test('copying goes through the focused document, since the clipboard refuses one in the background', async () => {
+  const written: string[] = [];
+  const page = (name: string, isFocused: boolean): Document =>
+    ({
+      hasFocus: () => isFocused,
+      defaultView: {
+        navigator: {
+          clipboard: {
+            writeText: async (text: string) => {
+              written.push(`${name}: ${text}`);
+            },
+          },
+        },
+      },
+    }) as unknown as Document;
+
+  assert.equal(await copyTextFromFocused([page('popout', false), page('logseq', true)], 'npm test'), true);
+  assert.equal(await copyTextFromFocused([page('popout', false), page('logseq', false)], 'npm run build'), true);
+  assert.equal(await copyTextFromFocused([], 'npm test'), false);
+  assert.deepEqual(written, ['logseq: npm test', 'popout: npm run build']);
 });
 
 test('a node from another window counts as a node, so outside clicks on the Logseq page are recognized', () => {

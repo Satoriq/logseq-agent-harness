@@ -1,3 +1,6 @@
+import { applyActivityDefault } from '../../chat/chat-view/activity-disclosure.ts';
+import { FloatingPanel } from '../../panel/floating-panel/index.ts';
+import { FLOAT_CLASS } from '../../panel/floating-panel/floating-panel-constants.ts';
 import { classNames } from '../../shared/dom/class-names.ts';
 import { Component } from '../../shared/dom/component.ts';
 import { createElement, DOM_ATTRIBUTE } from '../../shared/dom/element.ts';
@@ -51,6 +54,7 @@ class PanelMount extends Component implements Mount {
   readonly #observer: MutationObserver;
   #side: PanelMountOptions['side'];
   #size: number;
+  readonly floating: FloatingPanel;
   #visible = true;
   #scheduled = false;
 
@@ -64,6 +68,14 @@ class PanelMount extends Component implements Mount {
     this.#handle = elements.handle;
     this.#side = options.side;
     this.#size = options.size;
+    this.floating = new FloatingPanel({
+      root: this.root,
+      view: this.#window,
+      signal: this.signal,
+      saved: options.savedFloat,
+      save: options.saveFloat,
+      onToggle: () => this.#applyLayout(),
+    });
     this.#observer = new MutationObserver(() => this.#schedulePlacement());
     this.#handle.addEventListener('pointerdown', (event) => this.#startResize(event), { signal: this.signal });
   }
@@ -95,7 +107,7 @@ class PanelMount extends Component implements Mount {
   #placeRoot(): void {
     const container = this.#document.querySelector(PANEL_MOUNT_SELECTOR.container);
 
-    if (isSidePanel(this.#side)) {
+    if (!this.floating.state.enabled && isSidePanel(this.#side)) {
       if (container && this.root.parentElement !== container) container.appendChild(this.root);
       if (!container && this.root.parentElement !== this.#document.body) this.#document.body.appendChild(this.root);
     } else if (this.root.parentElement !== this.#document.body) {
@@ -104,10 +116,17 @@ class PanelMount extends Component implements Mount {
   }
 
   #applyLayout(): void {
-    this.root.className = classNames(panelSideClass(this.#side), { [PANEL_MOUNT_CLASS.hidden]: !this.#visible });
+    this.root.className = classNames(this.floating.state.enabled ? FLOAT_CLASS.panel : panelSideClass(this.#side), {
+      [PANEL_MOUNT_CLASS.hidden]: !this.#visible,
+    });
+    this.floating.layout();
+    applyActivityDefault(this.root, this.floating.state.enabled, this.#options.activityDefaults?.() ?? {});
     this.#applySize();
     // Lets our CSS move Logseq's bottom-right help button out from under the panel.
-    this.#html.classList.toggle(PANEL_MOUNT_CLASS.openRight, this.#visible && this.#side === 'right');
+    this.#html.classList.toggle(
+      PANEL_MOUNT_CLASS.openRight,
+      this.#visible && !this.floating.state.enabled && this.#side === 'right',
+    );
     this.#placeRoot();
   }
 
@@ -124,14 +143,8 @@ class PanelMount extends Component implements Mount {
     this.#window.requestAnimationFrame(() => {
       this.#scheduled = false;
 
-      if (!this.root.isConnected || (isSidePanel(this.#side) && this.root.parentElement !== this.#findContainer())) {
-        this.#placeRoot();
-      }
+      if (!this.signal.aborted) this.#placeRoot();
     });
-  }
-
-  #findContainer(): Element | null {
-    return this.#document.querySelector(PANEL_MOUNT_SELECTOR.container);
   }
 
   #startResize(event: PointerEvent): void {

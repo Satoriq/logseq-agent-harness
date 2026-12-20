@@ -39,3 +39,13 @@ test('an anchored overlay height reserves matching clearance above and below its
     338,
   );
 });
+
+test('a height-limited picker stays above a bottom control despite subpixel rounding', () => {
+  const anchorBounds = { top: 450.6, bottom: 476, left: 120, width: 90 };
+  const position = anchoredOverlayPosition({
+    hostBounds: HOST_BOUNDS,
+    anchorBounds,
+    overlaySize: { width: 200, height: 339 },
+  });
+  assert.equal(position.top, 6);
+});

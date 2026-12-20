@@ -20,8 +20,11 @@ export type AnchoredOverlayHeightOptions = {
 export function anchoredOverlayPosition(options: AnchoredOverlayPositionOptions): { top: number; left: number } {
   const { hostBounds, anchorBounds, overlaySize, gapPx = DEFAULT_ANCHORED_OVERLAY_GAP_PX } = options;
   const spaceAbove = anchorBounds.top - hostBounds.top - overlaySize.height - gapPx;
+  const below = anchorBounds.bottom - hostBounds.top + gapPx;
+  // A rounded offsetHeight can exceed the available space by a fraction of a pixel.
+  const fitsBelow = below + overlaySize.height + gapPx <= hostBounds.bottom - hostBounds.top;
   return {
-    top: spaceAbove >= gapPx ? spaceAbove : anchorBounds.bottom - hostBounds.top + gapPx,
+    top: spaceAbove >= gapPx || !fitsBelow ? Math.max(gapPx, spaceAbove) : below,
     left: Math.max(gapPx, Math.min(anchorBounds.left - hostBounds.left, hostBounds.width - overlaySize.width - gapPx)),
   };
 }
