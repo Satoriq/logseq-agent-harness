@@ -26,6 +26,7 @@ export type CodexEventOptions = {
   allowedToolNames: readonly string[];
   /** The session this turn runs in, named before any work starts. */
   sessionStarted: (sessionId: string) => void;
+  turnStarted: (sessionId: string) => void;
   /** Records the first reason the turn failed. */
   fail: (reason: string) => void;
   /** Ends the turn at once: Codex did something this bridge never allows. */
@@ -69,7 +70,12 @@ export class CodexEventReader {
   readonly #failedEvent = (event: CodexEvent): void => this.#options.fail(`codex: ${errorText(event)}`);
 
   readonly #handlers = new Map<unknown, (event: CodexEvent) => void>([
-    ['turn.started', () => {}],
+    [
+      'turn.started',
+      () => {
+        if (this.sessionId) this.#options.turnStarted(this.sessionId);
+      },
+    ],
     ['item.started', this.#itemEvent],
     ['item.updated', this.#itemEvent],
     ['item.completed', this.#itemEvent],
@@ -213,7 +219,7 @@ export class CodexEventReader {
     const id = readText(item.id);
     const name = readText(item.tool);
 
-    if (!id || !name || (request.mode === 'worker' && name !== 'tool_search')) {
+    if (!id || !name || (request.mode && name !== 'tool_search')) {
       return this.#policy.report('prohibited', 'tool', 'Codex requested an unavailable chat tool');
     }
 
@@ -267,7 +273,7 @@ export class CodexEventReader {
     const { request } = this.#options;
     const id = readText(item.id);
 
-    if (request.mode === 'worker') {
+    if (request.mode) {
       return this.#policy.report('prohibited', 'image', 'Codex image generation unavailable for this turn');
     }
 

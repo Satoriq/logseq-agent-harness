@@ -1,4 +1,11 @@
+import * as nodeFileSystem from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { environmentValue } from './process-environment.ts';
+
+type FileSystem = typeof nodeFileSystem;
+
+/** Electron's copy of `fs` without its archive support. */
+const ELECTRON_PLAIN_FS = 'original-fs';
 
 /**
  * Logseq's own program can run the Bridge, so nobody has to install Node: Electron acts as plain Node while
@@ -27,4 +34,17 @@ export function runtimeProgram(
 /** The variable has done its work once the Bridge runs. Other Electron apps it starts must not inherit it. */
 export function forgetRunAsNode(environment: NodeJS.ProcessEnv = process.env): void {
   Reflect.deleteProperty(environment, RUN_AS_NODE_VARIABLE);
+}
+
+/**
+ * File calls that treat `.asar` archives as the files they are. On Logseq's runtime, Node's `fs` opens every
+ * `.asar` as a folder, so deleting, copying or moving an Electron app fails (EISDIR, ENOTEMPTY). Verified on
+ * Logseq's Electron 42: `original-fs` is there in run-as-node mode and deletes such a tree.
+ */
+export function archiveSafeFileSystem(versions: NodeJS.ProcessVersions = process.versions): FileSystem {
+  if (versions.electron === undefined) return nodeFileSystem;
+
+  const plain = createRequire(import.meta.url)(ELECTRON_PLAIN_FS) as { promises: FileSystem };
+
+  return plain.promises;
 }

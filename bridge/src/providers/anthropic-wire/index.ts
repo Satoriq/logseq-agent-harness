@@ -32,7 +32,7 @@ export const anthropicMessagesAdapter: ApiProtocolAdapter = (requestOptions) => 
 
 // Messages requires max_tokens. Use the model's own maximum for every step in this turn.
 async function modelOutputTokens({ url, model, key, signal }: ApiRequestOptions): Promise<number> {
-  const endpoint = new URL('models/' + encodeURIComponent(model), url);
+  const endpoint = new URL(`models/${encodeURIComponent(model)}`, url);
   const response = await fetch(endpoint, {
     headers: { 'x-api-key': key, 'anthropic-version': VERSION },
     signal,
@@ -42,6 +42,7 @@ async function modelOutputTokens({ url, model, key, signal }: ApiRequestOptions)
 
   const info = (await response.json()) as { max_tokens?: unknown };
   const tokens = info?.max_tokens;
+
   if (typeof tokens !== 'number' || !Number.isSafeInteger(tokens) || tokens <= 0) {
     throw new Error(`Anthropic returned no valid output maximum for ${model}.`);
   }

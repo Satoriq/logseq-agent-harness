@@ -153,19 +153,21 @@ export class ClaudeEventReader {
         return this.#policy.report('unknown_executable', 'tool', 'Unsupported Claude subagent tool block');
       }
 
-      if (block.type === 'tool_use' && !readText(block.name)?.trim()) {
-        this.#policy.report('malformed', 'agent', 'Missing delegated tool name');
-        continue;
-      }
-
-      if (block.type === 'tool_use' && !allowed.includes(readText(block.name) ?? '')) {
-        return this.#policy.report(
-          'prohibited',
-          'agent',
-          'Claude subagent requested a tool outside this turn’s permissions',
-        );
-      }
+      if (block.type === 'tool_use' && !this.#checkDelegatedTool(readText(block.name) ?? '', allowed)) return;
     }
+  }
+
+  /** False when the subagent asked for a tool it must not have, which ends the check. */
+  #checkDelegatedTool(name: string, allowed: readonly string[]): boolean {
+    if (name.trim() === '') {
+      this.#policy.report('malformed', 'agent', 'Missing delegated tool name');
+      return true;
+    }
+
+    if (allowed.includes(name)) return true;
+
+    this.#policy.report('prohibited', 'agent', 'Claude subagent requested a tool outside this turn’s permissions');
+    return false;
   }
 
   #receiveSystem(event: ClaudeEvent): void {

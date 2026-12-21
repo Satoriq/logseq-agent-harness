@@ -3,7 +3,9 @@ import { CLAUDE_BLOCKED_TOOLS, deniedCapability } from '../../../../core/src/con
 import { anthropicBlock } from '../anthropic-block.ts';
 import type { ImageAttachment, PdfAttachment } from '../../chats/chat-store/index.ts';
 import { CONSULT_PROMPT } from '../consultation-prompt.ts';
+import { MCP_SERVER_NAME } from '../../mcp/mcp-endpoint/index.ts';
 import type { ClaudeArgsOptions } from './types.ts';
+import { WEB_PAGE_PERMISSION, WEB_PAGE_TOOL } from './web-page-review-constants.ts';
 
 export const DELEGATE = 'logseq-assistant';
 
@@ -26,23 +28,33 @@ function delegateDefinition(allowed: string[]): string {
 }
 
 // Explicit built-ins only. ToolSearch can load deferred definitions, never grant permissions.
-export const DISCOVERY = { ToolSearch: 'Find available tools', WaitForMcpServers: 'Wait for Logseq tools' };
-const TASKS = {
-  TaskStop: 'Stop background task',
-  TaskCreate: 'Create session task',
-  TaskGet: 'Check session task',
-  TaskList: 'List session tasks',
-  TaskUpdate: 'Update session task',
-  TodoWrite: 'Update session checklist',
-};
-const MESSAGING = { SendMessage: 'Message agent', ListAgents: 'List available agents' };
-export const HELPER_LABELS = new Map(
-  Object.entries({ ...DISCOVERY, ...TASKS, ...MESSAGING, WebFetch: 'Fetch web page' }),
-);
-export function claudeHelpers(worker: boolean, subagents: boolean): string[] {
-  return worker
-    ? Object.keys(DISCOVERY)
-    : [...Object.keys(DISCOVERY), ...Object.keys(TASKS), ...(subagents ? Object.keys(MESSAGING) : [])];
+type HelperLabels = readonly (readonly [name: string, label: string])[];
+const DISCOVERY: HelperLabels = [
+  ['ToolSearch', 'Find available tools'],
+  ['WaitForMcpServers', 'Wait for Logseq tools'],
+];
+const TASKS: HelperLabels = [
+  ['TaskStop', 'Stop background task'],
+  ['TaskCreate', 'Create session task'],
+  ['TaskGet', 'Check session task'],
+  ['TaskList', 'List session tasks'],
+  ['TaskUpdate', 'Update session task'],
+  ['TodoWrite', 'Update session checklist'],
+];
+const MESSAGING: HelperLabels = [
+  ['SendMessage', 'Message agent'],
+  ['ListAgents', 'List available agents'],
+];
+export const HELPER_LABELS = new Map([
+  ...DISCOVERY,
+  ...TASKS,
+  ...MESSAGING,
+  [WEB_PAGE_TOOL, 'Fetch web page'] as const,
+]);
+
+export function claudeHelpers(isLimited: boolean, subagents: boolean): string[] {
+  const offered = isLimited ? DISCOVERY : [...DISCOVERY, ...TASKS, ...(subagents ? MESSAGING : [])];
+  return offered.map(([name]) => name);
 }
 
 export const WEB_TOOL = 'WebSearch';
@@ -53,6 +65,7 @@ const FAST_MODEL = 'opus';
 /** The exact argv (no shell). Exported for tests and for `docs`. */
 export function claudeArgs(options: ClaudeArgsOptions): string[] {
   if (options.allowedTools.some(deniedCapability)) throw new Error('Restricted tool in Claude launch configuration');
+
   return [
     '-p',
     '--verbose',
@@ -76,12 +89,7 @@ export function claudeArgs(options: ClaudeArgsOptions): string[] {
     '--strict-mcp-config',
     '--mcp-config',
     options.mcpConfigPath,
-    '--allowedTools',
-    options.allowedTools.map((name) => (name === 'Agent' ? `Agent(${DELEGATE})` : name)).join(','),
-    '--permission-mode',
-    'dontAsk',
-    '--permission-prompts',
-    'none',
+    ...permissionArguments(options.allowedTools),
     '--disable-slash-commands',
     '--system-prompt-file',
     options.systemPromptFile,
@@ -92,6 +100,27 @@ export function claudeArgs(options: ClaudeArgsOptions): string[] {
     options.model,
     ...chosenArguments(options),
     ...(options.resume ? ['--resume', options.sessionId] : ['--session-id', options.sessionId]),
+  ];
+}
+
+/**
+ * Nothing outside the list runs. Opening web pages is left off the list, so Claude Code asks the Bridge about
+ * each page (WebPageReview); the Bridge refuses anything else it is asked. Verified with claude 2.1.317.
+ */
+function permissionArguments(allowedTools: readonly string[]): string[] {
+  const approvedTools = allowedTools
+    .filter((name) => name !== WEB_PAGE_TOOL)
+    .map((name) => (name === 'Agent' ? `Agent(${DELEGATE})` : name));
+  const asksBridge = allowedTools.includes(WEB_PAGE_TOOL);
+  return [
+    '--allowedTools',
+    approvedTools.join(','),
+    '--permission-mode',
+    asksBridge ? 'manual' : 'dontAsk',
+    '--permission-prompts',
+    ...(asksBridge
+      ? ['host', '--permission-prompt-tool', `mcp__${MCP_SERVER_NAME}__${WEB_PAGE_PERMISSION.name}`]
+      : ['none']),
   ];
 }
 
@@ -162,7 +191,7 @@ export function claudeInput(userPrompt: string, media: readonly (ImageAttachment
 }
 
 /** One question, nothing else: no tools at all, no MCP servers, and no session kept. */
-export function consultArgs(options: { model: string; restricted: boolean }): string[] {
+export function consultArgs(options: { systemPrompt?: string; model: string; restricted: boolean }): string[] {
   return [
     '-p',
     '--verbose',
@@ -183,7 +212,7 @@ export function consultArgs(options: { model: string; restricted: boolean }): st
     '--disable-slash-commands',
     '--no-session-persistence',
     '--system-prompt',
-    CONSULT_PROMPT,
+    options.systemPrompt ?? CONSULT_PROMPT,
     '--model',
     options.model,
   ];

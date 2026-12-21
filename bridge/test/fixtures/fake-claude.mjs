@@ -239,6 +239,16 @@ if (prompt.includes('FAKE:addedit')) {
   ].map((uuid, i) => ({ uuid, content: `edited ${i}` }));
   text += ` edit=${JSON.stringify(await call('update_blocks', { edits }, 32))}`;
 }
+if (prompt.includes('FAKE:pages')) {
+  // Like the real CLI with --permission-prompt-tool: it asks before each page it wants to open.
+  const answers = [];
+  for (let page = 1; page <= 5; page += 1) {
+    const input = { url: `https://example.com/${page}`, prompt: 'read' };
+    const answer = await call('web_page_permission', { tool_name: 'WebFetch', input }, 40 + page);
+    answers.push(answer.startsWith('{') ? JSON.parse(answer).behavior : 'refused');
+  }
+  text += ` pages=${answers.join(',')}.`;
+}
 if (prompt.includes('FAKE:error')) {
   out({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'boom', session_id: session });
   process.exit(1);

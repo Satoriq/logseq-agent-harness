@@ -1,42 +1,89 @@
 import { randomUUID } from 'node:crypto';
+import { MS_PER_MINUTE, MS_PER_SECOND } from '../../../../core/src/shared/units.ts';
 import type { TurnRequest } from '../provider-types.ts';
+import {
+  BUSY_RETRY_MS,
+  CRON_DAY_FIELDS,
+  CRON_FIELDS,
+  CRON_SUNDAY,
+  MAX_CRON_CHARS,
+} from './chat-schedules-constants.ts';
 
-type RunScheduled = (
-  chatId: string,
-  sessionId: string,
-  prompt: string,
-  model: string,
-  effort: TurnRequest['effort'],
-) => Promise<boolean | 'busy'>;
+/** One prompt that is due, with the session it belongs to. */
+export type ScheduledPrompt = Pick<TurnRequest, 'chatId' | 'model' | 'effort'> & { sessionId: string; prompt: string };
+
+export type NewSchedule = {
+  sessionId: string;
+  prompt: string;
+  description: string;
+  /** Seconds from now, or a test for each minute. */
+  when: number | ((date: Date) => boolean);
+  repeat: boolean;
+};
+
+type RunScheduled = (scheduled: ScheduledPrompt) => Promise<boolean | 'busy'>;
 type Job = { chatId: string; sessionId: string; description: string; timer: NodeJS.Timeout };
+
+const FIELD_SEPARATOR = /\s+/;
+/** `*`, `5`, `1-5`, `*\/15` or `1-30/5`. */
+const CRON_PART = /^(\*|\d+)(?:-(\d+))?(?:\/(\d+))?$/;
+const ANY = '*';
+
+type FieldLimits = { min: number; max: number };
+type FieldPart = { start: number; end: number; step: number };
+
+/** The first and last value one part of a cron field covers, and the step between them. */
+function readPart(part: string, { min, max }: FieldLimits): FieldPart {
+  const [, first, last, every] = CRON_PART.exec(part) ?? [];
+  if (first === undefined || (first === ANY && last !== undefined)) throw new Error('Invalid field');
+
+  const step = Number(every ?? 1);
+  if (first === ANY) return { start: min, end: max, step };
+
+  const start = Number(first);
+  return { start, end: Number(last ?? (every === undefined ? start : max)), step };
+}
+
+function requireInRange({ start, end, step }: FieldPart, { min, max }: FieldLimits): void {
+  const isInside = start >= min && start <= end && end <= max;
+  if (!isInside || step < 1 || step > max + 1) throw new Error('Invalid range');
+}
+
+function fieldValues(text: string, limits: FieldLimits): Set<number> {
+  const values = new Set<number>();
+
+  for (const part of text.split(',')) {
+    const range = readPart(part, limits);
+    requireInRange(range, limits);
+    const { start, end, step } = range;
+
+    for (let value = start; value <= end; value += step) {
+      values.add(limits.max === CRON_SUNDAY ? value % limits.max : value);
+    }
+  }
+
+  return values;
+}
 
 // Local wall-clock time. Support lists, ranges and steps without evaluating user code.
 export function cronMatcher(expression: string) {
-  const fields = expression.trim().split(/\s+/);
-  if (fields.length !== 5 || expression.length > 120) throw new Error('Invalid schedule');
-  const allowed = [59, 23, 31, 12, 7].map((max, i) => {
-    const min = i === 2 || i === 3 ? 1 : 0;
-    const values = new Set<number>();
-    for (const part of fields[i]!.split(',')) {
-      const m = /^(\*|\d+)(?:-(\d+))?(?:\/(\d+))?$/.exec(part);
-      if (!m || (m[1] === '*' && m[2])) throw new Error('Invalid field');
-      const start = m[1] === '*' ? min : Number(m[1]);
-      const end = m[2] ? Number(m[2]) : m[1] === '*' || m[3] ? max : start;
-      const step = Number(m[3] ?? 1);
-      if (start < min || end > max || end < start || step < 1 || step > max + 1) throw new Error('Invalid range');
-      for (let n = start; n <= end; n += step) values.add(i === 4 && n === 7 ? 0 : n);
-    }
-    return values;
-  });
-  return (date: Date) => {
-    const [minute, hour, day, month, weekday] = [
-      date.getMinutes(),
-      date.getHours(),
-      date.getDate(),
-      date.getMonth() + 1,
-      date.getDay(),
-    ].map((n, i) => allowed[i]!.has(n));
-    return !!(minute && hour && month && (fields[2] === '*' || fields[4] === '*' ? day && weekday : day || weekday));
+  const texts = expression.trim().split(FIELD_SEPARATOR);
+  if (texts.length !== CRON_FIELDS.length || expression.length > MAX_CRON_CHARS) throw new Error('Invalid schedule');
+
+  const fields = CRON_FIELDS.map((field, index) => ({
+    values: fieldValues(texts[index] ?? '', field),
+    read: field.read,
+    isDay: CRON_DAY_FIELDS.has(index),
+    isAny: texts[index] === ANY,
+  }));
+  const times = fields.filter((field) => !field.isDay);
+  const days = fields.filter((field) => field.isDay);
+  // Cron runs on either day when both are limited, and on the limited one otherwise.
+  const needsEveryDay = days.some((field) => field.isAny);
+
+  return (date: Date): boolean => {
+    const matches = ({ values, read }: (typeof fields)[number]) => values.has(read(date));
+    return times.every(matches) && (needsEveryDay ? days.every(matches) : days.some(matches));
   };
 }
 
@@ -45,6 +92,9 @@ export class ChatSchedules {
   readonly #run: RunScheduled;
   constructor(run: RunScheduled) {
     this.#run = run;
+  }
+  get size(): number {
+    return this.#jobs.size;
   }
   retain(keep: (id: string) => boolean) {
     for (const [id, job] of this.#jobs) if (!keep(job.chatId)) this.remove(job.chatId, job.sessionId, id);
@@ -61,32 +111,33 @@ export class ChatSchedules {
   remove(chatId: string, sessionId: string, id: string) {
     const job = this.#jobs.get(id);
     if (!job || job.chatId !== chatId || job.sessionId !== sessionId) return false;
+
     clearTimeout(job.timer);
     this.#jobs.delete(id);
     return true;
   }
-  add(
-    { chatId, model, effort }: TurnRequest,
-    sessionId: string,
-    prompt: string,
-    description: string,
-    when: number | ((date: Date) => boolean),
-    repeat: boolean,
-  ) {
+  add({ chatId, model, effort }: Pick<TurnRequest, 'chatId' | 'model' | 'effort'>, schedule: NewSchedule) {
+    const { sessionId, prompt, description, when, repeat } = schedule;
     const id = randomUUID();
-    const next = () => (typeof when === 'number' ? when * 1000 : 60000 - (Date.now() % 60000));
+    const untilDue = () =>
+      typeof when === 'number' ? when * MS_PER_SECOND : MS_PER_MINUTE - (Date.now() % MS_PER_MINUTE);
+    const startTimer = (delay: number) => setTimeout(() => void tick(), delay).unref();
     let pending = false;
-    const tick = async () => {
+
+    const tick = async (): Promise<void> => {
       const job = this.#jobs.get(id);
       if (!job) return;
+
       if (pending || typeof when === 'number' || when(new Date())) {
-        const keep = await this.#run(chatId, sessionId, prompt, model, effort).catch(() => false);
+        const keep = await this.#run({ chatId, sessionId, prompt, model, effort }).catch(() => false);
         pending = keep === 'busy';
         if (!keep || (!repeat && !pending)) this.#jobs.delete(id);
       }
-      if (this.#jobs.has(id)) job.timer = setTimeout(tick, pending ? 15000 : next()).unref();
+
+      if (this.#jobs.has(id)) job.timer = startTimer(pending ? BUSY_RETRY_MS : untilDue());
     };
-    this.#jobs.set(id, { chatId, sessionId, description, timer: setTimeout(tick, next()).unref() });
+
+    this.#jobs.set(id, { chatId, sessionId, description, timer: startTimer(untilDue()) });
     return id;
   }
 }

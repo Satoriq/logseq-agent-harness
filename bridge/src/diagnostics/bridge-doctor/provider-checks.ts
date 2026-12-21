@@ -2,6 +2,7 @@ import { selectedClaude } from '../../providers/claude-cli-provider/claude-sourc
 import { homedir } from 'node:os';
 import { Settings } from '../../configuration/bridge-settings/index.ts';
 import { chooseCodex, locateCodex } from '../../providers/codex-locator/index.ts';
+import type { CodexSource } from '../../providers/codex-locator/index.ts';
 import { checkFlags, isExecutable, runCommand } from './command-checks.ts';
 import type { DoctorContext } from './types.ts';
 
@@ -42,10 +43,12 @@ export async function checkClaude(context: DoctorContext): Promise<void> {
   const { recordCheck } = context;
   const picked = await diagnosticSettings(context).claudeSource();
   const claudeBin = await selectedClaude(context.config.claudeBin, picked).catch(() => null);
+
   if (!claudeBin) {
     recordCheck({ name: 'claude binary', ok: false, detail: 'Claude Desktop CLI unavailable' });
     return;
   }
+
   const isRunnable = await isExecutable(claudeBin);
   recordCheck({ name: 'claude binary', ok: isRunnable, detail: claudeBin });
   if (!isRunnable) return;
@@ -98,16 +101,18 @@ async function findCodex({
     configuredBin: config.codexBin,
   });
   const { path, source, extension } = chooseCodex(located, await settings.codexSource(), []);
-  const extensionLabel = `ChatGPT extension${extension?.version ? ` ${extension.version}` : ''}`;
-  return {
-    binaryPath: path,
-    sourceLabel:
-      source === 'extension'
-        ? extensionLabel
-        : source === 'cli'
-          ? 'configured CLI'
-          : (located[source]?.label ?? 'selected Codex'),
-  };
+  return { binaryPath: path, sourceLabel: codexSourceLabel(source, located, extension?.version) };
+}
+
+function codexSourceLabel(
+  source: CodexSource,
+  located: Awaited<ReturnType<typeof locateCodex>>,
+  extensionVersion: string | undefined,
+): string {
+  if (source === 'extension') return `ChatGPT extension${extensionVersion ? ` ${extensionVersion}` : ''}`;
+  if (source === 'cli') return 'configured CLI';
+
+  return located[source]?.label ?? 'selected Codex';
 }
 
 function diagnosticSettings({ config, paths }: Pick<DoctorContext, 'config' | 'paths'>) {

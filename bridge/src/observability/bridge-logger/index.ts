@@ -31,6 +31,7 @@ function emit(level: LogLevel, message: string, fields?: Record<string, unknown>
   if (level === 'warn' || level === 'error') {
     documentLog?.record(level === 'warn' ? 'WARN' : 'ERROR', diagnosticSummary(message, fields));
   }
+
   if (ORDER[level] < threshold()) return;
 
   const line = fields ? `${message} ${JSON.stringify(fields)}` : message;

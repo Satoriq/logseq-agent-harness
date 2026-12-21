@@ -116,22 +116,22 @@ test('graph failure timeline includes worker counts, attempts and process detail
       },
     },
   };
-  diagnostics.record('server list', result, 5000, 1, 17);
-  diagnostics.record(
-    'query',
-    {
+  const run = { timeoutMs: 5000, attempt: 1, elapsedMs: 17 };
+  diagnostics.record({ ...run, operation: 'server list', result });
+  diagnostics.record({
+    ...run,
+    operation: 'query',
+    attempt: 2,
+    result: {
       ...result,
       ok: false,
       exitCode: 1,
       stderr: 'timed out PRIVATE',
       json: { error: { code: 'PRIVATE', message: 'PRIVATE' } },
     },
-    5000,
-    2,
-    17,
-  );
-  diagnostics.record('upsert block', { ...result, json: null }, 5000, 1, 17);
-  diagnostics.record('server list', { ...result, json: { data: {} } }, 5000, 1, 17);
+  });
+  diagnostics.record({ ...run, operation: 'upsert block', result: { ...result, json: null } });
+  diagnostics.record({ ...run, operation: 'server list', result: { ...result, json: { data: {} } } });
   const guard = new GraphGuard({
     graph: 'PRIVATE-other',
     serverList: async () => result,

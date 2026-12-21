@@ -15,6 +15,7 @@ import { findProgram } from '../src/runtime/program-lookup.ts';
 const paths = dataPaths(defaultDataDir());
 const raw = await readFile(paths.config, 'utf8').catch((error) => {
   if (error.code === 'ENOENT') return '{}';
+
   throw error;
 });
 const config = mergeConfig(defaultConfig(), JSON.parse(raw));
@@ -32,6 +33,7 @@ const codex = chooseCodex(
 );
 const picked = chooseClaude(claude, await settings.claudeSource());
 const rows = [];
+
 for (const provider of ['Claude', 'Codex']) {
   const programs = provider === 'Claude' ? claude : codex;
   const selected = provider === 'Claude' ? picked : codex.source;
@@ -46,12 +48,15 @@ for (const provider of ['Claude', 'Codex']) {
           ['extension', codex.extension?.label ?? 'Editor extension', codex.extension?.path],
           ['cli', codexLabel, codex.cli?.path],
         ];
+
   for (const [id, source, path] of entries) {
     if (path && (await isSafeProgram(path))) rows.push({ provider, source, selected: selected === id, path });
   }
+
   for (const key of Object.keys(programs).filter(isExtraSource)) {
     const found = programs[key];
     if (found) rows.push({ provider, source: found.label, selected: selected === key, path: found.path });
   }
 }
+
 console.log(JSON.stringify(rows, null, 2));

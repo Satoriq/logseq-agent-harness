@@ -40,6 +40,8 @@ export function defaultProgram(
   );
 }
 
+const WINDOWS_APPS_FOLDER = /[\\/]WindowsApps[\\/]*$/iu;
+
 /**
  * The program's usual place, else the first one on PATH. Not on macOS, where both installers always use the
  * usual place. A path the user wrote into config.json is never replaced.
@@ -52,7 +54,7 @@ export function findProgram(name: CommandLineProgram, configured: string, place:
   const file = platform === 'win32' ? WINDOWS_FILE[name] : name;
   const found = pathDirectories(pathVariable, platform)
     // The WindowsApps Claude.exe alias opens the graphical app, not Claude Code.
-    .filter((directory) => platform !== 'win32' || name !== 'claude' || !/[\\/]WindowsApps[\\/]*$/iu.test(directory))
+    .filter((directory) => platform !== 'win32' || name !== 'claude' || !WINDOWS_APPS_FOLDER.test(directory))
     .map((directory) => join(directory, file))
     .find(exists);
   return found ?? configured;

@@ -1,112 +1,160 @@
-import { objectInput } from '../../../../core/src/tools/input-schema.ts';
 import type { ToolApprovalPort } from '../../../../core/src/tools/tool-runner.ts';
+import { readFiniteNumber, readText } from '../../../../core/src/shared/field-readers.ts';
 import type { TurnRequest } from '../provider-types.ts';
-import { cronMatcher, type ChatSchedules } from './chat-schedules.ts';
+import {
+  APPROVAL_TARGET,
+  APPROVAL_TITLES,
+  CHAT_ACTIONS,
+  MAX_ACTION_TEXT_CHARS,
+  MAX_POPUP_CHARS,
+  SCHEDULE_WARNING,
+  WAKEUP_SECONDS,
+} from './chat-actions-constants.ts';
+import { cronMatcher } from './chat-schedules.ts';
+import type { ChatSchedules, NewSchedule } from './chat-schedules.ts';
+import { WEB_PAGE_PERMISSION } from './web-page-review-constants.ts';
+import type { WebPageReview } from './web-page-review.ts';
 
-const text = { type: 'string', minLength: 1, maxLength: 16000 };
-const defs = [
-  ['PushNotification', 'Display a short local Logseq popup. No external delivery.', objectInput({ text }, ['text'])],
-  [
-    'AskUserQuestion',
-    'Ask a yes/no question in Logseq. For free text, ask in chat and end the turn.',
-    objectInput({ text }, ['text']),
-  ],
-  ['EnterPlanMode', 'Start read-only planning for this turn.', objectInput({})],
-  [
-    'ExitPlanMode',
-    'Submit your plan for explicit approval. Graph edits still require normal permissions.',
-    objectInput({ text }, ['text']),
-  ],
-  [
-    'Artifact',
-    'Render a local Markdown artifact in the chat. Use fenced SVG or Mermaid for diagrams. No uploads.',
-    objectInput({ text }, ['text']),
-  ],
-  ['ReportFindings', 'Present findings as Markdown in the chat.', objectInput({ text }, ['text'])],
-  [
-    'CronCreate',
-    'Schedule a prompt in this chat with five numeric cron fields in local time. Ends on bridge restart or graph change.',
-    objectInput({ text, cron: { type: 'string' }, repeat: { type: 'boolean' } }, ['text', 'cron']),
-  ],
-  ['CronList', 'List this session’s scheduled prompts.', objectInput({})],
-  ['CronDelete', 'Cancel a scheduled prompt or wakeup by ID.', objectInput({ id: { type: 'string' } }, ['id'])],
-  [
-    'ScheduleWakeup',
-    'Schedule a one-time follow-up prompt in this chat after 60–3600 seconds.',
-    objectInput({ text, seconds: { type: 'integer', minimum: 60, maximum: 3600 } }, ['text', 'seconds']),
-  ],
-] as const;
-export const CHAT_ACTIONS = defs.map(([name, description, inputSchema]) => ({ name, description, inputSchema }));
-export function chatActions(
-  turn: TurnRequest,
-  sessionId: string,
-  approvals: ToolApprovalPort,
-  schedules: ChatSchedules,
-) {
-  const { chatId, turnId, emit, signal } = turn;
-  let planning = false;
-  return {
-    definitions: CHAT_ACTIONS,
-    planning: () => planning,
-    async run(name: string, args: Record<string, unknown>) {
-      if (signal.aborted) throw new Error('Cancelled');
-      const body = typeof args.text === 'string' ? args.text.trim() : '';
-      if (name === 'CronList') return JSON.stringify(schedules.list(chatId, sessionId));
-      if (name === 'EnterPlanMode') {
-        planning = true;
-        return 'Planning started. Submit your plan with ExitPlanMode.';
-      }
-      if (planning && (name.startsWith('Cron') || name === 'ScheduleWakeup')) throw new Error('Planning');
-      if (name === 'CronDelete')
-        return schedules.remove(chatId, sessionId, String(args.id)) ? 'Cancelled' : 'No matching job';
-      if (!body || body.length > 16000) throw new Error('Invalid text');
-      if (name === 'PushNotification') {
-        emit({ type: 'notice', code: 'chat.notification', message: body.slice(0, 300) });
-        return 'Sent to Logseq chat';
-      }
-      if (name === 'Artifact' || name === 'ReportFindings') {
-        emit({
-          type: 'text.delta',
-          text: '\n\n### ' + (name === 'Artifact' ? 'Artifact' : 'Findings') + '\n\n' + body + '\n\n',
-        });
-        return 'Displayed in chat';
-      }
-      const scheduling = name === 'ScheduleWakeup' || name === 'CronCreate';
-      const repeat = name === 'CronCreate' && args.repeat === true;
-      const when =
-        name === 'CronCreate'
-          ? cronMatcher(String(args.cron))
-          : typeof args.seconds === 'number'
-            ? args.seconds
-            : undefined;
-      if (
-        name === 'ScheduleWakeup' &&
-        (typeof when !== 'number' || !Number.isInteger(when) || when < 60 || when > 3600)
-      )
-        throw new Error('Invalid delay');
-      const timing = name === 'CronCreate' ? String(args.cron) + ' local time' : String(args.seconds) + ' seconds';
-      const description = (repeat ? 'Recurring' : 'Once') + ' · ' + timing + '\n' + body;
-      const { view, decision } = await approvals.request(chatId, turnId, {
-        tool: 'claude_' + name,
-        alwaysAsk: true,
-        target: 'Claude · this chat',
-        title: scheduling
-          ? 'Schedule this Claude prompt?'
-          : name === 'ExitPlanMode'
-            ? 'Approve this plan?'
-            : 'Question from Claude',
-        body: { kind: 'text', text: scheduling ? description : body },
-        warnings: scheduling
-          ? ['Runs use your Claude account with web off. Schedules end on Bridge restart or graph change.']
-          : [],
-      });
-      const yes = decision.decision === 'apply' && !signal.aborted;
-      approvals.resolved(view, yes ? 'applied' : 'rejected', yes ? 'Accepted' : 'Declined');
-      if (!yes) return 'No. Do not proceed.';
-      if (scheduling && (typeof when === 'function' || typeof when === 'number'))
-        return 'Scheduled ' + schedules.add(turn, sessionId, body, description, when, repeat);
-      if (name === 'ExitPlanMode') planning = false;
-      return 'Yes';
-    },
-  };
+export { CHAT_ACTIONS } from './chat-actions-constants.ts';
+
+type ActionArguments = Record<string, unknown>;
+type ChatActionDefinition = { name: string; description: string; inputSchema: unknown };
+type Question = { title: string; text: string; warnings?: string[] };
+
+export type ChatActionLinks = {
+  sessionId: string;
+  approvals: ToolApprovalPort;
+  schedules: ChatSchedules;
+  /** Only when Claude may open web pages this turn. */
+  webPages?: WebPageReview | undefined;
+};
+
+/** The chat's own tools for one Claude turn: popups, questions, planning, artifacts and schedules. */
+export class ChatActions {
+  readonly definitions: ChatActionDefinition[];
+  readonly #turn: TurnRequest;
+  readonly #links: ChatActionLinks;
+  #isPlanning = false;
+
+  constructor(turn: TurnRequest, links: ChatActionLinks) {
+    this.#turn = turn;
+    this.#links = links;
+    this.definitions = links.webPages ? [...CHAT_ACTIONS, WEB_PAGE_PERMISSION] : CHAT_ACTIONS;
+  }
+
+  planning(): boolean {
+    return this.#isPlanning;
+  }
+
+  async run(name: string, input: ActionArguments): Promise<string> {
+    if (this.#turn.signal.aborted) throw new Error('Cancelled');
+
+    const { webPages } = this.#links;
+    if (webPages && name === WEB_PAGE_PERMISSION.name) return webPages.answer(this.#turn, input);
+
+    const answer = this.#runWithoutText(name, input);
+    if (answer !== null) return answer;
+
+    const text = actionText(input);
+
+    switch (name) {
+      case 'PushNotification':
+        return this.#notify(text);
+      case 'Artifact':
+        return this.#display('Artifact', text);
+      case 'ReportFindings':
+        return this.#display('Findings', text);
+      case 'CronCreate':
+        return this.#schedule(name, text, cronSchedule(input));
+      case 'ScheduleWakeup':
+        return this.#schedule(name, text, wakeupSchedule(input));
+      default:
+        return this.#ask(name, text);
+    }
+  }
+
+  /** The actions that need no text, or null when `name` is not one of them. */
+  #runWithoutText(name: string, input: ActionArguments): string | null {
+    const { schedules, sessionId } = this.#links;
+    const { chatId } = this.#turn;
+    if (name === 'CronList') return JSON.stringify(schedules.list(chatId, sessionId));
+
+    if (name === 'EnterPlanMode') {
+      this.#isPlanning = true;
+      return 'Planning started. Submit your plan with ExitPlanMode.';
+    }
+
+    if (this.#isPlanning && (name.startsWith('Cron') || name === 'ScheduleWakeup')) throw new Error('Planning');
+    if (name !== 'CronDelete') return null;
+
+    return schedules.remove(chatId, sessionId, String(input.id)) ? 'Cancelled' : 'No matching job';
+  }
+
+  #notify(text: string): string {
+    this.#turn.emit({ type: 'notice', code: 'chat.notification', message: text.slice(0, MAX_POPUP_CHARS) });
+    return 'Sent to Logseq chat';
+  }
+
+  #display(heading: string, text: string): string {
+    this.#turn.emit({ type: 'text.delta', text: `\n\n### ${heading}\n\n${text}\n\n` });
+    return 'Displayed in chat';
+  }
+
+  async #schedule(name: string, prompt: string, { when, repeat, timing }: Timing): Promise<string> {
+    const { schedules, sessionId } = this.#links;
+    const description = `${repeat ? 'Recurring' : 'Once'} · ${timing}\n${prompt}`;
+    const question = { title: APPROVAL_TITLES.schedule, text: description, warnings: [SCHEDULE_WARNING] };
+    if (!(await this.#approved(name, question))) return 'No. Do not proceed.';
+
+    return `Scheduled ${schedules.add(this.#turn, { sessionId, prompt, description, when, repeat })}`;
+  }
+
+  async #ask(name: string, text: string): Promise<string> {
+    const isPlan = name === 'ExitPlanMode';
+    const title = isPlan ? APPROVAL_TITLES.plan : APPROVAL_TITLES.question;
+    if (!(await this.#approved(name, { title, text }))) return 'No. Do not proceed.';
+    if (isPlan) this.#isPlanning = false;
+
+    return 'Yes';
+  }
+
+  async #approved(name: string, { title, text, warnings = [] }: Question): Promise<boolean> {
+    const { approvals } = this.#links;
+    const { chatId, turnId, signal } = this.#turn;
+    const { view, decision } = await approvals.request(chatId, turnId, {
+      tool: `claude_${name}`,
+      alwaysAsk: true,
+      target: APPROVAL_TARGET,
+      title,
+      body: { kind: 'text', text },
+      warnings,
+    });
+    const isApproved = decision.decision === 'apply' && !signal.aborted;
+    approvals.resolved(view, isApproved ? 'applied' : 'rejected', isApproved ? 'Accepted' : 'Declined');
+    return isApproved;
+  }
+}
+
+type Timing = Pick<NewSchedule, 'when' | 'repeat'> & { timing: string };
+
+function actionText(input: ActionArguments): string {
+  const text = readText(input.text)?.trim() ?? '';
+  if (text === '' || text.length > MAX_ACTION_TEXT_CHARS) throw new Error('Invalid text');
+
+  return text;
+}
+
+function cronSchedule({ cron, repeat }: ActionArguments): Timing {
+  const expression = readText(cron) ?? '';
+  return { when: cronMatcher(expression), repeat: repeat === true, timing: `${expression} local time` };
+}
+
+function wakeupSchedule({ seconds }: ActionArguments): Timing {
+  const delay = readFiniteNumber(seconds);
+
+  if (delay === undefined || !Number.isInteger(delay) || delay < WAKEUP_SECONDS.min || delay > WAKEUP_SECONDS.max) {
+    throw new Error('Invalid delay');
+  }
+
+  return { when: delay, repeat: false, timing: `${delay} seconds` };
 }
