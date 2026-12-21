@@ -1,0 +1,42 @@
+/* Settings page: the Logseq AI app (install, window, shortcut). */
+.lsai-helper-app {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lsai-space-8);
+}
+.lsai-helper-app-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lsai-space-8);
+}
+.lsai-helper-app-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lsai-space-6);
+}
+.lsai-helper-app-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lsai-space-6) var(--lsai-space-8);
+  font-size: var(--lsai-font-13);
+}
+.lsai-helper-app-field > .lsai-hint {
+  flex-basis: 100%;
+}
+.lsai-helper-app-shortcut {
+  padding: 4px 8px;
+  border: 1px solid var(--ls-border-color);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.lsai-helper-app-command {
+  display: block;
+  padding: var(--lsai-space-6) var(--lsai-space-8);
+  border-radius: 6px;
+  font-size: var(--lsai-font-12);
+  overflow-wrap: anywhere;
+  user-select: all;
+  background: var(--lx-gray-03, var(--rx-gray-03));
+}

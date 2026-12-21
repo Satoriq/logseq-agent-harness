@@ -1,0 +1,19 @@
+{
+  "//": "The helper app's window: browser code with the plugin's panel. Type checking only; webpack builds it.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["DOM", "DOM.Iterable", "ES2022"],
+    "types": [],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": ["**/*.ts", "../shared/**/*.ts", "../../../plugin/src/contracts/asset-modules.d.ts"]
+}
