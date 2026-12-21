@@ -8,6 +8,12 @@
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/verify-on-stop.mjs\"",
             "timeout": 180,
             "statusMessage": "Checking lint, formatting and types"
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/privacy-on-stop.mjs\"",
+            "timeout": 120,
+            "statusMessage": "Checking privacy"
           }
         ]
       }
