@@ -1,6 +1,8 @@
 import type { KeyAction } from '../../contracts/plugin-contracts.ts';
 import { actionFor, cleanKeys } from '../../settings/keyboard-shortcuts/index.ts';
 import { MODAL_DIALOG_CLASS } from '../../shared/modal-dialog/modal-dialog-constants.ts';
+import type { Sidebar } from './sidebar.ts';
+import type { TabWorkspace } from './tab-workspace.ts';
 
 const KEYBOARD_EVENT_TYPES = ['keydown', 'keyup', 'keypress'] as const;
 
@@ -16,6 +18,26 @@ export type PanelKeysOptions = {
   applyCard: () => boolean;
 };
 
+/** What the tab shortcuts act on. */
+export type ShortcutTargets = {
+  workspace: Pick<TabWorkspace, 'newTab' | 'focusedView' | 'closeFocused' | 'cycle'>;
+  sidebar: Pick<Sidebar, 'closeIfNarrow'>;
+};
+
+export function runPanelShortcut(action: KeyAction, { workspace, sidebar }: ShortcutTargets): void {
+  const shortcuts: Record<KeyAction, () => void> = {
+    newChat: () => {
+      workspace.newTab();
+      sidebar.closeIfNarrow();
+    },
+    microphone: () => workspace.focusedView?.toggleMicrophone(),
+    closeTab: () => workspace.closeFocused(),
+    nextTab: () => workspace.cycle(1),
+    prevTab: () => workspace.cycle(-1),
+  };
+  shortcuts[action]();
+}
+
 function claim(event: KeyboardEvent): void {
   event.preventDefault();
   event.stopPropagation();
@@ -29,6 +51,7 @@ export function catchPanelKeys({ panelRoot, signal, savedKeys, canRun, run, appl
 
     claim(event);
     if (action === 'microphone' && event.repeat) return;
+
     // Claimed either way, so ⌘Q in a settings window doesn't quit Logseq, but that's no time to change tabs.
     const isInDialog = (event.target as HTMLElement).closest(`.${MODAL_DIALOG_CLASS.wrapper}`) !== null;
     if (!isInDialog && canRun()) run(action);

@@ -42,7 +42,12 @@ class FakeChats {
     };
   }
 
-  async append(id: string, role: EngineChatRole, text: string): Promise<EngineChatMessage> {
+  async append(
+    id: string,
+    role: EngineChatRole,
+    content: string | { text: string; instructions: string },
+  ): Promise<EngineChatMessage> {
+    const text = typeof content === 'string' ? content : content.text;
     if (id !== CHAT_ID) throw new Error('unexpected chat');
     this.appendCalls.push({ role, text });
     const message: EngineChatMessage = {
@@ -172,6 +177,24 @@ test('a dormant plugin-engine turn persists one local exchange and emits buffere
       contextWindowTokens: 8192,
     },
   ]);
+});
+
+test('a picked skill follows the instructions in the system prompt, for that turn only', async () => {
+  const { chats, ollama, turns } = runner();
+  const input = { model: 'local:latest', contextTokens: 8192, effort: 'off', signal: new AbortController().signal };
+  const skilled = { text: 'About rain', skills: '# Haiku', instructions: 'Be brief.' };
+  const preview = await turns.preview(CHAT_ID, { ...skilled, contextTokens: 8192 });
+  await turns.run({ ...input, ...skilled, chatId: CHAT_ID } as Parameters<typeof turns.run>[0]);
+  await turns.run({ ...input, text: 'And snow?', chatId: CHAT_ID } as Parameters<typeof turns.run>[0]);
+
+  const [first, second] = ollama.requests.map((request) => request.messages[0]?.content ?? '');
+  assert.match(
+    first ?? '',
+    /^Stay local and answer plainly\.[^]*Be brief\.\n\nThe user picked the skills below[^]*# Haiku/,
+  );
+  assert.equal(preview[0]?.content, first, 'the preview shows the same prompt');
+  assert.doesNotMatch(second ?? '', /Haiku/);
+  assert.doesNotMatch(JSON.stringify(chats.appendCalls), /Haiku/, 'the chat keeps only the words you typed');
 });
 
 test('an explicitly injected dormant tool loop owns the tool rounds while the turn runner persists only its final answer', async () => {

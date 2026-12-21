@@ -1,5 +1,5 @@
 import type { SettingSchemaDesc } from '@logseq/libs/dist/LSPlugin';
-import { bridgeServiceHeading, globalSchema } from '../../settings/plugin-settings-schema/index.ts';
+import { bridgeServiceHeading, globalSchema, helperAppHeading } from '../../settings/plugin-settings-schema/index.ts';
 import type { PanelSide, ProviderInfo } from '../../contracts/plugin-contracts';
 import { SHELL_SETTING_TEXT } from './plugin-shell-settings-constants.ts';
 import type { PluginSettings } from './types';
@@ -43,7 +43,7 @@ const panelSettings: SettingSchemaDesc[] = [
 ];
 
 export function pluginSettingsSchema(providers: ProviderInfo[]): SettingSchemaDesc[] {
-  return [bridgeServiceHeading(), ...connectionSettings, ...globalSchema(providers, panelSettings)];
+  return [bridgeServiceHeading(), ...connectionSettings, helperAppHeading(), ...globalSchema(providers, panelSettings)];
 }
 
 export function readPluginSettings(rawSettings: unknown): PluginSettings {

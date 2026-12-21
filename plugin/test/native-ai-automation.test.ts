@@ -107,6 +107,19 @@ test('@ai runs only for an explicit marker, de-duplicates a DB echo, and writes 
   assert.deepEqual(replies, [[request.uuid, 'A concise answer.']]);
 });
 
+test('@ai on the skills page gets no reply, because a reply there would become a skill', async () => {
+  const skills = { ...page, title: 'AI skills', name: 'ai skills' };
+  const heading = { ...request, id: 3, title: 'Weekly review', parent: skills };
+  const { automation, completions, replies, clock } = automationWith({
+    graph: { byUuids: async () => [{ ...request, parent: heading }] } as unknown as SdkGraphPort,
+  });
+  automation.enqueue([request.uuid]);
+  clock.advance(1_500);
+  await clock.fire();
+  await automation.idle();
+  assert.deepEqual([completions, replies], [[], []]);
+});
+
 test('@ai waits while the block is being edited and answers once after the user leaves it', async () => {
   let editing: string | boolean = request.uuid;
   let title = 'What is @ai';

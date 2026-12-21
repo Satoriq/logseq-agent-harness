@@ -16,6 +16,12 @@ export function createStatusLine(doc: Document, text: string, tone: StatusTone =
   return createElement(doc, 'div', { className: statusLineClassName(tone), text });
 }
 
+function serviceState(online: boolean | null): string {
+  if (online === null) return 'unknown';
+
+  return online ? 'online' : 'offline';
+}
+
 /** Keep the indicator beside the service name even when the status text wraps. */
 export function serviceHeading(doc: Document, name: string, online?: boolean | null): HTMLElement {
   return createElement(doc, 'strong', {
@@ -23,8 +29,8 @@ export function serviceHeading(doc: Document, name: string, online?: boolean | n
     children: [
       online !== undefined &&
         createElement(doc, 'span', {
-          className: 'lsai-dot',
-          dataset: { state: online === null ? 'unknown' : online ? 'online' : 'offline' },
+          className: STATE_CLASS.dot,
+          dataset: { state: serviceState(online) },
           attributes: { [DOM_ATTRIBUTE.ariaHidden]: 'true' },
         }),
     ],

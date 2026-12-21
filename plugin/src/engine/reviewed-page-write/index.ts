@@ -14,15 +14,18 @@ import type { ReviewedWritePorts } from '../reviewed-write/index.ts';
 import { assertSafeRename } from './rename-check.ts';
 import { argString, ToolInputError } from '../tool-runner/index.ts';
 import type { ToolContext, ToolDef, ToolOutput } from '../tool-runner/index.ts';
-import { PAGE_WRITE_TEXT } from './reviewed-page-write-constants.ts';
+import { inRecycleBinMessage, PAGE_WRITE_TEXT } from './reviewed-page-write-constants.ts';
 import { MAX_QUOTED_TEXT_CHARS } from '../../../../core/src/shared/text-limits.ts';
 import { LINE_BREAK_CHARACTER } from '../../../../core/src/shared/text-patterns.ts';
 
 const MAX_TITLE = 200;
 const MAX_PAGE_REMOVALS = 20;
+const EDITOR_METHODS = ['createPage', 'isInRecycleBin', 'deletePage', 'renamePage'] as const;
 
 export type SdkPageEditor = {
   createPage(title: string): Promise<void>;
+  /** The graph reader never shows deleted pages, but they still hold their name. */
+  isInRecycleBin(title: string): Promise<boolean>;
   deletePage(title: string): Promise<void>;
   renamePage(oldTitle: string, newTitle: string, expectedPageUuid: string): Promise<void>;
 };
@@ -97,6 +100,8 @@ class PageWrites {
     if (!this.#notes.canSee(syntheticPage(title), context.locality)) {
       throw new ToolInputError(`A page named "${title}" cannot be created by this model.`);
     }
+
+    if (await editor.isInRecycleBin(title)) throw new ToolInputError(inRecycleBinMessage(title));
 
     return runReviewedWrite(context, this.#options.audit, {
       tool: 'create_page',
@@ -198,7 +203,7 @@ class PageWrites {
 
 /** DB-native SDK page changes, always one approval card and one post-card recheck. */
 export function pluginEngineReviewedPageWriteTools(options: PluginEngineReviewedPageWriteOptions): ToolDef[] {
-  if (!hasWritePorts(options) || !hasMethods(options.editor, ['createPage', 'deletePage', 'renamePage'])) {
+  if (!hasWritePorts(options) || !hasMethods(options.editor, EDITOR_METHODS)) {
     throw new Error('plugin-engine reviewed page writes require reader, policy, graph guard, SDK editor, and audit');
   }
 

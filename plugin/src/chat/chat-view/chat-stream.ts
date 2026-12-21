@@ -113,6 +113,7 @@ export class ChatStream {
   async duringSend(deliver: () => Promise<void>): Promise<void> {
     this.#sendVersion += 1;
     this.#pendingSends += 1;
+
     try {
       await deliver();
     } finally {
@@ -180,7 +181,13 @@ export class ChatStream {
     const run = this.#loading;
     const state = await bridge.chat(chatId);
     if (!this.#isCurrent(run, chatId) || version !== this.#sendVersion || !isBusy()) return;
-    if (state.epoch === this.#epoch && state.lastSeq < this.#seq) return;
-    if (!state.busy || state.epoch !== this.#epoch || state.lastSeq > this.#seq) void this.load(state);
+    if (this.#isAhead(state)) void this.load(state);
+  }
+
+  /** The Bridge restarted, or knows more of this chat than was drawn. */
+  #isAhead({ epoch, lastSeq, busy }: ChatState): boolean {
+    if (epoch !== this.#epoch || lastSeq > this.#seq) return true;
+
+    return lastSeq === this.#seq && !busy;
   }
 }

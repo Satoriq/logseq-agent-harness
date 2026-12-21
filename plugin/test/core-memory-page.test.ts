@@ -38,10 +38,9 @@ test('plugin engine shares the privacy-filtered memory parser and prompt framing
   });
   assert.equal((await page.view('cloud')).state, 'missing');
   assert.equal((await page.view('cloud')).state, 'missing');
-  assert.equal(reads, 1, 'the boundary caches only an injected privacy-safe view');
-  page.invalidate();
+  assert.equal(reads, 2, 'a memory marked private since the last message must be gone from the next one');
   assert.equal((await page.view('local')).text, '- Local fact  [id:u3]');
-  assert.equal(reads, 2);
+  assert.equal(reads, 3);
 });
 
 test('plugin engine memory output remains bounded and turns reader failures into an unavailable view', async () => {

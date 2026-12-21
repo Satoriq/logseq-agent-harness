@@ -42,7 +42,10 @@ function response(
   return { view: { ...request, id: 'approval-1', chatId: 'chat-1', turnId: 'turn-1', createdAt: 1 }, decision };
 }
 
-function fixture(existing: Record<string, GNode> = {}, setup: { blocks?: GNode[]; policy?: Policy } = {}) {
+function fixture(
+  existing: Record<string, GNode> = {},
+  setup: { blocks?: GNode[]; policy?: Policy; recycled?: string } = {},
+) {
   const created: string[] = [];
   const deleted: string[] = [];
   const renamed: Array<[string, string, string]> = [];
@@ -59,6 +62,7 @@ function fixture(existing: Record<string, GNode> = {}, setup: { blocks?: GNode[]
     ensureGraph: async () => undefined,
     editor: {
       createPage: async (title) => void created.push(title),
+      isInRecycleBin: async (title) => title === setup.recycled,
       deletePage: async (title) => void deleted.push(title),
       renamePage: async (oldTitle, newTitle, expectedUuid) => void renamed.push([oldTitle, newTitle, expectedUuid]),
     },
@@ -116,6 +120,15 @@ test('native page creation is previewed, policy checked, and only reaches the SD
   ]);
 });
 
+test('a page name in the recycle bin is refused before a card, instead of reporting a page that was not made', async () => {
+  const actual = fixture({}, { recycled: 'Old plan' });
+  await assert.rejects(
+    async () => actual.tools.get('create_page')?.run({ title: 'Old plan' }, actual.context()),
+    /recycle bin/,
+  );
+  assert.deepEqual([actual.requests, actual.created, actual.audit], [[], [], []]);
+});
+
 test('native page rename and deletion retain their separate reviewed SDK actions', async () => {
   const roadmap = page();
   const actual = fixture({ roadmap });
@@ -155,6 +168,7 @@ test('native page deletion refuses a page that changed while its approval card w
     ensureGraph: async () => undefined,
     editor: {
       createPage: async () => undefined,
+      isInRecycleBin: async () => false,
       deletePage: async (title) => void deleted.push(title),
       renamePage: async () => undefined,
     },

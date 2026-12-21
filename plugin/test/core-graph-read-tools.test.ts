@@ -74,6 +74,12 @@ class FakeGraph {
     return pageId === this.page.id ? [this.privateBlock, this.visibleBlock] : [];
   }
 
+  async properties(): Promise<Map<string, PropertyInfo>> {
+    return new Map();
+  }
+
+  dropPropertyCache(): void {}
+
   async byIds(ids: readonly number[]): Promise<GNode[]> {
     return ids.flatMap((id) => (id === this.secret.id ? [this.secret] : []));
   }

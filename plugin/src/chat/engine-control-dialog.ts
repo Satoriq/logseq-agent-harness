@@ -2,7 +2,6 @@ import type { ClaudeSource, ClaudeStatus } from '../../../core/src/contracts/bri
 import { errorMessage } from '../../../core/src/shared/errors.ts';
 import type { PluginEngineChatClient } from '../app/plugin-engine-chat-client';
 import type { CodexSource, CodexStatus } from '../contracts/plugin-contracts';
-import { wait } from '../shared/wait.ts';
 import type { BridgeServiceControls } from '../app/bridge-service/types';
 import { BridgeServiceCard } from '../settings/bridge-service-card/index.ts';
 import { createButton, flashButtonLabel } from '../shared/dom/buttons.ts';
@@ -15,6 +14,7 @@ import { createStatusLine, serviceHeading } from '../shared/dom/status-line.ts';
 import type { StatusMessage } from '../shared/dom/status-line.ts';
 import { ModalDialog } from '../shared/modal-dialog/index.ts';
 import type { BridgeClient } from '../transport/bridge-client/index';
+import { waitForRestartedBridge } from './bridge-restart.ts';
 import {
   ENGINE_CONTROL_CLASS,
   ENGINE_CONTROL_INSTANCE_KEY,
@@ -25,11 +25,12 @@ import {
 } from './engine-control-dialog-constants.ts';
 import {
   CHECKING_BRIDGE_RUNTIMES,
-  additionalSources,
+  claudeChoices,
   claudeSummary,
   codexChoices,
   codexStateFromSettings,
   codexSummary,
+  isCodexSignedIn,
   connectedBridgeRuntimes,
   isPickedCodexSource,
   nativeModelStatus,
@@ -57,24 +58,6 @@ export type EngineControlOptions = {
 type EngineAction = { label: string; run: () => Promise<void> };
 type RuntimeRow = RuntimeStatus & { name: string; action: EngineAction | null };
 type ActionButtonOptions = { label: string; title: string; onClick: () => void };
-
-async function answersHealthCheck(bridge: BridgeClient): Promise<boolean> {
-  try {
-    await bridge.health(ENGINE_CONTROL_LIMIT.restartHealthTimeoutMs);
-    return true;
-  } catch {
-    // Still restarting; the caller polls again.
-    return false;
-  }
-}
-
-/** Polls until a restarted Bridge answers. The status refresh afterwards explains a slow or failed restart. */
-async function waitForRestartedBridge(bridge: BridgeClient): Promise<void> {
-  for (let attempt = 0; attempt < ENGINE_CONTROL_LIMIT.restartPollAttempts; attempt += 1) {
-    await wait(ENGINE_CONTROL_LIMIT.restartPollIntervalMs);
-    if (await answersHealthCheck(bridge)) return;
-  }
-}
 
 function failureText(error: unknown): string {
   return errorMessage(error, ENGINE_CONTROL_TEXT.unknownError);
@@ -211,39 +194,22 @@ class EngineControlDialog {
 
   #createClaudeSection(): HTMLElement {
     const status = this.#claude;
-    if (!status)
+
+    if (!status) {
       return this.#createRuntimeRow({ name: ENGINE_CONTROL_TEXT.claudeName, ...this.#runtimes.claude, action: null });
+    }
+
     const summary = claudeSummary(status);
     return createElement(this.#document, 'section', {
       className: ENGINE_CONTROL_CLASS.codexSection,
       children: [
         this.#createRuntimeWords(ENGINE_CONTROL_TEXT.claudeName, summary, summary.isMissing ? false : status.signedIn),
-        createElement(this.#document, 'div', {
-          className: ENGINE_CONTROL_CLASS.choices,
-          attributes: {
-            [DOM_ATTRIBUTE.role]: ENGINE_CONTROL_ROLE.radioGroup,
-            [DOM_ATTRIBUTE.ariaLabel]: 'Which Claude the Bridge runs',
-          },
-          children: (['desktop', 'cli', ...additionalSources(status)] as const).map((source) => {
-            const found = status[source];
-            return this.#createChoice(
-              {
-                label:
-                  source === 'desktop'
-                    ? 'Claude Desktop'
-                    : source === 'cli'
-                      ? 'Standalone CLI'
-                      : (status[source]?.label ?? 'Other installation'),
-                title: found?.path ?? 'Not found',
-                note: found ? (found.version ?? 'Found') : 'Not found',
-                isSelected: status.source === source,
-                isFound: Boolean(found),
-              },
-              () => void this.#pickClaude(source),
-              !found,
-            );
-          }),
-        }),
+        this.#createChoices(
+          ENGINE_CONTROL_TEXT.claudeChoicesLabel,
+          claudeChoices(status).map((choice) =>
+            this.#createChoice(choice, () => void this.#pickClaude(choice.source), !choice.isFound),
+          ),
+        ),
         createStatusLine(this.#document, summary.detail),
       ],
     });
@@ -252,8 +218,9 @@ class EngineControlDialog {
   async #pickClaude(source: ClaudeSource): Promise<void> {
     const { bridge } = this.#options;
     if (!bridge || this.#busy || this.#claude?.source === source) return;
+
     await this.#runAction({
-      label: 'Switch Claude source',
+      label: ENGINE_CONTROL_TEXT.claudeSwitch,
       run: async () => {
         await bridge.saveClaudeSource(source);
         this.#options.onProvidersChanged?.();
@@ -267,33 +234,30 @@ class EngineControlDialog {
 
     const status = this.#codex.kind === 'reported' ? this.#codex.status : null;
     const summary = codexSummary(this.#codex);
-    const login =
-      summary.isMissing || status?.login === 'signed-out'
-        ? false
-        : status?.login === 'chatgpt' || status?.login === 'api-key'
-          ? true
-          : null;
+    const isCliMissing = status?.source === 'cli' && !status.cli;
     return createElement(this.#document, 'section', {
       className: ENGINE_CONTROL_CLASS.codexSection,
       children: [
-        this.#createRuntimeWords(ENGINE_CONTROL_TEXT.codexName, summary, login),
+        this.#createRuntimeWords(ENGINE_CONTROL_TEXT.codexName, summary, isCodexSignedIn(this.#codex)),
         status && this.#createCodexChoices(status),
-        !(status?.source === 'cli' && !status.cli) && createStatusLine(this.#document, summary.detail),
+        !isCliMissing && createStatusLine(this.#document, summary.detail),
         status && shouldOfferCodexInstall(status) && this.#createCodexInstall(status),
       ],
     });
   }
 
   #createCodexChoices(status: CodexStatus): HTMLElement {
+    return this.#createChoices(
+      ENGINE_CONTROL_TEXT.codexChoicesLabel,
+      codexChoices(status).map((choice) => this.#createChoice(choice, () => void this.#pickCodex(choice.source))),
+    );
+  }
+
+  #createChoices(label: string, children: HTMLElement[]): HTMLElement {
     return createElement(this.#document, 'div', {
       className: ENGINE_CONTROL_CLASS.choices,
-      attributes: {
-        [DOM_ATTRIBUTE.role]: ENGINE_CONTROL_ROLE.radioGroup,
-        [DOM_ATTRIBUTE.ariaLabel]: ENGINE_CONTROL_TEXT.codexChoicesLabel,
-      },
-      children: codexChoices(status).map((choice) =>
-        this.#createChoice(choice, () => void this.#pickCodex(choice.source)),
-      ),
+      attributes: { [DOM_ATTRIBUTE.role]: ENGINE_CONTROL_ROLE.radioGroup, [DOM_ATTRIBUTE.ariaLabel]: label },
+      children,
     });
   }
 

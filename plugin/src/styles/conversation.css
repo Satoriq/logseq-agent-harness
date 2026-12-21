@@ -58,6 +58,6 @@
   color: var(--lsai-fg2);
   font-size: 11.5px;
 }
-#lsai-panel .lsai-copy {
+#lsai-panel .lsai-reply-action {
   border-radius: var(--lsai-radius-5);
 }

@@ -41,15 +41,10 @@
   gap: var(--lsai-space-4);
 }
 #lsai-panel .lsai-round,
-#lsai-panel .lsai-send,
 #lsai-panel .lsai-stop {
   width: 32px;
   height: 32px;
   border-radius: var(--lsai-radius-10);
-}
-#lsai-panel .lsai-send {
-  background: var(--lsai-mark);
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--lsai-mark) 20%, transparent);
 }
 #lsai-panel .lsai-stop {
   background: color-mix(in srgb, var(--lsai-bad) 87%, var(--lsai-bg));

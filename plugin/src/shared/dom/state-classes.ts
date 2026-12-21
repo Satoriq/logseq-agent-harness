@@ -3,4 +3,5 @@ export const STATE_CLASS = {
   hint: 'lsai-hint',
   good: 'lsai-good',
   bad: 'lsai-bad',
+  dot: 'lsai-dot',
 } as const;

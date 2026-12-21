@@ -23,6 +23,13 @@ export const ENGINE_CONTROL_CLASS = {
   copyButton: 'lsai-btn2 lsai-engine-copy',
 } as const;
 
+export const CODEX_LOGIN_TEXT = {
+  chatgpt: 'Signed in · ChatGPT',
+  'api-key': 'Signed in · API key',
+  'signed-out': 'Signed out',
+  unknown: 'Sign-in unknown',
+} as const;
+
 export const ENGINE_CONTROL_ROLE = { radioGroup: 'radiogroup', radio: 'radio' } as const;
 
 export const ENGINE_CONTROL_LIMIT = {
@@ -76,6 +83,13 @@ export const ENGINE_CONTROL_TEXT = {
   claudeName: 'Claude',
   chatGptApp: 'ChatGPT app',
   codexName: 'Codex',
+  claudeDesktop: 'Claude Desktop',
+  otherInstallation: 'Other installation',
+  claudeChoicesLabel: 'Which Claude the Bridge runs',
+  claudeSwitch: 'Switch Claude source',
+  signInUnknown: 'Sign-in unknown',
+  signedOut: 'Signed out',
+  signedIn: (plan: string): string => `Signed in${plan === '' ? '' : ` · ${plan}`}`,
 
   restartModel: 'Restart model',
   restartBridge: 'Restart Bridge',

@@ -4,7 +4,7 @@ import { errorMessage } from '../../../../core/src/shared/errors.ts';
 import { setChildren, createElement, updateElement } from '../../shared/dom/element.ts';
 import { BridgeError } from '../../transport/bridge-client/index.ts';
 import type { ConnState } from '../../transport/bridge-client/index.ts';
-import type { EngineFailures, Engines } from './engines.ts';
+import type { Engine, EngineFailures, Engines } from './engines.ts';
 import { CONNECTION_STATUS_CLASS, CONNECTION_TEXT, PANEL_CLASS, SETUP_TEXT } from './panel-shell-constants.ts';
 
 type StatusTone = keyof typeof CONNECTION_STATUS_CLASS;
@@ -63,6 +63,11 @@ export class ConnectionStatus {
     } else if (!hasBridge) lines.push(SETUP_TEXT.addToken);
 
     this.#showSetup(SETUP_TEXT.noEngine, lines);
+  }
+
+  showEngineError(engine: Engine, error: unknown): void {
+    if (engine === 'plugin') this.showLocalError(error);
+    else this.showBridgeError(error);
   }
 
   showLocalError(error: unknown): void {

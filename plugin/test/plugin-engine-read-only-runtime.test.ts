@@ -88,7 +88,12 @@ class FakeChats {
     };
   }
 
-  async append(id: string, role: EngineChatRole, text: string): Promise<EngineChatMessage> {
+  async append(
+    id: string,
+    role: EngineChatRole,
+    content: string | { text: string; instructions: string },
+  ): Promise<EngineChatMessage> {
+    const text = typeof content === 'string' ? content : content.text;
     if (id !== CHAT_ID || this.#deleted) throw new Error('unexpected chat');
     const message: EngineChatMessage = {
       version: 1,
@@ -208,6 +213,7 @@ test('the source-only runtime composes reviewed native reads through the bounded
       { name: 'search_blocks', kind: 'read' },
       { name: 'get_block', kind: 'read' },
       { name: 'get_backlinks', kind: 'read' },
+      { name: 'list_yesterday_blocks', kind: 'read' },
       { name: 'list_tasks', kind: 'read' },
       { name: 'list_pages', kind: 'read' },
       { name: 'list_tags', kind: 'read' },

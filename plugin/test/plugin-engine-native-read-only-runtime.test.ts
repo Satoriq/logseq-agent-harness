@@ -200,6 +200,7 @@ test('the selected native factory offers append_blocks only with an injected edi
       },
       pageEditor: {
         createPage: async () => undefined,
+        isInRecycleBin: async () => false,
         deletePage: async () => undefined,
         renamePage: async () => undefined,
       },
@@ -349,6 +350,19 @@ test('the native runtime factory joins production-owned state and SDK adapters w
   await runtime.removeChat(chat.id);
   assert.equal(await runtime.chats.read(chat.id), null);
   assert.deepEqual(await runtime.audit.list(), []);
+});
+
+test('the native runtime reads picked skills from its own graph', async () => {
+  const fixture = options();
+  await createPluginPrivacySnapshotStore(fixture.storage, { locks: fixture.locks }).save({
+    graph: 'Demo',
+    staticRules: { deny: [], allow: [] },
+    pills: { local: [], cloud: [], none: [] },
+    bannedWords: [],
+  });
+  const { skills } = await createPluginEngineNativeReadOnlyRuntime(fixture.options);
+  await assert.rejects(skills.read([TURN_ID]), /not on the page "AI skills" any more/);
+  assert.ok(fixture.db.calls.some((query) => query.includes(':block/name ?name')));
 });
 
 test('the native runtime factory does not reuse a legacy privacy snapshot from another graph', async () => {

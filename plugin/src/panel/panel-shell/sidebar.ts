@@ -22,7 +22,8 @@ export type SidebarOptions = {
   onInstructions: () => void;
   onSettings: () => void;
   onOpenChat: (item: EngineChat) => void;
-  onDeleteChat: (item: EngineChat) => void;
+  archiveChoice?: () => string | undefined;
+  onDeleteChat: (item: EngineChat, remove: boolean, remember: boolean) => void;
 };
 
 type NavButton = { name: IconName; label: string; title: string; onClick: () => void };
@@ -176,6 +177,20 @@ export class Sidebar {
   /** It can't be undone, so the bin asks once, in place. */
   #askDelete(item: EngineChat, line: HTMLElement): void {
     const { doc, onDeleteChat } = this.#options;
+    const question = this.#deleteQuestion(item.chat);
+    const choice = this.#options.archiveChoice?.();
+    const ask = item.engine === 'bridge' && choice !== 'Yes' && choice !== 'No';
+    const checkbox = createElement(doc, 'input', { attributes: { [DOM_ATTRIBUTE.type]: 'checkbox' } });
+    checkbox.checked = choice !== 'No';
+
+    if (ask) {
+      const label = createElement(doc, 'label', { children: [checkbox] });
+      label.append(SIDEBAR_TEXT.alsoDeleteArchive);
+      question.append(createElement(doc, 'br'), label, createElement(doc, 'br'), SIDEBAR_TEXT.archiveRemembered);
+    } else if (item.engine === 'bridge') {
+      question.append(checkbox.checked ? SIDEBAR_TEXT.archiveDeleted : SIDEBAR_TEXT.archiveKept);
+    }
+
     const keep = createButton(doc, {
       className: SIDEBAR_CLASS.keep,
       label: SIDEBAR_TEXT.keep,
@@ -187,11 +202,11 @@ export class Sidebar {
       className: SIDEBAR_CLASS.confirmDelete,
       label: SIDEBAR_TEXT.confirmDelete,
       title: SIDEBAR_TEXT.confirmDeleteTitle,
-      onClick: () => onDeleteChat(item),
+      onClick: () => onDeleteChat(item, checkbox.checked, ask),
       signal: this.#options.signal,
     });
     line.classList.add(SIDEBAR_CLASS.asking);
-    setChildren(line, [this.#deleteQuestion(item.chat), keep, confirm]);
+    setChildren(line, [question, keep, confirm]);
     keep.focus();
   }
 

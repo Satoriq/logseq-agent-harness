@@ -3,9 +3,23 @@ import { createElement, setChildren } from '../../shared/dom/element.ts';
 import { PANEL_ROOT_SELECTOR } from '../../shared/dom/panel-root-constants.ts';
 import { ModalDialog } from '../../shared/modal-dialog/index.ts';
 
+import type { Composer } from './composer.ts';
 import { CHAT_VIEW_CLASS, COMPOSER_TEXT, RUN_TEXT } from './chat-view-constants.ts';
+
+type PreparedDraft = NonNullable<Awaited<ReturnType<Composer['prepareDraft']>>>;
+
 const CHARS_PER_TOKEN = 4;
 const estimate = (text: string) => Math.ceil(text.length / CHARS_PER_TOKEN);
+
+/** Shows what sending the draft would give the model, without sending it. */
+export async function previewDraft(
+  root: HTMLElement,
+  composer: Pick<Composer, 'draft' | 'prepareDraft'>,
+  preview: (draft: PreparedDraft) => Promise<PromptView>,
+): Promise<void> {
+  const draft = await composer.prepareDraft(composer.draft);
+  if (draft) await showPrompt(root, () => preview(draft));
+}
 
 export async function showPrompt(root: HTMLElement, load: () => Promise<PromptView>, usage?: string) {
   const host = root.closest<HTMLElement>(PANEL_ROOT_SELECTOR);

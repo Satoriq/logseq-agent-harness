@@ -12,6 +12,14 @@ try {
 }
 if (Test-Path -LiteralPath $startupFile) { Remove-Item -LiteralPath $startupFile -Force }
 
+# The Logseq AI app needs the Bridge: it stops too. It stays installed; remove it in the plugin settings.
+$helperRuntime = Join-Path $HOME '.local\share\logseq-ai\helper\runtime\'
+try {
+  Get-Process -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -and $_.Path.StartsWith($helperRuntime, [StringComparison]::OrdinalIgnoreCase) } |
+    Stop-Process -Force -ErrorAction SilentlyContinue
+} catch {}
+
 # Left by plugin versions before 0.1.123.
 try { Unregister-ScheduledTask -TaskName 'Logseq AI Bridge' -Confirm:$false -ErrorAction SilentlyContinue } catch {}
 Write-Host 'Removed the Logseq AI Bridge from sign-in. Local data was kept.'

@@ -15,6 +15,8 @@ if command -v systemctl >/dev/null 2>&1; then
   systemctl --user disable --now "$unit" >/dev/null 2>&1 || true
 fi
 rm -f -- "$config_dir/systemd/user/$unit" "$config_dir/autostart/logseq-ai-bridge.desktop"
+# The Logseq AI app needs the Bridge: it stops too. It stays installed; remove it in the plugin settings.
+pkill -f -- "$HOME/.local/share/logseq-ai/helper/runtime/" >/dev/null 2>&1 || true
 remove_setup_link
 # Left by plugin versions before 0.1.123.
 rm -f -- "$(logseq_ai_data_directory)/run-bridge.sh" "$(logseq_ai_data_directory)/bridge.pid"

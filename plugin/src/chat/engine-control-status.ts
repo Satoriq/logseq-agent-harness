@@ -1,7 +1,8 @@
-import type { ExtraSource, ClaudeStatus } from '../../../core/src/contracts/bridge-api';
+import type { ClaudeSource, ClaudeStatus, ExtraSource } from '../../../core/src/contracts/bridge-api';
 import type { CodexSource, CodexStatus, ProviderInfo } from '../contracts/plugin-contracts';
 import type { StatusMessage } from '../shared/dom/status-line.ts';
 import {
+  CODEX_LOGIN_TEXT,
   CODEX_SOURCE_LABEL,
   CODEX_SOURCES,
   ENGINE_CONTROL_LIMIT,
@@ -29,7 +30,11 @@ export type CodexChoice = {
   isSelected: boolean;
 };
 
+export type ClaudeChoice = Omit<CodexChoice, 'source'> & { source: ClaudeSource };
+
 const OLLAMA_PROVIDER_ID = 'ollama';
+const CLAUDE_VERSION_PATH = /\/claude\/versions\/([\w.-]+)$/u;
+const CHATGPT_APP_PATH = '/ChatGPT.app/Contents/Resources/codex-cli/';
 
 export const UNCONFIGURED_BRIDGE_RUNTIMES: BridgeRuntimes = {
   bridge: { status: ENGINE_CONTROL_STATUS.notConfigured, detail: ENGINE_CONTROL_TEXT.bridgeNotConfigured },
@@ -84,7 +89,7 @@ function claudeStatus(providers: readonly ProviderInfo[]): RuntimeStatus {
   if (!claude) return { status: ENGINE_CONTROL_STATUS.unavailable, detail: ENGINE_CONTROL_TEXT.claudeMissing };
 
   const target = claude.resolvedExecutable ?? claude.executablePath ?? '';
-  const version = target.match(/\/claude\/versions\/([\w.-]+)$/u)?.[1];
+  const version = CLAUDE_VERSION_PATH.exec(target)?.[1];
   const source = version ? `Standalone Claude Code ${version}` : 'Claude Code CLI';
   return {
     status: ENGINE_CONTROL_STATUS.unknown,
@@ -97,21 +102,52 @@ function claudeStatus(providers: readonly ProviderInfo[]): RuntimeStatus {
 export function claudeSummary(status: ClaudeStatus): RuntimeStatus {
   const active = status[status.source];
   if (!active) return { status: 'Unavailable', detail: 'Select an installed Claude source.', isMissing: true };
-  const plan = status.plan ? ' · ' + status.plan.charAt(0).toUpperCase() + status.plan.slice(1) : '';
-  const login = status.signedIn === null ? 'Sign-in unknown' : status.signedIn ? 'Signed in' + plan : 'Signed out';
-  return { status: login, detail: active.path };
+
+  return { status: claudeLogin(status), detail: active.path };
+}
+
+function claudeLogin({ signedIn, plan = '' }: ClaudeStatus): string {
+  if (signedIn === null) return ENGINE_CONTROL_TEXT.signInUnknown;
+  if (!signedIn) return ENGINE_CONTROL_TEXT.signedOut;
+
+  return ENGINE_CONTROL_TEXT.signedIn(`${plan.charAt(0).toUpperCase()}${plan.slice(1)}`);
+}
+
+function claudeSourceLabel(status: ClaudeStatus, source: ClaudeSource): string {
+  if (source === 'desktop') return ENGINE_CONTROL_TEXT.claudeDesktop;
+  if (source === 'cli') return CODEX_SOURCE_LABEL.cli;
+
+  return status[source]?.label ?? ENGINE_CONTROL_TEXT.otherInstallation;
+}
+
+export function claudeChoices(status: ClaudeStatus): ClaudeChoice[] {
+  const sources: ClaudeSource[] = ['desktop', 'cli', ...additionalSources(status)];
+  return sources.map((source) => {
+    const found = status[source];
+    return {
+      source,
+      label: claudeSourceLabel(status, source),
+      title: found?.path ?? ENGINE_CONTROL_TEXT.codexNotFound,
+      note: found ? (found.version ?? ENGINE_CONTROL_TEXT.codexFound) : ENGINE_CONTROL_TEXT.codexNotFound,
+      isSelected: status.source === source,
+      isFound: Boolean(found),
+    };
+  });
 }
 
 export function additionalSources(status: ClaudeStatus | CodexStatus): ExtraSource[] {
   return Object.keys(status).filter((key): key is ExtraSource => key.startsWith('extra-'));
 }
 
+function isChatGptApp({ cli }: CodexStatus): boolean {
+  return cli?.path.includes(CHATGPT_APP_PATH) === true;
+}
+
 function sourceLabel(status: CodexStatus, source: CodexSource): string {
-  if (source !== 'cli' && source !== 'extension') return status[source]?.label ?? 'Other installation';
-  if (source === 'extension' && status.extension?.label) return status.extension.label;
-  return source === 'cli' && status.cli?.path.includes('/ChatGPT.app/Contents/Resources/codex-cli/')
-    ? ENGINE_CONTROL_TEXT.chatGptApp
-    : CODEX_SOURCE_LABEL[source];
+  if (source === 'extension') return status.extension?.label ?? CODEX_SOURCE_LABEL.extension;
+  if (source === 'cli') return isChatGptApp(status) ? ENGINE_CONTROL_TEXT.chatGptApp : CODEX_SOURCE_LABEL.cli;
+
+  return status[source]?.label ?? ENGINE_CONTROL_TEXT.otherInstallation;
 }
 
 /** The runtimes after a successful health check, from the Bridge's version and provider list. */
@@ -160,32 +196,43 @@ export function codexSummary(codex: CodexState): RuntimeStatus {
   const detail = status.picked
     ? ENGINE_CONTROL_TEXT.codexPicked(status.path)
     : ENGINE_CONTROL_TEXT.codexPickedAutomatically(status.path);
-  const labels = {
-    chatgpt: 'Signed in · ChatGPT',
-    'api-key': 'Signed in · API key',
-    'signed-out': 'Signed out',
-    unknown: 'Sign-in unknown',
-  };
-  return { status: labels[status.login ?? 'unknown'], detail };
+  return { status: CODEX_LOGIN_TEXT[status.login ?? 'unknown'], detail };
+}
+
+/** True or false once it is known whether Codex can be used, for the dot next to its name. */
+export function isCodexSignedIn(codex: CodexState): boolean | null {
+  if (codex.kind !== 'reported') return null;
+
+  const { login, path } = codex.status;
+  if (!path || login === 'signed-out') return false;
+
+  return login === 'chatgpt' || login === 'api-key' ? true : null;
 }
 
 function codexChoiceNote(status: CodexStatus, source: CodexSource): string {
   if (!status[source]) return ENGINE_CONTROL_TEXT.codexNotFound;
 
   const { version, appVersion } = status[source];
+
   if (source !== 'extension' && (version || appVersion)) {
     return [appVersion && `App ${appVersion}`, version && `Codex ${version}`].filter(Boolean).join(' · ');
   }
+
   return version ? ENGINE_CONTROL_TEXT.codexFoundVersion(version) : ENGINE_CONTROL_TEXT.codexFound;
 }
 
+/** Desktop apps first, then the other programs found, then what is missing. */
+function sourcePriority(status: CodexStatus, source: CodexSource): number {
+  if (!status[source]) return 2;
+
+  return sourceLabel(status, source).includes(' app') ? 0 : 1;
+}
+
 export function codexChoices(status: CodexStatus): CodexChoice[] {
-  const sources =
-    sourceLabel(status, 'cli') === ENGINE_CONTROL_TEXT.chatGptApp ? [...CODEX_SOURCES].reverse() : CODEX_SOURCES;
+  const sources = isChatGptApp(status) ? [...CODEX_SOURCES].reverse() : CODEX_SOURCES;
   const keys = [...sources, ...additionalSources(status)];
-  const priority = (key: CodexSource) => (!status[key] ? 2 : sourceLabel(status, key).includes(' app') ? 0 : 1);
   return keys
-    .sort((a, b) => priority(a) - priority(b))
+    .sort((first, second) => sourcePriority(status, first) - sourcePriority(status, second))
     .map((source) => {
       const found = status[source];
       return {

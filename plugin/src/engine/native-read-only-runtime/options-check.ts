@@ -24,7 +24,7 @@ function assertWriteEditors(editors: NativeWriteEditors): void {
     throw new Error('plugin-engine native append write requires editor and approval ports');
   }
 
-  if (lacksMethods(editors.pageEditor, ['createPage', 'deletePage', 'renamePage'])) {
+  if (lacksMethods(editors.pageEditor, ['createPage', 'isInRecycleBin', 'deletePage', 'renamePage'])) {
     throw new Error('plugin-engine native page writes require SDK page editor operations');
   }
 

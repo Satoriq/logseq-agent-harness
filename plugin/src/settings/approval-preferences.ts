@@ -1,10 +1,5 @@
 import type { AutoApprove } from '../contracts/plugin-contracts';
-
-export const CHAT_APPROVAL_RULES = [
-  { key: 'writes', setting: 'chatAutoWrites', label: 'Approve all writes', hint: 'New blocks, tasks and pages' },
-  { key: 'edits', setting: 'chatAutoEdits', label: 'Approve all edits', hint: 'Changes to existing blocks' },
-  { key: 'deletes', setting: 'chatAutoDeletes', label: 'Approve all deletes', hint: 'Removing blocks and pages' },
-] as const;
+import type { CHAT_APPROVAL_RULES } from './approval-preferences-constants.ts';
 
 export type ChatApprovalSettings = Partial<Record<(typeof CHAT_APPROVAL_RULES)[number]['setting'], boolean>>;
 
