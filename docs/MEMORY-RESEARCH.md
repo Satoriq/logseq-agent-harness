@@ -13,8 +13,7 @@ The plan that follows from this, with the user's decisions, is in [`MEMORY-REFAC
 1. Keep one memory for every Bridge engine: the **AI Memory** page. Don't turn on Claude Code's or Codex's own memory
    in Bridge chats, and don't build a separate memory folder for Claude.
 2. First confirm what exists with real Claude and Codex models (see "Not verified yet").
-3. Then add an optional **background check** that catches what the model forgot to save. Both Claude Code and Hermes
-   have one; we don't.
+3. Add an optional **background check** for missed memories. The implementation is described below.
 4. Consider searching old chats later. It is useful, but a chat with a local model can hold text that no cloud model
    may see.
 
@@ -28,9 +27,9 @@ Source: this repository. Bridge 0.28.113 added topics and saving without a card.
   message" budget (0, 250, 500, 1000 or 2000 words; default 1000). Over the budget, the prompt gets every topic name
   and opens the topics that fit. Changes reach the next message.
 - **Tools:** `read_memory` (opens a topic, gives ids), `remember` (with `replaces` to update), `forget`.
-- **Saving without a card** (`memoryAuto`, on by default): only while the whole chat holds typed text. Notes, files,
-  found notes, web results or any other tool step make every later memory in that chat ask, because outside text could
-  plant a false memory. Such a save shows "Remembered: …" with Undo. `forget` always asks.
+- **Automatic saving** (`memoryAuto`, on by default) works with selected skills, attached Logseq notes, retrieved notes
+  and standard graph reads, web searches, page fetches and attachments. Other tools and incomplete chat records
+  require confirmation for the rest of the chat. Automatic saves offer Undo. `forget` always asks.
 - **Privacy:** memory goes through the same filter as any page. A local model's memories are marked local-only, so no
   cloud model reads them.
 - **Not available** to browser-local models or connected apps.
@@ -129,7 +128,35 @@ It was not run.
 | Note privacy filter | Yes                         | No                   | No                | None found         |
 | Search in old chats | No                          | Not checked          | Not checked       | Yes                |
 
-## Proposal: the background check
+## Implemented first step — manual review
+
+In an existing Bridge chat, open **+ → Find things to remember** or send `/review-memory`.
+This uses one model call on the selected Claude, Codex, API or Ollama model. It can use quota.
+The model receives visible user messages and the usual filtered AI Memory excerpt, subject to the
+memory setting. It gets no tools, assistant replies, attached files or retrieved notes. A banned
+word in the visible conversation, file text, file name, title or memory excerpt stops the review.
+Inputs over 32,000 characters are skipped.
+
+The model can suggest up to three additions. Each needs a supporting excerpt from a user message
+and a separate approval card, even with automatic saving enabled. An excerpt can still come from
+pasted material. Check the wording before approving. This action cannot replace or remove a memory.
+
+## Background memory in Bridge 0.28.140
+
+The four steps in [the follow-up plan](MEMORY-REFACTORING.md) ship together. New Bridge chats become eligible after
+30 minutes without a message or when another chat starts. Cloud chats are enabled by default. Local and mixed chats
+need explicit opt-in because any Bridge model can read an archived chat. A fixed memory model can receive messages
+from other providers. The default uses the last model in the chat. Each call consumes quota.
+
+The Bridge automatically writes a summary, transcript and topic index to **AI chats memory**. It excludes file bodies
+and treats note links, tags and mentions as plain text. The settings control future processing. Disabling summaries
+does not erase existing entries. Deleting the source chat triggers cleanup when its graph is writable.
+
+**AI Memory** changes proposed in the background always require Apply. They survive a restart, and closing the
+popup leaves them undecided. Compaction defaults to 2,000 words with a 1,500-word target. The old text is backed
+up before applying. The original on-demand action remains available independently.
+
+## Original proposal for the background check
 
 After a reply, the Bridge sometimes asks a model what in the chat is worth remembering, and saves or offers it.
 
@@ -154,7 +181,7 @@ What our rules add:
   existing `remember` path, so cards, Undo, the audit log and local-only marking stay the same.
 - **Cost:** it uses plan limits, so it needs a setting and must not delay the reply.
 
-Decisions for the user before building:
+Questions considered in the original proposal
 
 1. On or off by default?
 2. When: every N messages, when a chat goes quiet, or a button?
