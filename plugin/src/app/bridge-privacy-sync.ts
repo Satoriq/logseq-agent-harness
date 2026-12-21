@@ -1,5 +1,5 @@
 import { normalizePrivacyPills } from '../../../core/src/policy/privacy-levels.ts';
-import type { PrivacyPills } from '../../../core/src/policy/privacy-levels.ts';
+import type { BridgePrivacySync, PrivacyPills } from '../../../core/src/policy/privacy-levels.ts';
 import type { PluginPrivacySnapshot, PluginPrivacySnapshotUpdater } from '../engine/privacy-store/index.ts';
 
 const GRAPH_NAME_PREFIX = /^logseq_db_/u;
@@ -11,19 +11,19 @@ const GRAPH_NAME_PREFIX = /^logseq_db_/u;
  *
  * The Bridge also kept an older single list. On a graph's first sync its
  * None and Local rules and its banned words are added to the panel's lists,
- * because those only ever hide more. Its Cloud rules are never copied: they
- * would make notes more visible.
+ * because those only ever hide more. A Cloud list hides everything it doesn't
+ * name, so an empty one never replaces a filled one.
  */
 
 export type BridgePrivacyState = {
   graph?: string | null;
   bannedWords?: string[];
-  privacy?: { rules: PrivacyPills; syncedGraphs?: string[] };
+  privacy?: { rules: PrivacyPills; syncedGraphs?: string[]; acceptsStaticRules?: boolean };
 };
 
 export type BridgePrivacyPort = {
   settings(): Promise<BridgePrivacyState>;
-  syncPrivacy(sync: { graph: string; rules: PrivacyPills; bannedWords: string[] }): Promise<unknown>;
+  syncPrivacy(sync: BridgePrivacySync): Promise<unknown>;
 };
 
 export type BridgePrivacySyncOptions = {
@@ -34,7 +34,7 @@ export type BridgePrivacySyncOptions = {
   update: (graph: string, update: PluginPrivacySnapshotUpdater) => Promise<PluginPrivacySnapshot>;
 };
 
-const key = (rule: string): string => rule.trim().toLowerCase();
+const key = (rule: string): string => (rule.trim().startsWith('/') ? rule.trim() : rule.trim().toLowerCase());
 
 /** Logseq names a DB graph `logseq_db_<name>` in the app; the CLI, and so the Bridge, use `<name>`. */
 export function bridgeGraphName(pluginGraph: string): string {
@@ -42,9 +42,29 @@ export function bridgeGraphName(pluginGraph: string): string {
 }
 
 /**
+ * One Cloud list from two. With both filled, a rule counts when both have it; disjoint lists require
+ * a decision before the panel can send any notes. An empty list restricts nothing, so the filled one stays.
+ */
+function mergeCloudRules(own: readonly string[], bridge: readonly string[]): string[] {
+  if (own.length === 0) return [...bridge];
+  if (bridge.length === 0) return [...own];
+
+  const bridgeKeys = new Set(bridge.map(key));
+  const common = own.filter((rule) => bridgeKeys.has(key(rule)));
+
+  if (!common.length) {
+    throw new Error(
+      'The Cloud lists have no shared rules. Choose matching Cloud rules in the panel and Bridge before syncing.',
+    );
+  }
+
+  return common;
+}
+
+/**
  * Adds the Bridge's None and Local rules to the panel's lists. A rule already
  * in a looser list moves to the stricter one (None, then Local); nothing ever
- * moves the other way, and Cloud rules from the Bridge are ignored.
+ * moves the other way.
  */
 export function mergeRestrictions(own: PrivacyPills, bridge: PrivacyPills): PrivacyPills {
   const none = [...own.none];
@@ -57,14 +77,17 @@ export function mergeRestrictions(own: PrivacyPills, bridge: PrivacyPills): Priv
   }
 
   const stricter = new Set([...noneKeys, ...local.map(key)]);
-  return normalizePrivacyPills({ local, cloud: own.cloud.filter((rule) => !stricter.has(key(rule))), none });
+  const mergedCloud = mergeCloudRules(own.cloud, bridge.cloud);
+  const cloud = mergedCloud.filter((rule) => !stricter.has(key(rule)));
+  // Emptying the list would open every note to cloud models. Local and None win over Cloud anyway.
+  return normalizePrivacyPills({ local, cloud: cloud.length > 0 ? cloud : mergedCloud, none });
 }
 
 function mergeWords(own: readonly string[], bridge: readonly string[]): string[] {
   const words = [...own];
 
   for (const word of bridge) {
-    if (!words.some((existing) => existing.toLowerCase() === word.toLowerCase())) words.push(word);
+    if (!words.some((existing) => key(existing) === key(word))) words.push(word);
   }
 
   return words;
@@ -106,6 +129,12 @@ export async function syncBridgePrivacy(options: BridgePrivacySyncOptions): Prom
     }
   }
 
-  await bridge.syncPrivacy({ graph: bridgeGraph, rules: snapshot.pills, bannedWords: snapshot.bannedWords });
+  const { pills, staticRules, bannedWords } = snapshot;
+
+  if (!bridgePrivacy.acceptsStaticRules && staticRules.deny.length + staticRules.allow.length > 0) {
+    throw new Error('this Bridge is too old to receive your static privacy rules. Restart it to use the new version');
+  }
+
+  await bridge.syncPrivacy({ graph: bridgeGraph, rules: pills, staticRules, bannedWords });
   return snapshot;
 }

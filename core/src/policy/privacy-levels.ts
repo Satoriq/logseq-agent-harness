@@ -1,7 +1,7 @@
 import { isStringArray } from '../shared/guards.ts';
 import { PRIVATE_TAG } from './privacy-policy.ts';
 import type { Levels } from './privacy-policy.ts';
-import { parsePill, RuleError } from './privacy-rules.ts';
+import { parsePill, parseRules, RuleError } from './privacy-rules.ts';
 
 /** The Local, Cloud and None lists exactly as a settings UI stores them. */
 export type PrivacyPills = { local: string[]; cloud: string[]; none: string[] };
@@ -53,5 +53,45 @@ export function policyLevelsFromPills(pills: PrivacyPills): Levels {
     local: pills.local.map(parsePill),
     cloud: pills.cloud.map(parsePill),
     none: pills.none.map(parsePill),
+  };
+}
+
+/** Deny and allow rules in the `kind:value` grammar, kept with one graph's lists. */
+export type PrivacyStaticRules = { deny: string[]; allow: string[] };
+
+/** What the panel sends the Bridge for one graph. */
+export type BridgePrivacySync = {
+  graph: string;
+  rules: PrivacyPills;
+  staticRules: PrivacyStaticRules;
+  bannedWords: string[];
+};
+
+export const MAX_PRIVACY_STATIC_RULES = 200;
+export const MAX_PRIVACY_STATIC_RULE_CHARS = 2_000;
+
+function normalizeStaticRuleList(rawRules: unknown, name: string): string[] {
+  if (!isStringArray(rawRules)) throw new RuleError(`"${name}" must be a list of rules`);
+
+  if (rawRules.length > MAX_PRIVACY_STATIC_RULES) {
+    throw new RuleError(`"${name}" has too many rules: ${MAX_PRIVACY_STATIC_RULES} at most`);
+  }
+
+  if (rawRules.some((rule) => rule.length > MAX_PRIVACY_STATIC_RULE_CHARS)) {
+    throw new RuleError(`"${name}" has a rule that is too long`);
+  }
+
+  parseRules(rawRules);
+  return [...rawRules];
+}
+
+/** Checks both lists before returning either, like `normalizePrivacyPills`. */
+export function normalizeStaticRules(raw: unknown): PrivacyStaticRules {
+  if (raw === null || typeof raw !== 'object') throw new RuleError('needs the deny and allow lists');
+
+  const rawRules = raw as Record<string, unknown>;
+  return {
+    deny: normalizeStaticRuleList(rawRules.deny, 'deny'),
+    allow: normalizeStaticRuleList(rawRules.allow, 'allow'),
   };
 }

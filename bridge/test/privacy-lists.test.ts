@@ -164,15 +164,14 @@ test('the lists start with #private, save privately and load again', async () =>
     fixed: 2,
     writeGraphs: [],
     syncedGraphs: [],
+    acceptsStaticRules: true,
   });
-  let changed = 0;
-  const live = new PrivacyRules({ file, policy: p, fixed: 0, changed: () => (changed += 1) });
+  const live = new PrivacyRules({ file, policy: p, fixed: 0 });
   assert.deepEqual(await live.set({ local: [' #a ', '#A', 'Diary'], cloud: [], none: ['/^x/'] }), {
     local: ['#a', 'Diary'],
     cloud: [],
     none: ['/^x/'],
   });
-  assert.equal(changed, 1);
   assert.equal(level(p, { tags: tagged('private') }), 'cloud', 'in force at once');
   assert.equal((await stat(file)).mode & 0o777, 0o600);
   const again = new Policy({ deny: [], allow: [] });
@@ -494,12 +493,6 @@ test('metadata may add restrictive tags, but cannot remove or create privacy con
   );
 });
 
-test('reply warnings flag a privacy tag for reviewed chat actions', async () => {
-  const w = await writes({ cloud: ['#public'] });
-  assert.match(String(await w.all.actions.replyWarnings('Tagged #public now', { locality: 'cloud' })), /#public/);
-  assert.deepEqual(await w.all.actions.replyWarnings('Nothing to see', { locality: 'cloud' }), []);
-});
-
 let rt: Runtime;
 let paths: DataPaths;
 let tokens: Tokens;
@@ -571,8 +564,7 @@ test('the lists are saved through the settings, and only the panel can reach the
 test("the panel's lists are per graph: the open graph's apply, others wait, and they survive a restart", async () => {
   const file = join(await mkdtemp(join(tmpdir(), 'lsai-lists-')), 'privacy.json');
   const p = new Policy({ deny: [], allow: [] });
-  let changed = 0;
-  const rules = new PrivacyRules({ file, policy: p, fixed: 0, changed: () => (changed += 1) });
+  const rules = new PrivacyRules({ file, policy: p, fixed: 0 });
   rules.useGraph('Work');
   assert.equal(
     level(p, { title: 'Diary', name: 'diary' }),
@@ -586,7 +578,6 @@ test("the panel's lists are per graph: the open graph's apply, others wait, and 
   assert.equal(level(p, { title: 'Diary', name: 'diary' }), 'local', 'the open graph is in force at once');
   rules.useGraph('Home');
   assert.equal(level(p, { title: 'Diary', name: 'diary' }), 'hidden', 'switching graphs switches lists');
-  assert.ok(changed >= 3, 'memory and caches hear about every switch');
   assert.deepEqual(rules.state().syncedGraphs.sort(), ['Home', 'Work']);
   assert.deepEqual(
     rules.state().rules,

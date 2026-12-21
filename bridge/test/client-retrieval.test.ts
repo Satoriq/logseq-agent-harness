@@ -49,7 +49,7 @@ test("a turn renders only the sources the panel found, in the model's own privac
     },
   };
   const notes: Pick<NoteSources, 'render'> = {
-    render: async (refs, locality) => {
+    render: async (refs, { locality }) => {
       rendered.push({ refs: [...refs], locality });
       return {
         text: '<retrieved_notes>LIVE NOTE RENDERED BY THE BRIDGE</retrieved_notes>',
@@ -79,4 +79,58 @@ test("a turn renders only the sources the panel found, in the model's own privac
   assert.equal(mainContext, '<retrieved_notes>LIVE NOTE RENDERED BY THE BRIDGE</retrieved_notes>');
   const stored = await store.messages(chat.id);
   assert.deepEqual(stored.at(-2)?.meta?.ragSources, [{ uuid: UUID_A, label: 'Project' }]);
+});
+
+test('a denied passage and its citation stay out of provider input and chat history while automatic memory remains eligible', async () => {
+  const { ContentReview } = await import('../src/approvals/content-review/index.ts');
+  const { allowsAutomaticMemory } = await import('../src/memory/memory-saving/index.ts');
+  const dir = await mkdtemp(join(tmpdir(), 'lsai-private-retrieval-'));
+  const store = new ChatStore(dir);
+  const chat = await store.create('review');
+  const other = '00000000-0000-4000-8000-0000000000a2';
+  let input = '';
+  const provider: Provider = {
+    id: 'claude',
+    label: 'test',
+    locality: 'cloud',
+    models: async () => [{ id: 'haiku', label: 'test', efforts: ['auto'] }],
+    runTurn: async (request) => {
+      input = JSON.stringify({ notes: request.retrievalContext, messages: request.messages });
+      request.emit({ type: 'text.delta', text: 'Done' });
+      return { stopReason: 'end' };
+    },
+  };
+  const turns = new TurnRunner({
+    store,
+    providers: [provider],
+    epoch: 'test',
+    audit: new AuditLog(join(dir, 'audit.jsonl')),
+    review: new ContentReview({ words: async () => ['ReviewCanary801'] }),
+    notes: {
+      render: async () => ({
+        text: `[1] Timeline [id:${UUID_A}]\nBlock: public deadline\n\n[2] ReviewCanary801 [id:${other}]\nBlock: ReviewCanary801`,
+        sources: [
+          { uuid: UUID_A, label: 'Timeline' },
+          { uuid: other, label: 'ReviewCanary801' },
+        ],
+        sentUuids: [UUID_A, other],
+        sentUuidsBySource: [[UUID_A], [other]],
+      }),
+    },
+  });
+  const turn = await turns.start(chat.id, {
+    text: 'When?',
+    providerId: 'claude',
+    model: 'haiku',
+    effort: 'auto',
+    contextUuids: [],
+    retrieved: [UUID_A, other].map((uuid) => ({ uuid, ordinal: 0 })),
+  });
+  await turn.done;
+  const messages = await store.messages(chat.id);
+  const events = await store.activities(chat.id);
+  assert.match(input, /public deadline/);
+  assert.doesNotMatch(input + JSON.stringify({ messages, events }), /ReviewCanary801/);
+  assert.deepEqual(messages.at(-2)?.meta?.ragSources, []);
+  assert.equal(allowsAutomaticMemory(messages, events, messages.at(-2)!.meta!.turnId!), true);
 });

@@ -31,7 +31,7 @@ function positive(value: unknown): value is number {
 }
 
 /** A short-lived worker isolates parsing, releases WASM memory and can be interrupted. */
-async function processPdf(job: PdfJob, signal: AbortSignal): Promise<ToolOutput> {
+export async function processPdf(job: PdfJob, signal: AbortSignal): Promise<ToolOutput> {
   signal.throwIfAborted();
   const worker = new Worker(new URL('./pdf-worker.ts', import.meta.url), { workerData: job });
   const { promise, resolve, reject } = Promise.withResolvers<ToolOutput>();
@@ -98,8 +98,9 @@ export function pdfTools(messages: StoredMessage[], signal: AbortSignal): ToolDe
 
       validateFields(args, fields, required);
 
-      if (!file || !positive(page) || !validOffset(offset))
-        {throw new ToolInputError('Choose an attached document and valid page or offset.');}
+      if (!file || !positive(page) || !validOffset(offset)) {
+        throw new ToolInputError('Choose an attached document and valid page or offset.');
+      }
 
       if (!validQuery(query, name)) throw new ToolInputError('Provide a short search phrase.');
 

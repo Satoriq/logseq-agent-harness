@@ -1,6 +1,7 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { existsSync } from 'node:fs';
 import { crc32, deflateSync } from 'node:zlib';
+import { WHOLE_TEXT_JOB } from './pdf-jobs.ts';
 import type { PdfJob } from './pdf-tools.ts';
 import type { ToolImage } from '../tools/tool-contracts/index.ts';
 
@@ -15,6 +16,8 @@ const MAX_EDGE = 1600;
 const MAX_HITS = 20;
 const CONTEXT = 110;
 const SEARCH_PAGES = 200;
+/** Enough for any ordinary document. A longer one is checked up to here. */
+const MAX_CHECKED_CHARS = 5_000_000;
 type Bitmap = { width: number; height: number; data: Uint8Array };
 type Page = {
   getText(): string;
@@ -78,7 +81,29 @@ function search(pdf: Document, job: PdfJob): string {
   return hits.join('\n');
 }
 
+/** All text of the document. A set result limit tells how many pages were read before the size limit. */
+function wholeText(pdf: Document) {
+  const count = pdf.getPageCount();
+  let text = '';
+
+  for (let index = 0; index < count; index++) {
+    if (text.length > MAX_CHECKED_CHARS) return { text, resultLimit: index };
+
+    const page = pdf.getPage(index);
+
+    try {
+      text += `${page.getText()}\n`;
+    } finally {
+      page.close();
+    }
+  }
+
+  return { text };
+}
+
 async function read(pdf: Document, job: PdfJob) {
+  if (job.name === WHOLE_TEXT_JOB) return wholeText(pdf);
+
   const count = pdf.getPageCount();
   if (job.page > count) return `Page out of range. This PDF has ${count} pages.`;
   if (job.name === 'pdf_info') return { text: `Pages: ${count}` };

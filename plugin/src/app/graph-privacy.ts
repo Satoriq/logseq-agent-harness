@@ -2,7 +2,7 @@ import { updatePluginPrivacySnapshotForGraph } from '../engine/privacy-store/ind
 import type { PluginPrivacySnapshot, PluginPrivacySnapshotUpdater } from '../engine/privacy-store/index.ts';
 import type { NativePrivacySettingsOptions } from '../settings/native-privacy-settings/index.ts';
 import { log } from '../shared/logger.ts';
-import { syncBridgePrivacy } from './bridge-privacy-sync.ts';
+import { bridgeGraphName, syncBridgePrivacy } from './bridge-privacy-sync.ts';
 import { activeGraphName, currentBridgeClient, loadPrivacySnapshot } from './logseq-host.ts';
 
 type GraphPrivacyOptions = {
@@ -30,12 +30,24 @@ export class GraphPrivacy {
     const graph = await activeGraphName();
     if (!bridge || !graph) return;
 
+    await bridge.selectGraph(bridgeGraphName(graph));
     await syncBridgePrivacy({
       bridge,
       graph,
       load: loadPrivacySnapshot,
       update: (name, update) => this.#save(name, update),
     });
+    if ((await activeGraphName()) !== graph) throw new Error('Logseq switched graphs. Please retry.');
+  };
+
+  readonly prepareSave = async (): Promise<string> => {
+    const graph = await activeGraphName();
+    if (!graph) throw new Error('Open a Logseq database before saving this chat.');
+
+    await this.syncToBridge();
+    if ((await activeGraphName()) !== graph) throw new Error('Logseq switched graphs. Please retry.');
+
+    return bridgeGraphName(graph);
   };
 
   syncQuietly(): void {

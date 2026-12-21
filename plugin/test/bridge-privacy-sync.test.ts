@@ -44,7 +44,7 @@ test("the Bridge uses the CLI graph name, without Logseq's logseq_db_ prefix", (
 test("only restrictions come over from the Bridge's older list; a rule moves to the stricter list, never back", () => {
   const merged = mergeRestrictions(
     { local: ['#private', 'Salary'], cloud: ['#public', 'Diary'], none: [] },
-    { local: ['diary', '#health'], cloud: ['#everything', '#private'], none: ['salary', 'Secrets'] },
+    { local: ['diary', '#health'], cloud: ['#public', '#everything', '#private'], none: ['salary', 'Secrets'] },
   );
   assert.deepEqual(merged, {
     local: ['#private', 'diary', '#health'],
@@ -64,7 +64,7 @@ test("the first sync merges and saves, later syncs just send the panel's lists",
     snapshot({ local: ['#private'], cloud: [], none: [] }, ['acme', 'Project X']),
   );
   await syncBridgePrivacy(first.options);
-  assert.deepEqual(first.stored().pills, { local: ['#private', 'Clients'], cloud: [], none: [] });
+  assert.deepEqual(first.stored().pills, { local: ['#private', 'Clients'], cloud: ['#all'], none: [] });
   assert.deepEqual(
     first.stored().bannedWords,
     ['acme', 'Project X'],
@@ -73,7 +73,8 @@ test("the first sync merges and saves, later syncs just send the panel's lists",
   assert.deepEqual(first.sent, [
     {
       graph: 'Work',
-      rules: { local: ['#private', 'Clients'], cloud: [], none: [] },
+      rules: { local: ['#private', 'Clients'], cloud: ['#all'], none: [] },
+      staticRules: { deny: [], allow: [] },
       bannedWords: ['acme', 'Project X'],
     },
   ]);
@@ -89,7 +90,12 @@ test("the first sync merges and saves, later syncs just send the panel's lists",
   await syncBridgePrivacy(later.options);
   assert.equal(later.stored().updatedAt, 1, "nothing merged once the Bridge has the panel's lists");
   assert.deepEqual(later.sent, [
-    { graph: 'Work', rules: { local: ['#private'], cloud: [], none: [] }, bannedWords: [] },
+    {
+      graph: 'Work',
+      rules: { local: ['#private'], cloud: [], none: [] },
+      staticRules: { deny: [], allow: [] },
+      bannedWords: [],
+    },
   ]);
 });
 
@@ -113,4 +119,31 @@ test("another graph's banned words stay out, and a Bridge that can't take lists 
   );
   await assert.rejects(syncBridgePrivacy(older.options), /too old/);
   assert.equal(older.stored().updatedAt, 1, 'nothing is merged from a Bridge that cannot take the lists back');
+});
+
+test('deny and allow rules go to a Bridge that takes them, and stop the send to one that would drop them', async () => {
+  const staticRules = { deny: ['Diary'], allow: [] };
+  const own = { ...snapshot({ local: ['#private'], cloud: [], none: [] }), staticRules };
+  const privacy = { rules: { local: [], cloud: [], none: [] }, syncedGraphs: ['Work'] };
+  const current = harness({ graph: 'Work', privacy: { ...privacy, acceptsStaticRules: true } }, own);
+  await syncBridgePrivacy(current.options);
+  assert.deepEqual((current.sent[0] as { staticRules: unknown }).staticRules, staticRules);
+
+  const older = harness({ graph: 'Work', privacy }, own);
+  await assert.rejects(syncBridgePrivacy(older.options), /static privacy rules/);
+  assert.deepEqual(older.sent, []);
+});
+
+test('conflicting Cloud lists stop the first sync without replacing either list', async () => {
+  const own = snapshot({ local: [], cloud: ['Personal'], none: [] });
+  const state = harness(
+    {
+      graph: 'Work',
+      privacy: { rules: { local: [], cloud: ['Business'], none: [] }, syncedGraphs: [] },
+    },
+    own,
+  );
+  await assert.rejects(syncBridgePrivacy(state.options), /no shared rules/);
+  assert.equal(state.stored(), own);
+  assert.deepEqual(state.sent, []);
 });

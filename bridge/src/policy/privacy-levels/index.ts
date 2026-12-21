@@ -4,12 +4,13 @@ import { SettingsError } from '../../configuration/bridge-settings/index.ts';
 import {
   defaultPrivacyPills,
   normalizePrivacyPills,
+  normalizeStaticRules,
   policyLevelsFromPills,
 } from '../../../../core/src/policy/privacy-levels.ts';
 import type { Levels } from '../../../../core/src/policy/privacy-policy.ts';
 import type { Policy } from '../privacy-policy/index.ts';
-import { RuleError } from '../privacy-rules/index.ts';
-import type { Pills, PrivacyRulesOptions, PrivacyState, StoredPrivacy } from './types.ts';
+import { parseRules, RuleError } from '../privacy-rules/index.ts';
+import type { GraphPrivacy, Pills, PrivacyRulesOptions, PrivacyState, StoredPrivacy } from './types.ts';
 import { MAX_GRAPH_NAME_CHARS } from '../../../../core/src/shared/text-limits.ts';
 import { LINE_BREAK_CHARACTER } from '../../../../core/src/shared/text-patterns.ts';
 
@@ -29,7 +30,9 @@ export type { Pills } from './types.ts';
 
 const MAX_WRITE_GRAPH_NAME_CHARS = 200;
 
-const MAX_GRAPHS = 50;
+const MAX_WRITE_GRAPHS = 50;
+/** Past this, a new graph is refused. Dropping an old one would drop the rules that hide its notes. */
+const MAX_SYNCED_GRAPHS = 1_000;
 
 function defaults(): Pills {
   return defaultPrivacyPills();
@@ -46,7 +49,7 @@ function graphNames(raw: unknown): string[] {
     name.length <= MAX_WRITE_GRAPH_NAME_CHARS &&
     !LINE_BREAK_CHARACTER.test(name);
 
-  if (!Array.isArray(raw) || raw.length > MAX_GRAPHS || !raw.every(isNamedGraph)) {
+  if (!Array.isArray(raw) || raw.length > MAX_WRITE_GRAPHS || !raw.every(isNamedGraph)) {
     throw new RuleError('"writeGraphs" must be a list of graph names');
   }
 
@@ -66,7 +69,12 @@ function graphName(raw: unknown): string {
   return raw;
 }
 
-function graphPills(raw: unknown): Map<string, Pills> {
+function cleanGraphPrivacy(rawPills: unknown, rawStaticRules: unknown): GraphPrivacy {
+  const pills = cleanPills(rawPills);
+  return rawStaticRules === undefined ? { pills } : { pills, staticRules: normalizeStaticRules(rawStaticRules) };
+}
+
+function graphPrivacyLists(raw: unknown): Map<string, GraphPrivacy> {
   if (raw === undefined) return new Map();
 
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -74,9 +82,17 @@ function graphPills(raw: unknown): Map<string, Pills> {
   }
 
   const entries = Object.entries(raw as Record<string, unknown>);
-  if (entries.length > MAX_GRAPHS) throw new RuleError(`"graphs" has more than ${MAX_GRAPHS} graphs`);
 
-  return new Map(entries.map(([name, pills]) => [graphName(name), cleanPills(pills)]));
+  if (entries.length > MAX_SYNCED_GRAPHS) {
+    throw new RuleError(`"graphs" has more than ${MAX_SYNCED_GRAPHS} graphs`);
+  }
+
+  return new Map(
+    entries.map(([name, stored]) => [
+      graphName(name),
+      cleanGraphPrivacy(stored, (stored as { staticRules?: unknown } | null)?.staticRules),
+    ]),
+  );
 }
 
 function levelsFrom(pills: Pills): Levels {
@@ -98,7 +114,7 @@ function readStored(file: string): StoredPrivacy {
     const parsed = JSON.parse(text) as { writeGraphs?: unknown; graphs?: unknown };
     return {
       pills: cleanPills(parsed),
-      graphs: graphPills(parsed?.graphs),
+      graphs: graphPrivacyLists(parsed?.graphs),
       ...(parsed?.writeGraphs !== undefined ? { writeGraphs: graphNames(parsed.writeGraphs) } : {}),
     };
   } catch (error) {
@@ -112,11 +128,12 @@ export class PrivacyRules {
   #file: string;
   #policy: Policy;
   #fixed: number;
-  #changed: (() => void) | undefined;
   #pills: Pills;
   #writeGraphs: string[];
   #writesSaved: boolean;
-  #graphs: Map<string, Pills>;
+  #graphs: Map<string, GraphPrivacy>;
+  /** One save at a time: two graphs synced together must both end up in the file. */
+  #writes: Promise<unknown> = Promise.resolve();
   #current: string | null = null;
 
   /**
@@ -128,7 +145,6 @@ export class PrivacyRules {
     this.#file = options.file;
     this.#policy = options.policy;
     this.#fixed = options.fixed;
-    this.#changed = options.changed;
     this.#writeGraphs = options.writeGraphs ?? [];
     const storedPrivacy = readStored(options.file);
     this.#pills = storedPrivacy.pills;
@@ -145,17 +161,23 @@ export class PrivacyRules {
       fixed: this.#fixed,
       writeGraphs: [...this.#writeGraphs],
       syncedGraphs: [...this.#graphs.keys()],
+      acceptsStaticRules: true,
     };
   }
 
   /** The lists in force: the panel's for the current graph, else the older single list. */
   active(): Pills {
-    return (this.#current !== null ? this.#graphs.get(this.#current) : undefined) ?? this.#pills;
+    return this.#activeGraph()?.pills ?? this.#pills;
+  }
+
+  #activeGraph(): GraphPrivacy | undefined {
+    return this.#current === null ? undefined : this.#graphs.get(this.#current);
   }
 
   #applyActiveLevels(): void {
+    const { deny, allow } = this.#activeGraph()?.staticRules ?? { deny: [], allow: [] };
+    this.#policy.setGraphRules({ deny: parseRules(deny), allow: parseRules(allow) });
     this.#policy.setLevels(levelsFrom(this.active()));
-    this.#changed?.();
   }
 
   /** Follows the graph the bridge reads; its lists apply from now on. */
@@ -167,29 +189,44 @@ export class PrivacyRules {
   }
 
   /** One graph's lists, sent by the panel. In force at once when that graph is open. */
-  async setForGraph(rawGraph: unknown, raw: unknown): Promise<Pills> {
+  async setForGraph(rawGraph: unknown, raw: unknown, rawStaticRules?: unknown): Promise<Pills> {
     let name: string;
-    let nextPills: Pills;
+    let graphPrivacy: GraphPrivacy;
 
     try {
       name = graphName(rawGraph);
-      nextPills = cleanPills(raw);
+      graphPrivacy = cleanGraphPrivacy(raw, rawStaticRules);
     } catch (error) {
       if (error instanceof RuleError) throw new SettingsError(error.message);
 
       throw error;
     }
 
-    const updatedGraphs = new Map(this.#graphs);
-    updatedGraphs.delete(name);
-    updatedGraphs.set(name, nextPills);
-    // The least recently sent graph goes first; the panel sends it again when it opens.
-    while (updatedGraphs.size > MAX_GRAPHS) updatedGraphs.delete(updatedGraphs.keys().next().value as string);
-    await this.#store(this.#pills, this.#writesSaved ? this.#writeGraphs : null, updatedGraphs);
-    this.#graphs = updatedGraphs;
-    if (name === this.#current) this.#applyActiveLevels();
+    return this.#enqueueWrite(async () => {
+      const previous = this.#graphs.get(name);
+      // Only an explicit pair of lists can clear static rules.
+      const mergedPrivacy =
+        graphPrivacy.staticRules === undefined && previous?.staticRules
+          ? { ...graphPrivacy, staticRules: previous.staticRules }
+          : graphPrivacy;
+      const updatedGraphs = new Map(this.#graphs).set(name, mergedPrivacy);
 
-    return nextPills;
+      if (updatedGraphs.size > MAX_SYNCED_GRAPHS) {
+        throw new SettingsError(`Privacy lists of more than ${MAX_SYNCED_GRAPHS} graphs can't be kept.`);
+      }
+
+      await this.#store(this.#pills, this.#writesSaved ? this.#writeGraphs : null, updatedGraphs);
+      this.#graphs = updatedGraphs;
+      if (name === this.#current) this.#applyActiveLevels();
+
+      return graphPrivacy.pills;
+    });
+  }
+
+  #enqueueWrite<Result>(work: () => Promise<Result>): Promise<Result> {
+    const pendingWrite = this.#writes.then(work, work);
+    this.#writes = pendingWrite.catch(() => undefined);
+    return pendingWrite;
   }
 
   /** A removed graph is a deliberate choice; only an untouched settings file gets the all-graphs default. */
@@ -197,8 +234,13 @@ export class PrivacyRules {
     return this.#writesSaved;
   }
 
-  async #store(pills: Pills, writeGraphs: string[] | null, graphs: Map<string, Pills> = this.#graphs): Promise<void> {
-    const synced = graphs.size > 0 ? { graphs: Object.fromEntries(graphs) } : {};
+  async #store(
+    pills: Pills,
+    writeGraphs: string[] | null,
+    graphs: Map<string, GraphPrivacy> = this.#graphs,
+  ): Promise<void> {
+    const stored = [...graphs].map(([name, { pills: lists, ...rules }]) => [name, { ...lists, ...rules }] as const);
+    const synced = graphs.size > 0 ? { graphs: Object.fromEntries(stored) } : {};
     await writeFileAtomic(
       this.#file,
       `${JSON.stringify({ ...pills, ...(writeGraphs ? { writeGraphs } : {}), ...synced }, null, 2)}\n`,
@@ -217,10 +259,12 @@ export class PrivacyRules {
       throw error;
     }
 
-    await this.#store(this.#pills, nextWriteGraphs);
-    this.#writesSaved = true;
-    this.#writeGraphs.splice(0, this.#writeGraphs.length, ...nextWriteGraphs);
-    return nextWriteGraphs;
+    return this.#enqueueWrite(async () => {
+      await this.#store(this.#pills, nextWriteGraphs);
+      this.#writesSaved = true;
+      this.#writeGraphs.splice(0, this.#writeGraphs.length, ...nextWriteGraphs);
+      return nextWriteGraphs;
+    });
   }
 
   /** In force as soon as it returns. If the file can't be written, nothing changes. */
@@ -235,9 +279,11 @@ export class PrivacyRules {
       throw error;
     }
 
-    await this.#store(nextPills, this.#writesSaved ? this.#writeGraphs : null);
-    this.#pills = nextPills;
-    this.#applyActiveLevels();
-    return nextPills;
+    return this.#enqueueWrite(async () => {
+      await this.#store(nextPills, this.#writesSaved ? this.#writeGraphs : null);
+      this.#pills = nextPills;
+      this.#applyActiveLevels();
+      return nextPills;
+    });
   }
 }

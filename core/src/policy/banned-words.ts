@@ -1,3 +1,4 @@
+import { INVISIBLE_CHARACTERS } from '../shared/inert-text.ts';
 import { escapeRegularExpression } from '../shared/string-utils.ts';
 import { WHITESPACE_RUN } from '../shared/text-patterns.ts';
 
@@ -40,6 +41,14 @@ const BULLET = /^(\s*)- /;
 const WRAPPER_TAG = /^<\/?[a-z_]+>$/;
 
 /**
+ * One spelling for text that looks the same: "й" can be one character or two, and an invisible
+ * character can split a word. Works on single lines, so it never moves a line break.
+ */
+function comparable(text: string): string {
+  return text.normalize('NFC').replace(INVISIBLE_CHARACTERS, '');
+}
+
+/**
  * A plain entry is a whole word or phrase in any letter case ("bank" does not
  * match "bankruptcy"); `/regex/` matches anywhere and is always insensitive.
  */
@@ -50,7 +59,7 @@ export function parseBannedTerm(raw: string): BannedTerm {
     throw new BannedWordError(`each banned word must be 1 to ${MAX_BANNED_WORD_LENGTH} characters on one line`);
   }
 
-  const regularExpression = REGULAR_EXPRESSION_ENTRY.exec(source);
+  const regularExpression = REGULAR_EXPRESSION_ENTRY.exec(source.normalize('NFC'));
 
   if (regularExpression) {
     const body = regularExpression[1] as string;
@@ -67,7 +76,7 @@ export function parseBannedTerm(raw: string): BannedTerm {
     throw new BannedWordError(`"${source}" isn't a valid regular expression`);
   }
 
-  const phrase = source.split(WHITESPACE_RUN).map(escapeRegularExpression).join('\\s+');
+  const phrase = comparable(source).split(WHITESPACE_RUN).map(escapeRegularExpression).join('\\s+');
   return { source, pattern: new RegExp(`(?<!${WORD_CHARACTER})${phrase}(?!${WORD_CHARACTER})`, 'iu') };
 }
 
@@ -109,7 +118,58 @@ export function compileBannedTerms(words: readonly string[]): BannedTerm[] {
 }
 
 export function matchedTerms(text: string, terms: readonly BannedTerm[]): string[] {
-  return terms.filter((term) => term.pattern.test(text)).map((term) => term.source);
+  const comparableText = comparable(text);
+  return terms.filter((term) => term.pattern.test(comparableText)).map((term) => term.source);
+}
+
+type TextSpan = { start: number; end: number };
+
+/** Where each unit sits in the units joined by line breaks. */
+function spansOf(texts: readonly string[]): TextSpan[] {
+  let start = 0;
+  return texts.map((text) => {
+    const span = { start, end: start + text.length };
+    start = span.end + 1;
+    return span;
+  });
+}
+
+function matchSpans(text: string, { pattern }: BannedTerm): TextSpan[] {
+  const everywhere = new RegExp(pattern.source, `${pattern.flags}g`);
+  return [...text.matchAll(everywhere)].map((match) => ({ start: match.index, end: match.index + match[0].length }));
+}
+
+/** Indexes of the units that a match touches. Both lists are in text order, so one pass is enough. */
+function touchedUnits(units: readonly TextSpan[], matches: readonly TextSpan[]): Set<number> {
+  const touched = new Set<number>();
+  let first = 0;
+
+  for (const { start, end } of matches) {
+    while (first < units.length && (units[first] as TextSpan).end <= start) first += 1;
+
+    for (let index = first; index < units.length && (units[index] as TextSpan).start < end; index += 1) {
+      touched.add(index);
+    }
+  }
+
+  return touched;
+}
+
+/**
+ * The terms found in each unit. A term can also match across a line break, so the units are searched
+ * together too, and such a match counts for every unit it touches.
+ */
+export function matchedTermsByUnit(texts: readonly string[], terms: readonly BannedTerm[]): string[][] {
+  const units = texts.map(comparable);
+  const unitSpans = spansOf(units);
+  const joined = units.join('\n');
+  const found = units.map((unit) => new Set(matchedTerms(unit, terms)));
+
+  for (const term of terms) {
+    for (const index of touchedUnits(unitSpans, matchSpans(joined, term))) found[index]?.add(term.source);
+  }
+
+  return found.map((sources) => [...sources]);
 }
 
 function leadingSpaces(line: string): number {
