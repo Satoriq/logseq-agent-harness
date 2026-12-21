@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isUuid } from '../request-body.ts';
 import { notFound } from '../http-error.ts';
 import type { ServerDeps } from '../bridge-http-server/types.ts';
+import type { ClientScope } from '../../security/token-authentication/index.ts';
 
 /** One authenticated API request, after the host, origin and token checks. */
 export type RouteContext = {
@@ -13,6 +14,8 @@ export type RouteContext = {
   /** Cross-origin headers for a reply that does not go through `reply`. */
   corsHeaders: Record<string, string>;
   dependencies: ServerDeps;
+  /** The panel's token or the helper app's; the router lets the helper reach only its own routes. */
+  scope: ClientScope;
   reply: (body: unknown, status?: number) => void;
 };
 

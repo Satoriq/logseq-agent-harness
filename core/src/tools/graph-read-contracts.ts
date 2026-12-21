@@ -17,6 +17,8 @@ export type ReadToolDeps = {
   propertyMode?: PropertyMode;
   /** Bounded local asset images from visible blocks; only requested for MCP image results. */
   assetImages?: (nodes: readonly GNode[]) => Promise<readonly ToolImage[]>;
+  /** Pages a connected app never gets, whatever the privacy lists say (default PANEL_ONLY_PAGES). */
+  panelOnlyPages?: readonly string[];
 };
 
 export type GraphBlockTree = { page: GNode; children: Map<number, GNode[]> };

@@ -19,6 +19,7 @@ const USAGE = `${BRIDGE_NAME} ${BRIDGE_VERSION}
 
 Usage:
   node bin/logseq-ai-bridge.ts start [--port <n>]
+  node bin/logseq-ai-bridge.ts session        start in the background until all clients are idle
   node bin/logseq-ai-bridge.ts doctor [--sample-page "<title>"] [--sample-search "<text>"]
   node bin/logseq-ai-bridge.ts check-claude [--page "<title>"] [--model sonnet] [--effort low] [--web]
                                                one real claude turn through the bridge (uses a little Pro usage);
@@ -31,6 +32,10 @@ Usage:
   node bin/logseq-ai-bridge.ts agent install|restart|status|uninstall
                                                start the bridge at login: launchd on macOS, systemd or autostart on Linux,
                                                the Startup folder on Windows
+  node bin/logseq-ai-bridge.ts helper status|install|remove [--yes]
+                                               the Logseq AI helper app: downloads the pinned Electron from GitHub,
+                                               checks its fingerprint and builds the app on this computer (asks first)
+  node bin/logseq-ai-bridge.ts helper toggle   show or hide the helper's chat window (starts it when needed)
   node bin/logseq-ai-bridge.ts connect ${MCP_CLIENTS.join('|')}
                                                let that app use the graph tools (privacy-filtered; writes need your approval); changes its config file
   node bin/logseq-ai-bridge.ts disconnect ${MCP_CLIENTS.join('|')}

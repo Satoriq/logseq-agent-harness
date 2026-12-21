@@ -8,7 +8,7 @@ import { ChatStore, messageText } from '../src/chats/chat-store/index.ts';
 import { TurnRunner } from '../src/chats/turn-runner/index.ts';
 import { EchoProvider } from '../src/providers/echo-provider.ts';
 
-async function runner(): Promise<{ store: ChatStore; turns: TurnRunner; chatId: string }> {
+async function runner(currentGraph?: () => string): Promise<{ store: ChatStore; turns: TurnRunner; chatId: string }> {
   const dir = await mkdtemp(join(tmpdir(), 'lsai-queue-'));
   const store = new ChatStore(dir);
   const chat = await store.create('Queue');
@@ -16,6 +16,7 @@ async function runner(): Promise<{ store: ChatStore; turns: TurnRunner; chatId: 
     store,
     // Slow enough that the two follow-ups are certainly accepted while the first is active.
     turns: new TurnRunner({
+      currentGraph,
       store,
       providers: [new EchoProvider(15)],
       audit: new AuditLog(join(dir, 'audit.jsonl')),
@@ -104,4 +105,31 @@ test('a persisted queue resumes when the bridge starts again', async () => {
     'You said: finish after restart',
   ]);
   assert.deepEqual((await store.get(chatId))?.queue ?? [], []);
+});
+
+test('a concurrent queue update preserves the Codex session after reopening the chat', async () => {
+  const { store, chatId } = await runner();
+  const codexSession = { id: 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa', model: 'default' };
+  const queue = [{ ...input('next'), id: 'queued', queuedAt: Date.now() }];
+  await Promise.all([store.update(chatId, { codexSession }), store.update(chatId, { queue })]);
+  const reopened = await new ChatStore(store.dir).get(chatId);
+  assert.deepEqual(reopened?.codexSession, codexSession);
+  assert.deepEqual(reopened?.queue, queue);
+});
+
+test('a queued message stays out of a new graph after a switch', async () => {
+  let graph = 'AI Sandbox';
+  const { store, turns, chatId } = await runner(() => graph);
+  const first = await turns.start(chatId, input('first task'));
+  const second = await turns.start(chatId, input('private follow-up'));
+  assert.equal(second.queued, true);
+  graph = 'Other';
+  await Promise.all([first.done, second.done]);
+  assert.doesNotMatch(JSON.stringify(await store.messages(chatId)), /private follow-up/);
+  assert.ok(
+    turns
+      .eventLog(chatId)
+      .since(0)
+      .events.some((event) => event.type === 'turn.queue.failed'),
+  );
 });

@@ -70,8 +70,8 @@ export function oneLineText(job: Job): string {
   return job.text.replace(WHITESPACE_RUN, ' ').trim();
 }
 
-export function requestPrompt(job: Job, noteText: string): string {
-  const place = job.page ? `, on the page "${job.page}"` : '';
+export function requestPrompt(pageTitle: string, noteText: string): string {
+  const place = pageTitle ? `, on the page "${pageTitle}"` : '';
   return `A question from the user's notes${place}:\n<request>\n${noteText}\n</request>`;
 }
 

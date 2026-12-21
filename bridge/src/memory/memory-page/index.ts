@@ -9,9 +9,4 @@ export {
   memoryPromptSection as memorySection,
   parseMemoryToolOutput as parse,
 } from '../../../../core/src/memory/memory-page.ts';
-export type {
-  MemoryCacheEntry,
-  MemoryPageOptions,
-  MemoryState,
-  MemoryView,
-} from '../../../../core/src/memory/memory-page.ts';
+export type { MemoryPageOptions, MemoryState, MemoryView } from '../../../../core/src/memory/memory-page.ts';

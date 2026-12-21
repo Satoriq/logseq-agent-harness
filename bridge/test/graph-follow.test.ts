@@ -385,3 +385,27 @@ test("the settings follow at once, and what you tick lands on the graph you're l
     'with nothing open the page still loads',
   );
 });
+
+test('plugin selects the exact open graph and app context only exposes matching page IDs', async () => {
+  open.now = ['AI Sandbox', 'Logseq DB'];
+  const select = (graph: string) => http('POST', '/v1/active-graph', tokens.plugin, { graph });
+  const pages = () => http('GET', '/v1/page-context', tokens.plugin);
+  const main = '11111111-1111-4111-8111-111111111111';
+  const sidebar = [{ uuid: '22222222-2222-4222-8222-222222222222', collapsed: false }];
+  assert.equal((await select('Logseq DB')).status, 200);
+  assert.equal((await select('Missing')).status, 409);
+  assert.equal(
+    (
+      await http('POST', '/v1/page-context', tokens.plugin, {
+        graph: 'Logseq DB',
+        main,
+        sidebar: [{ ...sidebar[0], title: 'never forwarded' }],
+      })
+    ).status,
+    200,
+  );
+  assert.deepEqual((await pages()).json, { main, sidebar });
+  assert.equal((await select('AI Sandbox')).status, 200);
+  assert.deepEqual((await pages()).json, { main: null, sidebar: [] });
+  open.now = ['AI Sandbox'];
+});

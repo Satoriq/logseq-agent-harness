@@ -7,7 +7,7 @@ import type { VisibleNotes } from './visible-notes.ts';
 const PROPERTY_LINE_NAME = /^\s*(?:-\s+)?([^\s:][^:\n]*?)\s*::/gm;
 
 /** What the user should know before this text goes into their notes. */
-export async function contentWarnings(notes: VisibleNotes, text: string): Promise<string[]> {
+async function contentWarnings(notes: VisibleNotes, text: string): Promise<string[]> {
   const warnings = webLinkWarnings(text);
 
   for (const title of linkedPageTitles(text)) {

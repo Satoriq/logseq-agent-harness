@@ -1,7 +1,7 @@
 import type { PropEntry } from '../graph/graph-entities.ts';
 import { GraphError } from '../graph/graph-query.ts';
 
-const SAFE_IDENT_RE = /^[A-Za-z0-9.*+!_?<>=-]+\/[A-Za-z0-9.*+!_?<>=-]+$/;
+const SAFE_IDENT_RE = /^[A-Za-z0-9.*+!_?<>=-]+\/[A-Za-z0-9.*+!_'?<>=-]+$/;
 
 /** Only idents read from the graph get here; this is a second guard before they go into EDN. */
 export function ednKeyword(ident: string): string {

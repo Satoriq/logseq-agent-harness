@@ -5,6 +5,7 @@ import { TurnError } from '../../chats/turn-runner/index.ts';
 import { BRIDGE_NAME } from '../../configuration/bridge-configuration/index.ts';
 import { log } from '../../observability/bridge-logger/index.ts';
 import { bearerFrom, scopeForToken } from '../../security/token-authentication/index.ts';
+import type { ClientScope } from '../../security/token-authentication/index.ts';
 import { readJsonBody } from '../request-body.ts';
 import { HttpError } from '../http-error.ts';
 import { pairingReply } from '../pairing-route.ts';
@@ -63,10 +64,27 @@ export class RequestHandler {
       return;
     }
 
-    const scope = scopeForToken(bearerFrom(request.headers.authorization), this.#dependencies.tokens);
+    const scope = await this.#scopeOf(request);
     if (!scope) throw new HttpError(HTTP_STATUS.unauthorized, 'missing or invalid token');
 
+    // The helper's event stream counts too: while the app runs, a session Bridge keeps serving it.
+    this.#track(response);
     await routeRequest({ request, response, url, scope, corsHeaders: headers }, this.#dependencies);
+  }
+
+  /** The panel's token, else the helper app's, which lives in its own file. */
+  async #scopeOf(request: IncomingMessage): Promise<ClientScope | null> {
+    const token = bearerFrom(request.headers.authorization);
+    const scope = scopeForToken(token, this.#dependencies.tokens);
+    if (scope || !token) return scope;
+
+    const isHelper = (await this.#dependencies.helperApp?.matchesToken(token)) === true;
+    return isHelper ? 'helper' : null;
+  }
+
+  #track(response: ServerResponse): void {
+    const finish = this.#dependencies.beginRequest?.();
+    if (finish) response.once('close', finish);
   }
 
   /** The two routes a panel without a token needs. Null sends the request on to the token check. */
@@ -102,6 +120,7 @@ export class RequestHandler {
       return;
     }
 
+    this.#track(response);
     const { status, body } = await mcp.handle(await readJsonBody(request), session);
 
     if (body === undefined) {

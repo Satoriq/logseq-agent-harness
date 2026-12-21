@@ -62,10 +62,16 @@ class RawGraphReader {
     // Reject an unavailable caller before even asking the CLI which graph is open.
     requireEnabled(await this.#dependencies.settings(), toolContext);
     await this.#dependencies.ensureGraph();
+    // Finding the open graph can switch it, and the switch is kept per graph.
     const graph = this.#dependencies.graph();
+    requireEnabled(await this.#dependencies.settings(), toolContext);
+    if (graph !== this.#dependencies.graph()) throw new ToolInputError(TOOL_ERROR.graphChanged);
     if (graph === null) throw new ToolInputError('No Logseq graph is open.');
 
     const result = await this.#dependencies.run({ command, graph, ...(options ? { options } : {}) });
+    requireEnabled(await this.#dependencies.settings(), toolContext);
+    if (graph !== this.#dependencies.graph()) throw new ToolInputError(TOOL_ERROR.graphChanged);
+
     // Privacy rules don't apply to raw output, but the global banned-words review does: the tool
     // runner checks it line by line before any of it reaches the model.
     return plainOutput(rawGraphText(rawGraphPayload(result, MAX_RAW_CHARS)));

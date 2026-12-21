@@ -4,21 +4,25 @@ import type { AgentController } from '../../automation/login-agent/index.ts';
 import type { Provider } from '../../providers/provider-types.ts';
 import { readJsonBody } from '../request-body.ts';
 import { badRequest, HttpError, notFound } from '../http-error.ts';
+import { helperAppReply } from '../helper-app-route.ts';
+import { answerHelperControl } from '../helper-control-route.ts';
 import { microphoneLauncherReply } from '../microphone-launcher-route.ts';
 import { recordSettingChange } from './route-context.ts';
 import type { RouteContext, Routes } from './route-context.ts';
 
-/** This Bridge process and what it can run: providers, the login agent and the microphone launcher. */
+/** This Bridge process and what it can run: providers, the login agent, the microphone launcher and the helper app. */
 export const BRIDGE_ROUTES: Routes = {
   'GET codex-status': async ({ dependencies, reply }) => {
     const { codex } = dependencies;
     if (!codex) throw notFound();
+
     const status = await codex.status();
     const login = status.path && codex.login ? await codex.login(status.path) : 'unknown';
     reply({ ...status, login });
   },
   'GET claude-status': async ({ dependencies, reply }) => {
     if (!dependencies.claudeStatus) throw notFound();
+
     reply(await dependencies.claudeStatus());
   },
   'GET providers': listProviders,
@@ -28,6 +32,10 @@ export const BRIDGE_ROUTES: Routes = {
   'POST agent': controlAgent,
   'GET microphone-launcher': answerMicrophoneLauncher,
   'POST microphone-launcher': answerMicrophoneLauncher,
+  'GET helper': answerHelperApp,
+  'POST helper': answerHelperApp,
+  'GET helper/:id': answerHelperControl,
+  'POST helper/:id': answerHelperControl,
 };
 
 async function listProviders({ dependencies, reply }: RouteContext): Promise<void> {
@@ -100,6 +108,17 @@ async function answerMicrophoneLauncher({ request, dependencies, reply }: RouteC
     method: request.method ?? 'GET',
     request,
     launcher: dependencies.microphoneLauncher,
+    audit: dependencies.audit,
+  });
+  reply(answer.body, answer.status);
+}
+
+async function answerHelperApp({ request, dependencies, reply }: RouteContext): Promise<void> {
+  const answer = await helperAppReply({
+    method: request.method ?? 'GET',
+    request,
+    helper: dependencies.helperApp,
+    ...(dependencies.helperSupervisor ? { supervisor: dependencies.helperSupervisor } : {}),
     audit: dependencies.audit,
   });
   reply(answer.body, answer.status);

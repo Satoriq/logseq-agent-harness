@@ -38,6 +38,7 @@ export class EventLog {
     this.#seq += 1;
     const place = { seq: this.#seq, epoch: this.epoch, ts: Date.now(), ...(turnId === undefined ? {} : { turnId }) };
     const event = bridgeEvent(place, eventBody(type, data));
+
     if (
       event.type === 'notice' &&
       event.data.code !== 'chat.notification' &&
@@ -46,6 +47,7 @@ export class EventLog {
     ) {
       log.warn('Chat warning', { code: event.data.code });
     }
+
     this.#events.push(event);
 
     if (this.#events.length > this.maxEvents) {

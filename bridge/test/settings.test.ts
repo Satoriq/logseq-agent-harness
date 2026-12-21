@@ -103,9 +103,8 @@ test('the panel sees which Codex runs and can switch it; only the two sources ar
   const first = (await http('GET', '/v1/settings', tokens.plugin)).json.codex;
   assert.ok(first.source === 'extension' || first.source === 'cli');
   assert.equal(first.picked, false);
-  assert.ok(
-    first.install.includes('brew install --cask codex') && first.install.includes('npm install -g @openai/codex'),
-  );
+  assert.ok(first.install.includes('npm install -g @openai/codex'));
+  assert.equal(first.install.includes('brew install --cask codex'), process.platform === 'darwin');
   const switched = await http('POST', '/v1/settings', tokens.plugin, { codexSource: 'cli' });
   assert.equal(switched.status, 200);
   assert.equal(switched.json.codex.source, 'cli');
@@ -272,7 +271,7 @@ async function withBoxes(boxes: AutoApprove | null, autoApply: 'none' | 'additio
     runDir,
     autoApply,
     autoApprove: async () => boxes,
-    memory: { title: 'AI Memory', invalidate: () => {} },
+    memory: { title: 'AI Memory' },
   });
   const tool = (n: string): ToolDef => tools.find((t) => t.name === n) as ToolDef;
   const seen: boolean[] = [];

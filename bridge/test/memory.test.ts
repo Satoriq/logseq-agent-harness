@@ -167,7 +167,6 @@ test('remember replaces / forget work only on memories; local memories are marke
     .filter((x) => x.command.join(' ') === 'upsert block' && x.options?.['target-page'] === 'AI Memory')
     .at(-1);
   assert.equal(call?.options?.['update-properties'], `{:${AI_ACCESS} "local-only"}`);
-  s.memory.invalidate();
   assert.doesNotMatch((await s.memory.view('cloud')).text, /Diary/);
   assert.match((await s.memory.view('local')).text, /Diary/);
 });

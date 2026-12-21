@@ -2,7 +2,10 @@ import type { Server } from 'node:http';
 import { createRuntime } from '../application/bridge-runtime/index.ts';
 import type { Runtime } from '../application/bridge-runtime/index.ts';
 import { agentControllerFor } from '../automation/agent-control.ts';
+import { SessionLifetime, sessionController } from '../automation/session.ts';
 import { isBridgeHealthy } from '../automation/bridge-process.ts';
+import { createHelperApp, defaultHelperAppDeps, helperLauncher } from '../automation/helper-app/index.ts';
+import { createHelperSupervisor } from '../automation/helper-app/helper-supervisor.ts';
 import { createMicrophoneLauncher, defaultMicrophoneLauncherDeps } from '../automation/microphone-launcher/index.ts';
 import { BRIDGE_NAME, BRIDGE_VERSION, MAX_PORT, MIN_PORT } from '../configuration/bridge-configuration/index.ts';
 import { shutdown } from '../http/bridge-http-server/index.ts';
@@ -24,12 +27,30 @@ export async function runStartCommand(context: CommandContext): Promise<void> {
   const port = requestedPort(args, config.port);
   if (args.includes(REPLACE_FLAG)) await waitForOldBridge(port);
 
+  const lifetime = args.includes('--session') ? new SessionLifetime() : undefined;
+  const controls = systemControls(context, port);
+  const agent = controls.agentControl;
+
+  if (agent) {
+    const controller = lifetime ? sessionController(agent, paths.logs) : agent;
+    controls.agentControl = {
+      ...controller,
+      status: async () => ({
+        ...(await controller.status()),
+        session: Boolean(lifetime),
+        managed: process.env.LOGSEQ_AI_AGENT === '1',
+        busy: runtime.busy(),
+      }),
+    };
+  }
+
   const diagnostics = startErrorDocument(paths.logs);
-  const runtime = await createRuntime({
+  const runtime: Runtime = await createRuntime({
     config,
     paths,
     tokens: await loadOrCreateTokens(paths.tokens),
-    ...systemControls(context, port),
+    ...controls,
+    ...(lifetime ? { beginRequest: () => lifetime.begin() } : {}),
   });
   const actualPort = await listenOrExit(runtime, port);
   log.info(`${BRIDGE_NAME} ${BRIDGE_VERSION} listening on http://127.0.0.1:${actualPort}`, {
@@ -38,12 +59,21 @@ export async function runStartCommand(context: CommandContext): Promise<void> {
     graph: config.graph,
   });
   stopOnSignals(runtime, () => diagnostics.flush());
+
+  if (lifetime) {
+    runtime.server.once(
+      'close',
+      lifetime.watch(runtime.busy, () => process.emit('SIGTERM', 'SIGTERM')),
+    );
+  }
 }
 
 async function waitForOldBridge(port: number): Promise<void> {
   for (let waited = 0; waited < REPLACE_WAIT_MS && (await isBridgeHealthy(port)); waited += REPLACE_POLL_MS) {
     await new Promise((resolve) => setTimeout(resolve, REPLACE_POLL_MS));
   }
+
+  if (await isBridgeHealthy(port)) throw new Error('The previous Bridge did not release its port.');
 }
 
 function requestedPort(args: readonly string[], configuredPort: number): number {
@@ -61,15 +91,35 @@ function requestedPort(args: readonly string[], configuredPort: number): number 
 function systemControls(
   { config, paths }: CommandContext,
   port: number,
-): Pick<Parameters<typeof createRuntime>[0], 'agentControl' | 'microphoneLauncher' | 'pairing'> {
+): Pick<
+  Parameters<typeof createRuntime>[0],
+  'agentControl' | 'microphoneLauncher' | 'helperApp' | 'helperSupervisor' | 'pairing'
+> {
   if (port !== config.port) return {};
 
   const microphoneLauncher = createMicrophoneLauncher(defaultMicrophoneLauncherDeps());
+  const { helperApp, helperSupervisor } = helperControls(paths.root, port);
   return {
     agentControl: agentControllerFor({ paths, port }),
     pairing: createPanelPairing({ file: PAIRING_REQUEST_FILE, userId: process.getuid?.() }),
+    helperApp,
+    helperSupervisor,
     ...(microphoneLauncher ? { microphoneLauncher } : {}),
   };
+}
+
+/**
+ * The helper app and what keeps it running. A plugin update moves the helper's files, so an installed app is
+ * pointed at them again, then started in the tray when its settings say so.
+ */
+function helperControls(dataRoot: string, port: number) {
+  const helperApp = createHelperApp(defaultHelperAppDeps(dataRoot, `http://127.0.0.1:${port}`));
+  const helperSupervisor = createHelperSupervisor({ helper: helperApp, launch: helperLauncher() });
+  void helperApp
+    .prepare()
+    .then(() => helperSupervisor.start())
+    .catch((error: unknown) => log.warn('helper app not started', { error: String(error) }));
+  return { helperApp, helperSupervisor };
 }
 
 async function listenOrExit(runtime: Runtime, port: number): Promise<number> {

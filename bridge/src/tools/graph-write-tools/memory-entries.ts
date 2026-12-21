@@ -6,6 +6,8 @@ import type { VisibleNotes } from './visible-notes.ts';
 /** A memory sits at the top level of the page (chain: page) or under a topic (chain: topic, page). */
 const MAX_MEMORY_DEPTH = 2;
 
+/** `local`: only local models may read it. */
+type MemoryLine = { id: string; text: string; topic: string; local: boolean };
 type MemoryPageBlocks = { title: string; page: GNode | null; blocks: readonly GNode[] };
 
 export function isSameLine(first: string, second: string): boolean {
@@ -43,6 +45,25 @@ export class MemoryEntries {
     const blocks = await notes.reader.pageBlocksWithChains(page.id);
     const ownBlocks = blocks.filter((block) => block.createdFromProperty === null);
     return new MemoryEntries(notes, { title, page, blocks: ownBlocks });
+  }
+
+  /** The memories as plain text for a model. One that names something this caller can't see is left out. */
+  async lines(): Promise<MemoryLine[]> {
+    const nodes = this.#visible().filter(
+      (node) => node.uuid && !this.hasChildren(node) && chainOf(node).length <= MAX_MEMORY_DEPTH,
+    );
+    const texts = new Map([...nodes, ...nodes.flatMap(chainOf)].map((node) => [node.id, node]));
+    const visible = [...texts.values()].filter((node) => this.#notes.canSee(node, chainOf(node)));
+    const readableIds = new Set((await this.#notes.readable(visible)).map((node) => node.id));
+
+    return nodes
+      .filter((node) => [node, ...chainOf(node)].every((part) => readableIds.has(part.id)))
+      .map((node) => ({
+        id: node.uuid as string,
+        text: node.title,
+        topic: node.parentId === this.page?.id ? '' : (node.parent?.title ?? ''),
+        local: !this.#notes.canCloudSee(node, chainOf(node)),
+      }));
   }
 
   hasChildren(node: GNode): boolean {

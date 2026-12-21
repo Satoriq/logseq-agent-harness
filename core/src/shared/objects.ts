@@ -14,3 +14,19 @@ export function omitKeys<Value extends object, Key extends keyof Value>(
   const omitted = new Set<PropertyKey>(keys);
   return Object.fromEntries(Object.entries(value).filter(([key]) => !omitted.has(key))) as Omit<Value, Key>;
 }
+
+const sameValue = (first: unknown, second: unknown): boolean =>
+  first === second || JSON.stringify(first) === JSON.stringify(second);
+
+/**
+ * Returns the properties of `updated` whose values differ from `previous`.
+ * Values are compared by their JSON form, so equal nested objects count as unchanged.
+ */
+export function changedProperties<Value extends object>(updated: Value, previous: Value | undefined): Partial<Value> {
+  if (!previous) return { ...updated };
+
+  const changedEntries = Object.entries(updated).filter(
+    ([key, entryValue]) => !sameValue(entryValue, (previous as Record<string, unknown>)[key]),
+  );
+  return Object.fromEntries(changedEntries) as Partial<Value>;
+}

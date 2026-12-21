@@ -5,7 +5,7 @@ import type { Scope, Tokens } from './types.ts';
 
 const BEARER_AUTHORIZATION = /^Bearer ([A-Za-z0-9_-]{20,200})$/;
 
-export type { Scope, Tokens } from './types.ts';
+export type { ClientScope, Scope, Tokens } from './types.ts';
 
 const TOKEN_BYTES = 32;
 const MIN_TOKEN_CHARS = 32;
