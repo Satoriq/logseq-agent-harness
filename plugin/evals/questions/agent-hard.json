@@ -1,0 +1,90 @@
+{
+  "correction": [
+    {
+      "id": "pump-price",
+      "question": "How much did the rain pump cost me?",
+      "facts": ["315"],
+      "notes": ["pump-wrong", "pump-swap"]
+    },
+    {
+      "id": "whistle",
+      "question": "The silver whistle of the harbour master was missing for two weeks in April 2025. Where had it really been?",
+      "facts": ["otto", "coat"],
+      "notes": ["whistle-story", "whistle-truth"]
+    },
+    {
+      "id": "bread-salt",
+      "question": "I want to bake the pumpkin bread with somebody else's scale. How many grams of salt do I have to weigh?",
+      "facts": ["5"],
+      "notes": ["bread-salt", "bread-scale"]
+    }
+  ],
+  "who-when": [
+    {
+      "id": "trunk",
+      "question": "In whose house was the tin trunk on 1 July 2025?",
+      "facts": [["gordon", "hale"]],
+      "notes": ["trunk-gordon", "trunk-casimir", "trunk-day"]
+    },
+    {
+      "id": "nights",
+      "question": "How many nights did Nora Quill sleep at our place in 2025, all her visits together?",
+      "facts": ["13"],
+      "notes": ["nora-1", "nora-1-end", "nora-2", "nora-2-end", "nora-3", "nora-3-end", "nora-3-date"]
+    }
+  ],
+  "described": [
+    {
+      "id": "flood-map",
+      "question": "Where is the flood map from 1953 today?",
+      "facts": [["bell", "tower"]],
+      "notes": ["map-1", "map-2", "map-3", "map-4", "map-5", "map-6", "map-7", "map-8"]
+    }
+  ],
+  "compare-chains": [
+    {
+      "id": "paintings",
+      "question": "Four paintings by Corrie Vane were sold on from one person to the next in 2025: Blue Gate, Low Tide, Three Pears and The Grey Horse. Leave out sales that were undone. Which of them reached the highest price, who paid it and how much was it?",
+      "facts": [["pears"], ["dov", "marchetti"], "365"],
+      "notes": [
+        "gate-1",
+        "gate-2",
+        "gate-3",
+        "tide-1",
+        "tide-2",
+        "tide-3",
+        "tide-4",
+        "pears-1",
+        "pears-2",
+        "pears-3",
+        "horse-1",
+        "horse-2",
+        "horse-3"
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "window",
+      "question": "By our house rules, who has to pay for the window of the ferry hut that broke in July 2025?",
+      "facts": [["magda", "fell"]],
+      "notes": ["rules-duty", "rules-sunday", "duty-list", "duty-swap", "window"]
+    }
+  ],
+  "wrong-premise": [
+    {
+      "id": "stall",
+      "question": "In which month did Magda Fell give up her stall at the market in Hexley, and why?",
+      "facts": [["did not", "didn't", "has not", "hasn't", "never", "still", "kept", "none", "no,", "unknown"]],
+      "notes": ["stall-plan", "stall-rent", "stall-open"]
+    }
+  ],
+  "counting": [
+    {
+      "id": "busiest-day",
+      "question": "On which day in August 2025 did the most people cross with the ferry, and how many were they?",
+      "facts": ["08-30", "62"],
+      "notes": ["august-most"]
+    }
+  ]
+}

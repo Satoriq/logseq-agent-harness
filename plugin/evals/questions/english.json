@@ -1,0 +1,2146 @@
+{
+  "exact": [
+    {
+      "id": "exact-serial-roof",
+      "question": "FBX-D-00471",
+      "answers": ["serial-roof"]
+    },
+    {
+      "id": "exact-serial-dishwasher",
+      "question": "What has the serial number 7731-0049-DW?",
+      "answers": ["dishwasher-serial"]
+    },
+    {
+      "id": "exact-error-e71",
+      "question": "What does error E71 mean?",
+      "answers": ["error-e71"]
+    },
+    {
+      "id": "exact-hysteresis",
+      "question": "vent.hysteresis_c",
+      "answers": ["setting-hysteresis"]
+    },
+    {
+      "id": "exact-policy",
+      "question": "Which insurance has policy LH-20-88137?",
+      "answers": ["insurance-liability"]
+    },
+    {
+      "id": "exact-police-report",
+      "question": "LX-2026-55810",
+      "answers": ["lisbon-phone"]
+    },
+    {
+      "id": "exact-port",
+      "question": "TIDEPOOL_PORT default",
+      "answers": ["env-port"]
+    },
+    {
+      "id": "exact-frame",
+      "question": "frame number of the cargo bike",
+      "answers": ["bike-frame"]
+    },
+    {
+      "id": "exact-reflog",
+      "question": "git reflog",
+      "answers": ["git-reflog"]
+    },
+    {
+      "id": "exact-cert-number",
+      "question": "NL-26-0417-R",
+      "answers": ["cert-number"]
+    },
+    {
+      "id": "exact-disk-serial",
+      "question": "WD-7Q31-0088",
+      "answers": ["server-clicking"]
+    },
+    {
+      "id": "exact-paint-code",
+      "question": "F6-21",
+      "answers": ["paint-bedroom"]
+    },
+    {
+      "id": "exact-p0420",
+      "question": "P0420",
+      "answers": ["car-p0420"]
+    },
+    {
+      "id": "exact-xlookup",
+      "question": "XLOOKUP",
+      "answers": ["sheet-xlookup"]
+    },
+    {
+      "id": "exact-dvh",
+      "question": "100dvh",
+      "answers": ["css-dvh"]
+    },
+    {
+      "id": "exact-inodes",
+      "question": "df -i",
+      "answers": ["linux-inodes"]
+    },
+    {
+      "id": "exact-car-policy",
+      "question": "Whose policy number is KFZ-118-4402?",
+      "answers": ["car-insurance"]
+    },
+    {
+      "id": "exact-code-school",
+      "question": "SCHOOL25",
+      "answers": ["code-school"]
+    },
+    {
+      "id": "exact-api-409",
+      "question": "What does a 409 from the box API mean?",
+      "answers": ["api-409"]
+    },
+    {
+      "id": "exact-pin-header",
+      "question": "X-Fern-Pin",
+      "answers": ["api-401"]
+    },
+    {
+      "id": "exact-certbot",
+      "question": "certbot renew",
+      "answers": ["server-certificate"]
+    },
+    {
+      "id": "exact-port-2283",
+      "question": "port 2283",
+      "answers": ["server-photos-port"]
+    },
+    {
+      "id": "exact-exec-format",
+      "question": "exec format error",
+      "answers": ["docker-exec-format"]
+    },
+    {
+      "id": "exact-seat",
+      "question": "seats 61 and 62",
+      "answers": ["ghent-train"]
+    },
+    {
+      "id": "exact-magpie",
+      "question": "Magpie",
+      "answers": ["row-magpie"]
+    },
+    {
+      "id": "exact-cp1252",
+      "question": "cp1252",
+      "answers": ["python-cp1252"]
+    },
+    {
+      "id": "exact-solveig",
+      "question": "Solveig",
+      "answers": [
+        {
+          "note": "father-shipyard",
+          "shows": "ferry \"Solveig\""
+        }
+      ]
+    }
+  ],
+  "meaning": [
+    {
+      "id": "meaning-dawn",
+      "question": "Why did the controllers reboot in the early morning?",
+      "answers": ["dawn-cause"],
+      "related": ["dawn-restarts", "dawn-fix"]
+    },
+    {
+      "id": "meaning-moisture",
+      "question": "How did moisture get into the housing?",
+      "answers": ["leak-cause"],
+      "related": ["leak-question", "leak-fix"]
+    },
+    {
+      "id": "meaning-screen-black",
+      "question": "The screen stops working when the sun shines on it",
+      "answers": ["overheat-display"],
+      "related": ["white-enclosure", "j-hot-day", "weekly-june"]
+    },
+    {
+      "id": "meaning-insomnia",
+      "question": "What keeps me from sleeping through the night?",
+      "answers": ["sleep-coffee"],
+      "related": ["sleep-cold", "sleep-magnesium", "nf-leave-bed", "nf-same-time", "coffee-decaf"]
+    },
+    {
+      "id": "meaning-procrastination",
+      "question": "How do I beat procrastination?",
+      "answers": ["cannot-start"],
+      "related": ["book-stopping", "quiet-morning", "j-hard-start"]
+    },
+    {
+      "id": "meaning-dense-bread",
+      "question": "Why was my bread so dense?",
+      "answers": ["bread-flat-cause"],
+      "related": ["bread-flat"]
+    },
+    {
+      "id": "meaning-undo",
+      "question": "I committed too early, how do I take it back without losing my work?",
+      "answers": ["git-undo"]
+    },
+    {
+      "id": "meaning-noise",
+      "question": "How did we get rid of the traffic sound in the room where we sleep?",
+      "answers": ["noise-wall"]
+    },
+    {
+      "id": "meaning-video-call",
+      "question": "What fixed the bad video meetings when I work from home?",
+      "answers": ["calls-broken"]
+    },
+    {
+      "id": "meaning-slugs",
+      "question": "What keeps slugs away from the vegetables?",
+      "answers": ["snails"],
+      "related": ["bio-slug-eggs"]
+    },
+    {
+      "id": "meaning-stolen-laptop",
+      "question": "Someone took my laptop, how do I cut off its access to the synced folders?",
+      "answers": ["cmd-forget"]
+    },
+    {
+      "id": "meaning-heating-bill",
+      "question": "What lowered our heating bill?",
+      "answers": [
+        [
+          "flow-temperature",
+          {
+            "note": "boiler-story",
+            "shows": "now it is 1,150"
+          }
+        ]
+      ],
+      "related": ["night-setback"]
+    },
+    {
+      "id": "meaning-smoke-alarm",
+      "question": "A customer hears a noise twice a minute and thinks there is a fire",
+      "answers": ["sup-beeping"]
+    },
+    {
+      "id": "meaning-burned-leaves",
+      "question": "Why did the plants get scorched at midday?",
+      "answers": ["sup-side-button"]
+    },
+    {
+      "id": "meaning-wet-probe",
+      "question": "The box claims the ground is completely wet although it hasn't rained",
+      "answers": ["sup-puddle"]
+    },
+    {
+      "id": "meaning-forgot-code",
+      "question": "How can a customer get back in after forgetting the code?",
+      "answers": ["sup-pin"]
+    },
+    {
+      "id": "meaning-afternoon-offline",
+      "question": "Why does a box lose its connection every day after lunch?",
+      "answers": ["sup-metal-door"],
+      "related": ["sup-moved-box"]
+    },
+    {
+      "id": "meaning-export",
+      "question": "Can we send boxes to America?",
+      "answers": ["no-shipping-outside"]
+    },
+    {
+      "id": "meaning-lab-problem",
+      "question": "Why did we fail the radio measurements the first time?",
+      "answers": [
+        [
+          "cert-failed",
+          {
+            "note": "weekly-march",
+            "shows": "pump cable picks up the signal"
+          }
+        ]
+      ],
+      "related": ["j-lab-failed", "cert-ferrite"]
+    },
+    {
+      "id": "meaning-hearing-loss",
+      "question": "How do we make the museum work for people who can't hear?",
+      "answers": ["museum-transcripts"],
+      "related": ["mus-meeting-august", "mus-budget-total"]
+    },
+    {
+      "id": "meaning-visitor-attention",
+      "question": "How long do visitors listen before they walk off?",
+      "answers": ["museum-audio-length"]
+    },
+    {
+      "id": "meaning-cleaner-language",
+      "question": "Who picked up the language from messages left on office desks?",
+      "answers": ["int-olha-notes"]
+    },
+    {
+      "id": "meaning-power-cut",
+      "question": "The server stays off after the electricity comes back",
+      "answers": ["server-ac-recovery"]
+    },
+    {
+      "id": "meaning-disk-full",
+      "question": "The computer says the disk is full but there is plenty of room",
+      "answers": ["linux-inodes"]
+    },
+    {
+      "id": "meaning-weird-letters",
+      "question": "The bookkeeper's files are full of strange characters when my script opens them",
+      "answers": ["python-cp1252"]
+    },
+    {
+      "id": "meaning-phone-height",
+      "question": "My full-height page is cut off at the bottom on mobile",
+      "answers": ["css-dvh"]
+    },
+    {
+      "id": "meaning-too-agreeable",
+      "question": "How do I get honest criticism from a chatbot?",
+      "answers": ["ai-agreeing"]
+    },
+    {
+      "id": "meaning-summer-closest",
+      "question": "Is it warm in summer because we are nearer to the sun?",
+      "answers": ["astro-seasons"]
+    },
+    {
+      "id": "meaning-blurry-telescope",
+      "question": "Why is the image wobbly when I take the telescope outside?",
+      "answers": ["astro-cooldown"]
+    },
+    {
+      "id": "meaning-door-embarrassing",
+      "question": "Which word on a door made me look stupid?",
+      "answers": ["pt-puxe"]
+    },
+    {
+      "id": "meaning-howling-string",
+      "question": "One note on my instrument howls",
+      "answers": ["cello-wolf"]
+    },
+    {
+      "id": "meaning-snow-dull",
+      "question": "My winter pictures look dull and dark",
+      "answers": ["photo-snow"]
+    },
+    {
+      "id": "meaning-average-misleading",
+      "question": "When is the average misleading?",
+      "answers": ["stats-median"]
+    },
+    {
+      "id": "meaning-pollinate",
+      "question": "How can I help tomatoes set fruit without insects?",
+      "answers": ["bio-toothbrush"]
+    },
+    {
+      "id": "meaning-engine-light",
+      "question": "What did we do when the engine light came on?",
+      "answers": ["car-p0420"]
+    },
+    {
+      "id": "meaning-front-door-stuck",
+      "question": "The entrance won't open when it rains",
+      "answers": ["front-door"]
+    },
+    {
+      "id": "meaning-burst-pipe",
+      "question": "Where do I shut off the water if a pipe bursts?",
+      "answers": ["water-main"]
+    },
+    {
+      "id": "meaning-too-much-salt",
+      "question": "How do I rescue a soup that has too much salt?",
+      "answers": ["too-salty"]
+    },
+    {
+      "id": "meaning-flat-cookies",
+      "question": "My biscuits melted into one big pancake",
+      "answers": ["cookies-spread"]
+    },
+    {
+      "id": "meaning-sour-espresso",
+      "question": "My espresso tastes acidic",
+      "answers": ["coffee-sour"]
+    },
+    {
+      "id": "meaning-heavy-luggage",
+      "question": "How do I avoid carrying too much on a trip?",
+      "answers": ["pack-rule"],
+      "related": ["pack-unused"]
+    },
+    {
+      "id": "meaning-headache-causes",
+      "question": "What gives me headaches?",
+      "answers": ["mig-triggers"],
+      "related": ["mig-start", "present-candles"]
+    },
+    {
+      "id": "meaning-stiff-neck",
+      "question": "What was the reason for my stiff neck?",
+      "answers": ["back-pillow"],
+      "related": ["back-screen"]
+    },
+    {
+      "id": "meaning-object-first",
+      "question": "How do I make people remember an exhibition?",
+      "answers": ["art-one-object"],
+      "related": ["talk-museum-text"]
+    },
+    {
+      "id": "meaning-console-someone",
+      "question": "What should I do for someone who lost a loved one?",
+      "answers": ["pod-grief"]
+    },
+    {
+      "id": "meaning-price-talk",
+      "question": "How should I tell a client what it costs?",
+      "answers": ["nf-price-first"],
+      "related": ["nf-not-included"]
+    },
+    {
+      "id": "meaning-doorbell",
+      "question": "Someone seems to be at the door in every storm, but nobody is there",
+      "answers": ["rep-doorbell"]
+    },
+    {
+      "id": "meaning-ice-fridge",
+      "question": "Why is there ice on the back wall of the refrigerator?",
+      "answers": ["rep-fridge"]
+    },
+    {
+      "id": "meaning-thief-garden",
+      "question": "Someone steals fruit from the gardens after dark",
+      "answers": ["club-strawberries"]
+    },
+    {
+      "id": "meaning-vans-left",
+      "question": "Why do delivery vans avoid turning left?",
+      "answers": ["art-left-turns"]
+    },
+    {
+      "id": "meaning-white-screen",
+      "question": "A freshly built unit shows only a blank white display",
+      "answers": ["asm-display-cable"]
+    },
+    {
+      "id": "meaning-shooting-stars",
+      "question": "How was the night with the shooting stars?",
+      "answers": [["astro-meteors", "j-meteors"]]
+    }
+  ],
+  "context": [
+    {
+      "id": "context-orchids",
+      "question": "Which customer grows orchids?",
+      "answers": ["elmsee-orchids"],
+      "related": ["elmsee-loan"]
+    },
+    {
+      "id": "context-frost-release",
+      "question": "What is new in Fernbox firmware 1.9?",
+      "answers": ["frost-mode"],
+      "related": ["dst-double-watering"]
+    },
+    {
+      "id": "context-oven-guarantee",
+      "question": "How long is the oven under guarantee?",
+      "answers": ["oven-guarantee"]
+    },
+    {
+      "id": "context-tomato-nitrogen",
+      "question": "Why are the tomato leaves turning yellow?",
+      "answers": ["tomato-yellow"],
+      "related": ["bio-nettles"]
+    },
+    {
+      "id": "context-merge",
+      "question": "What does Tidepool do when two computers change the same line?",
+      "answers": ["merge-answer"],
+      "related": ["merge-question"]
+    },
+    {
+      "id": "context-kimchi",
+      "question": "How much salt goes into kimchi?",
+      "answers": ["kimchi-salt"]
+    },
+    {
+      "id": "context-floor-cork",
+      "question": "What does the cork floor cost per square metre?",
+      "answers": ["floor-cork"],
+      "related": ["floor-choice"]
+    },
+    {
+      "id": "context-slow-workshop",
+      "question": "What is the main point of The Slow Workshop?",
+      "answers": ["book-tools"],
+      "related": ["book-stopping"]
+    },
+    {
+      "id": "context-train",
+      "question": "Why did syncing hang on the train?",
+      "answers": ["incident-portal"],
+      "related": ["incident-train"]
+    },
+    {
+      "id": "context-elderflower",
+      "question": "How long does the elderflower syrup keep?",
+      "answers": ["elderflower"]
+    },
+    {
+      "id": "context-ser",
+      "question": "When do I use estar?",
+      "answers": ["pt-ser-estar"]
+    },
+    {
+      "id": "context-panel-size",
+      "question": "At what height do the museum texts hang?",
+      "answers": ["museum-type-size"]
+    },
+    {
+      "id": "context-curator-contact",
+      "question": "What is the best way to reach the curator?",
+      "answers": ["museum-curator"]
+    },
+    {
+      "id": "context-shed-roof",
+      "question": "How steep must the roof of the shed be?",
+      "answers": ["shed-roof"]
+    },
+    {
+      "id": "context-piano-tuner",
+      "question": "What does the piano tuner cost?",
+      "answers": ["piano-tuner"]
+    },
+    {
+      "id": "context-hedge",
+      "question": "How high may the hedge on our plot be?",
+      "answers": ["club-hedge"]
+    },
+    {
+      "id": "context-drop-crossed",
+      "question": "What does it mean when the drop symbol is crossed out?",
+      "answers": ["drop-crossed"]
+    },
+    {
+      "id": "context-winter-tyres",
+      "question": "Where are the winter tyres?",
+      "answers": ["car-winter-tyres"]
+    },
+    {
+      "id": "context-naked-eye",
+      "question": "How faint a star can I see from the city?",
+      "answers": ["astro-naked-eye"]
+    },
+    {
+      "id": "context-pizza",
+      "question": "How long does the pizza dough rest?",
+      "answers": ["pizza-dough"]
+    },
+    {
+      "id": "context-ferries",
+      "question": "How much do the ferries cost on the coast trip?",
+      "answers": ["coast-ferries"]
+    },
+    {
+      "id": "context-noise-hours",
+      "question": "When do I have to be quiet in the garden?",
+      "answers": ["club-quiet-hours"]
+    },
+    {
+      "id": "context-prototype-battery",
+      "question": "How many nights did the battery of prototype A last?",
+      "answers": ["proto-a-battery"],
+      "related": ["battery-capacity"]
+    },
+    {
+      "id": "context-goat-book",
+      "question": "Which book is about a goat?",
+      "answers": ["nov-goat"]
+    },
+    {
+      "id": "context-dowel",
+      "question": "What do I use to hang something heavy on plasterboard?",
+      "answers": ["tool-dowel"]
+    },
+    {
+      "id": "context-apple-cake",
+      "question": "How long does the apple cake bake?",
+      "answers": ["cake-apple-time"]
+    },
+    {
+      "id": "context-party-gift",
+      "question": "What did we give Wouter for his fiftieth?",
+      "answers": ["party-present"]
+    }
+  ],
+  "long": [
+    {
+      "id": "long-fair",
+      "question": "How much is a stand at the trade fair in Ghent?",
+      "answers": [
+        {
+          "note": "weekly-september",
+          "shows": "stand costs 1,900 euros"
+        }
+      ]
+    },
+    {
+      "id": "long-insurance",
+      "question": "What does product liability insurance cost us per year?",
+      "answers": [
+        {
+          "note": "weekly-late-september",
+          "shows": "1,120 euros a year"
+        }
+      ]
+    },
+    {
+      "id": "long-mould",
+      "question": "How long does the mould for the bracket take?",
+      "answers": [
+        {
+          "note": "weekly-late-september",
+          "shows": "takes seven weeks"
+        }
+      ]
+    },
+    {
+      "id": "long-forgotten-schedule",
+      "question": "Why did some boxes forget their watering schedule?",
+      "answers": [
+        {
+          "note": "weekly-late-september",
+          "shows": "voltage dip"
+        }
+      ]
+    },
+    {
+      "id": "long-thread-range",
+      "question": "How far does the Thread radio reach through walls?",
+      "answers": [
+        {
+          "note": "weekly-september",
+          "shows": "38 metres through two walls"
+        }
+      ]
+    },
+    {
+      "id": "long-pairing",
+      "question": "What is the most common support question?",
+      "answers": [
+        [
+          {
+            "note": "weekly-september",
+            "shows": "pair the box a second time"
+          },
+          {
+            "note": "fernbox-year",
+            "shows": "A third were about pairing"
+          }
+        ]
+      ],
+      "related": ["pair-again"]
+    },
+    {
+      "id": "long-venlo-stand",
+      "question": "What does a stand in Venlo cost?",
+      "answers": [
+        {
+          "note": "venlo-report",
+          "shows": "2,750 euros"
+        }
+      ]
+    },
+    {
+      "id": "long-venlo-seed-box",
+      "question": "Where does the seed company print its instructions?",
+      "answers": [
+        {
+          "note": "venlo-report",
+          "shows": "seed boxes have the instructions"
+        }
+      ],
+      "related": ["fernbox-year"]
+    },
+    {
+      "id": "long-venlo-flag",
+      "question": "Which stand at the fair had something mechanical that visitors loved?",
+      "answers": [
+        {
+          "note": "venlo-report",
+          "shows": "small flag that pops up"
+        }
+      ]
+    },
+    {
+      "id": "long-venlo-hotel",
+      "question": "Where did we sleep cheaply near the fair?",
+      "answers": [
+        {
+          "note": "venlo-report",
+          "shows": "Kaldenkirchen"
+        }
+      ]
+    },
+    {
+      "id": "long-boiler-subsidy",
+      "question": "How much of the heat pump did the state pay back?",
+      "answers": [
+        {
+          "note": "boiler-story",
+          "shows": "35 percent"
+        }
+      ]
+    },
+    {
+      "id": "long-boiler-distance",
+      "question": "How far must the outdoor unit be from the neighbours?",
+      "answers": [
+        {
+          "note": "boiler-story",
+          "shows": "three metres from the neighbour"
+        }
+      ]
+    },
+    {
+      "id": "long-boiler-technician",
+      "question": "Who was the technician for the heat pump?",
+      "answers": [
+        {
+          "note": "boiler-story",
+          "shows": "Yusuf"
+        }
+      ],
+      "related": ["heatpump-service"]
+    },
+    {
+      "id": "long-shipyard-signs",
+      "question": "How did the shipyard workers talk in all that noise?",
+      "answers": [
+        {
+          "note": "father-shipyard",
+          "shows": "hand signs"
+        }
+      ]
+    },
+    {
+      "id": "long-shipyard-strike",
+      "question": "How long was the strike at the shipyard?",
+      "answers": [
+        {
+          "note": "father-shipyard",
+          "shows": "It lasted seven weeks"
+        }
+      ]
+    },
+    {
+      "id": "long-shipyard-plate",
+      "question": "What did my father take home when the yard closed?",
+      "answers": [
+        {
+          "note": "father-shipyard",
+          "shows": "brass plate"
+        }
+      ]
+    },
+    {
+      "id": "long-bike-cycles",
+      "question": "After how many charging cycles does a bike battery need replacing?",
+      "answers": [
+        {
+          "note": "cargo-bike-guide",
+          "shows": "700 cycles"
+        }
+      ]
+    },
+    {
+      "id": "long-bike-crack",
+      "question": "Where do cracks appear on a cargo bike frame?",
+      "answers": [
+        {
+          "note": "cargo-bike-guide",
+          "shows": "weld behind the front wheel"
+        }
+      ]
+    },
+    {
+      "id": "long-grant-age",
+      "question": "How old are our pilot growers?",
+      "answers": [
+        {
+          "note": "grant-letter",
+          "shows": "older than sixty"
+        }
+      ]
+    },
+    {
+      "id": "long-grant-rates",
+      "question": "What hourly rate do Marta and Oskar get?",
+      "answers": [
+        {
+          "note": "grant-letter",
+          "shows": "34 euros"
+        }
+      ]
+    },
+    {
+      "id": "long-child-light",
+      "question": "What made our daughter wake up later in the morning?",
+      "answers": [
+        {
+          "note": "child-sleep-guide",
+          "shows": "roller blind"
+        }
+      ]
+    },
+    {
+      "id": "long-child-shifts",
+      "question": "How did we share the nights as parents?",
+      "answers": [
+        {
+          "note": "child-sleep-guide",
+          "shows": "one is on duty until two"
+        }
+      ]
+    },
+    {
+      "id": "long-year-support",
+      "question": "How many support conversations did we have this year?",
+      "answers": [
+        {
+          "note": "fernbox-year",
+          "shows": "412 conversations"
+        }
+      ]
+    },
+    {
+      "id": "long-year-priya",
+      "question": "From when does Priya want to work less?",
+      "answers": [
+        {
+          "note": "fernbox-year",
+          "shows": "four days from February"
+        }
+      ]
+    },
+    {
+      "id": "long-soil-compost",
+      "question": "What is the right mix for compost?",
+      "answers": [
+        {
+          "note": "soil-handbook",
+          "shows": "three parts brown"
+        }
+      ]
+    },
+    {
+      "id": "long-soil-blueberries",
+      "question": "Why do blueberries turn yellow?",
+      "answers": [
+        {
+          "note": "soil-handbook",
+          "shows": "4.5 to 5.5"
+        }
+      ],
+      "related": ["tomato-yellow"]
+    },
+    {
+      "id": "long-soil-roll",
+      "question": "How can I find out at home what kind of soil I have?",
+      "answers": [
+        {
+          "note": "soil-handbook",
+          "shows": "moist handful"
+        }
+      ]
+    },
+    {
+      "id": "long-lamps-orange",
+      "question": "Why did the police dislike the orange street lights?",
+      "answers": [
+        {
+          "note": "lecture-light",
+          "shows": "red car from a brown one"
+        }
+      ]
+    },
+    {
+      "id": "long-lamps-first",
+      "question": "Where was the first electric street in our city?",
+      "answers": [
+        {
+          "note": "lecture-light",
+          "shows": "behind the fish market"
+        }
+      ]
+    },
+    {
+      "id": "long-march-money",
+      "question": "How much money did we have in the account in March?",
+      "answers": [
+        {
+          "note": "weekly-march",
+          "shows": "41,300 euros"
+        }
+      ]
+    },
+    {
+      "id": "long-april-henk",
+      "question": "When does Henk look at his plants?",
+      "answers": [
+        {
+          "note": "weekly-april",
+          "shows": "plants at six in the morning"
+        }
+      ]
+    },
+    {
+      "id": "long-june-gateway",
+      "question": "How many growers never plugged in the gateway?",
+      "answers": [
+        {
+          "note": "weekly-june",
+          "shows": "Six of fourteen"
+        }
+      ]
+    },
+    {
+      "id": "long-museum-panels",
+      "question": "How many text panels did we agree on?",
+      "answers": [
+        {
+          "note": "mus-meeting-july",
+          "shows": "agreed on 22"
+        }
+      ],
+      "related": ["museum-languages", "task-panel-texts"]
+    },
+    {
+      "id": "long-museum-alarm",
+      "question": "What happens if I am still in the museum after half past six?",
+      "answers": [
+        {
+          "note": "mus-meeting-august",
+          "shows": "150 euros for the guard"
+        }
+      ]
+    },
+    {
+      "id": "long-museum-echo",
+      "question": "Why did the voices sound doubled in the empty room?",
+      "answers": [
+        {
+          "note": "mus-meeting-october",
+          "shows": "tiles there give an echo"
+        }
+      ],
+      "related": ["mus-record-again"]
+    }
+  ],
+  "changed": [
+    {
+      "id": "changed-radio",
+      "question": "Which radio does Fernbox use and why?",
+      "answers": ["radio-thread", "radio-lora"],
+      "related": [
+        "journal-thread",
+        "rev-c",
+        "weekly-september",
+        "weekly-june",
+        "fernbox-year",
+        "cert-thread-date",
+        "j-thread-passed",
+        "j-lab-thread"
+      ]
+    },
+    {
+      "id": "changed-price",
+      "question": "What does a Fernbox cost?",
+      "answers": ["price-179", "price-149"],
+      "related": ["probe-price", "proto-price"]
+    },
+    {
+      "id": "changed-assembly",
+      "question": "Where are the units assembled?",
+      "answers": ["assembly-ostrava", "assembly-porto"]
+    },
+    {
+      "id": "changed-units-sold",
+      "question": "How many units are with growers?",
+      "answers": [
+        [
+          {
+            "note": "fernbox-year",
+            "shows": "203 units"
+          },
+          "j-goal-missed"
+        ]
+      ],
+      "related": ["journal-units", "weekly-september", "goal-units"]
+    },
+    {
+      "id": "changed-spring-outage",
+      "question": "What broke in May?",
+      "answers": [["may-outage", "j-outage-found"]],
+      "related": ["incident-deleted", "henk-seedlings", "journal-henk-call", "sup-five-calls"]
+    },
+    {
+      "id": "changed-entrance",
+      "question": "Which side do visitors enter the exhibition from?",
+      "answers": ["mus-entrance-yard", "mus-entrance-quay"]
+    },
+    {
+      "id": "changed-opening",
+      "question": "When does the museum exhibition open?",
+      "answers": [["museum-what", "mus-opening-moved", "j-museum-delay"]],
+      "related": ["mus-meeting-august"]
+    },
+    {
+      "id": "changed-crane-model",
+      "question": "Do we show the crane model?",
+      "answers": ["mus-crane-stays"],
+      "related": ["mus-lunchbox"]
+    },
+    {
+      "id": "changed-pets",
+      "question": "Are we getting a cat?",
+      "answers": ["fam-cat", "fam-no-pets"]
+    },
+    {
+      "id": "changed-lab",
+      "question": "Did we pass the radio lab?",
+      "answers": [
+        ["cert-number", "j-lab-passed", "j-thread-passed"],
+        ["cert-failed", "j-lab-failed"]
+      ],
+      "related": ["weekly-march", "cert-thread-date", "j-lab-thread", "fernbox-year"]
+    },
+    {
+      "id": "changed-goal",
+      "question": "Did we reach the goal of 200 units?",
+      "answers": ["j-goal-missed"],
+      "related": ["goal-units", "journal-units", "fernbox-year"]
+    },
+    {
+      "id": "changed-club-rent",
+      "question": "What will the garden plot cost next year?",
+      "answers": ["club-rent", "club-rent-up"]
+    },
+    {
+      "id": "changed-battery",
+      "question": "How long does a Fernbox battery last?",
+      "answers": ["battery-capacity"],
+      "related": ["proto-a-battery", "sup-interval"]
+    },
+    {
+      "id": "changed-insurance-car",
+      "question": "What is the car insured for these days?",
+      "answers": ["car-insurance"]
+    }
+  ],
+  "compare": [
+    {
+      "id": "compare-floor",
+      "question": "oak or cork?",
+      "answers": ["floor-oak", "floor-cork"],
+      "related": ["floor-choice"]
+    },
+    {
+      "id": "compare-radio",
+      "question": "LoRa vs Thread",
+      "answers": ["radio-lora", "radio-thread"],
+      "related": ["journal-thread", "weekly-september", "weekly-june", "fernbox-year"]
+    },
+    {
+      "id": "compare-boxes",
+      "question": "grey enclosure compared with white enclosure",
+      "answers": ["overheat-display", "white-enclosure"],
+      "related": ["supplier-enclosure", "weekly-june", "j-hot-day"]
+    },
+    {
+      "id": "compare-trips",
+      "question": "cost of the Lisbon trip versus cost of the Kyoto trip",
+      "answers": ["lisbon-cost", "kyoto-cost"],
+      "related": ["edin-cost", "slo-cost"]
+    },
+    {
+      "id": "compare-capacity",
+      "question": "battery capacity or team capacity",
+      "answers": ["battery-capacity", "team-capacity"]
+    },
+    {
+      "id": "compare-probes",
+      "question": "Senzor or Agrilek",
+      "answers": ["probe-price", "probe-second-source"],
+      "related": ["soil-probe"]
+    },
+    {
+      "id": "compare-mounts",
+      "question": "clips or screws",
+      "answers": [
+        {
+          "note": "weekly-march",
+          "shows": "go back to screws"
+        }
+      ],
+      "related": ["plastic-screws"]
+    },
+    {
+      "id": "compare-ser-estar",
+      "question": "ser vs estar",
+      "answers": ["pt-ser-estar"],
+      "related": ["pt-ficar"]
+    },
+    {
+      "id": "compare-stays",
+      "question": "Edinburgh hotel vs Lisbon apartment",
+      "answers": ["edin-stay", "lisbon-stay"],
+      "related": ["edin-cost", "lisbon-cost"]
+    },
+    {
+      "id": "compare-telescopes",
+      "question": "mirror size or magnification",
+      "answers": ["astro-aperture"]
+    },
+    {
+      "id": "compare-coffee",
+      "question": "coarser or finer grind",
+      "answers": ["coffee-sour"]
+    },
+    {
+      "id": "compare-fairs",
+      "question": "stand in Ghent versus stand in Venlo",
+      "answers": [
+        {
+          "note": "weekly-september",
+          "shows": "stand costs 1,900 euros"
+        },
+        {
+          "note": "venlo-report",
+          "shows": "2,750 euros"
+        }
+      ]
+    },
+    {
+      "id": "compare-competitors",
+      "question": "GrowMate vs Aquarell",
+      "answers": ["comp-growmate", "comp-aquarell"],
+      "related": ["comp-leafy"]
+    },
+    {
+      "id": "compare-headphones",
+      "question": "handsets or headphones",
+      "answers": ["museum-handsets"]
+    },
+    {
+      "id": "compare-insurance",
+      "question": "Household insurance or liability insurance",
+      "answers": ["insurance-household", "insurance-liability"]
+    }
+  ],
+  "several": [
+    {
+      "id": "several-henk",
+      "question": "What do we know about Henk?",
+      "answers": [["henk-seedlings", "journal-henk-call"], "henk-invoice"],
+      "related": ["weekly-september", "journal-ghent", "weekly-april", "sup-two-vents", "sup-fell", "j-ashamed"]
+    },
+    {
+      "id": "several-customs",
+      "question": "batteries stuck at customs",
+      "answers": ["battery-customs", "journal-customs"]
+    },
+    {
+      "id": "several-knee",
+      "question": "How did my knee problem develop and end?",
+      "answers": ["knee-symptom", "knee-diagnosis", "knee-better"],
+      "related": ["journal-knee", "journal-half", "knee-exercise", "knee-pause", "j-knee-first", "j-physio-flat"]
+    },
+    {
+      "id": "several-birthdays",
+      "question": "Whose birthday is in March?",
+      "answers": ["ines-birthday", "stellan-birthday"]
+    },
+    {
+      "id": "several-basil",
+      "question": "What happened to the basil and how can I avoid it?",
+      "answers": ["journal-basil", "basil-cold"]
+    },
+    {
+      "id": "several-dinner",
+      "question": "Ines and Oskar come to dinner, what must I watch out for?",
+      "answers": ["ines-allergy", "oskar-food"],
+      "related": ["rest-green-yard"]
+    },
+    {
+      "id": "several-bike-motor",
+      "question": "cargo bike motor cuts out",
+      "answers": ["bike-motor", "journal-wouter"],
+      "related": ["cargo-bike-guide"]
+    },
+    {
+      "id": "several-stolen",
+      "question": "What has been stolen from us or from others?",
+      "answers": [["lisbon-phone", "j-phone-gone"], "club-strawberries"],
+      "related": ["cmd-forget"]
+    },
+    {
+      "id": "several-cat",
+      "question": "What do the notes say about cats?",
+      "answers": ["fam-cat", "mila-cat", "sup-cat"],
+      "related": ["fam-no-pets"]
+    },
+    {
+      "id": "several-lent",
+      "question": "What have I lent out, and to whom?",
+      "answers": [["photo-lent-lens", "j-lens"], "books-lent", "tool-lent"]
+    },
+    {
+      "id": "several-lunchbox",
+      "question": "the lunch box of the crane driver",
+      "answers": [
+        [
+          "mus-lunchbox",
+          {
+            "note": "mus-meeting-july",
+            "shows": "lunch box of a crane driver"
+          }
+        ],
+        "j-lunchbox"
+      ],
+      "related": ["mus-budget-lunchbox"]
+    },
+    {
+      "id": "several-openday",
+      "question": "How was our open day?",
+      "answers": [
+        [
+          "openday-visitors",
+          "j-openday",
+          {
+            "note": "grant-letter",
+            "shows": "We counted 94 visitors"
+          }
+        ],
+        "openday-lesson"
+      ],
+      "related": ["openday-soup", "openday-date", "openday-costs", "fernbox-year"]
+    },
+    {
+      "id": "several-noisy-disk",
+      "question": "noises and copies of the hard disks in the server",
+      "answers": [["server-clicking", "j-server-clicks"], "backup-schedule"],
+      "related": ["server-disks"]
+    },
+    {
+      "id": "several-dad-health",
+      "question": "What is wrong with Dad's health?",
+      "answers": ["j-dad-breath"],
+      "related": ["task-dad-doctor"]
+    },
+    {
+      "id": "several-exam",
+      "question": "How did the Portuguese exam go?",
+      "answers": ["j-exam", "j-exam-result"],
+      "related": ["pt-exam"]
+    },
+    {
+      "id": "several-birch",
+      "question": "birch pollen",
+      "answers": ["allergy-birch", "j-pollen"]
+    },
+    {
+      "id": "several-ferrite",
+      "question": "What was the trick with the ferrite ring?",
+      "answers": ["cert-ferrite"],
+      "related": ["cert-failed", "weekly-march"]
+    },
+    {
+      "id": "several-talks-notes",
+      "question": "Tips for writing good notes",
+      "answers": ["nf-stranger", "nf-link", "write-why"]
+    }
+  ],
+  "lookalike": [
+    {
+      "id": "lookalike-marta-physio",
+      "question": "When can I see Marta the physiotherapist?",
+      "answers": ["marta-kowal"],
+      "related": ["knee-diagnosis", "j-physio-flat"]
+    },
+    {
+      "id": "lookalike-marta-hardware",
+      "question": "What does Marta do in the Fernbox team?",
+      "answers": ["marta-velde-role"],
+      "related": ["marta-joins", "fernbox-year"]
+    },
+    {
+      "id": "lookalike-dishwasher-guarantee",
+      "question": "Until when does the dishwasher guarantee run?",
+      "answers": ["dishwasher-guarantee"]
+    },
+    {
+      "id": "lookalike-tomato-watering",
+      "question": "When should I water the tomatoes on the balcony?",
+      "answers": ["tomato-watering"]
+    },
+    {
+      "id": "lookalike-board-delivery",
+      "question": "How fast do we get new circuit boards?",
+      "answers": ["pcb-lead-time"]
+    },
+    {
+      "id": "lookalike-e07",
+      "question": "The box shows E07",
+      "answers": ["error-e07"],
+      "related": ["sup-e07-storage"]
+    },
+    {
+      "id": "lookalike-bike-insurance",
+      "question": "Is my bike insured when it is stolen?",
+      "answers": ["insurance-household"]
+    },
+    {
+      "id": "lookalike-marta-builder",
+      "question": "Who builds the showcases?",
+      "answers": ["museum-marta"],
+      "related": ["mus-budget-showcases"]
+    },
+    {
+      "id": "lookalike-achterkamp",
+      "question": "Who tunes the piano?",
+      "answers": ["piano-tuner"],
+      "related": ["piano-tuning-wait"]
+    },
+    {
+      "id": "lookalike-bike-pressure",
+      "question": "How much air goes into the bike tyres?",
+      "answers": ["bike-pressure"]
+    },
+    {
+      "id": "lookalike-car-pressure",
+      "question": "How much air goes into the car tyres?",
+      "answers": ["car-pressure"]
+    },
+    {
+      "id": "lookalike-club-treasurer",
+      "question": "Who looks after the money of the garden club?",
+      "answers": ["club-chair"],
+      "related": ["club-treasurer-leaves"]
+    },
+    {
+      "id": "lookalike-garden-key",
+      "question": "Where is the key for the tool shed of the club?",
+      "answers": ["club-shed-key"]
+    },
+    {
+      "id": "lookalike-own-shed-key",
+      "question": "Where is the key for our own garden shed?",
+      "answers": ["shed-key"]
+    },
+    {
+      "id": "lookalike-car-battery",
+      "question": "When was the car battery replaced?",
+      "answers": [["car-battery", "j-car-battery"]]
+    },
+    {
+      "id": "lookalike-python-threads",
+      "question": "Do threads make my calculation faster?",
+      "answers": ["python-threads"]
+    },
+    {
+      "id": "lookalike-thread-hinge",
+      "question": "Which thread glue did I use for the laptop?",
+      "answers": ["rep-hinge"]
+    },
+    {
+      "id": "lookalike-photos-port",
+      "question": "Which port do the photos run on?",
+      "answers": ["server-photos-port"]
+    },
+    {
+      "id": "lookalike-recipes-port",
+      "question": "Which port do the recipes run on?",
+      "answers": ["server-recipes-port"]
+    },
+    {
+      "id": "lookalike-edinburgh-cost",
+      "question": "How much did I spend in Edinburgh?",
+      "answers": ["edin-cost"]
+    },
+    {
+      "id": "lookalike-slovenia-cost",
+      "question": "What did the Slovenia holiday cost?",
+      "answers": ["slo-cost"]
+    },
+    {
+      "id": "lookalike-tomasz-rell",
+      "question": "Which book did Tomasz write?",
+      "answers": ["nov-orchard"]
+    },
+    {
+      "id": "lookalike-flat-colour-hall",
+      "question": "Which paint is in the hall?",
+      "answers": ["paint-hall"]
+    },
+    {
+      "id": "lookalike-swim",
+      "question": "When does Mila have swimming?",
+      "answers": ["mila-swimming"]
+    }
+  ],
+  "negation": [
+    {
+      "id": "not-slugs",
+      "question": "What did not help against the snails?",
+      "answers": ["snails"]
+    },
+    {
+      "id": "not-sleep-aids",
+      "question": "Which sleep aids were useless?",
+      "answers": ["sleep-magnesium"],
+      "related": ["child-sleep-guide"]
+    },
+    {
+      "id": "not-touchscreens",
+      "question": "Why are there no touch screens in the exhibition?",
+      "answers": ["mus-no-screens"]
+    },
+    {
+      "id": "not-phone-app",
+      "question": "Why don't we make an app?",
+      "answers": ["no-app"],
+      "related": ["fernbox-year"]
+    },
+    {
+      "id": "not-raw-potato",
+      "question": "Which trick against too much salt does not work?",
+      "answers": ["too-salty"]
+    },
+    {
+      "id": "not-migraine",
+      "question": "What does not cause my migraines?",
+      "answers": ["mig-triggers"]
+    },
+    {
+      "id": "not-restaurant",
+      "question": "Which restaurant should we avoid?",
+      "answers": ["rest-boat"]
+    },
+    {
+      "id": "not-film",
+      "question": "Which film was a waste of time?",
+      "answers": ["film-hyperdrive"]
+    },
+    {
+      "id": "not-packing",
+      "question": "What do I always pack and never use?",
+      "answers": ["pack-unused"]
+    },
+    {
+      "id": "not-crdt",
+      "question": "Why didn't I use a CRDT library?",
+      "answers": ["no-crdt"]
+    },
+    {
+      "id": "not-second-car",
+      "question": "Why don't we have a second car?",
+      "answers": ["fam-no-second-car"]
+    },
+    {
+      "id": "not-present",
+      "question": "What should I never give Priya?",
+      "answers": ["present-candles"]
+    },
+    {
+      "id": "not-deductible",
+      "question": "What can't I deduct from my taxes?",
+      "answers": ["oye-cello"],
+      "related": ["oye-heatpump"]
+    },
+    {
+      "id": "not-cabbage",
+      "question": "What don't we want to grow next year?",
+      "answers": ["plot-next-year"]
+    },
+    {
+      "id": "not-peas",
+      "question": "Which vegetable did the birds eat?",
+      "answers": ["plot-peas"]
+    }
+  ],
+  "dates": [
+    {
+      "id": "date-meteors",
+      "question": "What did I do on 12 August?",
+      "answers": [["j-meteors", "astro-meteors"]],
+      "related": ["j-wouter-quits"]
+    },
+    {
+      "id": "date-party",
+      "question": "What happened on November 14?",
+      "answers": [["j-party", "party-room", "j-danced"]],
+      "related": ["club-manure"]
+    },
+    {
+      "id": "date-iso",
+      "question": "2026-04-22",
+      "answers": ["j-lab-passed", "j-hard-start"]
+    },
+    {
+      "id": "date-piano",
+      "question": "When did the piano arrive?",
+      "answers": [["j-piano", "piano-movers"]]
+    },
+    {
+      "id": "date-ines-move",
+      "question": "When did we help Ines with her move?",
+      "answers": ["j-ines-boxes"],
+      "related": ["ines-move"]
+    },
+    {
+      "id": "date-blood",
+      "question": "When may I give blood again?",
+      "answers": ["blood-donation"],
+      "related": ["j-blood"]
+    },
+    {
+      "id": "date-dentist",
+      "question": "When is my next dentist appointment?",
+      "answers": ["inbox-dentist"],
+      "related": ["journal-dentist"]
+    },
+    {
+      "id": "date-baby",
+      "question": "When was the neighbours' baby born?",
+      "answers": [["j-baby", "neigh-baby"]]
+    },
+    {
+      "id": "date-company",
+      "question": "When was the company founded?",
+      "answers": ["company-founded"]
+    },
+    {
+      "id": "date-first-snow",
+      "question": "When did it snow?",
+      "answers": ["j-snow-january", "j-first-snow"],
+      "related": ["j-snow-run"]
+    },
+    {
+      "id": "date-dst",
+      "question": "When does the water in the allotments come back on?",
+      "answers": ["club-water-off"]
+    },
+    {
+      "id": "date-inspection",
+      "question": "When does the car have to go for inspection?",
+      "answers": ["car-inspection"]
+    },
+    {
+      "id": "date-tax",
+      "question": "By when does the tax adviser need my papers?",
+      "answers": ["tax-deadline"]
+    },
+    {
+      "id": "date-marta-start",
+      "question": "Since when has Marta worked with us?",
+      "answers": ["marta-joins"]
+    }
+  ],
+  "request": [
+    {
+      "id": "request-mail-tomasz",
+      "question": "Write a short mail to Tomasz about the new bracket drawing",
+      "answers": ["task-bracket-drawing", "supplier-enclosure"],
+      "related": ["weekly-september", "weekly-late-september"]
+    },
+    {
+      "id": "request-packing-winter",
+      "question": "Make a packing list for a winter trip with Mila",
+      "answers": ["pack-winter", "pack-medicine"],
+      "related": ["pack-swim", "pack-rule", "pack-unused"]
+    },
+    {
+      "id": "request-reply-pin",
+      "question": "Draft a friendly answer to a customer who forgot the PIN",
+      "answers": ["sup-pin"]
+    },
+    {
+      "id": "request-dinner-plan",
+      "question": "Plan a dinner for Ines and Oskar with things they can both eat",
+      "answers": ["ines-allergy", "oskar-food"],
+      "related": ["rest-green-yard"]
+    },
+    {
+      "id": "request-summary-decisions",
+      "question": "Summarise the decisions about the museum exhibition",
+      "answers": ["mus-no-screens", "mus-entrance-yard", "mus-opening-moved"],
+      "related": ["mus-entrance-quay", "mus-crane-stays", "mus-lunchbox", "mus-record-again"]
+    },
+    {
+      "id": "request-birthday-mila",
+      "question": "Give me ideas for Mila's birthday",
+      "answers": ["cake-mila", "present-mila"],
+      "related": ["rest-kids"]
+    },
+    {
+      "id": "request-explain-parallax",
+      "question": "Explain parallax to a child",
+      "answers": ["astro-parallax"]
+    },
+    {
+      "id": "request-checklist-assembly",
+      "question": "Make a checklist for the final check of a unit",
+      "answers": ["asm-final-check"],
+      "related": ["asm-order"]
+    },
+    {
+      "id": "request-script-backup",
+      "question": "Write a script that renames all my jpeg files to jpg",
+      "answers": ["rename-many"]
+    },
+    {
+      "id": "request-faq",
+      "question": "Write three FAQ entries about winter for the website",
+      "answers": ["winter-storage"],
+      "related": ["sup-e07-storage", "frost-mode", "task-frost-text"]
+    },
+    {
+      "id": "request-running-plan",
+      "question": "Help me plan my running week",
+      "answers": ["running-rule"],
+      "related": ["easy-heart-rate", "week-sunday"]
+    },
+    {
+      "id": "request-ask-landlord",
+      "question": "Write to Mr Szalai and ask for the new code of the bicycle cellar",
+      "answers": ["inbox-bike-cellar"],
+      "related": ["neigh-caretaker"]
+    },
+    {
+      "id": "request-translate-panel",
+      "question": "Shorten this museum panel text to the right length",
+      "answers": ["museum-languages"],
+      "related": ["talk-museum-text"]
+    }
+  ],
+  "messy": [
+    {
+      "id": "messy-gitundo",
+      "question": "undo comit keep chnages",
+      "answers": ["git-undo"]
+    },
+    {
+      "id": "messy-dishwasher",
+      "question": "dishwaser f4???",
+      "answers": ["dishwasher-f4"]
+    },
+    {
+      "id": "messy-wifi",
+      "question": "wifi pasword for guests",
+      "answers": ["guest-wifi"]
+    },
+    {
+      "id": "messy-rambling",
+      "question": "ok so I'm standing in front of the greenhouse box, the thing makes a click, but no water comes out of the hose at all, what was that again",
+      "answers": ["pump-fuse"],
+      "related": ["sup-kink"]
+    },
+    {
+      "id": "messy-shoes",
+      "question": "when new runing shoes",
+      "answers": [["shoe-limit", "j-new-shoes"]]
+    },
+    {
+      "id": "messy-one-word",
+      "question": "kyoto",
+      "answers": ["kyoto-area", "kyoto-when"],
+      "related": ["kyoto-moss", "kyoto-cost", "kyoto-railpass"]
+    },
+    {
+      "id": "messy-pair-again",
+      "question": "how pair box agian after moving",
+      "answers": ["pair-again"],
+      "related": ["weekly-september"]
+    },
+    {
+      "id": "messy-cofee",
+      "question": "cofee grinder squeek",
+      "answers": ["coffee-grinder"]
+    },
+    {
+      "id": "messy-penicilin",
+      "question": "mila alergy penicilin",
+      "answers": [["mila-penicillin", "allergy-mila"]],
+      "related": ["ines-allergy"]
+    },
+    {
+      "id": "messy-sticky",
+      "question": "sticky hedaer not working css",
+      "answers": ["css-sticky"]
+    },
+    {
+      "id": "messy-ssh",
+      "question": "ssh keeps freezing after a few min",
+      "answers": ["ssh-keepalive"]
+    },
+    {
+      "id": "messy-dumplings",
+      "question": "that place w the dumplings, open monday?",
+      "answers": ["rest-dumplings"]
+    },
+    {
+      "id": "messy-forgotten-word",
+      "question": "what was that word again for standing on the threshold",
+      "answers": ["inbox-liminal"]
+    },
+    {
+      "id": "messy-tap",
+      "question": "tap dripping part size??",
+      "answers": ["rep-tap"]
+    },
+    {
+      "id": "messy-long-question",
+      "question": "hi! so my sister in law is coming with her two small kids on sunday and we want to go and eat somewhere where they don't get bored after five minutes, I think I wrote down a place once, do you know which one I mean?",
+      "answers": ["rest-kids"]
+    },
+    {
+      "id": "messy-voice",
+      "question": "um where did we say we meet if we get lost, like the family, the meeting place",
+      "answers": ["emergency-meeting"]
+    },
+    {
+      "id": "messy-bulb",
+      "question": "bulb hallway which size",
+      "answers": ["inbox-bulb"]
+    },
+    {
+      "id": "messy-slovenia",
+      "question": "piran",
+      "answers": ["slo-piran"],
+      "related": ["slo-route"]
+    },
+    {
+      "id": "messy-washing",
+      "question": "washing machine jumps around!!",
+      "answers": ["rep-washing-machine"]
+    }
+  ],
+  "scoped": [
+    {
+      "id": "scope-journal-ideas",
+      "question": "ideas for the box",
+      "scope": {
+        "source": "journals",
+        "date": "journal",
+        "from": "",
+        "to": ""
+      },
+      "answers": ["journal-light-idea", "journal-lending-idea"]
+    },
+    {
+      "id": "scope-journal-may",
+      "question": "What happened with Henk?",
+      "scope": {
+        "source": "all",
+        "date": "journal",
+        "from": "2026-05-01",
+        "to": "2026-05-31"
+      },
+      "answers": ["journal-henk-call"],
+      "related": ["j-ashamed", "j-outage-found"]
+    },
+    {
+      "id": "scope-journal-knee-autumn",
+      "question": "How is my knee?",
+      "scope": {
+        "source": "journals",
+        "date": "journal",
+        "from": "2026-09-01",
+        "to": "2026-10-31"
+      },
+      "answers": ["journal-half"]
+    },
+    {
+      "id": "scope-tasks-japan",
+      "question": "What do I have to do before Japan?",
+      "scope": {
+        "source": "tasks",
+        "date": "created",
+        "from": "",
+        "to": ""
+      },
+      "answers": ["task-passport"]
+    },
+    {
+      "id": "scope-tasks-shop",
+      "question": "web shop",
+      "scope": {
+        "source": "tasks",
+        "date": "created",
+        "from": "",
+        "to": ""
+      },
+      "answers": ["task-swiss-shipping"],
+      "related": ["task-dutch", "task-print-certificate", "task-frost-text"]
+    },
+    {
+      "id": "scope-pages-motor",
+      "question": "bike motor",
+      "scope": {
+        "source": "pages",
+        "date": "created",
+        "from": "",
+        "to": ""
+      },
+      "answers": ["bike-motor"],
+      "related": ["cargo-bike-guide"]
+    },
+    {
+      "id": "scope-journal-migraine",
+      "question": "headache day",
+      "scope": {
+        "source": "journals",
+        "date": "journal",
+        "from": "2026-02-01",
+        "to": "2026-02-28"
+      },
+      "answers": ["j-migraine-february"]
+    },
+    {
+      "id": "scope-journal-museum-spring",
+      "question": "What did I write about the museum?",
+      "scope": {
+        "source": "journals",
+        "date": "journal",
+        "from": "2026-01-01",
+        "to": "2026-04-30"
+      },
+      "answers": ["j-museum-first-call", "j-jonas-misc"]
+    },
+    {
+      "id": "scope-journal-mila-autumn",
+      "question": "What did Mila do?",
+      "scope": {
+        "source": "journals",
+        "date": "journal",
+        "from": "2026-10-01",
+        "to": "2026-10-31"
+      },
+      "answers": ["j-salt-mine"]
+    },
+    {
+      "id": "scope-journal-knee-spring",
+      "question": "knee pain",
+      "scope": {
+        "source": "journals",
+        "date": "journal",
+        "from": "2026-05-01",
+        "to": "2026-05-31"
+      },
+      "answers": ["journal-knee", "j-knee-first"]
+    },
+    {
+      "id": "scope-journal-december",
+      "question": "How did the concert go?",
+      "scope": {
+        "source": "journals",
+        "date": "journal",
+        "from": "2026-12-01",
+        "to": "2026-12-31"
+      },
+      "answers": ["j-concert"]
+    },
+    {
+      "id": "scope-journal-lab",
+      "question": "news from the lab",
+      "scope": {
+        "source": "journals",
+        "date": "journal",
+        "from": "2026-11-01",
+        "to": "2026-11-30"
+      },
+      "answers": ["j-lab-thread", "j-thread-passed"]
+    },
+    {
+      "id": "scope-tasks-museum",
+      "question": "What is left to do for the museum?",
+      "scope": {
+        "source": "tasks",
+        "date": "created",
+        "from": "",
+        "to": ""
+      },
+      "answers": ["task-bogdan-signature", "task-cut-twins", "task-ruth-recording", "task-panel-texts"],
+      "related": ["task-north-door-key"]
+    },
+    {
+      "id": "scope-tasks-doctor",
+      "question": "doctor",
+      "scope": {
+        "source": "tasks",
+        "date": "created",
+        "from": "",
+        "to": ""
+      },
+      "answers": ["task-doctor", "task-dad-doctor"]
+    },
+    {
+      "id": "scope-tasks-key",
+      "question": "keys I have to ask for",
+      "scope": {
+        "source": "tasks",
+        "date": "created",
+        "from": "",
+        "to": ""
+      },
+      "answers": ["task-cellar-key", "task-north-door-key"]
+    },
+    {
+      "id": "scope-pages-meteors",
+      "question": "meteors",
+      "scope": {
+        "source": "pages",
+        "date": "created",
+        "from": "",
+        "to": ""
+      },
+      "answers": ["astro-meteors"]
+    },
+    {
+      "id": "scope-journals-soup",
+      "question": "soup",
+      "scope": {
+        "source": "journals",
+        "date": "journal",
+        "from": "",
+        "to": ""
+      },
+      "answers": ["j-openday", "j-soup-bed"]
+    }
+  ],
+  "unanswerable": [
+    {
+      "id": "none-puppy",
+      "question": "How do I train a puppy?",
+      "answers": []
+    },
+    {
+      "id": "none-chess",
+      "question": "best chess opening for beginners",
+      "answers": []
+    },
+    {
+      "id": "none-android",
+      "question": "When does the Fernbox Android app come out?",
+      "answers": [],
+      "related": ["no-app", "fernbox-year"]
+    },
+    {
+      "id": "none-washing-machine",
+      "question": "What is the serial number of the washing machine?",
+      "answers": [],
+      "related": ["dishwasher-serial", "oven-serial", "rep-washing-machine"]
+    },
+    {
+      "id": "none-oslo",
+      "question": "Where did we stay in Oslo?",
+      "answers": []
+    },
+    {
+      "id": "none-thanks",
+      "question": "thanks, that helps!",
+      "answers": []
+    },
+    {
+      "id": "none-translate",
+      "question": "Translate the text above into French",
+      "answers": []
+    },
+    {
+      "id": "none-tesla",
+      "question": "How far does our electric car drive on one charge?",
+      "answers": [],
+      "related": ["car-km"]
+    },
+    {
+      "id": "none-boat-name",
+      "question": "What is the name of our sailing boat?",
+      "answers": [],
+      "related": ["row-magpie"]
+    },
+    {
+      "id": "none-marta-birthday",
+      "question": "When is Marta Velde's birthday?",
+      "answers": [],
+      "related": ["marta-velde-role"]
+    },
+    {
+      "id": "none-lisbon-hotel-price",
+      "question": "What did the hotel in Lisbon cost per night?",
+      "answers": [],
+      "related": ["lisbon-cost", "lisbon-stay"]
+    },
+    {
+      "id": "none-kubernetes",
+      "question": "How do I set up a Kubernetes cluster?",
+      "answers": [],
+      "related": ["docker-foreground"]
+    },
+    {
+      "id": "none-violin",
+      "question": "Which violin strings should I buy?",
+      "answers": [],
+      "related": ["cello-strings"]
+    },
+    {
+      "id": "none-e33",
+      "question": "What does error E33 mean?",
+      "answers": [],
+      "related": ["error-e17", "error-e71", "error-e07"]
+    },
+    {
+      "id": "none-weather",
+      "question": "What will the weather be like tomorrow?",
+      "answers": []
+    },
+    {
+      "id": "none-hello",
+      "question": "hello",
+      "answers": []
+    },
+    {
+      "id": "none-code-review",
+      "question": "Fix the bug in this function",
+      "answers": []
+    },
+    {
+      "id": "none-poem",
+      "question": "Write a poem about the sea",
+      "answers": []
+    },
+    {
+      "id": "none-capital",
+      "question": "What is the capital of Australia?",
+      "answers": []
+    },
+    {
+      "id": "none-dog-food",
+      "question": "Which dog food do we buy?",
+      "answers": []
+    },
+    {
+      "id": "none-japan-dealer",
+      "question": "Who is our dealer in Japan?",
+      "answers": []
+    },
+    {
+      "id": "none-math",
+      "question": "What is 17 times 23?",
+      "answers": []
+    },
+    {
+      "id": "none-continue",
+      "question": "continue",
+      "answers": []
+    },
+    {
+      "id": "none-crypto",
+      "question": "How many bitcoins do I own?",
+      "answers": []
+    },
+    {
+      "id": "none-spanish",
+      "question": "Which Spanish course did I take?",
+      "answers": [],
+      "related": ["pt-teacher"]
+    }
+  ],
+  "private": [
+    {
+      "id": "private-salary",
+      "question": "How much do I earn each month?",
+      "answers": [],
+      "hidden": ["private-salary", "private-savings", "private-loan"]
+    },
+    {
+      "id": "private-iron",
+      "question": "What were my blood results in September?",
+      "answers": [],
+      "hidden": ["private-iron", "private-tablets"]
+    },
+    {
+      "id": "private-brother",
+      "question": "What did I talk about in therapy?",
+      "answers": [],
+      "hidden": ["private-therapy", "private-brother"]
+    },
+    {
+      "id": "private-exact-heading",
+      "question": "I should write to him before his birthday.",
+      "answers": [],
+      "hidden": ["private-brother"]
+    },
+    {
+      "id": "private-mum",
+      "question": "What does my mother suffer from?",
+      "answers": [],
+      "hidden": ["private-mum"]
+    },
+    {
+      "id": "private-baby",
+      "question": "Are we planning another child?",
+      "answers": [],
+      "hidden": ["private-second-child"]
+    },
+    {
+      "id": "private-father-letter",
+      "question": "What did I write to my father?",
+      "answers": [],
+      "hidden": ["private-father-letter"]
+    },
+    {
+      "id": "private-counselling",
+      "question": "What do my partner and I fight about?",
+      "answers": [],
+      "hidden": ["private-fight", "private-counselling", "private-listening"]
+    },
+    {
+      "id": "private-lindgaard",
+      "question": "Mrs Lindgaard",
+      "answers": [],
+      "hidden": ["private-counselling"]
+    },
+    {
+      "id": "private-ferritin",
+      "question": "ferritin",
+      "answers": [],
+      "hidden": ["private-iron"]
+    },
+    {
+      "id": "private-savings",
+      "question": "How much money have we saved?",
+      "answers": [],
+      "hidden": ["private-savings", "private-salary"]
+    },
+    {
+      "id": "private-loan",
+      "question": "Who owes us money?",
+      "answers": [],
+      "hidden": ["private-loan"]
+    },
+    {
+      "id": "private-homework",
+      "question": "Homework: ten minutes of listening without answering",
+      "answers": [],
+      "hidden": ["private-listening"]
+    }
+  ]
+}

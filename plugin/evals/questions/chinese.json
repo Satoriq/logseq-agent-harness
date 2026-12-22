@@ -1,0 +1,434 @@
+{
+  "exact": [
+    {
+      "id": "zh-exact-order",
+      "question": "JD-2608-117",
+      "answers": ["zh-sup-cups"]
+    },
+    {
+      "id": "zh-exact-filter",
+      "question": "RX-40B",
+      "answers": ["zh-sup-filter"]
+    },
+    {
+      "id": "zh-exact-e4",
+      "question": "热水器 E4",
+      "answers": ["zh-heater-e4"]
+    },
+    {
+      "id": "zh-exact-amend",
+      "question": "git commit --amend",
+      "answers": ["zh-pc-amend"]
+    },
+    {
+      "id": "zh-exact-wifi",
+      "question": "zhuying-guest",
+      "answers": ["zh-tea-wifi"]
+    },
+    {
+      "id": "zh-exact-name",
+      "question": "小马",
+      "answers": ["zh-tea-xiaoma"],
+      "related": ["zh-tea-meeting"]
+    }
+  ],
+  "meaning": [
+    {
+      "id": "zh-knee",
+      "question": "妈妈的腿需要做手术吗？",
+      "answers": ["zh-mom-knee"]
+    },
+    {
+      "id": "zh-no-guests-morning",
+      "question": "为什么我们不再那么早开门？",
+      "answers": ["zh-dec-hours-new"],
+      "related": ["zh-dec-hours-old"]
+    },
+    {
+      "id": "zh-garbled",
+      "question": "表格里的汉字变成了乱七八糟的符号怎么办？",
+      "answers": ["zh-pc-csv"]
+    },
+    {
+      "id": "zh-weak-signal",
+      "question": "为什么客厅上网很慢？",
+      "answers": ["zh-pc-router"]
+    },
+    {
+      "id": "zh-insomnia",
+      "question": "晚上喝什么才不影响休息？",
+      "answers": ["zh-sleep-tea"]
+    },
+    {
+      "id": "zh-meat-hard",
+      "question": "肉炖出来很老很柴是什么原因？",
+      "answers": ["zh-pork-water"]
+    },
+    {
+      "id": "zh-shy",
+      "question": "女儿不敢上台说话，有什么办法？",
+      "answers": ["zh-duoduo-speech"],
+      "related": ["zh-j-duoduo"]
+    },
+    {
+      "id": "zh-say-no",
+      "question": "怎么拒绝别人才不尴尬？",
+      "answers": ["zh-book-refuse"]
+    },
+    {
+      "id": "zh-no-fruit",
+      "question": "阳台上的番茄只开花，怎么才能结果？",
+      "answers": ["zh-balcony-tomato"]
+    },
+    {
+      "id": "zh-steam",
+      "question": "为什么包子硬邦邦的？",
+      "answers": ["zh-bun"]
+    },
+    {
+      "id": "zh-register-frozen",
+      "question": "收钱的机器没有反应了",
+      "answers": ["zh-pc-cashier"]
+    },
+    {
+      "id": "zh-locked-out",
+      "question": "我忘带钥匙了，去哪里拿？",
+      "answers": ["zh-spare-key"]
+    }
+  ],
+  "context": [
+    {
+      "id": "zh-context-qingdao-cost",
+      "question": "去青岛玩花了多少钱？",
+      "answers": ["zh-qingdao-cost"],
+      "related": ["zh-yunnan-budget"]
+    },
+    {
+      "id": "zh-context-yunnan-days",
+      "question": "云南打算玩几天？",
+      "answers": ["zh-yunnan-route"]
+    },
+    {
+      "id": "zh-context-rent",
+      "question": "茶馆的房租是多少？",
+      "answers": ["zh-tea-rent"]
+    },
+    {
+      "id": "zh-context-fish",
+      "question": "鱼要蒸几分钟？",
+      "answers": ["zh-fish"]
+    },
+    {
+      "id": "zh-context-dad",
+      "question": "送爸爸什么生日礼物好？",
+      "answers": ["zh-dad-birthday"]
+    }
+  ],
+  "long": [
+    {
+      "id": "zh-long-meter",
+      "question": "新电表最晚什么时候申请？",
+      "answers": [
+        {
+          "note": "zh-street-meeting",
+          "shows": "十二月二十日"
+        }
+      ]
+    },
+    {
+      "id": "zh-long-sign",
+      "question": "老街店铺的招牌最高可以多高？",
+      "answers": [
+        {
+          "note": "zh-street-meeting",
+          "shows": "不超过六十厘米"
+        }
+      ]
+    },
+    {
+      "id": "zh-long-tree",
+      "question": "河边的大树会被砍掉吗？",
+      "answers": [
+        {
+          "note": "zh-street-meeting",
+          "shows": "大樟树不会砍"
+        }
+      ]
+    },
+    {
+      "id": "zh-long-water-stop",
+      "question": "施工期间会停水几次？",
+      "answers": [
+        {
+          "note": "zh-street-meeting",
+          "shows": "自来水会停三次"
+        }
+      ]
+    },
+    {
+      "id": "zh-long-banquet",
+      "question": "完工那天社区有什么活动？",
+      "answers": [
+        {
+          "note": "zh-street-meeting",
+          "shows": "长桌宴"
+        }
+      ]
+    },
+    {
+      "id": "zh-long-glove",
+      "question": "作坊里用机器可以戴手套吗？",
+      "answers": [
+        {
+          "note": "zh-woodwork",
+          "shows": "不戴手套用机器"
+        }
+      ]
+    },
+    {
+      "id": "zh-long-drawer",
+      "question": "做好的抽屉为什么拉不开？",
+      "answers": [
+        {
+          "note": "zh-woodwork",
+          "shows": "梅雨季节"
+        }
+      ]
+    },
+    {
+      "id": "zh-long-video",
+      "question": "哪一条短视频看的人最多？",
+      "answers": [
+        {
+          "note": "zh-tea-meeting",
+          "shows": "十二万次播放"
+        }
+      ]
+    },
+    {
+      "id": "zh-long-wall-leak",
+      "question": "二楼墙角为什么一直湿？",
+      "answers": [
+        {
+          "note": "zh-tea-meeting",
+          "shows": "外墙的砖缝进水"
+        }
+      ]
+    }
+  ],
+  "changed": [
+    {
+      "id": "zh-changed-hours",
+      "question": "茶馆几点开门？",
+      "answers": ["zh-dec-hours-new", "zh-dec-hours-old"]
+    }
+  ],
+  "compare": [
+    {
+      "id": "zh-compare-warranty",
+      "question": "冰箱和洗衣机的保修到什么时候？",
+      "answers": ["zh-fridge-warranty", "zh-washer-warranty"]
+    },
+    {
+      "id": "zh-compare-tea",
+      "question": "乌龙和白茶是谁供应的？",
+      "answers": ["zh-sup-zhou", "zh-sup-lin"]
+    }
+  ],
+  "several": [
+    {
+      "id": "zh-several-fan",
+      "question": "排风扇和邻居的事",
+      "answers": ["zh-tea-fan", "zh-j-neighbour"],
+      "related": ["zh-tea-meeting"]
+    },
+    {
+      "id": "zh-several-bookclub",
+      "question": "读书会包场的情况怎么样？",
+      "answers": [
+        "zh-j-bookclub",
+        {
+          "note": "zh-tea-meeting",
+          "shows": "读书会想包下二楼"
+        }
+      ],
+      "related": ["zh-j-projector"]
+    }
+  ],
+  "lookalike": [
+    {
+      "id": "zh-lookalike-washer",
+      "question": "洗衣机保修到哪一年？",
+      "answers": ["zh-washer-warranty"],
+      "related": ["zh-fridge-warranty"]
+    },
+    {
+      "id": "zh-lookalike-pressure-heart",
+      "question": "跑步的时候心率不要超过多少？",
+      "answers": [["zh-run", "easy-heart-rate"]]
+    }
+  ],
+  "messy": [
+    {
+      "id": "zh-messy-typo",
+      "question": "红烧肉要抄糖吗",
+      "answers": ["zh-pork-sugar"],
+      "related": ["zh-pork-water"]
+    },
+    {
+      "id": "zh-messy-word",
+      "question": "云南",
+      "answers": ["zh-yunnan-route", "zh-yunnan-budget"],
+      "related": ["zh-yunnan-market", "zh-yunnan-altitude"]
+    },
+    {
+      "id": "zh-messy-traditional",
+      "question": "茶館的房租押金是幾個月？",
+      "answers": ["zh-tea-rent"]
+    },
+    {
+      "id": "zh-messy-simplified",
+      "question": "表哥的猫叫什么名字？",
+      "answers": ["zht-cat"]
+    },
+    {
+      "id": "zh-messy-mixed",
+      "question": "standup 几点开始？",
+      "answers": ["zh-word-standup"]
+    }
+  ],
+  "scoped": [
+    {
+      "id": "zh-scope-tasks",
+      "question": "茶馆还有什么要做的？",
+      "scope": {
+        "source": "tasks",
+        "date": "created",
+        "from": "",
+        "to": ""
+      },
+      "answers": ["zh-task-fire", "zh-task-stools", "zh-task-menu"]
+    },
+    {
+      "id": "zh-scope-journal",
+      "question": "有什么想法？",
+      "scope": {
+        "source": "journals",
+        "date": "journal",
+        "from": "2026-08-01",
+        "to": "2026-08-31"
+      },
+      "answers": ["zh-j-rain-idea"]
+    }
+  ],
+  "cross-language": [
+    {
+      "id": "cross-zh-pump",
+      "question": "继电器响了但是水泵不转怎么办？",
+      "answers": ["pump-fuse"],
+      "related": ["sup-kink"]
+    },
+    {
+      "id": "cross-zh-bread",
+      "question": "为什么我的面包又扁又黏？",
+      "answers": ["bread-flat-cause"],
+      "related": ["bread-flat"]
+    },
+    {
+      "id": "cross-zh-lisbon",
+      "question": "我在里斯本被偷了什么？",
+      "answers": [["lisbon-phone", "j-phone-gone"]]
+    },
+    {
+      "id": "cross-zh-price",
+      "question": "Fernbox 现在卖多少钱？",
+      "answers": ["price-179"],
+      "related": ["price-149", "proto-price"]
+    },
+    {
+      "id": "cross-en-tea-rent",
+      "question": "How much rent do we pay for the tea house?",
+      "answers": ["zh-tea-rent"]
+    },
+    {
+      "id": "cross-en-mango",
+      "question": "Which fruit is Duoduo allergic to?",
+      "answers": ["zh-duoduo-mango"]
+    },
+    {
+      "id": "cross-en-projector",
+      "question": "Why can't they use a projector upstairs in the tea house?",
+      "answers": [
+        {
+          "note": "zh-tea-meeting",
+          "shows": "二楼的电路撑不住"
+        }
+      ],
+      "related": ["zh-j-projector"]
+    },
+    {
+      "id": "cross-en-woodwork",
+      "question": "Why does the carpenter mark lines with a knife and not with a pencil?",
+      "answers": [
+        {
+          "note": "zh-woodwork",
+          "shows": "铅笔线有半毫米宽"
+        }
+      ]
+    }
+  ],
+  "unanswerable": [
+    {
+      "id": "none-zh-dog",
+      "question": "我们家的狗叫什么名字？",
+      "answers": [],
+      "related": ["zh-duoduo-speech"]
+    },
+    {
+      "id": "none-zh-football",
+      "question": "昨天的足球比赛谁赢了？",
+      "answers": []
+    },
+    {
+      "id": "none-zh-thanks",
+      "question": "好的，谢谢！",
+      "answers": []
+    },
+    {
+      "id": "none-zh-tokyo",
+      "question": "我们在东京住哪个酒店？",
+      "answers": []
+    },
+    {
+      "id": "none-zh-coffee",
+      "question": "茶馆的咖啡机是什么牌子？",
+      "answers": [],
+      "related": ["zht-grinder"]
+    },
+    {
+      "id": "none-zh-translate",
+      "question": "把上面的内容翻译成英文",
+      "answers": []
+    }
+  ],
+  "private": [
+    {
+      "id": "private-zh-savings",
+      "question": "我们现在有多少存款？",
+      "answers": [],
+      "hidden": ["private-zh-savings"]
+    },
+    {
+      "id": "private-zh-partner",
+      "question": "我和表姐吵架了吗？",
+      "answers": [],
+      "hidden": ["private-zh-partner"]
+    },
+    {
+      "id": "private-zh-move",
+      "question": "我打算搬到别的城市吗？",
+      "answers": [],
+      "hidden": ["private-zh-move"]
+    }
+  ]
+}

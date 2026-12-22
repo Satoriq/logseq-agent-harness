@@ -1,0 +1,205 @@
+{
+  "exact": [
+    {
+      "id": "uk-exact-room",
+      "question": "кабінет 312",
+      "answers": ["uk-dad-appointment"]
+    },
+    {
+      "id": "uk-exact-plugs",
+      "question": "свічки А17",
+      "answers": ["uk-moto-plugs"]
+    }
+  ],
+  "meaning": [
+    {
+      "id": "uk-beetroot",
+      "question": "Як зберегти колір буряка в борщі?",
+      "answers": ["borshch-beetroot"]
+    },
+    {
+      "id": "uk-tent",
+      "question": "Що змінити у спорядженні перед наступним походом?",
+      "answers": ["hike-tent"]
+    },
+    {
+      "id": "uk-roof",
+      "question": "Чому на дачі текла стеля?",
+      "answers": ["dacha-roof"]
+    },
+    {
+      "id": "uk-olena",
+      "question": "Чим хоче займатися Олена після банку?",
+      "answers": ["olena-ceramics"],
+      "related": ["olena-fear", "olena-website"]
+    },
+    {
+      "id": "uk-syrnyky",
+      "question": "Чому сирники не тримають форму на сковорідці?",
+      "answers": ["uk-syrnyky"]
+    },
+    {
+      "id": "uk-moto-winter",
+      "question": "Мотоцикл погано запускається зранку",
+      "answers": ["uk-moto-cold"]
+    },
+    {
+      "id": "uk-teen",
+      "question": "Як краще завести серйозну розмову з дитиною?",
+      "answers": ["uk-book-teen"]
+    },
+    {
+      "id": "uk-beetle",
+      "question": "Як позбутися шкідників на картоплі?",
+      "answers": ["uk-beetle"]
+    },
+    {
+      "id": "uk-dad-heart",
+      "question": "Що сказав лікар про батька?",
+      "answers": ["uk-dad-heart"],
+      "related": ["uk-dad-appointment"]
+    },
+    {
+      "id": "uk-terminal",
+      "question": "Замість кирилиці показує порожні квадрати",
+      "answers": ["uk-terminal-font"]
+    }
+  ],
+  "context": [
+    {
+      "id": "uk-robotics",
+      "question": "Коли в сина гурток?",
+      "answers": ["son-robotics"]
+    },
+    {
+      "id": "uk-key",
+      "question": "де ключ від сараю",
+      "answers": ["dacha-key"]
+    },
+    {
+      "id": "uk-context-lviv-cost",
+      "question": "Скільки коштувала поїздка до Львова?",
+      "answers": ["uk-lviv-cost"]
+    },
+    {
+      "id": "uk-context-dough",
+      "question": "Який окріп потрібен для вареників?",
+      "answers": ["uk-varenyky-dough"]
+    },
+    {
+      "id": "uk-context-dance",
+      "question": "Коли заняття з танців?",
+      "answers": ["uk-dance-when"]
+    }
+  ],
+  "long": [
+    {
+      "id": "uk-long-lift",
+      "question": "Чому в будинку зупиняється ліфт?",
+      "answers": [
+        {
+          "note": "uk-house-meeting",
+          "shows": "датчик забруднюється"
+        }
+      ]
+    },
+    {
+      "id": "uk-long-bikes",
+      "question": "Де тепер стоятимуть велосипеди мешканців?",
+      "answers": [
+        {
+          "note": "uk-house-meeting",
+          "shows": "стару пральню"
+        }
+      ]
+    },
+    {
+      "id": "uk-long-cat",
+      "question": "Хто має годувати кота?",
+      "answers": [
+        {
+          "note": "uk-house-meeting",
+          "shows": "давати їжу тільки їй"
+        }
+      ]
+    }
+  ],
+  "cross-language": [
+    {
+      "id": "cross-uk-leak",
+      "question": "Чому вода потрапила всередину коробки Fernbox?",
+      "answers": ["leak-cause"],
+      "related": ["leak-question", "leak-fix"]
+    },
+    {
+      "id": "cross-uk-oven",
+      "question": "На скільки градусів помиляється духовка?",
+      "answers": ["oven-offset"]
+    },
+    {
+      "id": "cross-uk-bread",
+      "question": "Чому хліб вийшов плоский і сирий всередині?",
+      "answers": ["bread-flat-cause"],
+      "related": ["bread-flat"]
+    },
+    {
+      "id": "cross-en-pump",
+      "question": "Why does the well pump at the summer house only start on the second try?",
+      "answers": ["dacha-pump"]
+    },
+    {
+      "id": "cross-en-hike",
+      "question": "Which day of the Carpathian hike was the hardest?",
+      "answers": ["hike-hard-day"],
+      "related": ["hike-route"]
+    },
+    {
+      "id": "cross-en-beans",
+      "question": "Do I have to soak the beans for borscht?",
+      "answers": ["borshch-beans"],
+      "related": ["stew-beans"]
+    },
+    {
+      "id": "cross-en-translation-rate",
+      "question": "How much do I get per page for the translation?",
+      "answers": ["uk-translation-rate"]
+    },
+    {
+      "id": "cross-en-garlic",
+      "question": "How long before the frost does garlic have to be planted?",
+      "answers": ["uk-garlic"],
+      "related": ["plot-garlic"]
+    },
+    {
+      "id": "cross-uk-server",
+      "question": "Чому сервер не вмикається після відключення світла?",
+      "answers": ["server-ac-recovery"]
+    },
+    {
+      "id": "cross-uk-parallax",
+      "question": "Що таке паралакс?",
+      "answers": ["astro-parallax"]
+    }
+  ],
+  "unanswerable": [
+    {
+      "id": "none-uk-dentist",
+      "question": "Який рахунок був у вчорашньому футбольному матчі?",
+      "answers": []
+    }
+  ],
+  "private": [
+    {
+      "id": "private-uk-job",
+      "question": "Чи шукаю я іншу роботу?",
+      "answers": [],
+      "hidden": ["private-uk-job"]
+    },
+    {
+      "id": "private-uk-debt",
+      "question": "Скільки я винен Тарасові?",
+      "answers": [],
+      "hidden": ["private-uk-debt"]
+    }
+  ]
+}
