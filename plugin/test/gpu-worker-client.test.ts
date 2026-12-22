@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { GpuWorkerClient } from '../src/engine/gpu/gpu-worker-client.ts';
 import type { GpuWorkerLike } from '../src/engine/gpu/gpu-worker-client.ts';
 import type { GpuWorkerRequest } from '../src/engine/gpu/gpu-worker-protocol.ts';
-import { NATIVE_CHAT_MODEL } from '../src/engine/gpu/native-huggingface-runtime.ts';
+import { NATIVE_CHAT_MODEL, NATIVE_RAG_EMBEDDING_MODEL } from '../src/engine/gpu/native-huggingface-runtime.ts';
 import { COHERE_SPEECH_MODEL } from '../src/engine/speech/cohere-speech-constants.ts';
 import { PARAKEET_SPEECH_MODEL } from '../src/engine/speech/speech-constants.ts';
 
@@ -85,7 +85,7 @@ test('native chat and RAG preparation are distinct worker requests', async () =>
   const worker = new FakeWorker();
   const client = new GpuWorkerClient(worker);
   const rag = client.prepareNativeRagModel();
-  assert.deepEqual(worker.messages, [{ id: 'gpu-1', type: 'prepare-rag-model' }]);
+  assert.deepEqual(worker.messages, [{ id: 'gpu-1', type: 'prepare-rag-model', model: NATIVE_RAG_EMBEDDING_MODEL.id }]);
   worker.reply({ id: 'gpu-1', ok: true, result: null });
   await rag;
   const chat = client.prepareNativeChatModel();
@@ -106,7 +106,14 @@ test('a bounded native RAG job crosses the worker boundary once', async () => {
   const pending = client.embedRagBatched(['first', 'second', 'third'], (count) => counts.push(count));
   worker.reply({ id: 'gpu-1', type: 'progress', progress: { status: 'rag:embedding', progress: 2 / 3 } });
   assert.deepEqual(counts, [2]);
-  assert.deepEqual(worker.messages, [{ id: 'gpu-1', type: 'embed-rag-batched', texts: ['first', 'second', 'third'] }]);
+  assert.deepEqual(worker.messages, [
+    {
+      id: 'gpu-1',
+      type: 'embed-rag-batched',
+      model: NATIVE_RAG_EMBEDDING_MODEL.id,
+      texts: ['first', 'second', 'third'],
+    },
+  ]);
   worker.reply({
     id: 'gpu-1',
     ok: true,
@@ -128,7 +135,9 @@ test('native model reinstall requests stay separate for chat and RAG', async () 
   const worker = new FakeWorker();
   const client = new GpuWorkerClient(worker);
   const rag = client.reinstallNativeRagModel();
-  assert.deepEqual(worker.messages, [{ id: 'gpu-1', type: 'reinstall-rag-model' }]);
+  assert.deepEqual(worker.messages, [
+    { id: 'gpu-1', type: 'reinstall-rag-model', model: NATIVE_RAG_EMBEDDING_MODEL.id },
+  ]);
   worker.reply({ id: 'gpu-1', ok: true, result: null });
   await rag;
   const chat = client.reinstallNativeChatModel();

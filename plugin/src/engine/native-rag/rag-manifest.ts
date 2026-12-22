@@ -1,6 +1,8 @@
 import { RAG_CHUNK_FORMAT_VERSION } from '../../../../core/src/rag/rag-chunker.ts';
 import { isRecord } from '../../../../core/src/shared/guards.ts';
 import { parseJson } from '../../shared/json-utils.ts';
+import { FIRST_EMBEDDING, QWEN_NOTES_PROFILE } from './embedding-profiles.ts';
+import type { EmbeddingProfile } from './embedding-profiles.ts';
 import { RAG_STORE_VERSION } from './vector-store.ts';
 
 /** The saved description of a note-search index: which pages it covers and where their vectors are. */
@@ -12,13 +14,13 @@ const SHARD_NAME_DIGITS = 4;
 /** v1 kept every indexed chunk's text in one value; it is removed on the first newer build. */
 export const NATIVE_RAG_LEGACY_INDEX_KEY = 'rag/qwen3-embedding-0.6b.json';
 
-export const STORED_INDEX_PREFIX = 'rag/';
+type IndexLocation = Pick<EmbeddingProfile, 'storagePrefix'>;
 
-const STORE_DIRECTORY = `${STORED_INDEX_PREFIX}v${RAG_STORE_VERSION}`;
+const storeDirectory = ({ storagePrefix }: IndexLocation): string => `${storagePrefix}v${RAG_STORE_VERSION}`;
 
-export const NATIVE_RAG_MANIFEST_KEY = `${STORE_DIRECTORY}/manifest.json`;
+export const manifestKey = (location: IndexLocation): string => `${storeDirectory(location)}/manifest.json`;
 
-export const MODEL = 'Qwen3-Embedding-0.6B';
+export const NATIVE_RAG_MANIFEST_KEY = manifestKey(QWEN_NOTES_PROFILE);
 
 type PageRecord = { shard: number; policy: number; count: number };
 
@@ -26,6 +28,8 @@ export type Manifest = {
   version: typeof RAG_STORE_VERSION;
   model: string;
   chunkFormat: string;
+  /** The profile's `embedding` when the last complete build finished. */
+  embedding: number;
   dims: number;
   complete: boolean;
   /** When the pass that last completed started; edits after it are picked up by the next build. */
@@ -37,8 +41,8 @@ export type Manifest = {
   updatedAt: number;
 };
 
-export function shardKey(id: number): string {
-  return `${STORE_DIRECTORY}/shard-${String(id).padStart(SHARD_NAME_DIGITS, '0')}.json`;
+export function shardKey(location: IndexLocation, id: number): string {
+  return `${storeDirectory(location)}/shard-${String(id).padStart(SHARD_NAME_DIGITS, '0')}.json`;
 }
 
 const isInteger = (value: unknown): value is number => Number.isSafeInteger(value);
@@ -86,6 +90,7 @@ export function parseManifest(raw: string): Manifest | null {
     version: RAG_STORE_VERSION,
     model: value.model,
     chunkFormat: value.chunkFormat,
+    embedding: isInteger(value.embedding) ? value.embedding : FIRST_EMBEDDING,
     dims: value.dims,
     complete: value.complete,
     checkpoint: value.checkpoint,
@@ -97,11 +102,15 @@ export function parseManifest(raw: string): Manifest | null {
 }
 
 /** A new index that covers nothing yet. */
-export function emptyManifest(now: number): Manifest {
+export function emptyManifest(
+  { model, embedding }: Pick<EmbeddingProfile, 'model' | 'embedding'>,
+  now: number,
+): Manifest {
   return {
     version: RAG_STORE_VERSION,
-    model: MODEL,
+    model,
     chunkFormat: RAG_CHUNK_FORMAT_VERSION,
+    embedding,
     dims: 0,
     complete: false,
     checkpoint: 0,
@@ -113,7 +122,7 @@ export function emptyManifest(now: number): Manifest {
 }
 
 /** An index from another model or chunk format is treated as absent; the next build replaces it. */
-export function usableManifest(raw: string | undefined): Manifest | null {
+export function usableManifest(raw: string | undefined, model: string): Manifest | null {
   const manifest = raw === undefined ? null : parseManifest(raw);
-  return manifest?.model === MODEL && manifest.chunkFormat === RAG_CHUNK_FORMAT_VERSION ? manifest : null;
+  return manifest?.model === model && manifest.chunkFormat === RAG_CHUNK_FORMAT_VERSION ? manifest : null;
 }

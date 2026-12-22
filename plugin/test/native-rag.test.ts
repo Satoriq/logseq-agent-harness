@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { CHAT_PAGE } from '../../core/src/contracts/chat-memory.ts';
 import { Policy } from '../../core/src/policy/privacy-policy.ts';
 import { parseRules } from '../../core/src/policy/privacy-rules.ts';
 import type { GNode } from '../../core/src/graph/graph-entities.ts';
@@ -10,7 +11,10 @@ import type { SdkGraphPort } from '../src/engine/sdk-graph/index.ts';
 import { handleRagStoreRequest } from '../src/engine/native-rag/vector-store-protocol.ts';
 import { RagVectorStore } from '../src/engine/native-rag/vector-store.ts';
 import { RagStoreConnection } from '../src/engine/native-rag/rag-store-client.ts';
-import { toFloat16 } from '../src/engine/native-rag/vector-codec.ts';
+import { dotFloat16, toFloat16 } from '../src/engine/native-rag/vector-codec.ts';
+import { QWEN_NOTES_PROFILE } from '../src/engine/native-rag/embedding-profiles.ts';
+import { exactMatches } from '../src/engine/native-rag/hit-ranking.ts';
+import { RagChunker } from '../../core/src/rag/rag-chunker.ts';
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
@@ -79,9 +83,16 @@ class FakeGraph {
         uuids.flatMap((wanted) =>
           [...this.blocks.values(), ...this.pages.values()].filter((item) => item.uuid === wanted.toLowerCase()),
         ),
-      searchBlocks: async (text: string) =>
-        [...this.blocks.values()].filter((block) => block.title.toLowerCase().includes(text)).map((block) => block.id),
+      blocksWithWords: async (words: readonly string[]) =>
+        new Map(
+          words.map((word) => [
+            word,
+            [...this.blocks.values()].filter(({ title }) => title.toLowerCase().includes(word)).map(({ id }) => id),
+          ]),
+        ),
       indexChangedPageIds: async () => this.changedPages ?? [...this.pages.keys()],
+      childIds: async (parentIds: readonly number[]) =>
+        [...this.blocks.values()].filter(({ parentId }) => parentIds.includes(parentId ?? -1)).map(({ id }) => id),
     } as unknown as SdkGraphPort;
   }
 }
@@ -301,7 +312,7 @@ test('a privacy-snapshot change re-chunks pages but reuses unchanged vectors', a
   assert.equal(embedded.length, 0, 'unchanged fragments keep their vectors');
 });
 
-test('exact text matches are fused with vector hits', async () => {
+test('an exact text match lifts its vector hit', async () => {
   const graph = sampleGraph();
   graph.addBlock(22, 2, 'Zucchini notes for later.');
   const { instance } = rag(graph, storage());
@@ -355,6 +366,32 @@ test('Bridge chats get block references only, already filtered for the provider 
     cloud.every((ref) => Object.keys(ref).sort().join() === 'ordinal,uuid'),
     'only references, never text',
   );
+});
+
+test('a chat of a project finds only its notes, whatever ranks higher elsewhere', async () => {
+  const graph = sampleGraph();
+  const list = graph.addPage(80, 'AI Projects');
+  const project = graph.addPage(81, 'Rocket');
+  graph.addBlock(82, list.id, `[[${project.uuid}]]`, {
+    refs: [{ id: 81, uuid: project.uuid, title: 'Rocket', isPage: true }],
+  });
+  graph.addBlock(83, project.id, 'The launch budget and the garden recipe.');
+  const port = graph.port();
+  Object.assign(port, {
+    pageByTitle: async (title: string) => [...graph.pages.values()].find((page) => page.title === title) ?? null,
+    childIds: async () => [],
+    backlinks: async () => [graph.blocks.get(11)],
+  });
+  const { instance } = rag(graph, storage(), { graph: port });
+  await instance.rebuild();
+  const found = async (project?: string, question = 'launch') =>
+    (await instance.search(question, { project })).map((result) => result.uuid);
+  assert.ok((await found(undefined, 'budget')).includes(uuid(12)));
+  assert.deepEqual((await found(uuid(81))).sort(), [uuid(11), uuid(83)], 'its page, and a line that links to it');
+  assert.deepEqual(await found(uuid(81), 'budget'), [uuid(83)]);
+  assert.deepEqual(await found(uuid(99)), [], 'an unknown project finds nothing, not everything');
+  const everywhere = '[Note search: all, created any to any, outside the project too]\nbudget';
+  assert.ok((await found(uuid(81), everywhere)).includes(uuid(12)));
 });
 
 test('a question gets only related notes: no unrelated ones, and a shared word alone is not enough', async () => {
@@ -485,6 +522,29 @@ test('through the vector worker, build and search give the same answers and new 
   );
 });
 
+test('concurrent first searches load each vector shard once and later searches reuse it', async () => {
+  const graph = sampleGraph();
+  const store = storage();
+  await rag(graph, store).instance.rebuild();
+  const reads: string[] = [];
+  const { instance } = rag(graph, {
+    ...store,
+    getItem: async (key) => {
+      reads.push(key);
+      return store.getItem(key);
+    },
+  });
+
+  const [garden, budget] = await Promise.all([instance.search('garden'), instance.search('budget')]);
+  assert.equal(garden[0]?.uuid, uuid(21));
+  assert.equal(budget[0]?.uuid, uuid(12));
+  assert.equal((await instance.search('launch'))[0]?.uuid, uuid(11));
+  const shards = [...store.values.keys()].filter((key) => key.includes('/rag/v3/shard-'));
+  assert.ok(shards.length > 0);
+  assert.deepEqual(reads.filter((key) => shards.includes(key)).sort(), shards.sort());
+  assert.equal(reads.filter((key) => key.endsWith('/rag/v3/manifest.json')).length, 1);
+});
+
 test('a vector worker that dies is restarted and the index loads its shards again', async () => {
   const graph = sampleGraph();
   const store = storage();
@@ -506,4 +566,345 @@ test('a vector worker that dies is restarted and the index loads its shards agai
   assert.equal((await instance.search('garden tomatoes'))[0]?.uuid, uuid(21));
   assert.equal(workers.length, 2);
   assert.equal(workers[1]!.stores.get('DB graph')?.size(), 3);
+});
+
+test('a matching question wins despite orthogonal embeddings, with live privacy checks', async () => {
+  const graph = sampleGraph();
+  graph.addPage(3, CHAT_PAGE);
+  graph.addBlock(30, 3, 'What is NodeJS?');
+  graph.addBlock(31, 1, 'What is NodeJS?');
+  graph.addBlock(32, 1, 'What is NodeJS used for?');
+  let banned: string[] = [];
+  const { instance } = rag(graph, storage(), {
+    embed: async (texts) =>
+      texts.map((text) => (text.startsWith('Instruct:') || !text.includes('NodeJS') ? [1, 0] : [0, 1])),
+    bannedWords: async () => banned,
+  });
+  await instance.rebuild();
+  for (const purpose of ['automatic', 'requested'] as const) {
+    for (const query of ['What is NodeJS?', 'what is Node.js, description']) {
+      const results = await instance.search(query, { purpose });
+      assert.equal(results[0]?.uuid, uuid(31));
+      assert.ok(!results.some((hit) => hit.uuid === uuid(32)));
+    }
+  }
+  banned = ['NodeJS'];
+  assert.ok(!(await instance.search('What is NodeJS?')).some((hit) => hit.uuid === uuid(31)));
+});
+
+test('scope, alternative readings and the diversity switch only select live visible sources', async () => {
+  const graph = sampleGraph();
+  graph.addBlock(13, 1, 'The launch moves to Friday after the review.');
+  const journal = graph.addPage(3, 'Feb 7');
+  journal.journalDay = 20260207;
+  graph.addBlock(31, 3, 'Launch evidence from the diary.', { status: 'Todo' });
+  graph.addBlock(32, 3, 'Private launch test.', { tags: [{ id: 98, title: 'private', ident: null }] });
+  let diverse = false;
+  const { instance, embedded } = rag(graph, storage(), { sourceDiversity: () => diverse });
+  await instance.rebuild();
+  const top = async () => (await instance.search('launch', { limit: 2, locality: 'cloud' })).map((row) => row.uuid);
+  assert.deepEqual(await top(), [uuid(11), uuid(13)]);
+  diverse = true;
+  assert.deepEqual(await top(), [uuid(11), uuid(31)]);
+  const results = await instance.search('[Note search: journals, journal 2026-02-07 to 2026-02-07]\nlaunch or garden', {
+    locality: 'cloud',
+  });
+  assert.deepEqual(
+    results.map((item) => item.uuid),
+    [uuid(31)],
+  );
+  assert.deepEqual(
+    embedded.slice(-3),
+    ['launch or garden', 'launch', 'garden'].map((reading) => QWEN_NOTES_PROFILE.query(reading, 2)),
+  );
+  assert.deepEqual(await instance.search('[Note search: tasks, journal 2026-02-08 to any]\nlaunch'), []);
+});
+
+test('hidden leading matches do not crowd a visible hit out of the live pool', async () => {
+  const graph = new FakeGraph();
+  graph.addPage(1, 'Mystery');
+  for (let i = 2; i < 20; i += 1) {
+    graph.addBlock(i, 1, `Private launch ${i}`, { tags: [{ id: 90, title: 'private', ident: null }] });
+  }
+  graph.addBlock(20, 1, 'Public launch notes');
+  const { instance } = rag(graph, storage());
+  await instance.rebuild();
+  assert.deepEqual(
+    (await instance.search('launch', { locality: 'cloud' })).map((hit) => hit.uuid),
+    [uuid(20)],
+  );
+});
+
+test('a stale vector cannot return a block moved to the excluded chat page', async () => {
+  const graph = sampleGraph();
+  const { instance } = rag(graph, storage());
+  await instance.rebuild();
+  graph.addPage(3, CHAT_PAGE);
+  graph.addBlock(11, 3, 'Launch ChatCanary415');
+  const response = await instance.context('launch');
+  assert.doesNotMatch(JSON.stringify(response), /ChatCanary415/);
+});
+
+test('if the privacy policy changes during retrieval, already rendered passages are discarded', async () => {
+  const graph = sampleGraph();
+  const port = graph.port();
+  const read = port.byIds;
+  const policy = new Policy({ allow: [], deny: [] });
+  const { instance } = rag(graph, storage(), { graph: port, policy });
+  await instance.rebuild();
+  graph.addBlock(11, 1, 'Launch CanaryPolicy844', { refs: [{ id: 2, title: 'Home', uuid: uuid(2), isPage: true }] });
+  port.byIds = async (ids) => {
+    const nodes = await read(ids);
+    if (ids.includes(2))
+      policy.setLevels({ local: [], cloud: [], none: [{ kind: 'page', source: 'Project', title: 'project' }] });
+    return nodes;
+  };
+  assert.deepEqual(await instance.search('launch'), []);
+});
+
+test('unpicked skills stay out of embeddings, retrieved notes and citations', async () => {
+  const graph = sampleGraph();
+  graph.addPage(3, 'AI skills');
+  graph.addBlock(31, 3, 'Launch SkillCanary337');
+  const { instance, embedded } = rag(graph, storage());
+  await instance.rebuild();
+  assert.doesNotMatch(JSON.stringify(embedded), /SkillCanary337/);
+  for (const locality of ['cloud', 'local'] as const) {
+    const results = await instance.search('launch', { locality });
+    assert.ok(results.length);
+    assert.doesNotMatch(JSON.stringify(results), /SkillCanary337/);
+  }
+});
+
+test('a hidden link cannot promote an unrelated result as an exact heading', async () => {
+  const graph = sampleGraph();
+  const secret = graph.addPage(3, 'HiddenKey823');
+  secret.tags = [{ id: 98, title: 'private', ident: null }];
+  graph.addBlock(33, 1, '[[HiddenKey823]]', { refs: [{ id: 3, title: secret.title, uuid: uuid(3), isPage: true }] });
+  const { instance } = rag(graph, storage(), {
+    embed: async (texts) => texts.map((t) => (t.startsWith('Instruct:') ? [1, 0] : [0, 1])),
+  });
+  await instance.rebuild();
+  assert.deepEqual(await instance.search('[[HiddenKey823]]', { locality: 'cloud' }), []);
+  assert.deepEqual(
+    (await instance.search('[[HiddenKey823]]', { locality: 'local' })).map((hit) => hit.uuid),
+    [uuid(33)],
+  );
+});
+
+test('long source labels are checked for banned words even past the clipped metadata prefix', async () => {
+  const graph = new FakeGraph();
+  let parent = graph.addPage(1, 'P'.repeat(94));
+  for (let id = 2; id <= 4; id += 1) parent = graph.addBlock(id, 1, 'A'.repeat(94), { parent, parentId: parent.id });
+  graph.addBlock(5, 1, 'LabelCanary177 ' + 'More text. '.repeat(130) + 'launch', { parent, parentId: parent.id });
+  let banned: string[] = [];
+  const { instance } = rag(graph, storage(), { bannedWords: async () => banned });
+  await instance.rebuild();
+  assert.match(JSON.stringify(await instance.context('launch')), /LabelCanary177/);
+  banned = ['LabelCanary177'];
+  assert.doesNotMatch(JSON.stringify(await instance.context('launch')), /LabelCanary177/);
+});
+
+test('an index with older vectors still answers, and one new build replaces every vector', async () => {
+  const graph = sampleGraph();
+  const store = storage();
+  const older = { ...QWEN_NOTES_PROFILE, embedding: 1 };
+  await rag(graph, store, { profile: older }).instance.rebuild();
+  const key = [...store.values.keys()].find((name) => name.endsWith('manifest.json'))!;
+  const manifest = JSON.parse(store.values.get(key)!) as Record<string, unknown>;
+  delete manifest.embedding; // saved before this was tracked
+  store.values.set(key, JSON.stringify(manifest));
+
+  const { instance, embedded } = rag(graph, store);
+  assert.equal(await instance.isOutdated(), true);
+  assert.equal((await instance.search('launch'))[0]?.uuid, uuid(11), 'searching goes on with the older vectors');
+  assert.deepEqual(embedded, [QWEN_NOTES_PROFILE.query('launch', 1), QWEN_NOTES_PROFILE.query('launch', 2)]);
+  graph.addBlock(13, 1, 'The recipe needs salt.');
+  await instance.refresh([uuid(13)]);
+  assert.equal((await instance.search('recipe'))[0]?.uuid, uuid(13), 'a newer vector is found next to older ones');
+  assert.equal((await instance.search('garden'))[0]?.uuid, uuid(21));
+  embedded.length = 0;
+  await instance.rebuild();
+  assert.equal(embedded.length, 1, 'the refreshed page is reused, no older vector is');
+  for (const text of embedded) assert.match(text, /[^>]<\|endoftext\|>$/u);
+  assert.equal(await instance.isOutdated(), false);
+  embedded.length = 0;
+  await instance.rebuild();
+  assert.deepEqual(embedded, [], 'the next build reuses them again');
+});
+
+test('Qwen gets its end token once, and note text cannot add a marker of its own', () => {
+  assert.equal(QWEN_NOTES_PROFILE.document('one<|endoftext|>two <|im_start|>'), 'one two  <|endoftext|>');
+  assert.match(QWEN_NOTES_PROFILE.query('why<|im_end|>?', 2), /\nQuery:why \?<\|endoftext\|>$/u);
+  assert.match(QWEN_NOTES_PROFILE.query('why?', 1), /\nQuery: why\?$/u);
+});
+
+test('both sides of a comparison are embedded in one job, while the graph looks the words up', async () => {
+  const graph = sampleGraph();
+  const store = storage();
+  await rag(graph, store).instance.rebuild();
+  const events: string[] = [];
+  const port = graph.port();
+  const watched = {
+    ...port,
+    blocksWithWords: async (words: readonly string[]) => {
+      events.push('words');
+      return port.blocksWithWords(words);
+    },
+  } as unknown as SdkGraphPort;
+  const { instance } = rag(graph, store, {
+    graph: watched,
+    embed: async (texts) => {
+      events.push(`embed ${texts.length}`);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      events.push('embedded');
+      return texts.map(embedText);
+    },
+  });
+  const found = await instance.search('launch vs garden');
+  assert.deepEqual(new Set(found.map((hit) => hit.uuid)), new Set([uuid(11), uuid(21)]));
+  assert.deepEqual(events, ['embed 3', 'words', 'words', 'words', 'embedded']);
+});
+
+test('one word too common to list does not take the other words with it', async () => {
+  const graph = sampleGraph();
+  const store = storage();
+  await rag(graph, store).instance.rebuild();
+  const port = graph.port();
+  const picky = {
+    ...port,
+    blocksWithWords: async (words: readonly string[]) => {
+      if (words.includes('common')) throw new Error('result-limit');
+      return port.blocksWithWords(words);
+    },
+  } as unknown as SdkGraphPort;
+  const found = await exactMatches('common launch', picky, {
+    chunker: new RagChunker(
+      { reader: port as never, policy: new Policy({ deny: [], allow: [] }), ensureGraph: async () => undefined },
+      { hash: (text) => text },
+    ),
+  });
+  assert.deepEqual([...found.words.keys()], [uuid(11)]);
+});
+
+test('a word says less about a block the more blocks have it, and a hidden word says nothing', async () => {
+  const graph = sampleGraph();
+  const secret = graph.addPage(3, 'Kestrel');
+  secret.tags = [{ id: 98, title: 'private', ident: null }];
+  graph.addBlock(31, 1, 'Osprey server');
+  for (let id = 32; id < 36; id += 1) graph.addBlock(id, 1, `Other server ${id}`);
+  graph.addBlock(37, 1, 'Server [[Kestrel]]', {
+    refs: [{ id: 3, title: secret.title, uuid: uuid(3), isPage: true }],
+  });
+  const chunker = new RagChunker(
+    {
+      reader: graph.port() as never,
+      policy: new Policy({ deny: ['tag:private'], allow: [] }),
+      ensureGraph: async () => undefined,
+    },
+    { hash: (text) => text },
+  );
+  const weight = async (query: string, id: number) =>
+    (await exactMatches(query, graph.port(), { chunker })).words.get(uuid(id)) ?? 0;
+
+  assert.ok((await weight('which server is osprey', 31)) > 2 * (await weight('which server is osprey', 32)));
+  assert.equal(await weight('which server is kestrel', 37), await weight('which server is kestrel', 32));
+});
+
+test('a large index gives the same best matches as scoring every vector exactly', () => {
+  const dims = 320;
+  let seed = 5;
+  const random = (): number => (seed = (seed * 16_807) % 2_147_483_647) / 2_147_483_647 - 0.5;
+  const unit = (values: number[]): Float32Array => {
+    const norm = Math.hypot(...values);
+    return Float32Array.from(values, (value) => value / norm);
+  };
+  const query = unit(Array.from({ length: dims }, random));
+  const store = new RagVectorStore();
+  const exact: { id: string; score: number }[] = [];
+  for (let page = 0; page < 1_000; page += 1) {
+    const items = Array.from({ length: 10 }, (_, index) => {
+      const id = uuid(page * 10 + index);
+      const pull = (page * 10 + index) % 97 === 0 ? 0.2 : 0;
+      const vector = toFloat16(unit(Array.from(query, (value) => value * pull * 10 + random())));
+      exact.push({ id, score: dotFloat16(vector, query) });
+      return { uuid: id, ordinal: 0, hash: id, vector };
+    });
+    store.setPage(page, 0, items);
+  }
+  exact.sort((first, second) => second.score - first.score);
+  const hits = store.search(query, 24);
+  assert.deepEqual(
+    hits.map(({ uuid: id, score }) => ({ id, score })),
+    exact.slice(0, 24),
+  );
+  const only = exact[9_900]!.id;
+  assert.deepEqual(
+    store.search(query, 5, { within: { pageIds: new Set(), uuids: new Set([only]) } }).map((hit) => hit.uuid),
+    [only],
+    'a project search looks at its own blocks only',
+  );
+  assert.deepEqual(store.search(Float32Array.from([1, 0]), 5), [], 'vectors of another size never match');
+});
+
+test('a search can keep to the vectors made in one way', () => {
+  const store = new RagVectorStore();
+  const vector = () => toFloat16([1, 0]);
+  store.setPage(1, 0, [
+    { uuid: uuid(1), ordinal: 0, hash: 'abc', vector: vector() },
+    { uuid: uuid(2), ordinal: 0, hash: '2:abc', vector: vector() },
+  ]);
+  const found = (embedding?: number) =>
+    store.search(Float32Array.from([1, 0]), 5, { embedding }).map((hit) => hit.uuid);
+  assert.deepEqual(found(1), [uuid(1)]);
+  assert.deepEqual(found(2), [uuid(2)]);
+  assert.deepEqual(found(), [uuid(1), uuid(2)]);
+});
+
+/** Compares only a block's own line, so a child is not found through its parent's name in its path. */
+const OWN_LINE = /Block: (.*)/u;
+const embedOwnLine = async (texts: readonly string[]) =>
+  texts.map((text) => embedText(/launch/iu.test(OWN_LINE.exec(text)?.[1] ?? text) ? 'launch' : 'recipe'));
+
+/** "Launch question" matches "launch"; its three children don't. */
+function graphWithAnswers(): FakeGraph {
+  const graph = new FakeGraph();
+  graph.addPage(1, 'Work');
+  const parent = graph.addBlock(10, 1, 'Launch question', { status: 'Todo' });
+  const child = { parentId: 10, parent };
+  graph.addBlock(13, 1, 'Third: bring the ladder', child);
+  graph.addBlock(11, 1, 'First: on Friday', child);
+  graph.addBlock(12, 1, 'Second: the door code', { ...child, tags: [{ id: 99, uuid: null, title: 'private' }] });
+  graph.blocks.get(11)!.order = '1';
+  graph.blocks.get(13)!.order = '3';
+  return graph;
+}
+
+test('a found block brings its direct children, in order and without the ones this model may not see', async () => {
+  const { instance } = rag(graphWithAnswers(), storage(), { embed: embedOwnLine });
+  await instance.rebuild();
+  const [found] = await instance.search('launch', { locality: 'cloud' });
+  assert.equal(found?.uuid, uuid(10));
+  assert.match(found.text, /- First: on Friday\n- Third: bring the ladder$/u);
+  assert.doesNotMatch(found.text, /door code/u);
+  const [local] = await instance.search('launch', { locality: 'local' });
+  assert.match(local?.text ?? '', /First: on Friday\n- Second: the door code.*\n- Third/u);
+});
+
+test('a found child is shown once in its parent, and a child outside the search scope is no result of its own', async () => {
+  const graph = graphWithAnswers();
+  graph.blocks.get(11)!.title = 'First: the launch is on Friday';
+  const { instance } = rag(graph, storage(), { embed: embedOwnLine });
+  await instance.rebuild();
+  const everything = await instance.search('launch');
+  assert.deepEqual(everything.map((note) => note.uuid).sort(), [uuid(10), uuid(11)]);
+  const parent = everything.find((note) => note.uuid === uuid(10));
+  assert.equal(parent?.text.match(/the launch is on Friday/gu)?.length, 1);
+
+  const tasks = await instance.search('[Note search: tasks, created any to any]\nlaunch');
+  assert.deepEqual(
+    tasks.map((note) => note.uuid),
+    [uuid(10)],
+  );
+  assert.match(tasks[0]?.text ?? '', /the launch is on Friday/u);
 });

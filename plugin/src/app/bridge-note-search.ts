@@ -35,8 +35,11 @@ export class BridgeNoteSearch {
     return current !== null && bridgeGraphName(current) === bridgeGraph;
   }
 
-  /** Answers a Bridge model's search_knowledge call, for the graph the Bridge reads, with looser matches. */
-  async search({ query, locality, graph }: SearchRequest): Promise<NoteRef[]> {
+  /**
+   * Answers the Bridge's search for the graph it reads: a model's search_knowledge call (looser
+   * matches) or, for the Logseq AI app, a message's automatic close matches.
+   */
+  async search({ query, locality, graph, purpose = 'requested', project }: SearchRequest): Promise<NoteRef[]> {
     if (!(await this.showsGraph(graph))) {
       throw new Error('Logseq shows a different graph than the Bridge reads, so the note index was not searched.');
     }
@@ -47,7 +50,7 @@ export class BridgeNoteSearch {
       throw new Error('This graph has no note index yet. The user can build it in Settings → Note search.');
     }
 
-    return index.rag.searchRefs(query, { locality, purpose: 'requested' });
+    return index.rag.searchRefs(query, { locality, purpose, project });
   }
 
   /** What the note index finds for each @ai question, for the Bridge model that answers it. */
@@ -96,7 +99,9 @@ export class BridgeNoteSearch {
 
     try {
       const locality = providerLocality(input.provider);
-      return { ...input, retrieved: await index.rag.searchRefs(input.text, { locality, purpose: 'automatic' }) };
+      const project = input.project ?? undefined;
+      const options = { locality, purpose: 'automatic', project } as const;
+      return { ...input, retrieved: await index.rag.searchRefs(input.text, options) };
     } catch (error) {
       log.warn('native retrieval for a Bridge chat failed', error);
       return { ...input, retrieved: [] };

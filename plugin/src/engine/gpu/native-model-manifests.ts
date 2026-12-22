@@ -1,3 +1,5 @@
+import { EMBEDDING_GEMMA_MANIFEST } from './embedding-gemma-manifest.ts';
+
 /**
  * Every file transformers.js may fetch for each browser-local model, pinned to
  * the full commit behind its revision, with byte size and SHA-256. Weights and
@@ -21,6 +23,7 @@ export type NativeModelManifest = {
 };
 
 export const NATIVE_MODEL_MANIFESTS: readonly NativeModelManifest[] = [
+  EMBEDDING_GEMMA_MANIFEST,
   {
     id: 'onnx-community/Qwen3-Embedding-0.6B-ONNX',
     revision: '36a6d64',

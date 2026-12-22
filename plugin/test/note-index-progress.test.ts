@@ -17,3 +17,13 @@ test('large pages show the newest batch count and saving cancels pending updates
   assert.match(board.current.rag.detail, /Saving/);
   assert.match(progress.summary(), /99 note chunks/);
 });
+
+test('the summary keeps the notes of the first index when pictures are indexed after them', () => {
+  const progress = new NoteIndexProgress(new ModelStatusBoard());
+  const run = { phase: 'indexing' as const, scanned: 1, pages: 1, embedded: 0, reused: 0 };
+  progress.report({ ...run, totalPages: 69, chunks: 27 }, 'notes');
+  progress.report({ ...run, totalPages: 2, chunks: 10 }, 'pictures');
+  assert.match(progress.summary(), /69 pages scanned · 27 note chunks · 10 pictures/);
+  progress.reset();
+  assert.doesNotMatch(progress.summary(), /pictures/);
+});

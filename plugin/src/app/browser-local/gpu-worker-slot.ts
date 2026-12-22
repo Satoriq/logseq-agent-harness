@@ -4,7 +4,7 @@ import { createLogger } from '../../shared/logger.ts';
 
 const nativeLog = createLogger('native');
 
-/** The one GPU worker that chat, speech and note search share; started when first needed. */
+/** One GPU worker, started when first needed. Chat and note search share one; the voice model has its own. */
 export class GpuWorkerSlot {
   #worker: GpuWorkerClient | null = null;
 
@@ -14,6 +14,12 @@ export class GpuWorkerSlot {
   reset(reason: string): void {
     this.dispose();
     nativeLog.warn('gpu:worker-reset', { reason });
+  }
+
+  /** Frees the note-search models, and the whole worker when it held nothing else. */
+  async releaseSearchModels(): Promise<void> {
+    const worker = this.#worker;
+    if (worker !== null && (await worker.releaseSearchModels())) this.releaseIdle(worker);
   }
 
   /**

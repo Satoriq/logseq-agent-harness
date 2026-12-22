@@ -7,16 +7,23 @@ import {
   createNativeHuggingFaceEmbedder,
   createNativeHuggingFaceGenerator,
   nativeChatModel,
-  NATIVE_RAG_EMBEDDING_MODEL,
   NATIVE_TRANSFORMERS_CACHE_KEY,
 } from './native-huggingface-runtime.ts';
 import type {
   NativeChatGeneration,
   NativeChatTokenCounter,
+  NativeHuggingFaceEmbedder,
   NativeHuggingFaceGenerator,
   NativeModelProgress,
 } from './native-huggingface-runtime.ts';
 import { MAX_GPU_WORKER_TEXT_CHARS } from './gpu-worker-protocol.ts';
+import { embedInBatches } from './embedding-batches.ts';
+import { createPictureEmbedder } from './embedding-gemma-runtime.ts';
+import type { PictureEmbedder } from './embedding-gemma-runtime.ts';
+import type { PictureInput } from './picture-input.ts';
+import { ResidentModels } from './resident-models.ts';
+import { PICTURE_EMBEDDING_MODEL } from './search-models.ts';
+import type { SearchModelId } from './search-models.ts';
 import { createCohereSpeechTranscriber } from './native-cohere-speech-runtime.ts';
 import { createNativeSpeechTranscriber } from './native-speech-runtime.ts';
 import type { NativeSpeechTranscriber } from './native-speech-runtime.ts';
@@ -38,11 +45,8 @@ const worker = globalThis as unknown as WorkerScope;
 // model asset could be loaded.
 const wasmPath = new URL('onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm', import.meta.url).toString();
 const wasmFactoryPath = new URL('onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs', import.meta.url).toString();
-let nativeRagEmbedder: { embed(texts: readonly string[]): Promise<number[][]>; dispose(): void } | null = null;
-let nativeChatGenerator: NativeHuggingFaceGenerator | null = null;
-let nativeChatModelId: string | null = null;
-let nativeSpeech: NativeSpeechTranscriber | null = null;
-let nativeSpeechModelId: string | null = null;
+const wasmPaths = { wasm: wasmPath, mjs: wasmFactoryPath };
+/** Four at a time was no faster on an M2, and takes more memory. */
 const NATIVE_RAG_GPU_BATCH_SIZE = 2;
 /** Tokenizer-only counters: counting a prompt never swaps WebGPU sessions. */
 const tokenCounters = new Map<string, Promise<NativeChatTokenCounter>>();
@@ -61,7 +65,7 @@ function tokenCounterFor(modelId: string): Promise<NativeChatTokenCounter> {
   let counter = tokenCounters.get(model.id);
 
   if (!counter) {
-    counter = createNativeChatTokenCounter(model, { wasm: wasmPath, mjs: wasmFactoryPath });
+    counter = createNativeChatTokenCounter(model, wasmPaths);
     tokenCounters.set(model.id, counter);
     // A failed load (for example offline before the first download) may be retried.
     counter.catch(() => tokenCounters.delete(model.id));
@@ -136,109 +140,85 @@ async function clearCachedNativeModel(modelId: string): Promise<void> {
   );
 }
 
-/**
- * Frees the voice model's GPU memory; its files stay in the cache. True when
- * one was loaded: speech holds the GPU alone, so the worker now holds no model.
- */
-async function releaseNativeSpeech(): Promise<boolean> {
-  const speech = nativeSpeech;
-  nativeSpeech = null;
-  nativeSpeechModelId = null;
-  await speech?.dispose();
-  return speech !== null;
+const residentModels = new ResidentModels((error) =>
+  workerLog.warn('a model did not fit next to the others; retrying with the GPU to itself', {
+    error: errorMessage(error, 'unknown').slice(0, MAX_WORKER_ERROR_CHARS),
+  }),
+);
+
+type SearchEmbedder = NativeHuggingFaceEmbedder | PictureEmbedder;
+type OnProgress = (progress: NativeModelProgress) => void;
+
+function activatePictureModel(onProgress?: OnProgress): Promise<PictureEmbedder> {
+  return residentModels.activate({
+    role: 'search',
+    id: PICTURE_EMBEDDING_MODEL.id,
+    create: (report) => createPictureEmbedder(wasmPaths, report),
+    onProgress,
+  });
 }
 
-function releaseNativeRag(): void {
-  nativeRagEmbedder?.dispose();
-  nativeRagEmbedder = null;
+function activateSearchModel(id: SearchModelId, onProgress?: OnProgress): Promise<SearchEmbedder> {
+  if (id === PICTURE_EMBEDDING_MODEL.id) return activatePictureModel(onProgress);
+
+  return residentModels.activate({
+    role: 'search',
+    id,
+    create: (report) => createNativeHuggingFaceEmbedder(wasmPaths, report),
+    onProgress,
+  });
 }
 
-function releaseNativeChat(): void {
-  nativeChatGenerator?.dispose();
-  nativeChatGenerator = null;
-  nativeChatModelId = null;
-}
-
-/**
- * The two Qwen ONNX graphs are large enough that keeping both WebGPU sessions
- * resident can fail on otherwise capable machines. Disk/browser-cache assets
- * stay intact; only the inactive GPU session is released.
- */
-
-async function activateNativeRag(
-  onProgress?: (progress: NativeModelProgress) => void,
-): Promise<NonNullable<typeof nativeRagEmbedder>> {
-  await releaseNativeSpeech();
-  releaseNativeChat();
-  nativeRagEmbedder ??= await createNativeHuggingFaceEmbedder({ wasm: wasmPath, mjs: wasmFactoryPath }, onProgress);
-  return nativeRagEmbedder;
-}
-
-async function activateNativeChat(
-  modelId: string,
-  onProgress?: (progress: NativeModelProgress) => void,
-): Promise<NonNullable<typeof nativeChatGenerator>> {
+async function activateNativeChat(modelId: string, onProgress?: OnProgress): Promise<NativeHuggingFaceGenerator> {
   const model = nativeChatModel(modelId);
   if (!model) throw new Error('unknown approved native chat model');
 
-  await releaseNativeSpeech();
-  releaseNativeRag();
-  if (nativeChatModelId !== model.id) releaseNativeChat();
-
-  nativeChatGenerator ??= await createNativeHuggingFaceGenerator(
-    model,
-    { wasm: wasmPath, mjs: wasmFactoryPath },
+  return residentModels.activate({
+    role: 'chat',
+    id: model.id,
+    create: (report) => createNativeHuggingFaceGenerator(model, wasmPaths, report),
     onProgress,
-  );
-  nativeChatModelId = model.id;
-  return nativeChatGenerator;
+  });
 }
 
-function createSpeechTranscriber(
-  modelId: string,
-  onProgress?: (progress: NativeModelProgress) => void,
-): Promise<NativeSpeechTranscriber> {
+async function activateNativeSpeech(modelId: string, onProgress?: OnProgress): Promise<NativeSpeechTranscriber> {
   const model = nativeSpeechModel(modelId);
   if (!model) throw new Error('unknown voice model');
 
-  const paths = { wasm: wasmPath, mjs: wasmFactoryPath };
-  return model.family === 'cohere'
-    ? createCohereSpeechTranscriber(paths, onProgress)
-    : createNativeSpeechTranscriber(paths, onProgress);
+  const create = model.family === 'cohere' ? createCohereSpeechTranscriber : createNativeSpeechTranscriber;
+  return residentModels.activate({
+    role: 'speech',
+    id: modelId,
+    create: (report) => create(wasmPaths, report),
+    onProgress,
+  });
 }
 
-/**
- * Speech, like the other models, holds the GPU alone: loading it releases the
- * chat and RAG sessions, and the other voice model when the setting changed.
- */
-async function activateNativeSpeech(
-  modelId: string,
-  onProgress?: (progress: NativeModelProgress) => void,
-): Promise<NativeSpeechTranscriber> {
-  releaseNativeChat();
-  releaseNativeRag();
-  if (nativeSpeechModelId !== modelId) await releaseNativeSpeech();
+/** Frees the voice model; its files stay in the cache. True when the worker now holds no model at all. */
+async function releaseNativeSpeech(): Promise<boolean> {
+  const released = await residentModels.release('speech');
+  return released && residentModels.isEmpty;
+}
 
-  nativeSpeech ??= await createSpeechTranscriber(modelId, onProgress);
-  nativeSpeechModelId = modelId;
-  return nativeSpeech;
+/** A damaged or unsupported file must not stop the rest of the index. */
+async function embedPicture(picture: PictureInput, onProgress?: OnProgress): Promise<number[] | null> {
+  const model = await activatePictureModel(onProgress);
+  const image = await model.readPicture(picture).catch(() => null);
+  return image === null ? null : model.embedPicture(image);
 }
 
 /** The worker owns the individual WebGPU batches; callers see one bounded job. */
 async function embedNativeRagBatched(
+  modelId: SearchModelId,
   texts: readonly string[],
-  onProgress?: (progress: NativeModelProgress) => void,
+  onProgress?: OnProgress,
 ): Promise<number[][]> {
-  const embedding = await activateNativeRag(onProgress);
-  const vectors: number[][] = [];
-
-  for (let index = 0; index < texts.length; index += NATIVE_RAG_GPU_BATCH_SIZE) {
-    const batch = texts.slice(index, index + NATIVE_RAG_GPU_BATCH_SIZE);
-    vectors.push(...(await embedding.embed(batch)));
-    onProgress?.({ status: 'rag:embedding', progress: (index + batch.length) / texts.length });
-  }
-
-  return vectors;
+  const embedding = await activateSearchModel(modelId, onProgress);
+  return embedInBatches(texts, {
+    batchSize: NATIVE_RAG_GPU_BATCH_SIZE,
+    embed: (batch) => embedding.embed(batch),
+    onEmbedded: (count) => onProgress?.({ status: 'rag:embedding', progress: count / texts.length }),
+  });
 }
 
 function postReplyText(id: string, text: string): void {
@@ -287,30 +267,35 @@ type QueuedRequest = RequestOf<QueuedType>;
 /** One answer per queued request type; the returned value is posted as its result. */
 const ANSWERS: { [Type in QueuedType]: (request: RequestOf<Type>) => Promise<GpuWorkerResult> } = {
   probe: () => probeWebGpu(),
-  'prepare-rag-model': async ({ id }) => {
-    await activateNativeRag(progressFor(id));
+  'prepare-rag-model': async ({ id, model }) => {
+    await activateSearchModel(model, progressFor(id));
     return null;
   },
   'prepare-chat-model': async ({ id, model }) => {
     await activateNativeChat(model, progressFor(id));
     return null;
   },
-  'reinstall-rag-model': async () => {
-    releaseNativeRag();
-    await clearCachedNativeModel(NATIVE_RAG_EMBEDDING_MODEL.id);
+  'reinstall-rag-model': async ({ model }) => {
+    await residentModels.release('search', model);
+    await clearCachedNativeModel(model);
     return null;
   },
   'reinstall-chat-model': async ({ model }) => {
-    releaseNativeChat();
+    await residentModels.release('chat');
     tokenCounters.delete(model);
     await clearCachedNativeModel(model);
     return null;
   },
-  'release-chat-model': () => {
-    releaseNativeChat();
-    return Promise.resolve(null);
+  'release-chat-model': async () => {
+    await residentModels.release('chat');
+    return null;
   },
-  'embed-rag-batched': ({ id, texts }) => embedNativeRagBatched(texts, progressFor(id)),
+  'release-search-models': async () => {
+    await residentModels.release('search');
+    return residentModels.isEmpty;
+  },
+  'embed-rag-batched': ({ id, model, texts }) => embedNativeRagBatched(model, texts, progressFor(id)),
+  'embed-picture': ({ id, picture }) => embedPicture(picture, progressFor(id)),
   'prepare-speech-model': async ({ id, model }) => {
     await activateNativeSpeech(model, progressFor(id));
     return null;

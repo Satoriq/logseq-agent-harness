@@ -9,6 +9,7 @@ type TensorLike = { tolist(): unknown[]; dispose?: () => void };
 
 type EmbeddingPipeline = {
   (texts: string | string[], options: { pooling: 'last_token'; normalize: true }): Promise<TensorLike>;
+  tokenizer: { padding_side: 'left' | 'right' };
   dispose?: () => void;
 };
 
@@ -60,8 +61,16 @@ type TextGenerationPipeline = {
   dispose?: () => void;
 };
 
+/** The part of the Cache API transformers.js reads model files through. */
+export type ModelFileCache = {
+  match(name: string): Promise<Response | undefined>;
+  put(name: string, response: Response): Promise<void>;
+};
+
 export type TransformersRuntime = {
   env: {
+    useCustomCache: boolean;
+    customCache: ModelFileCache | null;
     allowRemoteModels: boolean;
     allowLocalModels: boolean;
     useFS: boolean;
@@ -81,6 +90,7 @@ export type TransformersRuntime = {
       revision: string;
       device: 'webgpu';
       dtype: string;
+      session_options?: { externalData: { path: string; data: Uint8Array }[] };
       progress_callback?: (progress: NativeModelProgress) => void;
     },
   ): Promise<EmbeddingPipeline>;

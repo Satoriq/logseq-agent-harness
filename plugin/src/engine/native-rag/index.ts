@@ -1,31 +1,39 @@
+import { searchProject, splitQuestion, type SearchScope } from '../../../../core/src/tools/search-scope.ts';
+import { searchWithin } from './project-filter.ts';
+import { selectSources } from './source-selection.ts';
+import { withDirectChildren } from './found-blocks.ts';
+import { EXCLUDED_NOTE_PAGES } from '../../../../core/src/contracts/chat-memory.ts';
 import { isUuid } from '../../../../core/src/shared/guards.ts';
 import { isPage } from '../../../../core/src/graph/graph-entities.ts';
 import type { GNode, PropertyInfo } from '../../../../core/src/graph/graph-entities.ts';
 import type { GraphPort } from '../../../../core/src/contracts/graph-port.ts';
 import type { Policy } from '../../../../core/src/policy/privacy-policy.ts';
 import type { Locality } from '../../../../core/src/policy/privacy-policy.ts';
-import { compileBannedTerms, matchedTerms } from '../../../../core/src/policy/banned-words.ts';
+import { compileBannedTerms, matchedTerms, type BannedTerm } from '../../../../core/src/policy/banned-words.ts';
+import { wholePages } from '../../../../core/src/graph/whole-pages.ts';
+import { ProjectScopes } from '../../../../core/src/projects/project-scopes.ts';
 import { RagChunker } from '../../../../core/src/rag/rag-chunker.ts';
 import type { RagChunk } from '../../../../core/src/rag/rag-chunker.ts';
-import { StreamingSha256 } from '../gpu/artifact-integrity.ts';
 import { createWebExclusiveLock } from '../storage/index.ts';
 import type { FileStorageLike, WebLocksNavigatorLike } from '../storage/index.ts';
 import type { SdkGraphPort } from '../sdk-graph/index.ts';
-import { NO_NOTES_FOUND, RAG_MIN_SCORE } from './native-rag-constants.ts';
+import { QWEN_NOTES_PROFILE } from './embedding-profiles.ts';
+import type { EmbeddingProfile } from './embedding-profiles.ts';
+import { toContext, toRefs } from './search-results.ts';
+import { sha256Hex } from './text-hash.ts';
 import type { RagSearchPurpose } from './native-rag-constants.ts';
 import { IndexingPass, type IndexingPassOptions } from './indexing-pass.ts';
 import { StoredIndex } from './stored-index.ts';
 import { inProcessRagVectorStore } from './vector-store.ts';
-import type { RagVectorStorePort } from './vector-store.ts';
+import type { RagVectorStorePort, SearchWithin } from './vector-store.ts';
 import type { Manifest } from './rag-manifest.ts';
-import { exactTerms, relatedHits } from './hit-ranking.ts';
-import type { FusedHit } from './hit-ranking.ts';
+import { questionHits } from './question-hits.ts';
+import type { HitSources } from './question-hits.ts';
+import type { RankedHit } from './hit-ranking.ts';
 
 export { NATIVE_RAG_LEGACY_INDEX_KEY, NATIVE_RAG_MANIFEST_KEY } from './rag-manifest.ts';
 
 export const NATIVE_RAG_LOCK = 'rag-index';
-
-export const NATIVE_RAG_QUERY_INSTRUCTION = 'Given a question, retrieve relevant passages from the Logseq graph.';
 
 // Qwen's WebGPU session is intentionally fed a small batch. A direct embedder
 // receives two texts at a time; the production worker accepts a larger logical
@@ -36,15 +44,16 @@ const MAX_EMBEDDING_JOB_SIZE = 32;
 
 const GRAPH_CHECK_EVERY_PAGES = 50;
 
-/** Vector hits scored per question, so exact matches can find their block's score among them. */
-const SCORED_CANDIDATES = 200;
-
-const EXACT_CANDIDATES = 30;
-
 const MAX_RESULTS = 6;
+const LIVE_POOL = 12;
 
 /** How many notes, for which model's privacy view, and why (which minimum score applies). */
-export type NativeRagSearchOptions = { limit?: number; locality?: Locality; purpose?: RagSearchPurpose };
+export type NativeRagSearchOptions = {
+  limit?: number;
+  locality?: Locality;
+  purpose?: RagSearchPurpose;
+  project?: string | undefined;
+};
 
 export type NativeRagResult = { uuid: string; ordinal: number; label: string; text: string; score: number };
 
@@ -67,12 +76,25 @@ export type NativeRagBuildProgress =
     }
   | { phase: 'saving'; pages: number; totalPages: number };
 
+/** Which part of the graph an index covers. Without it, every visible note is indexed. */
+export type IndexedContent = {
+  pageIds(): Promise<number[]>;
+  /** Picks from chunks that already passed the privacy filter. */
+  select(blocks: readonly GNode[], chunks: readonly RagChunk[]): RagChunk[];
+};
+
 export type NativeRagOptions = {
+  /** The embedding model's prompts, minimum scores and storage folder; Qwen3 for notes by default. */
+  profile?: EmbeddingProfile;
+  content?: IndexedContent;
+  sourceDiversity?: () => boolean;
   graphName: string;
   graph: SdkGraphPort;
   policy: Policy;
   storage: FileStorageLike;
+  /** Embeds questions, and the indexed texts too unless `embedDocuments` does that. */
   embed: IndexingPassOptions['embed'];
+  embedDocuments?: IndexingPassOptions['embed'];
   /**
    * A logical request size for an embedder that re-batches internally. Direct
    * embedders retain the safe two-text default above.
@@ -93,10 +115,9 @@ export type NativeRagOptions = {
   vectors?: RagVectorStorePort;
 };
 
-const textEncoder = new TextEncoder();
-
-function sha256Hex(text: string): string {
-  return new StreamingSha256().update(textEncoder.encode(text)).digestHex();
+// Metadata can be clipped before the end of the separately displayed citation label.
+function permittedChunk(chunk: RagChunk, terms: readonly BannedTerm[]): boolean {
+  return matchedTerms(chunk.text, terms).length === 0 && matchedTerms(chunk.source.label, terms).length === 0;
 }
 
 function isResultLimit(error: unknown): boolean {
@@ -104,7 +125,7 @@ function isResultLimit(error: unknown): boolean {
 }
 
 /**
- * Durable, graph-scoped Qwen embedding index. It only embeds text allowed to a local model.
+ * Durable, graph-scoped embedding index. It only embeds text allowed to a local model.
  *
  * - Vectors only: shards hold block UUID, page id, fragment ordinal, a chunk
  *   hash and a float16 vector. No note text is stored; v1's plaintext index is
@@ -116,18 +137,20 @@ function isResultLimit(error: unknown): boolean {
  * - Privacy at retrieval: every hit is re-read from the live graph and
  *   re-rendered for the requesting model's locality, and banned words are
  *   checked again, so a stale vector can never surface hidden or deleted text.
- * - Hybrid: exact text matches from the DB are fused with vector hits.
+ * - Hybrid: exact text matches from the DB lift vector hits a little.
  */
 export class NativeRag {
   readonly #options: NativeRagOptions;
+  readonly #profile: EmbeddingProfile;
   readonly #embedJobSize: number;
-  readonly #localChunker: RagChunker;
-  readonly #cloudChunker: RagChunker;
+  readonly #chunkers: Readonly<Record<Locality, RagChunker>>;
   readonly #vectors: RagVectorStorePort;
+  readonly #projects: ProjectScopes;
 
   readonly #index: StoredIndex;
   #queue: Promise<void> = Promise.resolve();
   #building: Promise<void> | null = null;
+  #disposed = false;
 
   constructor(options: NativeRagOptions) {
     if (!options || typeof options.embed !== 'function' || typeof options.ensureGraph !== 'function') {
@@ -135,6 +158,7 @@ export class NativeRag {
     }
 
     this.#options = options;
+    this.#profile = options.profile ?? QWEN_NOTES_PROFILE;
     const requestedJobSize = options.embedJobSize ?? EMBEDDING_BATCH_SIZE;
 
     if (!Number.isSafeInteger(requestedJobSize) || requestedJobSize < 1 || requestedJobSize > MAX_EMBEDDING_JOB_SIZE) {
@@ -144,6 +168,7 @@ export class NativeRag {
     this.#embedJobSize = requestedJobSize;
     this.#vectors = options.vectors ?? inProcessRagVectorStore();
     this.#index = new StoredIndex({
+      profile: this.#profile,
       graphName: options.graphName,
       storage: options.storage,
       vectors: this.#vectors,
@@ -155,8 +180,10 @@ export class NativeRag {
       ensureGraph: options.ensureGraph,
       propertyMode: 'names' as const,
     };
-    this.#localChunker = new RagChunker(dependencies, { hash: sha256Hex, locality: 'local' });
-    this.#cloudChunker = new RagChunker(dependencies, { hash: sha256Hex, locality: 'cloud' });
+    this.#projects = new ProjectScopes({ ...dependencies, pages: wholePages(options.graph) });
+    const chunkerFor = (locality: Locality): RagChunker =>
+      new RagChunker(dependencies, { withheldPages: EXCLUDED_NOTE_PAGES, hash: sha256Hex, locality });
+    this.#chunkers = { local: chunkerFor('local'), cloud: chunkerFor('cloud') };
   }
 
   /** Resumes an interrupted build, or refreshes what changed since the last complete one. */
@@ -184,6 +211,7 @@ export class NativeRag {
 
   /** Frees this index's vectors once any running build or refresh has finished. */
   async dispose(): Promise<void> {
+    this.#disposed = true;
     return this.#runSerialized(() => this.#vectors.dispose());
   }
 
@@ -193,28 +221,62 @@ export class NativeRag {
     return this.#index.manifest !== null;
   }
 
-  async search(query: string, options: NativeRagSearchOptions = {}): Promise<NativeRagResult[]> {
-    const { limit = MAX_RESULTS, locality = 'local', purpose = 'automatic' } = options;
+  /** True when the saved vectors were made in an older way; searching them works, a new build is better. */
+  async isOutdated(): Promise<boolean> {
+    return (await this.hasIndex()) && this.#index.isOutdated;
+  }
+
+  /** Loads the index's vectors before the first question needs them. False without an index. */
+  async open(): Promise<boolean> {
+    return !this.#disposed && this.#openForSearch();
+  }
+
+  async search(question: string, options: NativeRagSearchOptions = {}): Promise<NativeRagResult[]> {
+    if (this.#disposed) return [];
+
+    const revision = this.#options.policy.revision;
+    const results = await this.#search(question, options);
+    if (!results.length) return [];
+
+    await this.#options.ensureGraph();
+    return this.#disposed || revision !== this.#options.policy.revision ? [] : results;
+  }
+
+  async #search(question: string, options: NativeRagSearchOptions): Promise<NativeRagResult[]> {
+    const { limit = MAX_RESULTS, locality = 'local', purpose = 'automatic', project } = options;
+    const { query, scope } = splitQuestion(question);
     if (query.trim() === '' || !(await this.#openForSearch())) return [];
 
-    const [rawQuery] = await this.#options.embed([`Instruct: ${NATIVE_RAG_QUERY_INSTRUCTION}\nQuery: ${query.trim()}`]);
-    if (!rawQuery) throw new Error('Native RAG embedding returned no query vector.');
-
-    // Scoring every vector is the heavy step; the vector store (a worker in
-    // the plugin) does it and returns each block's best fragment.
-    const vectorHits = await this.#vectors.search(Float32Array.from(rawQuery), SCORED_CANDIDATES);
-    const hits = relatedHits(vectorHits, await this.#exactMatches(query), RAG_MIN_SCORE[purpose]);
+    const within = await this.#within(searchProject(scope, project), locality);
+    const hits = within === null ? [] : await questionHits(query, this.#sources, { purpose, locality, within });
     if (hits.length === 0) return [];
 
-    const chunks = await this.#liveChunks(hits, locality);
+    const chunks = await this.#liveChunks(hits, locality, scope);
     const scores = new Map(hits.map((hit) => [hit.uuid, hit.score]));
-    return chunks.slice(0, Math.min(Math.max(1, limit), MAX_RESULTS)).map((chunk) => ({
+    const variety = { diverse: this.#diverse(), perItem: within !== undefined };
+    return selectSources(chunks, Math.min(Math.max(1, limit), MAX_RESULTS), variety).map((chunk) => ({
       uuid: chunk.sourceUuid,
       ordinal: chunk.ordinal,
       label: chunk.source.label,
       text: chunk.text,
       score: scores.get(chunk.sourceUuid) ?? 0,
     }));
+  }
+
+  get #sources(): HitSources {
+    const { graph, embed } = this.#options;
+    return {
+      ...{ graph, embed, vectors: this.#vectors, profile: this.#profile, chunkers: this.#chunkers },
+      savedEmbedding: this.#index.manifest?.embedding ?? this.#profile.embedding,
+    };
+  }
+
+  #diverse(): boolean {
+    return this.#options.sourceDiversity?.() ?? true;
+  }
+
+  async #within(uuid: string | undefined, locality: Locality): Promise<SearchWithin | null | undefined> {
+    return uuid === undefined ? undefined : searchWithin(this.#options.graph, this.#projects, { uuid, locality });
   }
 
   /**
@@ -234,14 +296,29 @@ export class NativeRag {
    * Live re-read under the requesting model's privacy view: a vector is only
    * a pointer, never permission to show text.
    */
-  async #liveChunks(hits: readonly FusedHit[], locality: Locality): Promise<RagChunk[]> {
-    const nodes = await this.#options.graph.byUuids(hits.map((hit) => hit.uuid));
-    const chunker = locality === 'cloud' ? this.#cloudChunker : this.#localChunker;
-    const groups = await chunker.sourceGroups(nodes, new Map(hits.map((hit) => [hit.uuid, hit.ordinal])));
+  async #liveChunks(hits: readonly RankedHit[], locality: Locality, scope?: SearchScope): Promise<RagChunk[]> {
+    const chunks: RagChunk[] = [];
     const banned = compileBannedTerms(await this.#options.bannedWords());
-    return groups
-      .map((group) => group[0])
-      .filter((chunk): chunk is RagChunk => chunk !== undefined && matchedTerms(chunk.text, banned).length === 0);
+
+    for (let i = 0; i < hits.length && chunks.length < LIVE_POOL; i += LIVE_POOL) {
+      const batch = hits.slice(i, i + LIVE_POOL);
+      const chunker = this.#chunkers[locality];
+      const nodes = await this.#options.graph.byUuids(batch.map((hit) => hit.uuid));
+      const inScope = nodes.filter((node) => chunker.inScope(node, scope));
+      // Only these become results: a hit outside the scope can come back as the child of another one.
+      const wanted = new Set(inScope.map(({ uuid }) => uuid?.toLowerCase()));
+      const ordinals = batch.filter((hit) => wanted.has(hit.uuid)).map((hit) => [hit.uuid, hit.ordinal] as const);
+      const groups = await chunker.sourceGroups(
+        await withDirectChildren(this.#options.graph, inScope),
+        new Map(ordinals),
+      );
+
+      for (const [chunk] of groups) {
+        if (chunk && permittedChunk(chunk, banned)) chunks.push(chunk);
+      }
+    }
+
+    return chunks;
   }
 
   /**
@@ -251,23 +328,13 @@ export class NativeRag {
    */
   async searchRefs(
     query: string,
-    { locality, purpose }: { locality: Locality; purpose: RagSearchPurpose },
+    options: { locality: Locality; purpose: RagSearchPurpose; project?: string | undefined },
   ): Promise<{ uuid: string; ordinal: number }[]> {
-    return (await this.search(query, { locality, purpose })).map((result) => ({
-      uuid: result.uuid,
-      ordinal: result.ordinal,
-    }));
+    return toRefs(await this.search(query, options));
   }
 
-  async context(query: string): Promise<NativeRagContext> {
-    const matches = await this.search(query);
-    if (matches.length === 0) return NO_NOTES_FOUND;
-
-    return {
-      text: `Retrieved Logseq context (answer from this only when relevant):\n${matches.map((match) => `[${match.label}]\n${match.text}`).join('\n\n')}`,
-      sources: matches.map((match) => ({ uuid: match.uuid, label: match.label })),
-      passages: matches.map((match) => ({ uuid: match.uuid, label: match.label, text: match.text })),
-    };
+  async context(query: string, project?: string): Promise<NativeRagContext> {
+    return toContext(await this.search(query, { project }));
   }
 
   #runSerialized<T>(task: () => Promise<T>): Promise<T> {
@@ -283,12 +350,14 @@ export class NativeRag {
     await this.#options.ensureGraph();
     const manifest = await this.#index.openForBuild();
     manifest.passStartedAt ??= this.#now();
-    const pageIds = await this.#options.graph.indexPageIdsComplete();
+    const { content, graph } = this.#options;
+    const pageIds = await (content?.pageIds() ?? graph.indexPageIdsComplete());
     await this.#index.keepOnly(new Set(pageIds));
     const outdated = await this.#pagesToIndex(manifest, pageIds);
     manifest.complete = false;
     await this.#indexPages(outdated);
     manifest.complete = true;
+    manifest.embedding = this.#profile.embedding;
     manifest.checkpoint = manifest.passStartedAt ?? this.#now();
     manifest.passStartedAt = null;
     this.#options.onProgress?.({ phase: 'saving', pages: outdated.length, totalPages: outdated.length });
@@ -297,6 +366,8 @@ export class NativeRag {
 
   /** Pages an interrupted pass or a privacy change left over; otherwise those edited since the last pass. */
   async #pagesToIndex(manifest: Manifest, pageIds: number[]): Promise<number[]> {
+    if (this.#index.isOutdated) return pageIds;
+
     const unfinished = pageIds.filter(
       (pageId) => manifest.pages[String(pageId)]?.policy !== this.#options.policyUpdatedAt,
     );
@@ -341,6 +412,7 @@ export class NativeRag {
   /** Re-chunks each page from the live graph (local view, banned words left out) and indexes its fragments. */
   async #indexPages(pageIds: readonly number[]): Promise<void> {
     const bannedTerms = compileBannedTerms(await this.#options.bannedWords());
+    const embedDocuments = this.#options.embedDocuments ?? this.#options.embed;
     let scanned = 0;
 
     const report = (inFlight = 0): void => {
@@ -357,7 +429,7 @@ export class NativeRag {
     const pass = new IndexingPass({
       report,
       index: this.#index,
-      embed: this.#options.embed,
+      embed: (texts, onEmbedded) => embedDocuments(texts.map(this.#profile.document), onEmbedded),
       embedJobSize: this.#embedJobSize,
       policy: this.#options.policyUpdatedAt,
       now: () => this.#now(),
@@ -368,12 +440,10 @@ export class NativeRag {
       if (position > 0 && position % GRAPH_CHECK_EVERY_PAGES === 0) await this.#options.ensureGraph();
 
       const blocks = await this.#options.graph.pageBlocksWithChainsComplete(pageId);
-      const chunks = await this.#localChunker.chunks(blocks);
+      const chunks = await this.#chunkers.local.chunks(blocks);
       scanned = position + 1;
-      await pass.add(
-        pageId,
-        chunks.filter((chunk) => matchedTerms(chunk.text, bannedTerms).length === 0),
-      );
+      const permitted = chunks.filter((chunk) => permittedChunk(chunk, bannedTerms));
+      await pass.add(pageId, this.#options.content?.select(blocks, permitted) ?? permitted);
       report();
       await pass.checkpointIfDue();
     }
@@ -384,27 +454,5 @@ export class NativeRag {
 
   #now(): number {
     return (this.#options.now ?? Date.now)();
-  }
-
-  /** Block UUIDs whose text contains the query's most distinctive words, most matches first. */
-  async #exactMatches(query: string): Promise<string[]> {
-    const terms = exactTerms(query);
-    if (terms.length === 0) return [];
-
-    // Exact matching is an extra signal: a term too common for one bounded
-    // query (or any lookup failure) just contributes nothing.
-    const results = await Promise.all(
-      terms.map((term) => this.#options.graph.searchBlocks(term).catch(() => [] as number[])),
-    );
-    const counts = new Map<number, number>();
-    for (const ids of results) for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1);
-    const ranked = [...counts.entries()]
-      .sort((first, second) => second[1] - first[1])
-      .slice(0, EXACT_CANDIDATES)
-      .map(([id]) => id);
-    if (ranked.length === 0) return [];
-
-    const nodes = await this.#options.graph.byIds(ranked);
-    return nodes.flatMap((node) => (node.uuid === null || isPage(node) ? [] : [node.uuid.toLowerCase()]));
   }
 }

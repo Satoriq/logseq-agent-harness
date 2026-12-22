@@ -12,6 +12,9 @@ import { nativeError, verifyCachedFiles, loadRuntime } from './transformers-runt
 import { conversation, templateOptions, inputLength, assertPromptFits, loadImages } from './native-chat-prompt.ts';
 import type { TransformersRuntime } from './transformers-runtime.ts';
 import { GenerationRun } from './generation-run.ts';
+import { parseVectors } from './embedding-vectors.ts';
+import { nativeModelManifest } from './native-model-manifests.ts';
+import { loadWithSeparatedWeights } from './separated-model-load.ts';
 
 export { verifyCachedFiles, loadTransformersExports } from './transformers-runtime.ts';
 
@@ -44,33 +47,6 @@ export { NATIVE_CHAT_MODELS } from './native-chat-models-constants.ts';
 
 export type { NativeChatModel } from './native-chat-models-constants.ts';
 
-function parseVector(value: unknown): number[] {
-  if (
-    !Array.isArray(value) ||
-    value.length === 0 ||
-    !value.every((item) => typeof item === 'number' && Number.isFinite(item))
-  ) {
-    throw nativeError('embedding model returned an invalid vector');
-  }
-
-  return value as number[];
-}
-
-function parseVectors(value: unknown, count: number): number[][] {
-  if (!Array.isArray(value) || value.length !== count) {
-    throw nativeError('embedding model returned an unexpected vector count');
-  }
-
-  const output = value.map(parseVector);
-  const dimension = output[0]?.length ?? 0;
-
-  if (dimension === 0 || output.some((item) => item.length !== dimension)) {
-    throw nativeError('embedding model returned inconsistent vector dimensions');
-  }
-
-  return output;
-}
-
 /** Browser-worker only wrapper around the two fixed, official HF ONNX models. */
 export type NativeHuggingFaceEmbedder = { embed(texts: readonly string[]): Promise<number[][]>; dispose(): void };
 
@@ -99,12 +75,25 @@ export async function createNativeHuggingFaceEmbedder(
 ): Promise<NativeHuggingFaceEmbedder> {
   const runtime = await loadRuntime(wasmPaths);
   await verifyCachedFiles(NATIVE_RAG_EMBEDDING_MODEL.id, onProgress);
-  const embedding = await runtime.pipeline('feature-extraction', NATIVE_RAG_EMBEDDING_MODEL.id, {
-    revision: NATIVE_RAG_EMBEDDING_MODEL.revision,
-    device: 'webgpu',
-    dtype: NATIVE_RAG_EMBEDDING_MODEL.dtype,
-    ...(onProgress === undefined ? {} : { progress_callback: onProgress }),
+  const manifest = nativeModelManifest(NATIVE_RAG_EMBEDDING_MODEL.id);
+  if (!manifest) throw nativeError('the note-search model has no pinned file manifest');
+
+  const embedding = await loadWithSeparatedWeights({
+    runtime,
+    manifest,
+    onProgress,
+    load: (sessionOptions) =>
+      runtime.pipeline('feature-extraction', NATIVE_RAG_EMBEDDING_MODEL.id, {
+        revision: NATIVE_RAG_EMBEDDING_MODEL.revision,
+        device: 'webgpu',
+        dtype: NATIVE_RAG_EMBEDDING_MODEL.dtype,
+        session_options: sessionOptions,
+        ...(onProgress === undefined ? {} : { progress_callback: onProgress }),
+      }),
   });
+  // The vector is read from the last position. The model's files don't name a padding side, and the default
+  // (right) would put padding there for every text shorter than the longest one in its batch.
+  embedding.tokenizer.padding_side = 'left';
   return {
     async embed(texts: readonly string[]): Promise<number[][]> {
       if (texts.length === 0) return [];

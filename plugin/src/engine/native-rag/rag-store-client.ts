@@ -71,7 +71,7 @@ export class RagStoreConnection {
         await call({ op: 'remove-page', pageId });
       },
       serialize: async (shard, dims) => (await call({ op: 'serialize', shard, dims })) as string | null,
-      search: async (query, limit) => (await call({ op: 'search', query, limit })) as RagVectorHit[],
+      search: async (query, limit, limits) => (await call({ op: 'search', query, limit, limits })) as RagVectorHit[],
       dispose: async () => {
         await call({ op: 'dispose' });
       },

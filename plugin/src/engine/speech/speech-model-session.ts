@@ -35,8 +35,8 @@ export type SpeechModelSessionOptions = {
   onWorkerEmpty?: (worker: SpeechWorker) => void;
 };
 
-/** Long enough for a few dictations in a row; short enough to give the memory back soon. */
-export const DEFAULT_SPEECH_RELEASE_DELAY_MS = 60_000;
+/** Long enough for dictations with pauses between them, as loading the model again takes seconds. */
+export const DEFAULT_SPEECH_RELEASE_DELAY_MS = 300_000;
 
 const BROWSER_TIMERS: SpeechTimers = {
   set: (callback, delayMs) => setTimeout(callback, delayMs),

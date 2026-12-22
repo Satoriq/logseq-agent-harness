@@ -1,15 +1,23 @@
 import type { RagChunk } from '../../../../core/src/rag/rag-chunker.ts';
-import { storedHash } from './stored-index.ts';
 import type { StoredIndex } from './stored-index.ts';
 import { toFloat16 } from './vector-codec.ts';
 
 const CHECKPOINT_EVERY_EMBEDDED = 256;
 const CHECKPOINT_EVERY_MS = 30_000;
 
-type PendingPage = { pageId: number; chunks: RagChunk[]; vectors: (Uint16Array | null)[]; missing: number };
+type PendingPage = {
+  pageId: number;
+  chunks: RagChunk[];
+  /** Null means the page already has this fragment's vector. */
+  vectors: (Uint16Array | null)[];
+  missing: number;
+  /** Fragments that can't be embedded, such as a damaged picture. */
+  unreadable: Set<number>;
+};
 
 export type IndexingPassOptions = {
   index: StoredIndex;
+  /** One vector per text, in order. An empty vector leaves that fragment out of the index. */
   embed: (texts: readonly string[], onEmbedded?: (count: number) => void) => Promise<number[][]>;
   report?: (inFlight: number) => void;
   embedJobSize: number;
@@ -44,9 +52,9 @@ export class IndexingPass {
 
   async add(pageId: number, chunks: RagChunk[]): Promise<void> {
     const known = new Set(this.#options.index.fragmentHashes(pageId));
-    const page: PendingPage = { pageId, chunks, vectors: chunks.map(() => null), missing: 0 };
+    const page: PendingPage = { pageId, chunks, vectors: chunks.map(() => null), missing: 0, unreadable: new Set() };
     chunks.forEach((chunk, index) => {
-      if (known.has(storedHash(chunk))) {
+      if (known.has(this.#options.index.hashOf(chunk))) {
         this.#progress.reused += 1;
       } else {
         page.missing += 1;
@@ -81,8 +89,14 @@ export class IndexingPass {
     const ready = this.#pending.filter((page) => page.missing === 0);
     this.#pending = this.#pending.filter((page) => page.missing > 0);
 
-    for (const { pageId, chunks, vectors } of ready) {
-      await this.#options.index.setPage({ pageId, chunks, vectors, policy: this.#options.policy });
+    for (const { pageId, chunks, vectors, unreadable } of ready) {
+      const isReadable = (_item: unknown, index: number): boolean => !unreadable.has(index);
+      await this.#options.index.setPage({
+        pageId,
+        chunks: chunks.filter(isReadable),
+        vectors: vectors.filter(isReadable),
+        policy: this.#options.policy,
+      });
       this.#progress.pages += 1;
     }
   }
@@ -96,7 +110,10 @@ export class IndexingPass {
     if (vectors.length !== job.length) throw new Error('Native RAG embedding returned an unexpected batch size.');
 
     for (const [position, { page, index }] of job.entries()) {
-      page.vectors[index] = this.#checkedVector(vectors[position] ?? []);
+      const vector = vectors[position] ?? [];
+      if (vector.length === 0) page.unreadable.add(index);
+      else page.vectors[index] = this.#checkedVector(vector);
+
       page.missing -= 1;
     }
 

@@ -1,6 +1,9 @@
+import { NO_VISIBLE_NOTES } from './note-sources-constants.ts';
+import { scopedQuestion } from '../../../core/src/tools/search-scope.ts';
+import { searchedPlace } from '../../../core/src/tools/graph-read-request.ts';
 import { objectInput } from '../../../core/src/tools/input-schema.ts';
 import { BRIDGE_EVENT } from '../../../core/src/contracts/bridge-events.ts';
-import type { BridgeEventEmitter } from '../../../core/src/contracts/bridge-events.ts';
+import type { BridgeEventEmitter, NoteSearchPurpose } from '../../../core/src/contracts/bridge-events.ts';
 import { randomUUID } from 'node:crypto';
 import { argString, ToolInputError } from '../tools/tool-contracts/index.ts';
 import type { ToolDef } from '../tools/tool-contracts/index.ts';
@@ -26,14 +29,24 @@ export type PanelNoteSearchOptions = {
   panelWatching: (chatId: string) => boolean;
   /** The Logseq graph the Bridge reads now. The panel answers only for the same graph. */
   graph: () => string | null;
+  /** The Connected apps channel, which the plugin follows whenever Logseq runs, panel open or not. */
+  apps?: PanelChannel;
   timeoutMs?: number;
+};
+
+export type NoteSearchRequest = {
+  query: string;
+  locality: 'local' | 'cloud';
+  purpose?: NoteSearchPurpose;
+  project?: string | undefined;
 };
 
 /**
  * Semantic note search has one index: the panel's browser index. When a
- * Bridge model calls `search_knowledge`, this asks the panel showing that
- * chat to search, through the chat's own event stream (a connected app's
- * call goes through the Connected apps channel instead); the panel answers
+ * Bridge model calls `search_knowledge`, this asks the Logseq plugin to
+ * search, through the Connected apps channel it follows whenever Logseq runs
+ * (so a chat shown in the Logseq AI app, which has no index, is answered too;
+ * without that channel, through the chat's own event stream); the plugin answers
  * with block refs only (POST /v1/note-search/:id). The Bridge then re-reads
  * those blocks through the model's privacy view (NoteSources), so the panel
  * never decides what a model may read. A Logseq window that shows another
@@ -49,7 +62,7 @@ export class PanelNoteSearch {
 
   async request(
     channel: PanelChannel,
-    { query, locality }: { query: string; locality: 'local' | 'cloud' },
+    { query, locality, purpose, project }: NoteSearchRequest,
     signal?: AbortSignal,
   ): Promise<NoteRef[]> {
     if (!this.#options.panelWatching(channel.chatId)) {
@@ -82,13 +95,31 @@ export class PanelNoteSearch {
     };
 
     signal?.addEventListener('abort', onAbort, { once: true });
-    channel.emit(BRIDGE_EVENT.notesSearch, { id, query, locality, graph });
+    channel.emit(BRIDGE_EVENT.notesSearch, {
+      id,
+      query,
+      locality,
+      graph,
+      ...(purpose === 'automatic' ? { purpose } : {}),
+      ...(project ? { project } : {}),
+    });
 
     try {
       return await done;
     } finally {
       signal?.removeEventListener('abort', onAbort);
     }
+  }
+
+  /**
+   * Asks Logseq's note index through the Connected apps channel. The Logseq AI app has no index
+   * of its own, so its chats search here: the plugin answers whether or not its panel is open.
+   */
+  searchInLogseq(request: NoteSearchRequest, signal?: AbortSignal): Promise<NoteRef[]> {
+    const { apps } = this.#options;
+    if (!apps) return Promise.reject(new ToolInputError('Note search is not available here.'));
+
+    return this.request(apps, request, signal);
   }
 
   /** The panel's answer: refs, or why it could not search. False when nothing waits for this id. */
@@ -143,15 +174,24 @@ export function searchKnowledgeTool(search: PanelNoteSearch, sources: NoteSource
 
       const { chatId, emit } = toolContext;
       const chatChannel = chatId && emit ? { chatId, emit } : undefined;
-      const channel = toolContext.client ? apps : chatChannel;
+      // A chat's search goes to the plugin too when it can: the Logseq AI app showing the chat has no index.
+      const channel = toolContext.client ? apps : (apps ?? chatChannel);
       if (!channel) throw new ToolInputError('Note search runs only in Logseq AI panel chats and connected apps.');
 
-      const refs = await search.request(channel, { query, locality: toolContext.locality }, toolContext.signal);
-      const found = await sources.render(refs, toolContext.locality, toolContext.signal);
+      const refs = await search.request(
+        channel,
+        {
+          query: scopedQuestion(query, toolContext.searchScope),
+          locality: toolContext.locality,
+          project: toolContext.project?.uuid,
+        },
+        toolContext.signal,
+      );
+      const found = await sources.render(refs, toolContext);
 
       if (found.text === '') {
         return {
-          text: refs.length === 0 ? 'No matching notes in the index.' : 'No matching notes this model may read.',
+          text: `${NO_VISIBLE_NOTES}${searchedPlace(toolContext)}`,
           sentUuids: [],
           hiddenCount: 0,
         };

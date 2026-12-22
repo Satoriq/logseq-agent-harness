@@ -1,7 +1,7 @@
 import { errorMessage } from '../../../../core/src/shared/errors.ts';
 import { isRecord } from '../../../../core/src/shared/guards.ts';
 import { RagVectorStore } from './vector-store.ts';
-import type { RagShardSource, RagStoreItem } from './vector-store.ts';
+import type { RagShardSource, RagStoreItem, SearchLimits } from './vector-store.ts';
 
 /** The messages between the plugin frame and the vector worker. */
 
@@ -13,7 +13,7 @@ export type RagStoreRequest =
   | { id: number; store: string; op: 'set-page'; pageId: number; shard: number; items: RagStoreItem[] }
   | { id: number; store: string; op: 'remove-page'; pageId: number }
   | { id: number; store: string; op: 'serialize'; shard: number; dims: number }
-  | { id: number; store: string; op: 'search'; query: Float32Array; limit: number }
+  | { id: number; store: string; op: 'search'; query: Float32Array; limit: number; limits?: SearchLimits | undefined }
   | { id: number; store: string; op: 'dispose' };
 
 export type RagStoreReply = { id: number; ok: true; value: unknown } | { id: number; ok: false; error: string };
@@ -31,6 +31,17 @@ function validItems(value: unknown): value is RagStoreItem[] {
         typeof item.hash === 'string' &&
         (item.vector === null || item.vector instanceof Uint16Array),
     )
+  );
+}
+
+function isWithin(value: unknown): boolean {
+  return value === undefined || (isRecord(value) && value.pageIds instanceof Set && value.uuids instanceof Set);
+}
+
+function isLimits(value: unknown): value is SearchLimits | undefined {
+  return (
+    value === undefined ||
+    (isRecord(value) && isWithin(value.within) && (value.embedding === undefined || isCount(value.embedding)))
   );
 }
 
@@ -80,10 +91,12 @@ const STORE_OPERATIONS = new Map<unknown, StoreOperation>(
 
       return store().serialize(shard, dims);
     },
-    search: ({ query, limit }, store) => {
-      if (!(query instanceof Float32Array) || !isCount(limit)) throw new Error('Invalid native RAG search.');
+    search: ({ query, limit, limits }, store) => {
+      if (!(query instanceof Float32Array) || !isCount(limit) || !isLimits(limits)) {
+        throw new Error('Invalid native RAG search.');
+      }
 
-      return store().search(query, limit);
+      return store().search(query, limit, limits);
     },
   } satisfies Record<Exclude<RagStoreRequest['op'], 'dispose'>, StoreOperation>),
 );

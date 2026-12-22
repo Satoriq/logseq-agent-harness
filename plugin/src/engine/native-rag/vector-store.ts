@@ -1,5 +1,8 @@
 import { isRecord, isUuid } from '../../../../core/src/shared/guards.ts';
 import { parseJson } from '../../shared/json-utils.ts';
+import { embeddingOf } from './fragment-hash.ts';
+import { MAX_EXACT_SCORES, packVectors, quickQuery, quickScore, vectorAt } from './packed-vectors.ts';
+import type { PackedVectors } from './packed-vectors.ts';
 import { decodeFloat16Base64, dotFloat16, encodeFloat16Base64, float16Lookup } from './vector-codec.ts';
 
 /**
@@ -19,6 +22,11 @@ const MAX_HITS = 200;
 
 type StoredItem = { uuid: string; ordinal: number; hash: string; vector: Uint16Array };
 
+type StoredFragment = Omit<StoredItem, 'vector'>;
+
+/** Fragment n's vector is the packed vector at position n. */
+type StoredPage = { shard: number; fragments: readonly StoredFragment[]; vectors: PackedVectors };
+
 /** One fragment in a saved shard. Changing this shape needs a new `RAG_STORE_VERSION`. */
 type StoredEntry = { uuid: string; pageId: number; ordinal: number; hash: string; vector: string };
 
@@ -30,6 +38,12 @@ export type RagStoreItem = { uuid: string; ordinal: number; hash: string; vector
 
 /** The best-scoring fragment of one block. */
 export type RagVectorHit = { uuid: string; ordinal: number; score: number };
+
+/** The only pages and blocks a search looks at: what belongs to a project. */
+export type SearchWithin = { pageIds: ReadonlySet<number>; uuids: ReadonlySet<string> };
+
+/** Limits a search to a project, or to vectors made in one way; without a limit it covers everything. */
+export type SearchLimits = { within?: SearchWithin | undefined; embedding?: number | undefined };
 
 /** One stored shard, and the pages the manifest assigns to it. */
 export type RagShardSource = { shard: number; raw: string | undefined; dims: number; pageIds: readonly number[] };
@@ -51,8 +65,18 @@ function isStoredEntry(value: unknown): value is StoredEntry {
   );
 }
 
+type FragmentVisitor = (page: StoredPage, position: number, visit: number) => void;
+
+function storedPage(shard: number, items: readonly StoredItem[]): StoredPage {
+  return {
+    shard,
+    fragments: items.map(({ uuid, ordinal, hash }) => ({ uuid, ordinal, hash })),
+    vectors: packVectors(items.map((item) => item.vector)),
+  };
+}
+
 export class RagVectorStore {
-  #pages = new Map<number, { shard: number; items: StoredItem[] }>();
+  #pages = new Map<number, StoredPage>();
 
   clear(): void {
     this.#pages.clear();
@@ -79,14 +103,17 @@ export class RagVectorStore {
       loaded.set(entry.pageId, items);
     }
 
-    for (const [pageId, items] of loaded) this.#pages.set(pageId, { shard, items });
+    for (const [pageId, items] of loaded) this.#pages.set(pageId, storedPage(shard, items));
 
     return [...loaded.keys()].map((pageId) => this.#meta(pageId));
   }
 
   /** Replaces a page's fragments. A null vector reuses the page's previous vector with that hash. */
   setPage(pageId: number, shard: number, items: readonly RagStoreItem[]): void {
-    const previous = new Map((this.#pages.get(pageId)?.items ?? []).map((item) => [item.hash, item.vector]));
+    const page = this.#pages.get(pageId);
+    const previous = new Map(
+      page?.fragments.map((fragment, position) => [fragment.hash, vectorAt(page.vectors, position)]),
+    );
     const storedItems = items.map((item) => {
       const vector = item.vector ?? previous.get(item.hash);
       if (!vector) throw new Error('Native RAG store has no earlier vector to reuse for this fragment.');
@@ -94,7 +121,7 @@ export class RagVectorStore {
       return { uuid: item.uuid, ordinal: item.ordinal, hash: item.hash, vector };
     });
     if (storedItems.length === 0) this.#pages.delete(pageId);
-    else this.#pages.set(pageId, { shard, items: storedItems });
+    else this.#pages.set(pageId, storedPage(shard, storedItems));
   }
 
   removePage(pageId: number): void {
@@ -108,51 +135,85 @@ export class RagVectorStore {
     for (const [pageId, page] of this.#pages) {
       if (page.shard !== shard) continue;
 
-      for (const item of page.items) {
-        entries.push({
-          uuid: item.uuid,
-          pageId,
-          ordinal: item.ordinal,
-          hash: item.hash,
-          vector: encodeFloat16Base64(item.vector),
-        });
+      for (const [position, fragment] of page.fragments.entries()) {
+        entries.push({ ...fragment, pageId, vector: encodeFloat16Base64(vectorAt(page.vectors, position)) });
       }
     }
 
     return entries.length === 0 ? null : JSON.stringify({ version: RAG_STORE_VERSION, dims, entries });
   }
 
-  /** Scores every stored fragment and returns each block's best fragment, highest first. */
-  search(query: Float32Array, limit: number): RagVectorHit[] {
+  /**
+   * Each block's best fragment, highest score first. In a large index a quick
+   * look at every vector picks the ones that get an exact score.
+   */
+  search(query: Float32Array, limit: number, limits: SearchLimits = {}): RagVectorHit[] {
     const table = float16Lookup();
-    const best = new Map<string, { score: number; ordinal: number }>();
+    const isClose = this.#closeVectors(query, limits);
+    const best = new Map<string, RagVectorHit>();
 
-    for (const page of this.#pages.values()) {
-      for (const item of page.items) {
-        const score = dotFloat16(item.vector, query, table);
-        if (!Number.isFinite(score)) continue;
+    this.#eachFragment(query.length, limits, (page, position, visit) => {
+      if (!isClose(visit)) return;
 
-        const previous = best.get(item.uuid);
-        if (!previous || score > previous.score) best.set(item.uuid, { score, ordinal: item.ordinal });
-      }
-    }
+      const score = dotFloat16(vectorAt(page.vectors, position), query, table);
+      const fragment = page.fragments[position];
+      if (!fragment || !Number.isFinite(score)) return;
 
-    return [...best.entries()]
-      .sort((first, second) => second[1].score - first[1].score)
-      .slice(0, Math.max(0, Math.min(limit, MAX_HITS)))
-      .map(([uuid, hit]) => ({ uuid, ordinal: hit.ordinal, score: hit.score }));
+      const { uuid, ordinal } = fragment;
+      if (score > (best.get(uuid)?.score ?? Number.NEGATIVE_INFINITY)) best.set(uuid, { uuid, ordinal, score });
+    });
+
+    return [...best.values()]
+      .sort((first, second) => second.score - first.score)
+      .slice(0, Math.max(0, Math.min(limit, MAX_HITS)));
   }
 
   /** Stored fragments in all pages (for tests and status). */
   size(): number {
     let total = 0;
-    for (const page of this.#pages.values()) total += page.items.length;
+    for (const page of this.#pages.values()) total += page.fragments.length;
     return total;
   }
 
   #meta(pageId: number): RagPageMeta {
-    const items = this.#pages.get(pageId)?.items ?? [];
-    return { pageId, uuids: items.map((item) => item.uuid), hashes: items.map((item) => item.hash) };
+    const fragments = this.#pages.get(pageId)?.fragments ?? [];
+    return { pageId, uuids: fragments.map(({ uuid }) => uuid), hashes: fragments.map(({ hash }) => hash) };
+  }
+
+  /** Visits what a search may look at, always in the same order, and returns how many there were. */
+  #eachFragment(dims: number, { within, embedding }: SearchLimits, visit: FragmentVisitor): number {
+    let visits = 0;
+
+    for (const [pageId, page] of this.#pages) {
+      if (page.vectors.dims !== dims) continue;
+
+      const isWhole = !within || within.pageIds.has(pageId);
+
+      for (let position = 0; position < page.fragments.length; position += 1) {
+        const fragment = page.fragments[position];
+        if (!fragment || (!isWhole && !within.uuids.has(fragment.uuid))) continue;
+        if (embedding !== undefined && embeddingOf(fragment.hash) !== embedding) continue;
+
+        visit(page, position, visits);
+        visits += 1;
+      }
+    }
+
+    return visits;
+  }
+
+  /** Says for each visit whether that vector is close enough to the question to get an exact score. */
+  #closeVectors(query: Float32Array, limits: SearchLimits): (visit: number) => boolean {
+    const count = this.#eachFragment(query.length, limits, () => undefined);
+    if (count <= MAX_EXACT_SCORES) return () => true;
+
+    const quick = quickQuery(query);
+    const scores = new Int32Array(count);
+    this.#eachFragment(query.length, limits, (page, position, visit) => {
+      scores[visit] = quickScore(page.vectors, position, quick);
+    });
+    const lowest = scores.slice().sort()[count - MAX_EXACT_SCORES] ?? 0;
+    return (visit) => (scores[visit] ?? lowest) >= lowest;
   }
 }
 
@@ -168,7 +229,7 @@ export interface RagVectorStorePort {
   setPage(pageId: number, shard: number, items: readonly RagStoreItem[]): Promise<void>;
   removePage(pageId: number): Promise<void>;
   serialize(shard: number, dims: number): Promise<string | null>;
-  search(query: Float32Array, limit: number): Promise<RagVectorHit[]>;
+  search(query: Float32Array, limit: number, limits?: SearchLimits): Promise<RagVectorHit[]>;
   /** Frees this graph's vectors (when the active graph changes). */
   dispose(): Promise<void>;
 }
@@ -187,7 +248,7 @@ export function inProcessRagVectorStore(store = new RagVectorStore()): RagVector
     setPage: (pageId, shard, items) => settled(() => store.setPage(pageId, shard, items)),
     removePage: (pageId) => settled(() => store.removePage(pageId)),
     serialize: (shard, dims) => settled(() => store.serialize(shard, dims)),
-    search: (query, limit) => settled(() => store.search(query, limit)),
+    search: (query, limit, limits) => settled(() => store.search(query, limit, limits)),
     dispose: () => settled(() => store.clear()),
   };
 }

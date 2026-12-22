@@ -1,5 +1,7 @@
 import type { NativeRagContext } from './index.ts';
 
+export const NATIVE_RAG_QUERY_INSTRUCTION = 'Given a question, retrieve relevant passages from the Logseq graph.';
+
 /** No note matched the question, so the model gets no note text. */
 export const NO_NOTES_FOUND: NativeRagContext = { text: '', sources: [], passages: [] };
 

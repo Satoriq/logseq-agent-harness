@@ -1,19 +1,13 @@
 import type { RagChunk } from '../../../../core/src/rag/rag-chunker.ts';
 import { pluginEngineGraphStorageScope, ScopedFileStorage } from '../storage/index.ts';
 import type { FileStorageLike } from '../storage/index.ts';
-import {
-  emptyManifest,
-  NATIVE_RAG_LEGACY_INDEX_KEY,
-  NATIVE_RAG_MANIFEST_KEY,
-  shardKey,
-  STORED_INDEX_PREFIX,
-  usableManifest,
-} from './rag-manifest.ts';
+import { emptyManifest, manifestKey, NATIVE_RAG_LEGACY_INDEX_KEY, shardKey, usableManifest } from './rag-manifest.ts';
+import type { EmbeddingProfile } from './embedding-profiles.ts';
+import { fragmentHash } from './fragment-hash.ts';
 import type { Manifest } from './rag-manifest.ts';
 import type { RagVectorStorePort } from './vector-store.ts';
 
 const SHARD_TARGET_ENTRIES = 1_000;
-const STORED_HASH_CHARS = 24;
 
 /** A page as the indexer tracks it; its vectors live in the vector store. */
 type PageState = { shard: number; uuids: string[]; hashes: string[] };
@@ -30,15 +24,12 @@ export type IndexedPage = {
 };
 
 export type StoredIndexOptions = {
+  profile: Pick<EmbeddingProfile, 'model' | 'storagePrefix' | 'embedding'>;
   graphName: string;
   storage: FileStorageLike;
   vectors: RagVectorStorePort;
   now: () => number;
 };
-
-export function storedHash(chunk: RagChunk): string {
-  return chunk.sourceHash.slice(0, STORED_HASH_CHARS);
-}
 
 /**
  * One graph's saved index: the manifest, the pages it covers and the shards
@@ -51,6 +42,8 @@ export class StoredIndex {
   #storage: ScopedFileStorage | null = null;
   #loadedGeneration = -1;
   #manifestLoaded = false;
+  #loadingManifest: Promise<void> | null = null;
+  #loadingShards: Promise<void> | null = null;
   #shardsLoaded = false;
   #manifest: Manifest | null = null;
   readonly #pages = new Map<number, PageState>();
@@ -71,6 +64,14 @@ export class StoredIndex {
     return this.#pages.size === 0;
   }
 
+  get isOutdated(): boolean {
+    return this.#manifest !== null && this.#manifest.embedding < this.#options.profile.embedding;
+  }
+
+  hashOf(chunk: RagChunk): string {
+    return fragmentHash(chunk, this.#options.profile.embedding);
+  }
+
   /** The manifest during an update. Clearing the index meanwhile ends the update. */
   openManifest(): Manifest {
     if (!this.#manifest) throw new Error('Native RAG index was cleared while it was being updated.');
@@ -89,7 +90,15 @@ export class StoredIndex {
   async ensureManifest(): Promise<void> {
     if (this.#manifestLoaded) return;
 
-    this.#manifest = usableManifest(await (await this.#storageFor()).getItem(NATIVE_RAG_MANIFEST_KEY));
+    this.#loadingManifest ??= this.#readManifest().finally(() => {
+      this.#loadingManifest = null;
+    });
+    return this.#loadingManifest;
+  }
+
+  async #readManifest(): Promise<void> {
+    const { profile } = this.#options;
+    this.#manifest = usableManifest(await (await this.#storageFor()).getItem(manifestKey(profile)), profile.model);
     this.#manifestLoaded = true;
   }
 
@@ -98,6 +107,14 @@ export class StoredIndex {
     // A restarted vector worker has lost its vectors: load them again.
     if (this.#shardsLoaded && this.#loadedGeneration === this.#vectors.generation) return;
 
+    // Concurrent searches must share the load because it clears the worker first.
+    this.#loadingShards ??= this.#restoreVectors().finally(() => {
+      this.#loadingShards = null;
+    });
+    return this.#loadingShards;
+  }
+
+  async #restoreVectors(): Promise<void> {
     const generation = this.#vectors.generation;
     this.#pages.clear();
     this.#shardSizes.clear();
@@ -123,7 +140,7 @@ export class StoredIndex {
       this.#pages.clear();
       this.#shardSizes.clear();
       await this.#vectors.clear();
-      this.#manifest = emptyManifest(this.#options.now());
+      this.#manifest = emptyManifest(this.#options.profile, this.#options.now());
     } else if ((await storage.getItem(NATIVE_RAG_LEGACY_INDEX_KEY).catch(() => undefined)) !== undefined) {
       // v1 stored every chunk's text; later versions never need it.
       await storage.removeItem(NATIVE_RAG_LEGACY_INDEX_KEY);
@@ -132,8 +149,10 @@ export class StoredIndex {
     return this.#manifest;
   }
 
-  /** Removes every stored index value for this graph, of any store version. */
+  /** Removes every stored value of this index for this graph, of any store version. */
   async reset(): Promise<void> {
+    await this.#loadingManifest;
+    await this.#loadingShards;
     await this.#removeStoredValues(await this.#storageFor());
     await this.#vectors.clear();
     this.#manifest = null;
@@ -168,7 +187,7 @@ export class StoredIndex {
     const items = chunks.map((chunk, index) => ({
       uuid: chunk.sourceUuid,
       ordinal: chunk.ordinal,
-      hash: storedHash(chunk),
+      hash: this.hashOf(chunk),
       vector: vectors[index] ?? null,
     }));
     this.#dirtyShards.add(shard);
@@ -185,6 +204,7 @@ export class StoredIndex {
     const manifest = this.#manifest;
     if (!manifest) return;
 
+    const { profile } = this.#options;
     const storage = await this.#storageFor();
 
     for (const shard of [...this.#dirtyShards].sort((first, second) => first - second)) {
@@ -192,16 +212,16 @@ export class StoredIndex {
       const raw = await this.#vectors.serialize(shard, manifest.dims);
 
       if (raw === null) {
-        await storage.removeItem(shardKey(shard));
+        await storage.removeItem(shardKey(profile, shard));
         manifest.shards = manifest.shards.filter((id) => id !== shard);
       } else {
-        await storage.setItem(shardKey(shard), raw);
+        await storage.setItem(shardKey(profile, shard), raw);
       }
     }
 
     this.#dirtyShards.clear();
     manifest.updatedAt = this.#options.now();
-    await storage.setItem(NATIVE_RAG_MANIFEST_KEY, JSON.stringify(manifest));
+    await storage.setItem(manifestKey(profile), JSON.stringify(manifest));
   }
 
   async #storageFor(): Promise<ScopedFileStorage> {
@@ -214,7 +234,7 @@ export class StoredIndex {
 
   async #removeStoredValues(storage: ScopedFileStorage): Promise<void> {
     for (const key of await storage.allKeys()) {
-      if (key.startsWith(STORED_INDEX_PREFIX)) await storage.removeItem(key);
+      if (key.startsWith(this.#options.profile.storagePrefix)) await storage.removeItem(key);
     }
   }
 
@@ -231,7 +251,7 @@ export class StoredIndex {
       if (!pageIds) continue;
 
       // This frame only reads the stored text; the vector store parses and decodes it.
-      const raw = await storage.getItem(shardKey(shard));
+      const raw = await storage.getItem(shardKey(this.#options.profile, shard));
 
       for (const page of await this.#vectors.loadShard({ shard, raw, dims: manifest.dims, pageIds })) {
         this.#pages.set(page.pageId, { shard, uuids: page.uuids, hashes: page.hashes });

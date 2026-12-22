@@ -14,6 +14,10 @@ import type {
 } from './native-huggingface-runtime.ts';
 import { isRecord } from '../../../../core/src/shared/guards.ts';
 import { isLocalEmbeddingTexts } from './embedding-input.ts';
+import { isPictureInput } from './picture-input.ts';
+import type { PictureInput } from './picture-input.ts';
+import { isSearchModelId } from './search-models.ts';
+import type { SearchModelId } from './search-models.ts';
 import { MAX_SPEECH_SAMPLES, MIN_SPEECH_SAMPLES } from '../speech/speech-constants.ts';
 import { nativeSpeechModel } from '../speech/speech-models.ts';
 
@@ -29,12 +33,16 @@ export const MAX_SPEECH_TRANSCRIPT_CHARS = 50_000;
 
 export type GpuWorkerRequest =
   | { id: string; type: 'probe' }
-  | { id: string; type: 'prepare-rag-model' }
+  | { id: string; type: 'prepare-rag-model'; model: SearchModelId }
   | { id: string; type: 'prepare-chat-model'; model: string }
-  | { id: string; type: 'reinstall-rag-model' }
+  | { id: string; type: 'reinstall-rag-model'; model: SearchModelId }
   | { id: string; type: 'reinstall-chat-model'; model: string }
   | { id: string; type: 'release-chat-model' }
-  | { id: string; type: 'embed-rag-batched'; texts: string[] }
+  | { id: string; type: 'embed-rag-batched'; model: SearchModelId; texts: string[] }
+  /** Answers one vector, or null for a file that is not a readable picture. */
+  | { id: string; type: 'embed-picture'; picture: PictureInput }
+  /** Frees the note-search models after a mode change. Answers true when the worker holds no model at all. */
+  | { id: string; type: 'release-search-models' }
   /** `model` is a voice model's id (speech-models.ts). */
   | { id: string; type: 'prepare-speech-model'; model: string }
   /** Answers true when the worker is left holding no model at all. */
@@ -60,7 +68,8 @@ export type GpuWorkerRequest =
   /** Handled outside the serialized queue: stops the running (or a queued) generation. */
   | { id: string; type: 'interrupt-chat'; target: string };
 
-export type GpuWorkerResult = GpuProbe | number[][] | number | string | boolean | NativeChatGeneration | null;
+export type GpuWorkerResult =
+  GpuProbe | number[][] | number[] | number | string | boolean | NativeChatGeneration | null;
 
 export type GpuWorkerReply =
   | { id: string; type: 'progress'; progress: NativeModelProgress }
@@ -118,15 +127,17 @@ function hasChatPayload(request: RequestFields): boolean {
 const REQUEST_CHECKS = new Map<unknown, (request: RequestFields) => boolean>(
   Object.entries({
     probe: () => true,
-    'prepare-rag-model': () => true,
-    'reinstall-rag-model': () => true,
+    'prepare-rag-model': (request) => isSearchModelId(request.model),
+    'reinstall-rag-model': (request) => isSearchModelId(request.model),
+    'release-search-models': () => true,
     'release-chat-model': () => true,
     'release-speech-model': () => true,
     'prepare-speech-model': (request) => isSpeechModelId(request.model),
     'transcribe-speech': (request) => isSpeechModelId(request.model) && isSpeechSamples(request.samples),
     'prepare-chat-model': (request) => isChatModelId(request.model),
     'reinstall-chat-model': (request) => isChatModelId(request.model),
-    'embed-rag-batched': (request) => isLocalEmbeddingTexts(request.texts),
+    'embed-rag-batched': (request) => isSearchModelId(request.model) && isLocalEmbeddingTexts(request.texts),
+    'embed-picture': (request) => isPictureInput(request.picture),
     'interrupt-chat': (request) => validId(request.target),
     'generate-chat': hasChatPayload,
     'count-chat-tokens': hasChatPayload,

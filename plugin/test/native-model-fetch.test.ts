@@ -15,6 +15,7 @@ import {
   nativeModelManifest,
 } from '../src/engine/gpu/native-model-manifests.ts';
 import { NATIVE_CHAT_MODELS, NATIVE_RAG_EMBEDDING_MODEL } from '../src/engine/gpu/native-huggingface-runtime.ts';
+import { PICTURE_EMBEDDING_MODEL, SEARCH_MODEL_IDS } from '../src/engine/gpu/search-models.ts';
 
 const body = new TextEncoder().encode('{"model_type":"qwen3"}');
 const sha = createHash('sha256').update(body).digest('hex');
@@ -208,7 +209,7 @@ test('a file cached under main before the fence existed is checked like a pinned
 });
 
 test('every catalog model has a manifest at exactly its pinned revision, with full SHA-256 values', () => {
-  for (const model of [NATIVE_RAG_EMBEDDING_MODEL, ...NATIVE_CHAT_MODELS]) {
+  for (const model of [NATIVE_RAG_EMBEDDING_MODEL, PICTURE_EMBEDDING_MODEL, ...NATIVE_CHAT_MODELS]) {
     const pinned = nativeModelManifest(model.id);
     assert.ok(pinned, `${model.id} has a manifest`);
     assert.equal(pinned.revision, model.revision);
@@ -221,7 +222,10 @@ test('every catalog model has a manifest at exactly its pinned revision, with fu
     for (const file of pinned.files) assert.match(file.sha256, /^[0-9a-f]{64}$/u);
     assert.ok(nativeModelDownloadBytes(model.id) > 100_000_000);
   }
-  assert.equal(NATIVE_MODEL_MANIFESTS.length, NATIVE_CHAT_MODELS.length + 1 + NATIVE_SPEECH_MODELS.length);
+  assert.equal(
+    NATIVE_MODEL_MANIFESTS.length,
+    NATIVE_CHAT_MODELS.length + SEARCH_MODEL_IDS.length + NATIVE_SPEECH_MODELS.length,
+  );
 });
 
 test('Parakeet Ultra is pinned to its full commit, every file is required, and the runtime names match', () => {

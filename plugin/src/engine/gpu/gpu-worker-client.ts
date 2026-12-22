@@ -4,7 +4,10 @@ import { isGpuWorkerReply, isSpeechSamples, MAX_SPEECH_TRANSCRIPT_CHARS } from '
 import type { GpuWorkerRequest, GpuWorkerResult } from './gpu-worker-protocol.ts';
 import { isRecord } from '../../../../core/src/shared/guards.ts';
 import { assertLocalEmbeddingTexts } from './embedding-input.ts';
-import { NATIVE_CHAT_MODEL } from './native-huggingface-runtime.ts';
+import { NATIVE_CHAT_MODEL, NATIVE_RAG_EMBEDDING_MODEL } from './native-huggingface-runtime.ts';
+import { isPictureInput } from './picture-input.ts';
+import type { PictureInput } from './picture-input.ts';
+import type { SearchModelId } from './search-models.ts';
 import type {
   NativeChatGeneration,
   NativeChatImage,
@@ -14,31 +17,8 @@ import type {
   NativeToolDefinition,
 } from './native-huggingface-runtime.ts';
 
-type GpuWorkerRequestWithoutId =
-  | { type: 'probe' }
-  | { type: 'prepare-rag-model' }
-  | { type: 'prepare-chat-model'; model: string }
-  | { type: 'reinstall-rag-model' }
-  | { type: 'reinstall-chat-model'; model: string }
-  | { type: 'release-chat-model' }
-  | { type: 'embed-rag-batched'; texts: string[] }
-  | { type: 'prepare-speech-model'; model: string }
-  | { type: 'release-speech-model' }
-  | { type: 'transcribe-speech'; model: string; samples: Float32Array }
-  | {
-      type: 'generate-chat';
-      model: string;
-      messages: NativeChatMessage[];
-      tools?: NativeToolDefinition[];
-      images?: NativeChatImage[];
-    }
-  | {
-      type: 'count-chat-tokens';
-      model: string;
-      messages: NativeChatMessage[];
-      tools?: NativeToolDefinition[];
-      images?: NativeChatImage[];
-    };
+type WithoutId<Request> = Request extends { id: string } ? Omit<Request, 'id'> : never;
+type GpuWorkerRequestWithoutId = WithoutId<Exclude<GpuWorkerRequest, { type: 'interrupt-chat' }>>;
 
 export type NativeChatGenerationControls = {
   /** Aborting posts an interrupt, so the worker stops generating instead of finishing unseen. */
@@ -237,8 +217,11 @@ export class GpuWorkerClient {
     return result;
   }
 
-  async prepareNativeRagModel(onProgress?: (progress: NativeModelProgress) => void): Promise<void> {
-    const result = await this.#request({ type: 'prepare-rag-model' }, { onProgress });
+  async prepareNativeRagModel(
+    onProgress?: (progress: NativeModelProgress) => void,
+    model: SearchModelId = NATIVE_RAG_EMBEDDING_MODEL.id,
+  ): Promise<void> {
+    const result = await this.#request({ type: 'prepare-rag-model', model }, { onProgress });
     if (result !== null) throw new Error('GPU worker returned an invalid RAG model preparation result.');
   }
 
@@ -250,9 +233,9 @@ export class GpuWorkerClient {
     if (result !== null) throw new Error('GPU worker returned an invalid chat model preparation result.');
   }
 
-  /** Removes only the fixed embedding model's Cache Storage entries. */
-  async reinstallNativeRagModel(): Promise<void> {
-    const result = await this.#request({ type: 'reinstall-rag-model' });
+  /** Removes only this search model's Cache Storage entries. */
+  async reinstallNativeRagModel(model: SearchModelId = NATIVE_RAG_EMBEDDING_MODEL.id): Promise<void> {
+    const result = await this.#request({ type: 'reinstall-rag-model', model });
     if (result !== null) throw new Error('GPU worker returned an invalid RAG reinstall result.');
   }
 
@@ -267,7 +250,7 @@ export class GpuWorkerClient {
     if (result !== null) throw new Error('GPU worker returned an invalid chat-model release result.');
   }
 
-  /** Loads a voice model from the model cache onto the GPU (releasing any other model). */
+  /** Loads a voice model from the model cache onto the GPU next to the search models (a chat model is released). */
   async prepareSpeechModel(model: string, onProgress?: (progress: NativeModelProgress) => void): Promise<void> {
     const result = await this.#request({ type: 'prepare-speech-model', model }, { onProgress });
 
@@ -307,10 +290,14 @@ export class GpuWorkerClient {
    * batches. This avoids a renderer message round trip after every two notes
    * when Logseq is backgrounded.
    */
-  async embedRagBatched(texts: readonly string[], onEmbedded?: (count: number) => void): Promise<number[][]> {
+  async embedRagBatched(
+    texts: readonly string[],
+    onEmbedded?: (count: number) => void,
+    model: SearchModelId = NATIVE_RAG_EMBEDDING_MODEL.id,
+  ): Promise<number[][]> {
     assertLocalEmbeddingTexts(texts);
     const result = await this.#request(
-      { type: 'embed-rag-batched', texts: [...texts] },
+      { type: 'embed-rag-batched', model, texts: [...texts] },
       {
         onProgress: ({ status, progress }) => {
           if (status === 'rag:embedding' && progress !== undefined && progress > 0 && progress <= 1) {
@@ -323,6 +310,25 @@ export class GpuWorkerClient {
     if (!isEmbeddingResult(result, texts.length)) {
       throw new Error('GPU worker returned an invalid batched RAG embedding result.');
     }
+
+    return result;
+  }
+
+  /** The picture's vector, or null when the file is not a picture the model can read. */
+  async embedPicture(picture: PictureInput): Promise<number[] | null> {
+    if (!isPictureInput(picture)) return null;
+
+    const result = await this.#request({ type: 'embed-picture', picture });
+    if (result === null) return null;
+    if (!isEmbeddingResult([result], 1)) throw new Error('GPU worker returned an invalid picture vector.');
+
+    return result as number[];
+  }
+
+  /** True when the worker is left holding no model at all. */
+  async releaseSearchModels(): Promise<boolean> {
+    const result = await this.#request({ type: 'release-search-models' });
+    if (typeof result !== 'boolean') throw new Error('GPU worker returned an invalid search-model release result.');
 
     return result;
   }
