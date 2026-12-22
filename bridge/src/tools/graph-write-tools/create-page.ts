@@ -1,3 +1,4 @@
+import { PROJECT_HEADING } from '../../../../core/src/contracts/projects.ts';
 import { objectInput } from '../../../../core/src/tools/input-schema.ts';
 import type { GNode } from '../../graph/graph-entities/index.ts';
 import { HIDDEN_MARK } from '../../policy/privacy-redaction.ts';
@@ -8,10 +9,13 @@ import { tagsEdn } from '../graph-write-text.ts';
 import { argString, ToolInputError } from '../tool-contracts/index.ts';
 import type { ToolDef } from '../tool-contracts/index.ts';
 import type { ApprovalFlow, WriteCall } from './approval-flow.ts';
+import type { GraphWriter } from './graph-writer.ts';
 import { WRITE_CARD_TITLE } from './graph-write-tools-constants.ts';
+import { homeProjectPlace, type ProjectPlace } from './project-place.ts';
 import type { Prepared } from './types.ts';
 
 const TOOL_NAME = 'create_page';
+const LINK_BREAKING_CHARACTER = /[[\]#/]/u;
 
 /** A page that doesn't exist yet, for asking the privacy rules about its title. */
 function unsavedPage(title: string): GNode {
@@ -37,8 +41,18 @@ function unsavedPage(title: string): GNode {
   };
 }
 
-async function preparePage({ toolArguments, writer, notes, aiTag }: WriteCall): Promise<Prepared> {
-  const title = argString(toolArguments, 'title', { required: true, max: 200 }).trim();
+/** So that the new page belongs to the project of the chat or connection that made it. */
+async function listInProject(place: ProjectPlace, writer: GraphWriter, title: string): Promise<void> {
+  await writer.apply(
+    ['upsert', 'block'],
+    { ...(await place.options(writer)), pos: 'last-child', content: `[[${title}]]` },
+    `created page "${title}", but it could not be added to the project: `,
+  );
+}
+
+async function preparePage({ toolArguments, toolContext, writer, notes, aiTag }: WriteCall): Promise<Prepared> {
+  // Logseq writes "é" in one way only. The other way would look like a new page and list the old one here.
+  const title = argString(toolArguments, 'title', { required: true, max: 200 }).trim().normalize('NFC');
   if (title === '' || LINE_BREAK_CHARACTER.test(title)) throw new ToolInputError('"title" must be one line');
   if (title.toLowerCase().includes(HIDDEN_MARK)) throw new ToolInputError(`the title contains "${HIDDEN_MARK}"`);
 
@@ -47,11 +61,18 @@ async function preparePage({ toolArguments, writer, notes, aiTag }: WriteCall): 
     throw new ToolInputError(`A page named "${title}" can't be created (it may already exist).`);
   }
 
+  notes.addNewTitle(title);
+  const place = await homeProjectPlace(notes, toolContext, PROJECT_HEADING.pages);
+
+  if (place && LINK_BREAKING_CHARACTER.test(title)) {
+    throw new ToolInputError('"title" of a page in a project can\'t have [, ], # or /');
+  }
+
   return {
     approval: {
       tool: TOOL_NAME,
       title: WRITE_CARD_TITLE.createPage,
-      target: 'new page',
+      target: place ? `new page, listed ${place.target}` : 'new page',
       body: { kind: 'text', text: title },
       warnings: [],
     },
@@ -62,6 +83,8 @@ async function preparePage({ toolArguments, writer, notes, aiTag }: WriteCall): 
         ...(aiTag ? { 'update-tags': tagsEdn([aiTag.title]) } : {}),
       });
       const uuids = await writer.resultUuids(cliResult);
+      if (place) await listInProject(place, writer, title);
+
       const summary = `created page "${title}"`;
       return { summary, short: summary, targetUuids: uuids, created: uuids };
     },

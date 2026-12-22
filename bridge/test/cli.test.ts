@@ -42,6 +42,18 @@ test('options outside the per-command allowlist are refused', () => {
   assert.throws(() => buildArgv({ command: ['show'], graph: null, options: { Page: 'x' } }, []), CliError);
 });
 
+test('only an image that the Bridge wrote can be copied into the graph', () => {
+  const save = (path: string) =>
+    buildArgv(
+      { command: ['upsert', 'asset'], graph: 'Sandbox', allowWrite: true, options: { path, 'target-page': 'x' } },
+      ['Sandbox'],
+    );
+  assert.ok(save('/run/image-00000000-0000-4000-8000-000000000001-1.png').length > 0);
+  for (const path of ['/Users/me/photo.png', 'image-00000000-0000-4000-8000-000000000001-1.png', '/etc/passwd']) {
+    assert.throws(() => save(path), /must be an image that the Bridge wrote/, path);
+  }
+});
+
 test('write commands need allowWrite and a graph in writeGraphs', () => {
   const req = { command: ['upsert', 'block'], graph: 'Sandbox', options: { content: 'x', 'target-page': 'Inbox' } };
   assert.throws(() => buildArgv(req, ['Sandbox']), /approved write/);
@@ -92,8 +104,11 @@ test('child gets a minimal environment (no secrets inherited)', async () => {
     const r = await cli.run({ command: ['show'], graph: null, options: { page: '__env__' } });
     const env = (r.json as { env: string[] }).env;
     assert.ok(!env.includes('ANTHROPIC_API_KEY'));
+    const allowed = ['HOME', 'PATH', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'TMPDIR'];
+    if (process.platform === 'linux')
+      allowed.push('XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME', 'XDG_RUNTIME_DIR');
     for (const k of env) {
-      assert.ok(['HOME', 'PATH', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'TMPDIR'].includes(k) || k.startsWith('__CF'), k);
+      assert.ok(allowed.includes(k) || k.startsWith('__CF'), k);
     }
   } finally {
     delete process.env.ANTHROPIC_API_KEY;

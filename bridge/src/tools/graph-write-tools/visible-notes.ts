@@ -4,6 +4,7 @@ import { isUuid } from '../../graph/graph-reader/index.ts';
 import { isNoLessRestrictive, visibleTo } from '../../policy/privacy-policy/index.ts';
 import { TOOL_ERROR } from '../../../../core/src/tools/tool-errors.ts';
 import { ToolInputError } from '../tool-contracts/index.ts';
+import type { ProjectMembers } from '../../../../core/src/projects/project-members.ts';
 import type { ToolContext } from '../tool-contracts/index.ts';
 import type { WriteToolDeps } from './types.ts';
 
@@ -15,14 +16,42 @@ export function isRegularPage(node: GNode): boolean {
   return isPage(node) && node.name !== null && node.ident === null;
 }
 
+function linkedIds(node: GNode): number[] {
+  return node.refs.map((reference) => reference.id);
+}
+
 /** The notes one caller may see. Hidden and missing read the same, so a refusal says nothing about what's there. */
 export class VisibleNotes {
   readonly #dependencies: Pick<WriteToolDeps, 'reader' | 'policy'>;
   readonly #locality: ToolContext['locality'];
+  readonly #limit: ProjectMembers | undefined;
+  readonly #pageTitles = new Set<string>();
+  readonly #namedBlocks = new Map<number, GNode>();
 
-  constructor(dependencies: Pick<WriteToolDeps, 'reader' | 'policy'>, locality: ToolContext['locality']) {
+  /** `limit`: the project that this caller may not leave. */
+  constructor(
+    dependencies: Pick<WriteToolDeps, 'reader' | 'policy'>,
+    locality: ToolContext['locality'],
+    limit?: ProjectMembers,
+  ) {
+    this.#limit = limit;
     this.#dependencies = dependencies;
     this.#locality = locality;
+  }
+
+  /** Titles of the pages this call named or will make, or that hold a block it named. */
+  get pageTitles(): readonly string[] {
+    return [...this.#pageTitles];
+  }
+
+  /** The blocks this call named, with the ones above them. */
+  get namedBlocks(): readonly GNode[] {
+    return [...this.#namedBlocks.values()];
+  }
+
+  /** For a title that no page has yet: a new page, or a new name for one. */
+  addNewTitle(title: string): void {
+    this.#pageTitles.add(title);
   }
 
   get reader(): WriteToolDeps['reader'] {
@@ -36,6 +65,11 @@ export class VisibleNotes {
 
   canSee(node: GNode, chain: GNode[] = []): boolean {
     return visibleTo(this.policy.evaluate({ node, chain }).visibility, this.#locality);
+  }
+
+  /** Visible, and inside the project this caller is limited to. A link may name a page that it can't change. */
+  #canChange(node: GNode, chain: GNode[] = []): boolean {
+    return (this.#limit?.has(node) ?? true) && this.canSee(node, chain);
   }
 
   /** Whether a cloud model could see it, whoever is asking now. */
@@ -59,8 +93,9 @@ export class VisibleNotes {
       if (!node || node.createdFromProperty !== null || isPage(node)) throw missing;
 
       const chain = chainOf(node);
-      if (!this.canSee(node, chain)) throw missing;
+      if (!this.#canChange(node, chain)) throw missing;
 
+      [node, ...chain].forEach((note) => this.#remember(note));
       return { node, chain };
     });
   }
@@ -71,7 +106,15 @@ export class VisibleNotes {
 
   async findPage(title: string): Promise<GNode | null> {
     const page = await this.reader.pageByTitle(title);
-    return page && isRegularPage(page) && this.canSee(page) ? page : null;
+    if (!page || !isRegularPage(page) || !this.#canChange(page)) return null;
+
+    this.#remember(page);
+    return page;
+  }
+
+  #remember(note: GNode): void {
+    if (isPage(note)) this.#pageTitles.add(note.title);
+    else this.#namedBlocks.set(note.id, note);
   }
 
   async page(title: string): Promise<GNode> {
@@ -79,6 +122,15 @@ export class VisibleNotes {
     if (!page) throw new ToolInputError(`No page named "${title}". (Use create_page first if it should be new.)`);
 
     return page;
+  }
+
+  /**
+   * The nodes whose text can go to this caller as it is stored. A link shows the title of what it points
+   * at, so text that links to something hidden is left out.
+   */
+  async readable(nodes: readonly GNode[]): Promise<GNode[]> {
+    const hiddenIds = await this.hiddenNodeIds([...new Set(nodes.flatMap(linkedIds))]);
+    return hiddenIds.size === 0 ? [...nodes] : nodes.filter((node) => !linkedIds(node).some((id) => hiddenIds.has(id)));
   }
 
   /** The ids that are missing or can't be seen. */

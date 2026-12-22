@@ -29,6 +29,24 @@ test('local graph assets are bounded to visible Markdown images inside assets/',
   assert.deepEqual(await assets.imagesFor('AI Sandbox', [node('![Diagram](../assets/diagram.png)')]), []);
 });
 
+test('a pasted image is read from the file that is named after its block', async () => {
+  const graphPath = await mkdtemp(join(tmpdir(), 'lsai-assets-'));
+  await mkdir(join(graphPath, 'assets'));
+  const uuid = '00000000-0000-4000-8000-000000000001';
+  await writeFile(join(graphPath, 'assets', `${uuid}.png`), PNG);
+  const assets = new GraphAssets();
+  await assets.setGraph('AI Sandbox', graphPath);
+  const block = (more: Partial<GNode>): GNode => ({ ...node('Login screen'), uuid, ...more });
+  const count = async (more: Partial<GNode>): Promise<number> =>
+    (await assets.imagesFor('AI Sandbox', [block(more)])).length;
+
+  assert.equal(await count({ assetType: 'png' }), 1);
+  assert.equal(await count({}), 0, 'an ordinary block');
+  assert.equal(await count({ assetType: 'pdf' }), 0, 'another kind of file');
+  assert.equal(await count({ assetType: 'png/../x.png' }), 0);
+  assert.equal(await count({ assetType: 'png', uuid: '../secret' }), 0);
+});
+
 test('asset link parsing rejects URLs and paths outside the graph assets directory', () => {
   assert.deepEqual(
     assetImagePaths('![one](../assets/one.png) ![two](assets/two.webp) ![web](https://example.test/x.png)'),

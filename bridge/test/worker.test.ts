@@ -82,6 +82,32 @@ test('@ai posts the answer below its source immediately, without an Inbox item',
   assert.deepEqual(await inbox(), []);
 });
 
+test('@ai on the skills page gets no reply: the AI follows that page, and replies have no card', async () => {
+  const page = nextId;
+  block('AI skills', { name: 'ai skills', page: undefined, parent: undefined });
+  const skill = nextId;
+  block('Weekly review', { page, parent: page });
+  await report(block('@ai write the steps', { page, parent: skill }));
+  await settled();
+  assert.equal(ollama.chats.length, 0);
+  assert.equal(writes().length, 0);
+});
+
+test("@ai under a project's instructions gets no reply, and on the rest of that page it does", async () => {
+  const page = nextId;
+  block('Greenhouse', { name: 'greenhouse', page: undefined, parent: undefined });
+  const guide = nextId;
+  block('Instructions for the AI', { page, parent: page });
+  await report(block('@ai write the rules', { page, parent: guide }));
+  await settled();
+  assert.equal(ollama.chats.length, 0);
+  assert.equal(writes().length, 0);
+
+  const source = block('@ai what grows here?', { page, parent: page });
+  await report(source);
+  await waitForReply(source);
+});
+
 test('@ai gets the notes the panel found for it, read again by the Bridge', async () => {
   // On the page "AI Test 2", so the page around it does not already hold the found note.
   const source = block('@ai what colour are apples?', { page: 197, parent: 197 });
@@ -106,14 +132,14 @@ test('a comment gets its answer in the same comment thread', async () => {
   assert.equal(reply.options['update-tags'], '["Comment" "ai"]');
 });
 
-test('the answer is saved word for word as one block', async () => {
-  const text = 'ai-access:: none\nkey:: value\n- a list';
+test('the answer is saved as one block of plain words, so nothing in it changes the graph', async () => {
+  const text = 'ai-access:: none\nSee [[Page]] #tag ![x](https://example.com/x.png)\n- a list';
   ollama.script = [{ content: text }];
   const source = block('@ai show me');
   await report(source);
 
   const reply = await waitForReply(source);
-  assert.equal(reply.options.content, text);
+  assert.equal(reply.options.content, 'ai-access: none\nSee Page ＃tag x\n- a list');
   assert.equal(reply.options['blocks-file'], undefined);
 });
 
@@ -315,7 +341,8 @@ test('an untagged reply mentioning @ai does not trigger another request', async 
     await report(source);
     const reply = await waitForReply(source);
     assert.equal(reply.options['update-tags'], undefined);
-    const written = [...w.logseq.byId.values()].find((entity) => entity.title === text);
+    // The mention itself is taken out too, so the reply can't ask anything.
+    const written = [...w.logseq.byId.values()].find((entity) => entity.title === 'Example with AI in a reply');
     assert.ok(written?.uuid);
     await report(written.uuid);
     await settled();

@@ -1,3 +1,4 @@
+import type { ChatOptions } from '../../../../core/src/contracts/chat-records.ts';
 import type { McpSessions } from '../../mcp/mcp-endpoint/index.ts';
 import type { ChatStore, ContextItem } from '../../chats/chat-store/index.ts';
 import type { Effort, TurnInfo, TurnMode } from '../provider-types.ts';
@@ -42,6 +43,7 @@ export type CodexArgsOptions = {
   subagents?: boolean;
   model: string;
   effort: Effort;
+  compact?: ChatOptions['compact'];
   web: boolean;
   imageGeneration?: boolean;
   /** Replaces Codex's own system prompt, which is written for coding. */
@@ -49,6 +51,8 @@ export type CodexArgsOptions = {
   imagePaths?: readonly string[];
   /** Continue this session instead of starting one. */
   resumeSessionId?: string | undefined;
+  /** An omitted App Server model on resume would keep the last explicit selection. */
+  resetModel?: boolean;
 };
 export type CodexItem = Record<string, unknown> & { id?: unknown; type?: unknown; text?: unknown; status?: unknown };
 export type CodexEvent = Record<string, unknown> & { type?: unknown; item?: CodexItem; usage?: unknown };

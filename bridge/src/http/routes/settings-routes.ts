@@ -15,6 +15,21 @@ const MAX_KEY_PROVIDER_ID_CHARS = 40;
 
 /** What the user chooses in the panel: settings, API keys and their own instructions. */
 export const SETTINGS_ROUTES: Routes = {
+  'GET memory-suggestions': async ({ dependencies, reply }) =>
+    reply({ cards: (await dependencies.chatMemory?.cards()) ?? [] }),
+  'POST memory-suggestions/:id': async ({ request, resourceId, dependencies, reply }) => {
+    const body = await readJsonBody(request);
+    if (!dependencies.chatMemory) throw notFound();
+    if (body.decision !== 'apply' && body.decision !== 'deny') throw badRequest('Choose apply or deny');
+
+    try {
+      await dependencies.chatMemory.decision(resourceId, body.decision === 'apply');
+    } catch {
+      throw badRequest('Memory, chat or graph changed, or the write failed. Check AI Memory before retrying.');
+    }
+
+    reply({ ok: true });
+  },
   'GET settings': async (context) => {
     const settings = await settingsForOpenGraph(context.dependencies);
     context.reply(await describeSettings(context.dependencies, settings));
@@ -61,14 +76,17 @@ async function describeSettings(dependencies: ServerDeps, settings: Settings) {
     writable: dependencies.writable === true,
     autoApprove: await settings.autoApprove(),
     advancedGraphTools: await settings.advancedGraphTools(),
-    bannedWords: await settings.bannedWords(),
+    // Unreadable words still stop every message. The panel needs this answer to send its own list again.
+    bannedWords: await settings.bannedWords().catch(() => []),
     workerAuto: await settings.workerAuto(),
+    appAccess: await settings.appAccess(),
     aiTagEnabled: await settings.aiTagEnabled(),
     workerWeb: await settings.workerWeb(),
     workLimits: await settings.workLimits(),
     apiTimeoutMinutes: await settings.apiTimeoutMinutes(),
     sandbox: await settings.sandbox(),
     memoryWords: await settings.memoryWords(),
+    chatMemory: await settings.chatMemory(),
     memoryAuto: await settings.memoryAuto(),
     ...(codex ? { codex: await codex.status() } : {}),
     ...(privacy ? { privacy: privacy.state() } : {}),

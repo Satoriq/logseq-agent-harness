@@ -1,3 +1,5 @@
+import type { ProjectChoice } from '../../../core/src/contracts/projects.ts';
+import { MAX_SKILLS_PER_MESSAGE } from '../../../core/src/contracts/skills.ts';
 import { COMPACT_SIZES, MAX_CHAT_INSTRUCTIONS } from '../chats/chat-store/index.ts';
 import type { ChatOptions, ContextItem } from '../chats/chat-store/index.ts';
 import { cleanAutoApprove } from '../configuration/bridge-settings/index.ts';
@@ -46,6 +48,22 @@ export function parseClientRetrieved(body: Record<string, unknown>): { uuid: str
 
     return { uuid: candidate.uuid.toLowerCase(), ordinal: candidate.ordinal };
   });
+}
+
+/** Optional `skills`: ids of the skills picked for this message. Their text never comes from the client. */
+export function parsePickedSkills(body: Record<string, unknown>): string[] | undefined {
+  if (body.skills === undefined) return undefined;
+
+  if (!Array.isArray(body.skills) || body.skills.length > MAX_SKILLS_PER_MESSAGE) {
+    throw badRequest(`"skills" must be a list of at most ${MAX_SKILLS_PER_MESSAGE} skill ids`);
+  }
+
+  return [...new Set(body.skills.map((uuid) => requireUuidValue(uuid, '"skills" must contain UUIDs')))];
+}
+
+/** Optional `project`: the id of its page, or null for a chat that leaves its project. */
+export function parseProject({ project }: Record<string, unknown>): ProjectChoice | undefined {
+  return project === undefined || project === null ? project : requireUuidValue(project, '"project" must be a UUID');
 }
 
 /**

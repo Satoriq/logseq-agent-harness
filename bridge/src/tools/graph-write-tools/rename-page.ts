@@ -78,6 +78,7 @@ async function prepareRename(editorActions: EditorActions, call: WriteCall): Pro
   const oldTitle = argString(toolArguments, 'page', { required: true, max: 300 }).trim();
   const newTitle = argString(toolArguments, 'new_title', { required: true, max: 300 }).trim();
   const page = await checkRename(notes, { oldTitle, newTitle });
+  notes.addNewTitle(newTitle);
 
   const applyRename = async (): Promise<Applied> => {
     const current = await checkRename(notes, { oldTitle, newTitle });
@@ -105,11 +106,14 @@ async function prepareRename(editorActions: EditorActions, call: WriteCall): Pro
       title: WRITE_CARD_TITLE.renamePage,
       target: `page "${page.title}"`,
       body: { kind: 'diff', before: page.title, after: newTitle },
-      warnings: [
-        'Page renaming uses Logseq’s editor API after approval; the bridge rechecks the page and collision before it asks the plugin to act.',
-      ],
-      alwaysAsk: true,
+      // Not a danger, so it must not turn an app's "Allow" into a card.
+      warnings: toolContext.client
+        ? []
+        : [
+            'Page renaming uses Logseq’s editor API after approval; the bridge rechecks the page and collision before it asks the plugin to act.',
+          ],
     },
+    asksInChats: true,
     targetUuids: page.uuid ? [page.uuid.toLowerCase()] : [],
     apply: applyRename,
   };
@@ -123,7 +127,7 @@ export function renamePageTool(approvals: ApprovalFlow, editorActions: EditorAct
     // Connected apps rename through the Connected apps channel (the card shows in the panel).
     ...(editorActions.forApps ? { apps: true } : {}),
     description:
-      'Propose renaming a visible page. The user always sees the old and new title and must approve. ' +
+      'Propose renaming a visible page. The user may have to approve a card with the old and new title. ' +
       'The bridge refuses name collisions or any rename that would make the page or a descendant more visible.',
     inputSchema: INPUT_SCHEMA,
     label: () => 'proposing a page rename',

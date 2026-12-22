@@ -5,6 +5,15 @@ const ANY_WHITESPACE = /\s/;
 
 export const HIDDEN_MARK = '[hidden]';
 
+/** Whether redacted text has a word that this reader can see. The mark itself is not a word of the note. */
+export function showsWord(redactedText: string, word: string): boolean {
+  const wanted = word.toLowerCase();
+  return redactedText
+    .toLowerCase()
+    .split(HIDDEN_MARK)
+    .some((part) => part.includes(wanted));
+}
+
 /**
  * Replaces only declared links to hidden graph entities inside rendered note
  * text. Matching is case-insensitive for titles; ordinary words are untouched.

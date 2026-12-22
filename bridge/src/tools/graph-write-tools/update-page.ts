@@ -105,8 +105,8 @@ async function prepareUpdates(call: WriteCall): Promise<Prepared> {
       target: only ? `page "${only.page.title}"` : `${updates.length} pages`,
       body: only ? { kind: 'diff', ...pageUpdateDiff(only) } : { kind: 'diffs', items: updates.map(pageUpdateDiff) },
       warnings: [...new Set(updates.flatMap((update) => update.warnings))],
-      alwaysAsk: true,
     },
+    asksInChats: true,
     targetUuids: targetUuidsOf(updates),
     apply: (applyOptions) => applyUpdates(call, updates, applyOptions),
   };
@@ -121,7 +121,7 @@ export function updatePageTool(approvals: ApprovalFlow): ToolDef {
         MAX_PAGE_UPDATES
       } in one card with "pages" ` +
       `(e.g. tag every book page #book). Privacy tags may only be added, never removed; ` +
-      `ai-access may only be added as local-only or none. Every page update is policy-checked and reviewed by the user.`,
+      `ai-access may only be added as local-only or none. Every page update is policy-checked, and the user may have to approve it.`,
     inputSchema: INPUT_SCHEMA,
     label: () => 'proposing page metadata changes',
     run: approvals.runner(TOOL_NAME, prepareUpdates),

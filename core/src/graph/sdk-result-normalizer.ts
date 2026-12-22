@@ -58,7 +58,7 @@ const KEY_ALIASES: ReadonlyMap<string, string> = new Map([
 ]);
 
 const PROPERTY_IDENT =
-  /^(?:user\.property|plugin\.property(?:\.[A-Za-z0-9_-]{1,80})?|logseq\.property(?:\.[A-Za-z0-9-]+)?)\/[A-Za-z0-9*+!_?<>=-]{1,160}$/;
+  /^(?:user\.property|plugin\.property(?:\.[A-Za-z0-9_-]{1,80})?|logseq\.property(?:\.[A-Za-z0-9-]+)?)\/[A-Za-z0-9*+!_'?<>=-]{1,160}$/;
 
 function toRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -122,6 +122,22 @@ export function sdkResultRows(result: unknown): Record<string, unknown>[] {
   }
 
   return normalizedRows;
+}
+
+/** Reads [id, text] tuples as the ids of each text; anything else in the result is dropped. */
+export function sdkResultIdsByText(result: unknown): Map<string, number[]> {
+  const idsByText = new Map<string, number[]>();
+
+  for (const row of resultTuples(result)) {
+    const [id, text] = Array.isArray(row) ? (row as unknown[]) : [];
+    if (typeof text !== 'string' || !Number.isSafeInteger(id)) continue;
+
+    const ids = idsByText.get(text) ?? [];
+    ids.push(id as number);
+    idsByText.set(text, ids);
+  }
+
+  return idsByText;
 }
 
 /** Extracts numeric IDs from a direct Datascript tuple result without accepting arbitrary values. */

@@ -510,3 +510,41 @@ test('POST /v1/chats can carry a browser-local chat over, always labeled local',
     );
   }
 });
+
+test('a chat continued here keeps its project, and only a page id names one', async () => {
+  const headers = { ...auth(), origin: ORIGIN };
+  const project = 'a558ac4e-ae05-43f3-af22-f167c5f56977';
+  const body = { title: 'Carried over', imported: [{ role: 'user', text: 'hi' }] };
+  const { chat } = (await call('POST', '/v1/chats', { headers, body: { ...body, project } })).json;
+  assert.equal(chat.project, project);
+  assert.equal((await call('GET', `/v1/chats/${chat.id}`, { headers })).json.chat.project, project);
+  assert.equal((await call('POST', '/v1/chats', { headers, body: { ...body, project: 'Garden' } })).status, 400);
+});
+
+test('a chat can be branched from one of its replies over HTTP', async () => {
+  const headers = { ...auth(), origin: ORIGIN };
+  const imported = [
+    { role: 'user', text: 'hi' },
+    { role: 'assistant', text: 'hello' },
+    { role: 'user', text: 'more' },
+  ];
+  const { chat } = (await call('POST', '/v1/chats', { headers, body: { title: 'Trunk', imported } })).json;
+  const { messages } = (await call('GET', `/v1/chats/${chat.id}`, { headers })).json;
+  const branched = await call('POST', `/v1/chats/${chat.id}/branch`, { headers, body: { messageId: messages[1].id } });
+  assert.equal(branched.status, 201, branched.body);
+  assert.equal(branched.json.chat.title, 'Branch: Trunk');
+  const state = (await call('GET', `/v1/chats/${branched.json.chat.id}`, { headers })).json;
+  assert.deepEqual(
+    state.messages.map((message: any) => [message.parts[0].text, message.meta.locality]),
+    [
+      ['hi', 'local'],
+      ['hello', 'local'],
+    ],
+  );
+  assert.deepEqual(state.activity, []);
+
+  const from = (messageId: unknown) => call('POST', `/v1/chats/${chat.id}/branch`, { headers, body: { messageId } });
+  assert.equal((await from(messages[0].id)).status, 404, 'a question is no reply');
+  assert.equal((await from('../x')).status, 400);
+  assert.equal((await from(undefined)).status, 400);
+});

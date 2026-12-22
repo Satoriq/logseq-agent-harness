@@ -1,6 +1,9 @@
 import { quoteText } from '../graph-write-text.ts';
 import { argString, ToolInputError } from '../tool-contracts/index.ts';
 import type { WriteCall } from './approval-flow.ts';
+import type { GraphWriter } from './graph-writer.ts';
+import { homeProjectPlace, namedProjectPlace } from './project-place.ts';
+import type { PlaceOptions, ProjectHeading, ProjectPlace } from './project-place.ts';
 
 export type InsertPosition = 'last-child' | 'first-child' | 'after';
 
@@ -8,8 +11,10 @@ export type InsertPosition = 'last-child' | 'first-child' | 'after';
 export type PlaceInput = { page?: string; parentUuid?: string; position: InsertPosition };
 
 export type InsertPlace = {
-  /** The CLI's target option. */
-  options: { 'target-page': string } | { 'target-uuid': string };
+  /** Where it goes, as far as that is known before the card is approved. */
+  options: PlaceOptions;
+  /** Makes a missing heading of a project first, once the card is approved. */
+  finalOptions?: (writer: GraphWriter) => Promise<PlaceOptions>;
   /** The card's target line. */
   target: string;
   /** Ends the card title "Add 2 blocks …". */
@@ -19,6 +24,7 @@ export type InsertPlace = {
   aiTagTitle: string | null;
 };
 
+const MAX_PROJECT_ARGUMENT_CHARS = 300;
 const UNDER_BLOCK = { relation: 'under', summary: 'under a block' };
 const BLOCK_PLACES: ReadonlyMap<InsertPosition, typeof UNDER_BLOCK> = new Map([
   ['after', { relation: 'after', summary: 'after a block' }],
@@ -73,6 +79,48 @@ async function blockPlace({ notes, aiTag }: WriteCall, uuid: string, position: I
     targetUuids: node.uuid ? [node.uuid] : [],
     aiTagTitle: aiTag && !aiTag.covers(position === 'after' ? chain : [node, ...chain]) ? aiTag.title : null,
   };
+}
+
+/** A place under a heading of a project, which may not be there yet. */
+export async function projectInsertPlace(
+  { aiTag }: Pick<WriteCall, 'aiTag'>,
+  place: ProjectPlace,
+): Promise<InsertPlace> {
+  const { page, target } = place;
+  return {
+    options: await place.previewOptions(),
+    finalOptions: (writer) => place.options(writer),
+    target,
+    summary: `to "${page.title}"`,
+    targetUuids: page.uuid ? [page.uuid] : [],
+    aiTagTitle: aiTag && !aiTag.covers([page]) ? aiTag.title : null,
+  };
+}
+
+/** Where new text goes when the call names no place: under this heading of the chat's own project. */
+export async function defaultPlace(call: WriteCall, heading: ProjectHeading): Promise<InsertPlace | null> {
+  const { page, parent_uuid: parentUuid } = call.toolArguments;
+  if (page !== undefined || parentUuid !== undefined) return null;
+
+  const place = await homeProjectPlace(call.notes, call.toolContext, heading);
+  return place && projectInsertPlace(call, place);
+}
+
+/** A heading of the project named in "project", or else of the project of this chat or connection. */
+export async function projectHeading(call: WriteCall, heading: ProjectHeading): Promise<ProjectPlace> {
+  const { toolArguments, toolContext, notes } = call;
+  const name = argString(toolArguments, 'project', { required: false, max: MAX_PROJECT_ARGUMENT_CHARS });
+  const place =
+    name === undefined
+      ? await homeProjectPlace(notes, toolContext, heading)
+      : await namedProjectPlace(notes, toolContext, { name, heading });
+  if (!place) throw new ToolInputError('This chat has no project. Name one in "project"; open_project lists them.');
+
+  return place;
+}
+
+export async function headingPlace(call: WriteCall, heading: ProjectHeading): Promise<InsertPlace> {
+  return projectInsertPlace(call, await projectHeading(call, heading));
 }
 
 /** Finds the place, refusing one this model can't see. */

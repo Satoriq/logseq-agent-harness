@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { defaultConfig, mergeConfig } from '../src/configuration/bridge-configuration/index.ts';
-import { GraphReader } from '../src/graph/graph-reader/index.ts';
+import { GraphReader, PROPERTIES_QUERY } from '../src/graph/graph-reader/index.ts';
+import type { CliRunner } from '../src/graph/graph-reader/index.ts';
 import { Policy } from '../src/policy/privacy-policy/index.ts';
 import { redactRefs } from '../src/policy/privacy-redaction.ts';
 import { parseRule, parseRules, RuleError } from '../src/policy/privacy-rules/index.ts';
 import { GraphGuard, readTools, valueText } from '../src/tools/graph-read-tools.ts';
 import type { ToolDef } from '../src/tools/tool-contracts/index.ts';
 import { FakeLogseq } from './fixtures/fake-graph.ts';
+
+const ACCESS_PROPERTY_ID = 196;
 
 function setup(opts: { deny?: string[]; allow?: string[]; owner?: string } = {}) {
   const fake = new FakeLogseq({ ...(opts.owner ? { owner: opts.owner } : {}) });
@@ -244,7 +247,7 @@ test('model/user text never goes into the query text, only into --inputs', async
   const q = fake.calls.find((c) => String(c.options?.query ?? '').includes(':block/name ?name'));
   assert.ok(q);
   assert.ok(!String(q.options?.query).includes(evil));
-  assert.equal(JSON.parse(String(q.options?.inputs))[0], evil.toLowerCase());
+  assert.deepEqual(JSON.parse(String(q.options?.inputs)), [[evil.toLowerCase()]]);
 });
 
 test('guard accepts CLI workers and still requires a selected graph', async () => {
@@ -263,4 +266,54 @@ test('fail closed: a block whose page is missing is hidden', async () => {
   const out = await tools.find((t) => t.name === 'search_blocks')!.run({ query: 'buy' }, { locality: 'local' });
   assert.equal(out.text, 'No matching blocks.');
   assert.equal(out.hiddenCount, 1);
+});
+
+test('fail closed: no note is sent when the list of properties cannot be loaded again', async () => {
+  const fake = new FakeLogseq();
+  const access = fake.byId.get(ACCESS_PROPERTY_ID);
+  assert.ok(access);
+  fake.byId.delete(ACCESS_PROPERTY_ID);
+  let isListBroken = false;
+  const run: CliRunner = (request) =>
+    isListBroken && request.options?.query === PROPERTIES_QUERY
+      ? Promise.resolve({ ok: false, exitCode: 1, stdout: '', stderr: 'no answer', json: null, durationMs: 1 })
+      : fake.run(request);
+  const reader = new GraphReader({ run, graph: 'AI Sandbox' });
+  const policy = new Policy({ deny: [], allow: [] });
+  const page = readTools({ reader, policy, ensureGraph: () => Promise.resolve() }).find(
+    ({ name }) => name === 'get_page',
+  );
+  assert.ok(page);
+  await reader.properties();
+  fake.byId.set(ACCESS_PROPERTY_ID, access);
+  isListBroken = true;
+  await assert.rejects(page.run({ title: 'AI Test' }, { locality: 'cloud' }), /no answer/);
+  isListBroken = false;
+  assert.doesNotMatch((await page.run({ title: 'AI Test' }, { locality: 'cloud' })).text, /Totally secret/);
+});
+
+test('morning review pages through yesterday by creation time and respects private blocks', async () => {
+  const { fake, tool } = setup({ deny: ['tag:private'] });
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const start = new Date(today);
+  start.setDate(start.getDate() - 1);
+  fake.byId.get(198)!.created = start.getTime();
+  fake.byId.get(199)!.created = today.getTime() - 1;
+  fake.byId.get(200)!.created = start.getTime();
+  fake.byId.get(238)!.created = today.getTime();
+  const review = tool('list_yesterday_blocks');
+  const first = await review.run({ limit: 1 }, { locality: 'cloud' });
+  assert.match(first.text, /Next offset: 1/);
+  assert.match(first.text, /Apples are red/);
+  assert.doesNotMatch(first.text, /child block/);
+  const rest = await review.run({ offset: 1 }, { locality: 'cloud' });
+  assert.match(rest.text, /Complete/);
+  assert.match(rest.text, /child block about apples/);
+  assert.doesNotMatch(rest.text, /secret|Apples are red/);
+  assert.equal(rest.hiddenCount, 1);
+  assert.equal(rest.sentUuids.length, 1);
+  fake.byId.get(198)!.created = start.getTime() - 1;
+  fake.byId.get(198)!.updated = start.getTime();
+  assert.doesNotMatch((await review.run({}, { locality: 'cloud' })).text, /Apples are red/);
 });

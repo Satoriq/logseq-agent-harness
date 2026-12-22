@@ -22,7 +22,7 @@ async function setup() {
     label: id,
     locality,
     models: async () => [{ id: 'm', label: 'm', efforts: ['auto'] }],
-    onShared: async (chatId) => void shared.push(`${id}:${chatId}`),
+    renewSession: async (chatId) => void shared.push(`${id}:${chatId}`),
     runTurn: async (req: TurnRequest) => {
       seen.set(id, req.messages.map(messageText));
       if (messageText(req.messages.at(-1) as never) === 'hold') await new Promise<void>((r) => (release = r));

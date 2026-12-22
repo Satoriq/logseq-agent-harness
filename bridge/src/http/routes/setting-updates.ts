@@ -1,3 +1,5 @@
+import { cleanBannedWordsSetting } from '../../configuration/bridge-settings/index.ts';
+import type { AppAccess } from '../../../../core/src/contracts/bridge-settings.ts';
 import type { AutoApprove, Settings } from '../../configuration/bridge-settings/index.ts';
 import type { PrivacyRules } from '../../policy/privacy-levels/index.ts';
 import type { ServerDeps } from '../bridge-http-server/types.ts';
@@ -22,6 +24,7 @@ const SETTING_UPDATES: Readonly<Record<string, SettingUpdate>> = {
   bannedWords: (value, { settings }) =>
     change('bannedWords', settings.setBannedWords(value), (words) => `${words.length} banned word(s)`),
   workerAuto: (value, { settings }) => change('workerAuto', settings.setWorkerAuto(value), describeAutoApprove),
+  appAccess: (value, { settings }) => change('appAccess', settings.setAppAccess(value), describeAppAccess),
   workLimits: (value, { settings }) => change('workLimits', settings.setWorkLimits(value), () => 'updated'),
   apiTimeoutMinutes: (value, { settings }) =>
     change('apiTimeoutMinutes', settings.setApiTimeoutMinutes(value), (minutes) => `${minutes} minutes`),
@@ -29,6 +32,7 @@ const SETTING_UPDATES: Readonly<Record<string, SettingUpdate>> = {
   workerWeb: (value, { settings }) => change('workerWeb', settings.setWorkerWeb(value), describeSwitch),
   memoryWords: (value, { settings }) =>
     change('memoryWords', settings.setMemoryWords(value), (words) => `${words} words`),
+  chatMemory: (value, { settings }) => change('chatMemory', settings.setChatMemory(value), () => 'updated'),
   memoryAuto: (value, { settings }) => change('memoryAuto', settings.setMemoryAuto(value), describeSwitch),
   claudeSource: (value, { settings }) => change('claudeSource', settings.setClaudeSource(value), (source) => source),
   codexSource: (value, { settings }) => change('codexSource', settings.setCodexSource(value), (source) => source),
@@ -68,17 +72,23 @@ async function syncPrivacy(value: unknown, settings: Settings, privacy: PrivacyR
     throw badRequest('"privacySync" needs graph, rules and bannedWords');
   }
 
-  const { graph, rules, bannedWords } = value as Record<string, unknown>;
-  const privacyState = await privacy.setForGraph(graph, rules);
-  // Banned words are kept per graph in settings, which follow the open graph.
-  const isOpenGraph = bannedWords !== undefined && settings.graph === graph;
-  const savedWords = isOpenGraph ? await settings.setBannedWords(bannedWords) : null;
+  const { graph, rules, staticRules, bannedWords } = value as Record<string, unknown>;
+  if (bannedWords !== undefined) cleanBannedWordsSetting(bannedWords);
+
+  const privacyState = await privacy.setForGraph(graph, rules, staticRules);
+  // setForGraph has checked that `graph` is a graph name.
+  const savedWords = bannedWords === undefined ? null : await settings.setBannedWords(bannedWords, graph as string);
   const wordsOutcome = savedWords ? `, ${savedWords.length} banned word(s)` : '';
   return { tool: 'privacy', outcome: `synced from the panel: ${describePrivacy(privacyState)}${wordsOutcome}` };
 }
 
 function describeAutoApprove({ writes, edits, deletes }: AutoApprove): string {
   return `writes=${writes} edits=${edits} deletes=${deletes}`;
+}
+
+function describeAppAccess(access: AppAccess): string {
+  const allowed = Object.entries(access).flatMap(([name, isAllowed]) => (isAllowed ? [name] : []));
+  return allowed.length > 0 ? `allow ${allowed.join(', ')}` : 'ask for everything';
 }
 
 function describePrivacy({ local, cloud, none }: PrivacyState): string {

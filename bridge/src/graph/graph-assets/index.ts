@@ -2,11 +2,13 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { isAbsolute, join, relative } from 'node:path';
 import type { GNode } from '../graph-entities/index.ts';
 import type { ToolImage } from '../../tools/tool-contracts/index.ts';
+import { isUuid } from '../../../../core/src/shared/guards.ts';
 import { toBytes } from '../../../../core/src/shared/units.ts';
 import { MAX_GRAPH_NAME_CHARS } from '../../../../core/src/shared/text-limits.ts';
 import { imageTypeFromBytes } from '../../shared/image-signatures.ts';
 
 const MARKDOWN_IMAGE_LINK = /!\[[^\]]*\]\(\s*(?:<([^>]+)>|([^\s)]+))(?:\s+[^)]*)?\s*\)/g;
+const IMAGE_EXTENSION = /^(?:png|jpe?g|gif|webp)$/i;
 const URL_QUERY_OR_FRAGMENT = /[?#]/;
 const GRAPH_ASSET_PATH = /^(?:(?:\.\.\/)+|\.\/)?assets\/(.+)$/i;
 
@@ -51,7 +53,7 @@ export class GraphAssets {
     const images: ToolImage[] = [];
     let remainingBytes = MAX_ASSET_IMAGE_TOTAL_BYTES;
 
-    for (const assetPath of new Set(nodes.flatMap((node) => assetImagePaths(node.title)))) {
+    for (const assetPath of new Set(nodes.flatMap(imagePathsOf))) {
       if (images.length >= MAX_ASSET_IMAGES || remainingBytes <= 0) break;
 
       const image = await readImage(root, assetPath, remainingBytes);
@@ -65,6 +67,12 @@ export class GraphAssets {
 
     return images;
   }
+}
+
+/** A pasted image is a block of its own, and its file is named after the block. */
+function imagePathsOf({ title, uuid, assetType }: GNode): string[] {
+  const isImageBlock = uuid !== null && assetType !== undefined && IMAGE_EXTENSION.test(assetType) && isUuid(uuid);
+  return [...(isImageBlock ? [`${uuid.toLowerCase()}.${assetType}`] : []), ...assetImagePaths(title)];
 }
 
 /** Extract only ordinary Markdown image links that point at this graph's assets directory. */

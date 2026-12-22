@@ -6,8 +6,8 @@ import type { RunningTurn } from './types.ts';
 const RETRIEVAL_STEP = 'retrieval';
 
 export type FoundNotesDependencies = {
-  notes: Pick<NoteSources, 'render'> | undefined;
-  review: ContentReview | undefined;
+  notes?: Pick<NoteSources, 'render'> | undefined;
+  review?: ContentReview | undefined;
 };
 
 /**
@@ -27,11 +27,15 @@ export async function loadFoundNotes(
   const reviewed = await review.reviewText(context.text, {
     chatId: turn.chatId,
     turnId: turn.turnId,
+    recipient: turn.provider.id,
     what: 'notes found for your question',
     sourceUuids: context.sentUuidsBySource,
   });
   // Abort has already stopped the turn; no retrieved note goes anywhere.
-  return reviewed.aborted ? undefined : { ...context, text: reviewed.text };
+  if (reviewed.aborted) return undefined;
+
+  // A partial redaction can invalidate source labels. Never bind numbers to a shifted list.
+  return { ...context, text: reviewed.text, sources: reviewed.denied ? [] : context.sources };
 }
 
 async function renderNotes(
@@ -43,7 +47,12 @@ async function renderNotes(
   trace.start({ id: RETRIEVAL_STEP, kind: 'retrieval', operation: 'render_selected' });
 
   try {
-    const context = await notes.render(refs, provider.locality, signal);
+    const context = await notes.render(refs, {
+      locality: provider.locality,
+      signal,
+      searchScope: active.readLimits?.searchScope,
+      project: active.readLimits?.project,
+    });
     trace.end(RETRIEVAL_STEP, { counts: { sources: context.sources.length } });
     return context;
   } catch (error) {

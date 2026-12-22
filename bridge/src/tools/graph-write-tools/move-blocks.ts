@@ -88,8 +88,8 @@ async function prepareMoves(call: WriteCall): Promise<Prepared> {
       target: only ? `block on page "${only.sourcePage.title}"` : `${plans.length} blocks`,
       body: only ? { kind: 'diff', ...moveDiff(only) } : { kind: 'diffs', items: plans.map(moveDiff) },
       warnings: [],
-      alwaysAsk: true,
     },
+    asksInChats: true,
     targetUuids,
     apply: async (applyOptions) => ({ ...(await applyMoves(call, plans, applyOptions)), targetUuids }),
   };
@@ -101,7 +101,7 @@ export function moveBlocksTool(approvals: ApprovalFlow): ToolDef {
     kind: 'write',
     description:
       'Propose moving existing visible blocks. Each move gives a block uuid and exactly one destination: page or parent_uuid. ' +
-      'The bridge checks every moved descendant and refuses a destination that would loosen its privacy scope. The user always reviews the before/after card.',
+      'The bridge checks every moved descendant and refuses a destination that would loosen its privacy scope. The user may have to approve a before/after card.',
     inputSchema: INPUT_SCHEMA,
     label: ({ moves }) =>
       Array.isArray(moves) && moves.length > 1 ? `proposing ${moves.length} block moves` : 'proposing a block move',

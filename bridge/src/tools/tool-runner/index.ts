@@ -3,10 +3,12 @@ import { limitQuestion } from '../../chats/limit-question.ts';
 import { graphReadScope } from '../logseq-cli/retry.ts';
 import { BRIDGE_EVENT } from '../../../../core/src/contracts/bridge-events.ts';
 import { ToolRunner as SharedToolRunner } from '../../../../core/src/tools/tool-runner.ts';
+import { omitUndefined } from '../../../../core/src/shared/objects.ts';
 import { GraphError } from '../../graph/graph-reader/index.ts';
 import { log } from '../../observability/bridge-logger/index.ts';
 import { clientLabel } from '../../mcp/client-connections/index.ts';
-import type { ToolRunnerOptions } from './types.ts';
+import type { ReadLimits } from '../../chats/turn-runner/read-limits.ts';
+import type { ToolResult, ToolRunnerOptions } from './types.ts';
 
 export type { LocalTool, ToolCaller, ToolResult } from './types.ts';
 export { modeAllows } from '../../../../core/src/tools/tool-runner.ts';
@@ -17,13 +19,24 @@ export { modeAllows } from '../../../../core/src/tools/tool-runner.ts';
  */
 export class ToolRunner extends SharedToolRunner {
   readonly #approvalsForLimits: ToolRunnerOptions['approvals'];
-  readonly #budget: Budget | undefined;
+  readonly #readLimits: ReadLimitsOf | undefined;
   readonly #sink: ToolRunnerOptions['events'];
 
-  override async run(...args: Parameters<SharedToolRunner['run']>): ReturnType<SharedToolRunner['run']> {
-    const caller = args[2];
+  override async run(...args: RunArguments): Promise<ToolResult> {
+    const [tool, toolArguments, { chatId, turnId, mode }] = args;
+    const limits = this.#readLimits?.(chatId, turnId);
+    const caller = { ...args[2], ...(limits && pickDefined(limits)) };
+    const scopedArgs: RunArguments = [tool, toolArguments, caller];
+    // The chat's own agent runs in the same turn, and may read what Kraken read.
+    if (mode !== 'kraken' || !limits?.krakenReads) return this.#runScoped(scopedArgs, limits?.toolChars);
 
-    const chars = this.#budget?.(caller.chatId, caller.turnId);
+    return limits.krakenReads.run({ tool: tool.name, args: toolArguments }, () =>
+      this.#runScoped(scopedArgs, limits.toolChars),
+    );
+  }
+
+  async #runScoped(args: RunArguments, chars: number | undefined): Promise<ToolResult> {
+    const caller = args[2];
     const scoped = chars === undefined ? caller : { ...caller, toolChars: chars };
 
     const notice = (message: string, code: 'graph.timeout' | 'graph.retry'): void => {
@@ -46,7 +59,7 @@ export class ToolRunner extends SharedToolRunner {
       !result.isError &&
       'passages' in caller &&
       caller.passages instanceof NotePassages &&
-      ['get_page', 'get_backlinks', 'search_blocks', 'search_knowledge'].includes(args[0].name)
+      ['get_page', 'get_pages', 'get_backlinks', 'search_blocks', 'search_knowledge'].includes(args[0].name)
     ) {
       return { ...result, text: caller.passages.compact(result.text, '', false) };
     }
@@ -54,7 +67,7 @@ export class ToolRunner extends SharedToolRunner {
     return result;
   }
 
-  constructor(options: ToolRunnerOptions & { budget?: Budget }) {
+  constructor(options: ToolRunnerOptions & { readLimits?: ReadLimitsOf }) {
     super({
       ...options,
       clientLabel: options.clientLabel ?? clientLabel,
@@ -64,8 +77,18 @@ export class ToolRunner extends SharedToolRunner {
     });
     this.#sink = options.events;
     this.#approvalsForLimits = options.approvals;
-    this.#budget = options.budget;
+    this.#readLimits = options.readLimits;
   }
 }
 
-type Budget = (chatId: string, turnId: string) => number | undefined;
+/** An app's request has no turn here, so its own project stays as it is. */
+function pickDefined({
+  searchScope,
+  project,
+  homeProject,
+}: ReadLimits): Pick<ReadLimits, 'searchScope' | 'project' | 'homeProject'> {
+  return omitUndefined({ searchScope, project, homeProject });
+}
+
+type RunArguments = Parameters<SharedToolRunner['run']>;
+type ReadLimitsOf = (chatId: string, turnId: string) => ReadLimits | undefined;

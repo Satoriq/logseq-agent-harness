@@ -1,12 +1,22 @@
 import { log } from '../observability/bridge-logger/index.ts';
-import { measurements, workerSummary } from './logseq-cli/diagnostics.ts';
+import { listedServers, measurements, workerSummary } from './logseq-cli/diagnostics.ts';
+import { readRecord, readText } from '../../../core/src/shared/field-readers.ts';
 import { GraphError } from '../../../core/src/graph/graph-query.ts';
+import { readTools as sharedReadTools } from '../../../core/src/tools/graph-read-tools.ts';
+import { getPagesTool } from './get-pages-tool.ts';
+import type { PageBatchDeps } from './get-pages-tool.ts';
+import type { ToolDef } from './tool-contracts/index.ts';
 
 /** Compatibility exports while browser-safe graph read tools move into core. */
-export { readTools, tagSuffix, valueText } from '../../../core/src/tools/graph-read-tools.ts';
+export { tagSuffix, valueText } from '../../../core/src/tools/graph-read-tools.ts';
 export type { PropertyMode, ReadToolDeps } from '../../../core/src/tools/graph-read-contracts.ts';
 
 const DEFAULT_TTL_MS = 10_000;
+
+/** The reads of both engines, and the one that only pays off here: several pages in one read. */
+export function readTools(dependencies: PageBatchDeps): ToolDef[] {
+  return [...sharedReadTools(dependencies), getPagesTool(dependencies)];
+}
 
 // Desktop servers guide graph switching. Reads can also use an existing CLI worker
 // or start one for the selected database when the desktop worker is absent.
@@ -49,21 +59,26 @@ export class GraphGuard implements GraphGuardPort {
 
   async #servers(target: string) {
     const result = await this.#serverList().catch(() => null);
-    const data = (result?.json as { data?: { servers?: unknown } } | undefined)?.data?.servers;
-    const servers: { graph: string; 'owner-source'?: string }[] =
-      result?.ok && Array.isArray(data) ? data.filter((s) => typeof s?.graph === 'string' && s.graph.trim()) : [];
-    if (!servers.some((s) => s.graph === target)) {
+    const listed = result?.ok ? (listedServers(result.json) ?? []) : [];
+    const servers = listed.map(readRecord).flatMap((server) => {
+      const graph = readText(server.graph);
+      return graph?.trim() ? [{ graph, isDesktop: server['owner-source'] === 'electron' }] : [];
+    });
+
+    if (!servers.some((server) => server.graph === target)) {
       const details = result ? measurements(result) : 'server-list-exception';
       log.warn(`Graph discovery · selected worker absent · ${details} ${workerSummary(result?.json)}`);
     }
+
     return {
-      desktop: servers.filter((s) => s['owner-source'] === 'electron').map((s) => s.graph),
-      all: servers.map((s) => s.graph),
+      desktop: servers.filter((server) => server.isDesktop).map((server) => server.graph),
+      all: servers.map((server) => server.graph),
     };
   }
 
   async #requireKnown(graph: string, servers: string[]) {
     if (servers.includes(graph) || (await this.#registered?.(graph))) return;
+
     log.warn('Graph selection · graph-unavailable');
     throw new GraphError(
       'graph-unavailable',
@@ -90,6 +105,7 @@ export class GraphGuard implements GraphGuardPort {
     if (desktop.includes(this.#graph)) this.#pinned = false;
     else if (!this.#pinned && desktop[0]) this.#moveTo(desktop[0]);
     else await this.#requireKnown(this.#graph, all);
+
     this.#okUntil = Date.now() + this.ttlMs;
   }
 
@@ -99,6 +115,7 @@ export class GraphGuard implements GraphGuardPort {
       log.warn('Graph selection · bad-graph');
       throw new GraphError('bad-graph', 'invalid active graph');
     }
+
     const { desktop, all } = await this.#servers(graph);
     await this.#requireKnown(graph, all);
     this.#pinned = !desktop.includes(graph);

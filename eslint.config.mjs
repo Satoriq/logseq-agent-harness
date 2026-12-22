@@ -10,12 +10,19 @@ const GENERATED_PATHS = [
   'plugin/release/**',
   'plugin/test-results/**',
   'plugin/playwright-report/**',
+  'plugin/helper/**',
   'voice/.build/**',
   'voice/build/**',
 ];
 
 const TYPESCRIPT_FILES = ['**/*.{ts,cts,mts}'];
-const TYPE_AWARE_FILES = ['bridge/{bin,src,test}/**/*.ts', 'core/src/**/*.ts', 'plugin/src/**/*.ts'];
+const TYPE_AWARE_FILES = [
+  'bridge/{bin,src,test}/**/*.ts',
+  'core/src/**/*.ts',
+  'helper/src/**/*.ts',
+  'plugin/src/**/*.ts',
+  'plugin/evals/**/*.ts',
+];
 const TEST_FILES = ['bridge/test/**/*.ts', 'core/test/**/*.ts', 'plugin/test/**/*.ts'];
 
 const SIZE_RULES = {
@@ -227,6 +234,13 @@ export default defineConfig(
         { name: 'document', message: 'Inject a Document dependency instead.' },
         { name: 'window', message: 'Inject a Window dependency instead.' },
       ],
+      'no-restricted-syntax': ['error', ...RAW_LITERAL_RESTRICTIONS, ...RAW_DOM_RESTRICTIONS],
+    },
+  },
+  {
+    // The helper's window builds its pages with the plugin's DOM toolkit, as the panel does.
+    files: ['helper/src/renderer/**/*.ts'],
+    rules: {
       'no-restricted-syntax': ['error', ...RAW_LITERAL_RESTRICTIONS, ...RAW_DOM_RESTRICTIONS],
     },
   },

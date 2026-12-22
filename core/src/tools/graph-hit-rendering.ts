@@ -7,11 +7,12 @@ import {
   nodeIdTag,
   propertyLines,
   propertyNote,
-  renderReferenceText,
   shownProperties,
   statusNote,
   tagSuffix,
   textOf,
+  titleOf,
+  timestampLines,
 } from './graph-read-rendering.ts';
 import type { GraphReadCollector, GraphReadSession, RenderOptions } from './graph-read-rendering.ts';
 
@@ -40,7 +41,7 @@ export function visibleGraphItems(
 
     const chain = chainOf(node);
 
-    if (!collector.isVisible(node, chain)) {
+    if (!collector.canOpen(node, chain)) {
       collector.markHidden();
       continue;
     }
@@ -57,8 +58,8 @@ export function visibleGraphItems(
   return visibleNodes;
 }
 
-function pageNote(page: GNode | undefined): string {
-  return `  (page "${page?.title ?? '?'}")`;
+function pageNote(page: GNode | undefined, hiddenRefs: Map<number, Ref>): string {
+  return `  (page "${page ? titleOf(page, hiddenRefs) : '?'}")`;
 }
 
 export function renderGraphHitLines(
@@ -68,10 +69,10 @@ export function renderGraphHitLines(
 ): string[] {
   return items.flatMap(({ node, page }) => {
     const text = isPage(node)
-      ? `page "${node.title}"${tagSuffix(node, hiddenRefs)}`
-      : `${textOf(node, hiddenRefs)}${statusNote(node)}${pageNote(page)}`;
+      ? `page "${titleOf(node, hiddenRefs)}"${tagSuffix(node, hiddenRefs)}`
+      : `${textOf(node, hiddenRefs)}${statusNote(node)}${pageNote(page, hiddenRefs)}`;
     return [
-      `- ${text}${propertyNote(node, view)}${nodeIdTag(node, includeIds)}`,
+      `- ${text}${propertyNote(node, view, hiddenRefs)}${nodeIdTag(node, includeIds)}`,
       ...(view === 'values' ? propertyLines(node, '', hiddenRefs) : []),
     ];
   });
@@ -101,31 +102,21 @@ function visibleChildren(collector: GraphReadCollector, children: readonly GNode
       return false;
     }
 
-    collector.markSent(child);
     return true;
   });
 }
 
 /** "Page › Parent › Block", with hidden links redacted in every part. */
-function breadcrumbPath(node: GNode, hiddenRefs: Map<number, Ref>): string {
-  const chain = chainOf(node);
-  const page = chain.at(-1);
-  const ancestors = chain.slice(0, -1).reverse();
-  return [page, ...ancestors, node]
-    .filter((item): item is GNode => item !== undefined)
-    .map((item) =>
-      clipText(
-        renderReferenceText(item.title, item.refs, hiddenRefs).replace(WHITESPACE_RUN, ' ').trim(),
-        MAX_BREADCRUMB_PART_CHARS,
-      ),
-    )
+function breadcrumbPath(collector: GraphReadCollector, node: GNode, hiddenRefs: Map<number, Ref>): string {
+  return [...collector.pathInLimit(chainOf(node)).reverse(), node]
+    .map((item) => clipText(titleOf(item, hiddenRefs).replace(WHITESPACE_RUN, ' ').trim(), MAX_BREADCRUMB_PART_CHARS))
     .filter(Boolean)
     .join(' › ');
 }
 
 function childLines(
+  { collector, hiddenRefs }: { collector: GraphReadCollector; hiddenRefs: Map<number, Ref> },
   children: readonly GNode[],
-  hiddenRefs: Map<number, Ref>,
   { view, includeIds = true }: RenderOptions,
 ): string[] {
   const lines: string[] = [];
@@ -138,9 +129,10 @@ function childLines(
       return [...lines, MORE_CHILDREN_LINE];
     }
 
+    collector.markSent(child);
     childCharacters += childText.length;
     lines.push(
-      `  ↳ ${childText}${statusNote(child)}${propertyNote(child, view)}${nodeIdTag(child, includeIds)}`,
+      `  ↳ ${childText}${statusNote(child)}${propertyNote(child, view, hiddenRefs)}${nodeIdTag(child, includeIds)}`,
       ...(view === 'values' ? propertyLines(child, '  ', hiddenRefs) : []),
     );
   }
@@ -155,7 +147,7 @@ function childLines(
  */
 export async function renderSearchHitsWithChildren(
   { dependencies, collector }: GraphReadSession,
-  matches: { nodes: readonly GNode[]; childrenByParentId: ReadonlyMap<number, readonly GNode[]> },
+  matches: { showDates?: boolean; nodes: readonly GNode[]; childrenByParentId: ReadonlyMap<number, readonly GNode[]> },
   options: HitOptions,
 ): Promise<string[]> {
   const { view, includeIds = true } = options;
@@ -168,11 +160,12 @@ export async function renderSearchHitsWithChildren(
     ...hitsWithChildren.flatMap(({ children }) => children),
   ]);
   return hitsWithChildren.flatMap(({ node, children }) => {
-    const text = breadcrumbPath(node, hiddenRefs) || textOf(node, hiddenRefs);
+    const text = breadcrumbPath(collector, node, hiddenRefs) || textOf(node, hiddenRefs);
     return [
-      `- ${text}${statusNote(node)}${propertyNote(node, view)}${nodeIdTag(node, includeIds)}`,
+      `- ${text}${statusNote(node)}${propertyNote(node, view, hiddenRefs)}${nodeIdTag(node, includeIds)}`,
       ...(view === 'values' ? propertyLines(node, '', hiddenRefs) : []),
-      ...childLines(children, hiddenRefs, options),
+      ...(matches.showDates ? timestampLines(node, '') : []),
+      ...childLines({ collector, hiddenRefs }, children, options),
     ];
   });
 }
@@ -187,27 +180,27 @@ export function discoveryKind(node: GNode): 'tag' | 'property' | 'page' | 'block
   return 'node';
 }
 
-function discoveryPropertyNote(node: GNode): string {
-  const properties = shownProperties(node)
+function discoveryPropertyNote(node: GNode, hiddenRefs: Map<number, Ref>): string {
+  const properties = shownProperties(node, hiddenRefs)
     .map((property) => property.info.title)
     .join(', ');
   return properties ? `  (props: ${clipText(properties, MAX_DISCOVERY_PROPERTIES_CHARS)})` : '';
 }
 
 function discoveryText({ node, page }: GraphHit, hiddenRefs: Map<number, Ref>): string {
-  const properties = discoveryPropertyNote(node);
+  const properties = discoveryPropertyNote(node, hiddenRefs);
 
   switch (discoveryKind(node)) {
     case 'tag':
-      return `tag #${node.title}${tagSuffix(node, hiddenRefs)}${properties}`;
+      return `tag #${titleOf(node, hiddenRefs)}${tagSuffix(node, hiddenRefs)}${properties}`;
     case 'property':
-      return `property ${node.title}${properties}`;
+      return `property ${titleOf(node, hiddenRefs)}${properties}`;
     case 'page':
-      return `page "${node.title}"${tagSuffix(node, hiddenRefs)}${properties}`;
+      return `page "${titleOf(node, hiddenRefs)}"${tagSuffix(node, hiddenRefs)}${properties}`;
     case 'block':
-      return `block ${textOf(node, hiddenRefs)}${pageNote(page)}${properties}`;
+      return `block ${textOf(node, hiddenRefs)}${pageNote(page, hiddenRefs)}${properties}`;
     case 'node':
-      return `node ${node.title}`;
+      return `node ${titleOf(node, hiddenRefs)}`;
   }
 }
 

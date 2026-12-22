@@ -1,9 +1,12 @@
+import { DEFAULT_OPTIONS } from '../../../../core/src/contracts/chat-memory.ts';
+import type { MemoryOptions } from '../../../../core/src/contracts/chat-memory.ts';
+import { isRecord } from '../../../../core/src/shared/guards.ts';
 import { WORK_DEFAULTS, readWorkLimits } from '../../../../core/src/contracts/work-limits.ts';
+import { ASK_FOR_ALL } from '../../../../core/src/contracts/bridge-settings.ts';
 import type { WorkLimits } from '../../../../core/src/contracts/work-limits.ts';
-import { readFile } from 'node:fs/promises';
+import { copyFile, readFile } from 'node:fs/promises';
 import type { AutoApplyMode } from '../bridge-configuration/index.ts';
 import { writeFileAtomic } from '../bridge-configuration/index.ts';
-import { BannedWordError, cleanBannedWords } from '../../policy/banned-words/index.ts';
 import type { ClaudeSource } from '../../../../core/src/contracts/bridge-api.ts';
 import { isExtraSource } from '../../providers/installed-programs.ts';
 import { isCodexSource } from '../../providers/codex-locator/index.ts';
@@ -11,15 +14,39 @@ import { DEFAULT_MEMORY_WORDS, MEMORY_WORD_CHOICES } from '../../memory/memory-p
 import type { CodexSource } from '../../providers/codex-locator/index.ts';
 import type {
   AdvancedGraphTools,
+  AppAccess,
   AutoApprove,
   ModelChoice,
   SandboxChoice,
   SettingsOptions,
   StoredSettings,
 } from './types.ts';
-import { HOURS_PER_DAY, MINUTES_PER_HOUR } from '../../../../core/src/shared/units.ts';
+import {
+  cleanAdvancedGraphTools,
+  cleanApiTimeoutMinutes,
+  cleanAppAccess,
+  cleanAutoApprove,
+  cleanBannedWordsSetting,
+  cleanSandbox,
+  DEFAULT_API_TIMEOUT_MINUTES,
+  joinedGraphBannedWords,
+  NO_SANDBOX,
+  parseMemoryOptions,
+  SettingsError,
+} from './setting-values.ts';
 
 export type { AdvancedGraphTools, AutoApprove, ModelChoice, SandboxChoice } from './types.ts';
+export {
+  cleanAdvancedGraphTools,
+  cleanApiTimeoutMinutes,
+  cleanAutoApprove,
+  cleanBannedWordsSetting,
+  cleanSandbox,
+  DEFAULT_API_TIMEOUT_MINUTES,
+  MAX_API_TIMEOUT_MINUTES,
+  MIN_API_TIMEOUT_MINUTES,
+  SettingsError,
+} from './setting-values.ts';
 
 /**
  * Settings you change in the panel. They live in the bridge because the bridge enforces them,
@@ -31,99 +58,12 @@ export type { AdvancedGraphTools, AutoApprove, ModelChoice, SandboxChoice } from
  */
 
 export const DEFAULT_ADVANCED_GRAPH_TOOLS: AdvancedGraphTools = { enabled: false, localOnly: false };
-/** API-key turns get a safety deadline; CLI and local-model turns do not. */
-export const DEFAULT_API_TIMEOUT_MINUTES = 60;
-export const MIN_API_TIMEOUT_MINUTES = 1;
-export const MAX_API_TIMEOUT_MINUTES = HOURS_PER_DAY * MINUTES_PER_HOUR;
-
-const NO_SANDBOX: SandboxChoice = {
-  enabled: false,
-  failIfUnavailable: false,
-  allowUnsandboxedCommands: false,
-  autoAllowBashIfSandboxed: false,
-};
-
-export class SettingsError extends Error {}
-
-export function cleanAutoApprove(raw: unknown): AutoApprove {
-  const autoApprove = raw as Partial<AutoApprove> | null;
-
-  if (
-    autoApprove === null ||
-    typeof autoApprove !== 'object' ||
-    typeof autoApprove.writes !== 'boolean' ||
-    typeof autoApprove.edits !== 'boolean' ||
-    typeof autoApprove.deletes !== 'boolean'
-  ) {
-    throw new SettingsError('"autoApprove" needs writes, edits and deletes, each true or false');
-  }
-
-  return { writes: autoApprove.writes, edits: autoApprove.edits, deletes: autoApprove.deletes };
-}
-
-export function cleanAdvancedGraphTools(raw: unknown): AdvancedGraphTools {
-  const settings = raw as Partial<AdvancedGraphTools> | null;
-
-  if (
-    settings === null ||
-    typeof settings !== 'object' ||
-    typeof settings.enabled !== 'boolean' ||
-    (settings.localOnly !== undefined && typeof settings.localOnly !== 'boolean')
-  ) {
-    throw new SettingsError('"advancedGraphTools" needs enabled and optional localOnly, each true or false');
-  }
-
-  // Versions before the local-only switch saved no field, so preserve their chosen scope. Their
-  // old per-graph `banWords` now live in the global list (see bannedWords()).
-  return { enabled: settings.enabled, localOnly: settings.localOnly === true };
-}
-
-export function cleanBannedWordsSetting(raw: unknown): string[] {
-  try {
-    return cleanBannedWords(raw);
-  } catch (error) {
-    if (error instanceof BannedWordError) throw new SettingsError(error.message);
-
-    throw error;
-  }
-}
-
-export function cleanSandbox(raw: unknown): SandboxChoice {
-  const sandboxChoice = raw as Partial<SandboxChoice> | null;
-
-  if (
-    sandboxChoice === null ||
-    typeof sandboxChoice !== 'object' ||
-    (Object.keys(NO_SANDBOX) as (keyof SandboxChoice)[]).some(
-      (settingName) => typeof sandboxChoice[settingName] !== 'boolean',
-    )
-  ) {
-    throw new SettingsError(
-      '"sandbox" needs enabled, failIfUnavailable, allowUnsandboxedCommands and autoAllowBashIfSandboxed, each true or false',
-    );
-  }
-
-  return {
-    enabled: sandboxChoice.enabled as boolean,
-    failIfUnavailable: sandboxChoice.failIfUnavailable as boolean,
-    allowUnsandboxedCommands: sandboxChoice.allowUnsandboxedCommands as boolean,
-    autoAllowBashIfSandboxed: sandboxChoice.autoAllowBashIfSandboxed as boolean,
-  };
-}
-
-export function cleanApiTimeoutMinutes(raw: unknown): number {
-  if (
-    !Number.isInteger(raw) ||
-    (raw as number) < MIN_API_TIMEOUT_MINUTES ||
-    (raw as number) > MAX_API_TIMEOUT_MINUTES
-  ) {
-    throw new SettingsError(
-      `"apiTimeoutMinutes" must be a whole number from ${MIN_API_TIMEOUT_MINUTES} to ${MAX_API_TIMEOUT_MINUTES}`,
-    );
-  }
-
-  return raw as number;
-}
+/** Shown instead of an answer: without the list, nothing can say which text must stay out. */
+const DAMAGED_BANNED_WORDS =
+  "Your banned words can't be read because settings.json is damaged, so nothing was sent. Restore a valid settings.json before retrying.";
+/** Added to the name of a damaged settings file before a new one replaces it. */
+const DAMAGED_FILE_SUFFIX = '.damaged';
+const MEMORY_SAVING_OFF: MemoryOptions = { ...DEFAULT_OPTIONS, cloud: false, local: false };
 
 /** What the boxes show for a graph you never saved them for. */
 export function autoApproveFrom(mode: AutoApplyMode): AutoApprove {
@@ -132,30 +72,12 @@ export function autoApproveFrom(mode: AutoApplyMode): AutoApprove {
 
 const NOTHING_AUTO: AutoApprove = { writes: false, edits: false, deletes: false };
 
-function textItems(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
-}
-
-/** The per-graph lists kept before the list became global, joined without repeating a word. */
-function joinedGraphBannedWords(toolsByGraph: unknown): string[] {
-  if (toolsByGraph === null || typeof toolsByGraph !== 'object') return [];
-
-  const wordsByKey = new Map<string, string>();
-
-  for (const entry of Object.values(toolsByGraph as Record<string, unknown>)) {
-    for (const word of textItems((entry as { banWords?: unknown } | null)?.banWords).map((item) => item.trim())) {
-      const key = word.toLocaleLowerCase();
-      if (word !== '' && !wordsByKey.has(key)) wordsByKey.set(key, word);
-    }
-  }
-
-  return [...wordsByKey.values()];
-}
-
 export class Settings {
   graph: string | null;
   #file: string;
   #fallback: (graph: string | null) => AutoApprove;
+  /** What the file said when it could last be read. A file damaged later must not undo your choices. */
+  #lastGood: StoredSettings | null = null;
   /** One settings file belongs to this instance: serialize updates so their read/merge/write cycle is whole. */
   #writes: Promise<void> = Promise.resolve();
 
@@ -165,13 +87,24 @@ export class Settings {
     this.#fallback = options.fallback;
   }
 
-  async #read(): Promise<StoredSettings> {
+  /** The saved settings, or null when the file is there but can't be read. A missing file is a new setup. */
+  async #readFile(): Promise<StoredSettings | null> {
     try {
       const parsed = JSON.parse(await readFile(this.#file, 'utf8')) as unknown;
-      return parsed !== null && typeof parsed === 'object' ? parsed : {};
-    } catch {
-      return {};
+      return isRecord(parsed) ? parsed : null;
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === 'ENOENT' ? {} : null;
     }
+  }
+
+  /** As `#readFile`, but a file damaged while the Bridge runs keeps its last readable contents. */
+  async #readIntact(): Promise<StoredSettings | null> {
+    this.#lastGood = (await this.#readFile()) ?? this.#lastGood;
+    return this.#lastGood;
+  }
+
+  async #read(): Promise<StoredSettings> {
+    return (await this.#readIntact()) ?? {};
   }
 
   async #readAutoApprove(): Promise<Record<string, unknown>> {
@@ -180,7 +113,15 @@ export class Settings {
   }
 
   async #write(patch: StoredSettings): Promise<void> {
-    await writeFileAtomic(this.#file, `${JSON.stringify({ ...(await this.#read()), ...patch }, null, 2)}\n`);
+    // Keep a damaged file for repair by hand. Saving chats stays off until it is chosen again.
+    if ((await this.#readFile()) === null) await copyFile(this.#file, `${this.#file}${DAMAGED_FILE_SUFFIX}`);
+
+    const current = await this.#readIntact();
+    if (!current) throw new SettingsError(DAMAGED_BANNED_WORDS);
+
+    const updated = { ...current, ...patch };
+    await writeFileAtomic(this.#file, `${JSON.stringify(updated, null, 2)}\n`);
+    this.#lastGood = updated;
   }
 
   #enqueueWrite<T>(work: () => Promise<T>): Promise<T> {
@@ -241,28 +182,51 @@ export class Settings {
       const stored = await this.#read();
       const all = stored.advancedGraphTools as Record<string, unknown> | undefined;
       // This entry drops its old per-graph words, so keep them in the global list first.
-      const migrated = stored.bannedWords === undefined ? { bannedWords: await this.bannedWords() } : {};
+      const migrated = stored.bannedWords === undefined ? { bannedWords: joinedGraphBannedWords(all) } : {};
       await this.#write({ ...migrated, advancedGraphTools: { ...all, [this.graph]: value } });
       return value;
     });
   }
 
   /**
-   * The global banned-words list: checked in everything any model is given, in every graph.
+   * The banned words of the open graph: checked in the notes, memory and attachments any model is given.
+   * The panel keeps a list per graph; the older global list covers a graph it hasn't sent.
    * Before it was global, each graph kept its own list for the advanced raw tools; until you save
    * this list once, those older lists are joined, so no word you banned is dropped.
+   * Throws when the list is there but can't be read: an empty list would let everything through.
    */
   async bannedWords(): Promise<string[]> {
-    const stored = await this.#read();
-    if (stored.bannedWords === undefined) return joinedGraphBannedWords(stored.advancedGraphTools);
+    const stored = await this.#readIntact();
+    if (stored === null) throw new SettingsError(DAMAGED_BANNED_WORDS);
 
-    return textItems(stored.bannedWords);
+    const byGraph = this.#graphBannedWords(stored);
+    const name = this.graph ?? '';
+    const words = Object.hasOwn(byGraph, name) ? byGraph[name] : stored.bannedWords;
+    if (words === undefined) return joinedGraphBannedWords(stored.advancedGraphTools);
+    if (!Array.isArray(words)) throw new SettingsError(DAMAGED_BANNED_WORDS);
+
+    return cleanBannedWordsSetting(words);
   }
 
-  async setBannedWords(raw: unknown): Promise<string[]> {
+  #graphBannedWords(stored: StoredSettings): Record<string, unknown> {
+    const { graphBannedWords } = stored;
+    if (graphBannedWords === undefined) return {};
+    if (!isRecord(graphBannedWords)) throw new SettingsError(DAMAGED_BANNED_WORDS);
+
+    return graphBannedWords;
+  }
+
+  /** With a graph, that graph's list. Without one, the list for every graph, the open one included. */
+  async setBannedWords(raw: unknown, graph?: string): Promise<string[]> {
     const value = cleanBannedWordsSetting(raw);
     return this.#enqueueWrite(async () => {
-      await this.#write({ bannedWords: value });
+      const graphBannedWords = { ...this.#graphBannedWords(await this.#read()) };
+
+      if (graph === undefined) {
+        delete graphBannedWords[this.graph ?? ''];
+        await this.#write({ bannedWords: value, graphBannedWords });
+      } else await this.#write({ graphBannedWords: { ...graphBannedWords, [graph]: value } });
+
       return value;
     });
   }
@@ -363,6 +327,23 @@ export class Settings {
     });
   }
 
+  /** What connected apps may change without a card. A missing or damaged value means a card for everything. */
+  async appAccess(): Promise<AppAccess> {
+    try {
+      return cleanAppAccess((await this.#read()).appAccess);
+    } catch {
+      return ASK_FOR_ALL;
+    }
+  }
+
+  async setAppAccess(raw: unknown): Promise<AppAccess> {
+    const appAccess = cleanAppAccess(raw);
+    return this.#enqueueWrite(async () => {
+      await this.#write({ appAccess });
+      return appAccess;
+    });
+  }
+
   /** Off unless you turn it on, and a damaged value counts as off. */
   async sandbox(): Promise<SandboxChoice> {
     try {
@@ -407,6 +388,22 @@ export class Settings {
     });
   }
 
+  /** Whether ended chats are saved in "AI chats memory". A damaged file may have said no, so it means no. */
+  async chatMemory() {
+    const stored = await this.#readIntact();
+    if (stored === null) return MEMORY_SAVING_OFF;
+
+    const value = stored.chatMemory;
+    return value === undefined ? DEFAULT_OPTIONS : parseMemoryOptions(value);
+  }
+  async setChatMemory(value: unknown) {
+    const chatMemory = parseMemoryOptions(value);
+    return this.#enqueueWrite(async () => {
+      await this.#write({ chatMemory });
+      return chatMemory;
+    });
+  }
+
   /** How many words of the AI Memory page go with each message; 0 sends none. */
   async memoryWords(): Promise<number> {
     const stored = (await this.#read()).memoryWords;
@@ -426,12 +423,9 @@ export class Settings {
 
   /** Whether a memory from what you typed is saved without a card (memory-saving). On unless you turn it off. */
   async memoryAuto(): Promise<boolean> {
-    try {
-      return (await this.#read()).memoryAuto !== false;
-    } catch {
-      // A damaged file may have said "always ask".
-      return false;
-    }
+    const stored = await this.#readIntact();
+    // A damaged file may have said "always ask".
+    return stored !== null && stored.memoryAuto !== false;
   }
 
   async setMemoryAuto(on: unknown): Promise<boolean> {
@@ -449,8 +443,10 @@ export class Settings {
   }
 
   async setClaudeSource(raw: unknown): Promise<ClaudeSource> {
-    if (raw !== 'desktop' && raw !== 'cli' && !isExtraSource(raw))
+    if (raw !== 'desktop' && raw !== 'cli' && !isExtraSource(raw)) {
       throw new SettingsError('Choose Claude Desktop or standalone CLI');
+    }
+
     return this.#enqueueWrite(async () => {
       await this.#write({ claudeSource: raw });
       return raw;

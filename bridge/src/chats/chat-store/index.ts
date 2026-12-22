@@ -1,3 +1,4 @@
+import { ChatLocks } from '../chat-locks.ts';
 import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { randomUUID } from 'node:crypto';
@@ -5,8 +6,19 @@ import { appendFile, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeFileAtomic } from '../../configuration/bridge-configuration/index.ts';
 import type { BridgeEvent } from '../chat-event-log/index.ts';
+import { branchTitle, messagesThroughReply } from '../../../../core/src/contracts/chat-branch.ts';
 import { isRecord, isLowercaseUuid } from '../../../../core/src/shared/guards.ts';
-import type { ChatMeta, ChatViewer, ImageAttachment, PdfAttachment, MessageAudience, StoredMessage } from './types.ts';
+import { omitUndefined } from '../../../../core/src/shared/objects.ts';
+import type {
+  ChatMeta,
+  ChatShare,
+  ChatViewer,
+  FileAttachment,
+  ImageAttachment,
+  PdfAttachment,
+  MessageAudience,
+  StoredMessage,
+} from './types.ts';
 
 const METADATA_FILE_NAME = /^(.+)\.meta\.json$/;
 
@@ -69,6 +81,19 @@ export function audienceLookup(messages: StoredMessage[]): (message: StoredMessa
   };
 }
 
+/**
+ * Your share answers, for a chat that has only the first `messageCount` messages. A "no" must stay
+ * a "no" there, and a "yes" must not cover what is written later.
+ */
+function sharesWithin(shares: Record<string, ChatShare>, messageCount: number): Record<string, ChatShare> {
+  return Object.fromEntries(
+    Object.entries(shares).map(([providerId, { asked, upTo }]) => [
+      providerId,
+      { asked: Math.min(asked, messageCount), upTo: Math.min(upTo, messageCount) },
+    ]),
+  );
+}
+
 export const MAX_CHAT_INSTRUCTIONS = 4000;
 
 export function isChatId(id: string): boolean {
@@ -99,6 +124,8 @@ function isStoredEvent(event: Partial<Record<keyof BridgeEvent, unknown>>): bool
 
 export class ChatStore {
   readonly dir: string;
+  // A queued message or title edit must never overwrite a concurrent session update.
+  readonly #metadataWrites = new ChatLocks();
   #metaCache = new Map<string, ChatMeta>();
   /** Serializes append-only activity writes, so reopening cannot see half an event. */
   #activityWrites = new Map<string, Promise<void>>();
@@ -141,19 +168,44 @@ export class ChatStore {
     return meta;
   }
 
+  /**
+   * A new chat with the messages up to one reply, each still labeled with who it was for. Null when
+   * the chat has no such reply. Provider sessions, the queue, activity receipts, the saved page and
+   * the blocks the AI made stay with the original.
+   */
+  async branch(source: ChatMeta, replyId: string): Promise<{ chat: ChatMeta; messageCount: number } | null> {
+    const messages = messagesThroughReply(await this.messages(source.id), replyId);
+    if (!messages) return null;
+
+    const id = randomUUID();
+    const { provider, model, effort, options, project, shares } = source;
+    const lines = messages.map((message) => `${JSON.stringify({ ...message, id: randomUUID() })}\n`);
+    // Before the metadata: a chat is listed as soon as that exists.
+    await writeFileAtomic(this.#messagesPath(id), lines.join(''));
+    await this.create(branchTitle(source.title), id);
+    const chat = await this.update(id, {
+      ...omitUndefined({ provider, model, effort, options, project }),
+      ...(shares ? { shares: sharesWithin(shares, messages.length) } : {}),
+    });
+    return { chat, messageCount: messages.length };
+  }
+
   /** A chat with a fixed id, created the first time. */
   async ensure(id: string, title: string): Promise<ChatMeta> {
     return (await this.get(id)) ?? this.create(title, id);
   }
 
   async get(id: string): Promise<ChatMeta | null> {
-    if (!isChatId(id)) return null;
+    if (!isChatId(id) || this.#activityDeleting.has(id)) return null;
 
     const cached = this.#metaCache.get(id);
     if (cached) return cached;
 
     try {
       const meta = JSON.parse(await readFile(this.#metaPath(id), 'utf8')) as ChatMeta;
+      // A background memory scan can overlap deletion while the metadata file is still present.
+      if (this.#activityDeleting.has(id)) return null;
+
       this.#metaCache.set(id, meta);
       return meta;
     } catch (error) {
@@ -193,7 +245,11 @@ export class ChatStore {
     ]);
   }
 
-  async update(id: string, patch: Partial<Omit<ChatMeta, 'id' | 'createdAt'>>): Promise<ChatMeta> {
+  update(id: string, patch: Partial<Omit<ChatMeta, 'id' | 'createdAt'>>): Promise<ChatMeta> {
+    return this.#metadataWrites.run(id, () => this.#update(id, patch));
+  }
+
+  async #update(id: string, patch: Partial<Omit<ChatMeta, 'id' | 'createdAt'>>): Promise<ChatMeta> {
     const meta = await this.get(id);
     if (!meta) throw new Error('chat not found');
 
@@ -304,6 +360,11 @@ export function messageMedia(message: StoredMessage): (ImageAttachment | PdfAtta
 /** Images from a message, in their original order. Only user messages can contain them. */
 export function messageImages(message: StoredMessage): ImageAttachment[] {
   return message.parts.filter((part): part is ImageAttachment => part.type === 'image');
+}
+
+/** Text files and PDFs from a message, in their original order. */
+export function messageFiles(message: StoredMessage): (FileAttachment | PdfAttachment)[] {
+  return message.parts.filter((part) => part.type === 'file' || part.type === 'pdf');
 }
 
 /** Stream journals so a long chat need not fit into a single JavaScript string. */
