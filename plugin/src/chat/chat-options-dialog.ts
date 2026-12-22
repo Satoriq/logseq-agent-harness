@@ -1,18 +1,14 @@
 import { createButton } from '../shared/dom/buttons.ts';
-import { classNames } from '../shared/dom/class-names.ts';
 import { setChildren, createElement, DOM_ATTRIBUTE } from '../shared/dom/element.ts';
 import { ModalDialog } from '../shared/modal-dialog/index.ts';
-import { closeMenu, picker } from '../shared/popup-menu/index';
+import { closeMenu } from '../shared/popup-menu/index';
 import type { MenuRow } from '../shared/popup-menu/index';
-import { CHAT_APPROVAL_RULES, effectiveAuto, toggleChatAuto } from '../settings/approval-preferences';
+import { CHAT_APPROVAL_RULES } from '../settings/approval-preferences-constants.ts';
+import { effectiveAuto, toggleChatAuto } from '../settings/approval-preferences';
 import type { AutoApprove, ChatOptions, ModelInfo } from '../contracts/plugin-contracts';
-import {
-  CHAT_OPTIONS_CLASS,
-  CHAT_OPTIONS_COMPACT,
-  CHAT_OPTIONS_LIMIT,
-  CHAT_OPTIONS_ROLE,
-  CHAT_OPTIONS_TEXT,
-} from './chat-options-dialog-constants.ts';
+import { CHAT_OPTIONS_CLASS, CHAT_OPTIONS_LIMIT, CHAT_OPTIONS_TEXT } from './chat-options-dialog-constants.ts';
+import { settingsChoice, settingsToggle } from './settings-field.ts';
+import type { ChoiceOptions } from './settings-field.ts';
 
 export type ChatConfigOptions = {
   doc: Document;
@@ -26,8 +22,6 @@ export type ChatConfigOptions = {
   makeDefault: (chatOptions: ChatOptions) => void;
 };
 
-type FieldOptions = { label: string; hint: string; control: HTMLElement };
-type ChoiceFieldOptions = Omit<FieldOptions, 'control'> & { shown: string; value: string; rows: () => MenuRow[] };
 type ToggleFieldOptions = { label: string; hint: string; enabled: boolean; onToggle: () => void };
 
 /** The settings of one chat. It edits a copy, so closing it must not mutate the tab's nested auto object. */
@@ -64,7 +58,6 @@ class ChatOptionsDialog {
   #claudeFields(): HTMLElement[] {
     return [
       this.#backupModelField(),
-      this.#compactField(),
       createElement(this.#document, 'div', {
         className: CHAT_OPTIONS_CLASS.hint,
         text: CHAT_OPTIONS_TEXT.toolsNotice,
@@ -72,47 +65,21 @@ class ChatOptionsDialog {
     ];
   }
 
-  #createField({ label, hint, control }: FieldOptions): HTMLElement {
-    const doc = this.#document;
-    const text = createElement(doc, 'div', {
-      className: CHAT_OPTIONS_CLASS.fieldText,
-      children: [
-        createElement(doc, 'div', { className: CHAT_OPTIONS_CLASS.settingTitle, text: label }),
-        hint ? createElement(doc, 'div', { className: CHAT_OPTIONS_CLASS.hint, text: hint }) : null,
-      ],
-    });
-    return createElement(doc, 'div', { className: CHAT_OPTIONS_CLASS.field, children: [text, control] });
-  }
-
-  #createChoiceField({ label, hint, shown, value, rows }: ChoiceFieldOptions): HTMLElement {
-    const pickerControl = picker(this.#document, { className: CHAT_OPTIONS_CLASS.fieldPicker, title: label, rows });
-    pickerControl.set(shown, value);
-    return this.#createField({ label, hint, control: pickerControl.root });
+  #createChoiceField(choice: ChoiceOptions): HTMLElement {
+    return settingsChoice(this.#document, choice);
   }
 
   #createToggle({ label, hint, enabled, onToggle }: ToggleFieldOptions): HTMLElement {
-    const knob = createElement(this.#document, 'span', {
-      className: classNames(CHAT_OPTIONS_CLASS.switch, { [CHAT_OPTIONS_CLASS.switchOn]: enabled }),
-    });
-    const button = createElement(this.#document, 'button', {
-      className: CHAT_OPTIONS_CLASS.switchButton,
-      title: label,
-      attributes: {
-        [DOM_ATTRIBUTE.type]: 'button',
-        [DOM_ATTRIBUTE.role]: CHAT_OPTIONS_ROLE.switch,
-        [DOM_ATTRIBUTE.ariaChecked]: String(enabled),
-      },
-      children: [knob],
-    });
-    button.addEventListener(
-      'click',
-      () => {
+    return settingsToggle(this.#document, {
+      label,
+      hint,
+      isOn: enabled,
+      signal: this.#modal.lifecycleSignal,
+      onToggle: () => {
         onToggle();
         this.#render();
       },
-      { signal: this.#modal.lifecycleSignal },
-    );
-    return this.#createField({ label, hint, control: button });
+    });
   }
 
   /** Always show the effective rules. Editing a switch creates a chat-specific override. */
@@ -181,30 +148,6 @@ class ChatOptionsDialog {
     });
   }
 
-  #compactField(): HTMLElement {
-    const current = this.#draft.compact ?? '';
-    const shownOption = CHAT_OPTIONS_COMPACT.find((option) => option.value === current) ?? CHAT_OPTIONS_COMPACT[0];
-    return this.#createChoiceField({
-      label: CHAT_OPTIONS_TEXT.compactAt,
-      hint: CHAT_OPTIONS_TEXT.compactAtHint,
-      shown: shownOption.label,
-      value: current,
-      rows: () =>
-        CHAT_OPTIONS_COMPACT.map(({ label, value }): MenuRow => ({
-          kind: 'item',
-          label,
-          value,
-          on: value === current,
-          pick: () => {
-            if (value === '') delete this.#draft.compact;
-            else this.#draft.compact = value;
-
-            this.#render();
-          },
-        })),
-    });
-  }
-
   #actionButtons(): HTMLButtonElement[] {
     const { claude, apply, makeDefault } = this.#options;
 
@@ -270,6 +213,7 @@ export function openChatInstructions({
         const instructions = input.value.trim();
         if (instructions) options.instructions = instructions;
         else delete options.instructions;
+
         apply(options);
         modal.close();
       },

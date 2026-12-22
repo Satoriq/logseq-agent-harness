@@ -12,7 +12,7 @@ const TEXT_NAME = /\.(?:txt|md|markdown)$/i;
 
 export class AttachmentError extends Error {}
 
-function friendlyName(file: File, fallback?: string): string {
+export function friendlyName(file: File, fallback?: string): string {
   const name = ([file.name, fallback].find(Boolean) ?? 'attachment')
     .trim()
     .replace(UNSAFE_FILE_NAME_CHARACTERS, '_')
@@ -22,7 +22,7 @@ function friendlyName(file: File, fallback?: string): string {
   return name;
 }
 
-function dataUrl(file: File): Promise<string> {
+export function dataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new AttachmentError(`Could not read ${friendlyName(file)}.`));

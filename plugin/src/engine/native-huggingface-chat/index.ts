@@ -23,32 +23,26 @@ import type {
   PluginOllamaToolRoundRequest,
 } from '../ollama/types.ts';
 import { GenerationLog, nativeDebug } from './generation-log.ts';
-import { RETRIEVED_NOTES_LABEL } from './native-huggingface-chat-constants.ts';
 import type { NativeChatModel } from '../gpu/native-chat-models-constants.ts';
 import { asNativeMessages, selectedNativeTools } from './native-messages.ts';
-import { CONTEXT_HEADER, PromptTrimmer } from './prompt-trimmer.ts';
+import { PromptTrimmer } from './prompt-trimmer.ts';
+import { needsRag, ragPassages } from './rag-passages.ts';
+import type { NativeRagContext } from './rag-passages.ts';
+import { ReplyStream } from './reply-stream.ts';
 
 import { nativePromptView } from './prompt-view.ts';
+
+export type { NativeRagContext } from './rag-passages.ts';
+
 const GPU_FAILURE =
   /\b(?:webgpu|gpubuffer|buffer mapping|mapasync|failed to allocate memory|failed to call ortrun)\b/iu;
-
-const GREETING_ONLY = /^(?:say\s+)?(?:hello|hi|hey)(?:\s+(?:there|everyone|all))?[.!?]*$/iu;
-
-const LEADING_WHITESPACE = /^\s+/u;
-
-export type NativeRagContext = {
-  text: string;
-  sources: readonly { uuid: string; label: string }[];
-  /** The same context as separate passages, most relevant first, so the least relevant can be trimmed. */
-  passages?: readonly PluginOllamaContextPassage[];
-};
 
 export type NativeHuggingFaceChatOptions = {
   worker: () => GpuWorkerClient;
   /** Recreates a worker after WebGPU reports a device/buffer failure. */
   resetWorker?: () => void;
   /** RAG is optional during the first empty-index chat, but never delegates elsewhere. */
-  retrieve?: (query: string) => Promise<NativeRagContext>;
+  retrieve?: (query: string, project?: string) => Promise<NativeRagContext>;
 };
 
 export type NativeHuggingFaceChatStatus = 'not-prepared' | 'preparing' | 'ready';
@@ -81,52 +75,6 @@ async function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T
     signal.addEventListener('abort', abort, { once: true });
     void promise.finally(() => signal.removeEventListener('abort', abort)).then(resolve, reject);
   });
-}
-
-/** A greeting should validate chat without allocating the separate RAG model. */
-function needsRag(text: string): boolean {
-  return !GREETING_ONLY.test(text.trim());
-}
-
-function ragPassages(context: NativeRagContext): PluginOllamaContextPassage[] {
-  if (context.passages && context.passages.length > 0) {
-    return context.passages.map((passage) => ({ label: passage.label, text: passage.text }));
-  }
-
-  const text = context.text.trim();
-  return text === ''
-    ? []
-    : [
-        {
-          label: RETRIEVED_NOTES_LABEL,
-          text: text.startsWith(CONTEXT_HEADER) ? text.slice(CONTEXT_HEADER.length).trim() : text,
-        },
-      ];
-}
-
-/** Passes a turn's visible reply text to its listener; rounds are separated by a blank line. */
-class ReplyStream {
-  readonly #listener: (text: string) => void;
-  #hasText = false;
-
-  constructor(listener: (text: string) => void) {
-    this.#listener = listener;
-  }
-
-  /** The text sink of one round; it drops the blanks a model starts with. */
-  round(): (text: string) => void {
-    let started = false;
-
-    return (text) => {
-      const delta = started ? text : text.replace(LEADING_WHITESPACE, '');
-      if (delta === '') return;
-
-      const separator = !started && this.#hasText ? '\n\n' : '';
-      started = true;
-      this.#hasText = true;
-      this.#listener(separator + delta);
-    };
-  }
 }
 
 function latestQuestion(messages: readonly NativeChatMessage[]): string {
@@ -366,7 +314,7 @@ export class NativeHuggingFaceChat {
   /** The given passages plus what note search finds for this question. */
   async #passagesFor(
     question: string,
-    request: Pick<PluginOllamaChatRequest, 'signal' | 'passages'>,
+    request: Pick<PluginOllamaChatRequest, 'signal' | 'passages' | 'project'>,
   ): Promise<PluginOllamaContextPassage[]> {
     const given = [...(request.passages ?? [])];
 
@@ -379,7 +327,7 @@ export class NativeHuggingFaceChat {
     if (prior?.question === question) return [...given, ...prior.passages];
 
     nativeDebug('rag:start', { queryChars: question.length });
-    const context = await abortable(this.#options.retrieve(question), request.signal);
+    const context = await abortable(this.#options.retrieve(question, request.project), request.signal);
     nativeDebug('rag:complete', { contextChars: context.text.length, sources: context.sources.length });
     const passages = ragPassages(context);
     this.#retrieval.set(request.signal, { question, passages });
@@ -431,7 +379,7 @@ export class NativeHuggingFaceChat {
   }
 
   async #generate(
-    request: Pick<PluginOllamaChatRequest, 'model' | 'signal' | 'passages'>,
+    request: Pick<PluginOllamaChatRequest, 'model' | 'signal' | 'passages' | 'project'>,
     messages: readonly PluginOllamaToolRoundRequest['messages'][number][],
     tools?: readonly PluginOllamaToolRoundRequest['tools'][number][],
   ): Promise<GeneratedReply> {

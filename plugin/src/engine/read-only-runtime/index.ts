@@ -118,6 +118,7 @@ export function createPluginEngineReadOnlyRuntime(
     ollama,
     tools: toolRunner,
     allowWrites: (options.writeTools ?? []).length > 0,
+    ...omitUndefined({ projectAccess: options.projectAccess }),
     ...preflight,
   });
   const turnRunner = new PluginEngineTurnRunner({

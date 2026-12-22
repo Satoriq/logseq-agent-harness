@@ -21,5 +21,9 @@ export const TURN_FAILURE = {
   stopped: 'The local Plugin engine request was stopped.',
   outOfMemory: 'WebGPU ran out of memory. The local worker was reset; retry the request now.',
   tooLarge: 'This request is too large for the browser GPU. Start a new chat or ask a narrower question.',
+  skillTooLong:
+    'The skill does not fit into this browser-local model with your message. Make the skill shorter, or choose a Bridge model.',
+  projectTooLong:
+    "The project's instructions do not fit into this browser-local model with your message. Make them shorter, or choose a Bridge model.",
   other: 'The local Plugin engine request could not finish. Check the local model and try again.',
 } as const;

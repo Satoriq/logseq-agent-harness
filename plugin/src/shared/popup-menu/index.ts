@@ -15,12 +15,12 @@ import {
   POPUP_MENU_SELECTOR,
   POPUP_MENU_TEXT,
 } from './popup-menu-constants.ts';
-import type { MenuRow, ModelChoice, Picker } from './types';
+import type { MenuHandle, MenuRow, ModelChoice, Picker } from './types';
 
 const MODEL_REFRESH_MS = 30_000;
 const CLI_PROVIDER_ID = /^(?:claude|codex)$/iu;
 
-export type { MenuRow, ModelChoice, Picker } from './types';
+export type { MenuHandle, MenuRow, ModelChoice, Picker } from './types';
 
 /**
  * The panel's lists. A <select> opens the system's own menu, which can't look like the panel. A
@@ -68,15 +68,16 @@ function installLocalRow(installLocal: () => void): MenuRow {
   };
 }
 
+/** Older generations, which a CLI still lists. */
+const OLD_CODEX_MODEL = /^(?:openai[/:])?(?:gpt|codex)[ -]?5(?!\d)/iu;
+const OLD_CLAUDE_MODEL = /^(?:claude[ -])?(?:(?:opus|sonnet|haiku|fable)[ -])?4(?!\d)/iu;
+
 function menuModels(provider: ProviderInfo): ModelInfo[] {
   const id = provider.id.toLowerCase();
   if (!CLI_PROVIDER_ID.test(id)) return provider.models;
 
   // CLI aliases can expose the version only in their display name.
-  const hidden =
-    id === 'codex'
-      ? /^(?:openai[/:])?(?:gpt|codex)[ -]?5(?!\d)/iu
-      : /^(?:claude[ -])?(?:(?:opus|sonnet|haiku|fable)[ -])?4(?!\d)/iu;
+  const hidden = id === 'codex' ? OLD_CODEX_MODEL : OLD_CLAUDE_MODEL;
 
   return provider.models.filter((model) => !hidden.test(model.id) && !hidden.test(model.label));
 }
@@ -134,6 +135,7 @@ type PopupMenuOptions = {
 function createPopupMenuRoot(document: Document): HTMLDivElement {
   return createElement(document, 'div', {
     className: POPUP_MENU_CLASS.root,
+    tabIndex: -1,
     attributes: { [DOM_ATTRIBUTE.role]: POPUP_MENU_ROLE.menu },
   });
 }
@@ -205,7 +207,29 @@ class PopupMenu extends Component {
       });
     }
 
-    return this.#createItem(row);
+    return row.kind === 'section' ? row.create(this.#handle()) : this.#createItem(row);
+  }
+
+  #handle(): MenuHandle {
+    return { signal: this.signal, close: () => this.#closeToAnchor(), layout: () => this.#layout() };
+  }
+
+  /**
+   * A section can change while the menu is still being built, and can remove the row that had the focus.
+   * The menu itself has it only while there was no row yet.
+   */
+  #layout(): void {
+    if (!this.root.isConnected) return;
+
+    this.#position();
+    const { activeElement } = this.#document;
+    if (activeElement === this.root || !this.root.contains(activeElement)) this.#focusFirstItem();
+  }
+
+  /** Back on the menu's button first, as after Escape: a dialog the pick opens returns focus there. */
+  #closeToAnchor(): void {
+    this.close();
+    this.#anchor.focus({ preventScroll: true });
   }
 
   #createItem(row: Extract<MenuRow, { kind: 'item' }>): HTMLButtonElement {
@@ -259,7 +283,7 @@ class PopupMenu extends Component {
     button.addEventListener(
       'click',
       () => {
-        this.close();
+        this.#closeToAnchor();
         row.pick();
       },
       { signal: this.signal },
@@ -292,8 +316,8 @@ class PopupMenu extends Component {
     }
   }
 
-  #enabledItems(): HTMLButtonElement[] {
-    return [...this.root.querySelectorAll<HTMLButtonElement>(POPUP_MENU_SELECTOR.enabledItem)];
+  #enabledItems(): HTMLElement[] {
+    return [...this.root.querySelectorAll<HTMLElement>(POPUP_MENU_SELECTOR.enabledItem)];
   }
 
   #listenOutsideOnNextTurn(): void {
@@ -328,8 +352,9 @@ class PopupMenu extends Component {
     this.root.style.left = `${left}px`;
   }
 
+  /** Without an item, the menu itself takes the focus, so Escape still closes it. */
   #focusFirstItem(): void {
-    this.#enabledItems()[0]?.focus({ preventScroll: true });
+    (this.#enabledItems()[0] ?? this.root).focus({ preventScroll: true });
   }
 }
 
@@ -354,14 +379,11 @@ export type PickerOptions = {
   title: string;
   rows: () => MenuRow[];
   refresh?: () => Promise<boolean>;
-  /** Stays in front of the label. */
-  prefix?: string;
 };
 
 /** A button that shows what's picked and opens a list of the rest. */
-export function picker(doc: Document, { className, title, rows, refresh, prefix = '' }: PickerOptions): Picker {
+export function picker(doc: Document, { className, title, rows, refresh }: PickerOptions): Picker {
   const text = createElement(doc, 'span');
-  const key = prefix ? createElement(doc, 'span', { className: POPUP_MENU_CLASS.pickerKey, text: prefix }) : null;
   const root = createElement(doc, 'button', {
     className,
     title,
@@ -369,7 +391,7 @@ export function picker(doc: Document, { className, title, rows, refresh, prefix 
       [DOM_ATTRIBUTE.type]: 'button',
       [DOM_ATTRIBUTE.ariaHasPopup]: POPUP_MENU_ROLE.menu,
     },
-    children: [key, text, icon(doc, 'chevron', CHEVRON_SIZE_PX)],
+    children: [text, icon(doc, 'chevron', CHEVRON_SIZE_PX)],
   });
   root.addEventListener('click', (event) => {
     event.preventDefault();
@@ -377,8 +399,16 @@ export function picker(doc: Document, { className, title, rows, refresh, prefix 
   });
   return {
     root,
-    set: (label, value) => {
-      updateElement(text, { text: label });
+    set: (label, value, short) => {
+      if (short) {
+        text.replaceChildren(
+          createElement(doc, 'span', { className: POPUP_MENU_CLASS.fullLabel, text: label }),
+          createElement(doc, 'span', { className: POPUP_MENU_CLASS.shortLabel, text: short }),
+        );
+      } else updateElement(text, { text: label });
+
+      setAttributes(root, { [DOM_ATTRIBUTE.ariaLabel]: short ? label : undefined });
+      root.title = short ? `${title} · ${label}` : title;
       root.dataset.value = value;
     },
   };

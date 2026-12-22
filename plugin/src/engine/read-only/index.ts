@@ -1,9 +1,11 @@
 import { plainOutput } from '../../../../core/src/tools/plain-output.ts';
-import { chainOf, isPage } from '../../../../core/src/graph/graph-entities.ts';
+import { isPage } from '../../../../core/src/graph/graph-entities.ts';
 import type { GNode, Ref } from '../../../../core/src/graph/graph-entities.ts';
-import { isRecord } from '../../../../core/src/shared/guards.ts';
+import { UUID_PATTERN, isRecord } from '../../../../core/src/shared/guards.ts';
 import { escapeRegularExpression } from '../../../../core/src/shared/string-utils.ts';
 import { truncate } from '../../../../core/src/shared/text-format.ts';
+import { GraphReadCollector, hiddenRefTargets } from '../../../../core/src/tools/graph-read-rendering.ts';
+import { searchedPlace } from '../../../../core/src/tools/graph-read-request.ts';
 import { redactRefs, visibleTo } from '../privacy/index.ts';
 import { PluginEngineReadToolError } from './errors.ts';
 import type {
@@ -19,6 +21,8 @@ import { CONTROL_CHARACTERS } from '../../../../core/src/shared/text-patterns.ts
 import { compareByOrder } from '../../../../core/src/graph/block-order.ts';
 
 const LINE_BREAK_RUN = /[\r\n]+/g;
+const RAW_UUID_LINK = new RegExp(String.raw`\(\(${UUID_PATTERN}\)\)|\[\[${UUID_PATTERN}\]\]`, 'gi');
+const UNTITLED_REFERENCE = '[reference]';
 export { PluginEngineReadToolError } from './errors.ts';
 export { pluginEngineReadOnlyToolDefinitions } from './tool-definitions.ts';
 export type { PluginEngineAppendRefFactory } from './tool-definitions.ts';
@@ -143,12 +147,13 @@ export function redactHiddenReferences(text: string, hiddenReferences: readonly 
   return redactRefs(text, hiddenReferences).text;
 }
 
-/** Visible raw UUID links become a readable title, never a future tool handle. */
-function visibleReferenceText(reference: Ref): string {
-  const title = oneLine(reference.title, MAX_INPUT_TEXT_LENGTH).trim();
+/** Visible raw UUID links become a readable title, never a future tool handle. Links in that title follow the same rules. */
+function visibleReferenceText(reference: Ref, hiddenReferences: readonly Ref[]): string {
+  const text = redactHiddenReferences(reference.title, hiddenReferences).replace(RAW_UUID_LINK, UNTITLED_REFERENCE);
+  const title = oneLine(text, MAX_INPUT_TEXT_LENGTH).trim();
 
   if (title === '' || (reference.uuid !== null && title.toLowerCase() === reference.uuid.toLowerCase())) {
-    return '[reference]';
+    return UNTITLED_REFERENCE;
   }
 
   // A page/block title is note data, not markup. Keep it from creating nested wiki links.
@@ -163,7 +168,7 @@ function renderReferenceText(text: string, references: readonly Ref[], hiddenRef
     if (hiddenIds.has(reference.id) || !reference.uuid) continue;
 
     const uuid = escapeRegularExpression(reference.uuid);
-    const replacement = visibleReferenceText(reference);
+    const replacement = visibleReferenceText(reference, hiddenReferences);
     rendered = rendered.replace(new RegExp(`\\[\\[${uuid}\\]\\]`, 'gi'), replacement);
     rendered = rendered.replace(new RegExp(`\\(\\(${uuid}\\)\\)`, 'gi'), replacement);
   }
@@ -314,6 +319,7 @@ export class PluginEngineReadOnlyTools implements PluginEngineReadOnlyToolPort {
     const normalizedContext = readContext(context);
     const normalizedInput = searchPagesInput(input);
     await this.#options.ensureGraph();
+    const members = await context.project?.members();
     const pageIds = (await this.#options.reader.searchPages(normalizedInput.query)).slice(0, MAX_CANDIDATE_PAGE_IDS);
     const pages = await this.#options.reader.byIds(pageIds);
     const sent = new Set<string>();
@@ -321,7 +327,7 @@ export class PluginEngineReadOnlyTools implements PluginEngineReadOnlyToolPort {
     const lines: string[] = [];
 
     for (const page of pages) {
-      if (!isPage(page)) continue;
+      if (!isPage(page) || members?.has(page) === false) continue;
 
       if (!this.#isVisible(page, [], normalizedContext)) {
         hiddenCount += 1;
@@ -334,7 +340,11 @@ export class PluginEngineReadOnlyTools implements PluginEngineReadOnlyToolPort {
       lines.push(`- page "${oneLine(page.title, MAX_INPUT_TEXT_LENGTH)}"`);
     }
 
-    return createReadResult(lines.length > 0 ? lines.join('\n') : 'No matching pages.', sent, hiddenCount);
+    return createReadResult(
+      lines.length > 0 ? lines.join('\n') : `No matching pages.${searchedPlace(context)}`,
+      sent,
+      hiddenCount,
+    );
   }
 
   #isVisible(node: GNode, chain: GNode[], context: PluginEngineReadContext): boolean {
@@ -372,24 +382,7 @@ export class PluginEngineReadOnlyTools implements PluginEngineReadOnlyToolPort {
   }
 
   async #hiddenReferences(nodes: readonly GNode[], context: PluginEngineReadContext): Promise<Ref[]> {
-    const references = new Map<number, Ref>();
-
-    for (const node of nodes) {
-      for (const reference of node.refs) references.set(reference.id, reference);
-    }
-
-    if (references.size === 0) return [];
-
-    const targets = await this.#options.reader.byIds([...references.keys()]);
-    const targetsById = new Map(targets.map((target) => [target.id, target]));
-    const hidden: Ref[] = [];
-
-    for (const [id, reference] of references) {
-      const target = targetsById.get(id);
-      const chain = target ? chainOf(target) : [];
-      if (!target || !this.#isVisible(target, chain, context)) hidden.push(reference);
-    }
-
-    return hidden;
+    const collector = new GraphReadCollector(this.#options.policy, context.locality);
+    return [...(await hiddenRefTargets(this.#options, collector, nodes)).values()];
   }
 }

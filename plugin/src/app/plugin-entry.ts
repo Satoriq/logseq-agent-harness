@@ -3,9 +3,17 @@ import { startWarningLog, WarningLog } from '../shared/warning-log/index.ts';
 import '@logseq/libs';
 import { log } from '../shared/logger.ts';
 import css from '../styles/panel-theme.ts';
+import { forgetBlock } from './forget-block.ts';
 import { blockTitle } from './logseq-entity-utils.ts';
 import { PluginApp } from './plugin-app.ts';
-import { limitReport, ASK_TEXT, PALETTE_COMMAND, PANEL_STYLE_KEY, TOOLBAR_BUTTON } from './plugin-entry-constants.ts';
+import {
+  CHAT_NOTIFICATION_OPTIONS,
+  limitReport,
+  ASK_TEXT,
+  PALETTE_COMMAND,
+  PANEL_STYLE_KEY,
+  TOOLBAR_BUTTON,
+} from './plugin-entry-constants.ts';
 import { pluginSettingsSchema } from './plugin-shell-settings/index.ts';
 import type { PluginSettings } from './plugin-shell-settings/index.ts';
 
@@ -28,6 +36,7 @@ function registerCommands(app: PluginApp): void {
     const block = await logseq.Editor.getBlock(uuid);
     await app.panel.pin([{ uuid, title: blockTitle(block) }]);
   });
+  logseq.Editor.registerBlockContextMenuItem(ASK_TEXT.forgetMenu, ({ uuid }) => forgetBlock(app.panel, uuid));
   logseq.Editor.registerSlashCommand(ASK_TEXT.slashCommand, async ({ uuid }) => {
     const block = await logseq.Editor.getBlock(uuid);
     await logseq.Editor.exitEditingMode();
@@ -62,7 +71,7 @@ export async function main(): Promise<void> {
     })
     .catch(() => undefined);
   onChatNotification((message) => {
-    void logseq.UI.showMsg('Logseq AI · ' + message, 'info', { key: 'lsai-chat-notification', timeout: 7000 });
+    void logseq.UI.showMsg(`Logseq AI · ${message}`, 'info', CHAT_NOTIFICATION_OPTIONS);
   });
   onContentLimit((message) => {
     void logseq.UI.showMsg(limitReport(message), 'warning');

@@ -20,6 +20,7 @@ const CHAT_A = '00000000-0000-4000-8000-0000000000a1';
 const MESSAGE_A = '00000000-0000-4000-8000-0000000000b1';
 const MESSAGE_B = '00000000-0000-4000-8000-0000000000b2';
 const CHAT_B = '00000000-0000-4000-8000-0000000000a2';
+const PROJECT = '00000000-0000-4000-8000-0000000000e1';
 
 class FakeFileStorage implements FileStorageLike {
   readonly values = new Map<string, unknown>();
@@ -186,6 +187,15 @@ test('engine chat journals fail closed on malformed records, unsafe ids, and str
   );
   await assert.rejects(() => chats.read(CHAT_A), /invalid engine chat journal: record 2 is not valid JSON/);
   await assert.rejects(() => chats.read('../bridge-chat'), /invalid engine chat id/);
+  raw.values.set(
+    `${PLUGIN_ENGINE_STORAGE_SCOPE}/${ENGINE_CHAT_STORAGE_PREFIX}${CHAT_B}.jsonl`,
+    `${JSON.stringify({ kind: 'meta', version: 1, id: CHAT_B, title: 'Fine', createdAt: 1, updatedAt: 1 })}\n`,
+  );
+  assert.deepEqual(
+    (await chats.list()).map((chat) => chat.title),
+    ['Fine'],
+    'one damaged chat does not take the others out of the list',
+  );
 
   raw.values.delete(`${PLUGIN_ENGINE_STORAGE_SCOPE}/${ENGINE_CHAT_STORAGE_PREFIX}${CHAT_A}.jsonl`);
   raw.values.set(`${PLUGIN_ENGINE_STORAGE_SCOPE}/chats/not-a-uuid.jsonl`, '{}');
@@ -266,4 +276,50 @@ test("production graph scopes keep one graph from enumerating another graph's jo
     () => createPluginEngineChatStore(raw, { graph: 'not\na graph', locks: { locks }, digest }),
     /active Logseq graph name/,
   );
+});
+
+test('a chat keeps its project until a message leaves it, and a damaged one is refused', async () => {
+  const raw = new FakeFileStorage();
+  const messages = ['b1', 'b2', 'b3', 'b4'].map((suffix) => `00000000-0000-4000-8000-0000000000${suffix}`);
+  const { chats } = store(raw, undefined, ids(CHAT_A, ...messages), clock(100, 110, 120, 130, 140));
+  const project = async () => (await chats.read(CHAT_A))?.meta.project;
+  await chats.create('Local');
+  assert.equal(await project(), undefined);
+  await chats.append(CHAT_A, 'user', { text: 'one', project: PROJECT });
+  await chats.append(CHAT_A, 'assistant', 'first');
+  assert.equal(await project(), PROJECT, 'a message that says nothing about it changes nothing');
+  await assert.rejects(chats.append(CHAT_A, 'user', { text: 'two', project: 'Garden' }), /Invalid chat project/);
+
+  await chats.append(CHAT_A, 'user', { text: 'two', project: null });
+  assert.equal(await project(), undefined);
+  assert.equal('project' in ((await chats.list())[0] ?? {}), false);
+});
+
+test('a branch copies a chat up to one reply, with its instructions, and leaves the original alone', async () => {
+  const raw = new FakeFileStorage();
+  const extra = ['c1', 'c2', 'a2', 'd1'].map((suffix) => `00000000-0000-4000-8000-0000000000${suffix}`);
+  const { chats } = store(
+    raw,
+    undefined,
+    ids(CHAT_A, MESSAGE_A, MESSAGE_B, ...extra),
+    clock(100, 110, 120, 130, 140, 150),
+  );
+  await chats.create('Local');
+  await chats.append(CHAT_A, 'user', { text: 'one', instructions: 'Be brief', project: PROJECT });
+  await chats.append(CHAT_A, 'assistant', 'first');
+  await chats.append(CHAT_A, 'user', 'two');
+  await chats.append(CHAT_A, 'assistant', 'second');
+  const before = await chats.read(CHAT_A);
+
+  const branch = await chats.branch(CHAT_A, MESSAGE_B);
+  assert.equal(branch.id, CHAT_B);
+  assert.equal(branch.title, 'Branch: Local');
+  assert.deepEqual([branch.instructions, branch.project], ['Be brief', PROJECT]);
+  assert.equal(branch.updatedAt, 150);
+  // read() checks the whole journal again: ids, sequence and time range.
+  assert.deepEqual((await chats.read(CHAT_B))?.messages, before?.messages.slice(0, 2));
+  assert.deepEqual(await chats.read(CHAT_A), before);
+
+  await assert.rejects(() => chats.branch(CHAT_A, MESSAGE_A), /no such reply/, 'a question is no reply');
+  assert.equal((await chats.list()).length, 2);
 });

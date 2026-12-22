@@ -1,3 +1,4 @@
+import type { ProjectChoice } from '../../../../core/src/contracts/projects';
 import type { ChatOptions } from '../../contracts/plugin-contracts';
 
 export type Zone = 'left' | 'right' | 'top' | 'bottom' | 'center';
@@ -11,6 +12,8 @@ export type Tab = {
   model?: string;
   effort?: string;
   options?: ChatOptions;
+  /** Chosen for the next message: a project's page, or null to leave the chat's project. Absent: as the chat has it. */
+  project?: ProjectChoice;
 };
 export type Group = { kind: 'group'; id: string; tabs: Tab[]; active: string };
 /** `ratio` is the first child's share of the space. */

@@ -1,11 +1,15 @@
 import type { ExclusiveLock, KeyValueStore } from '../../../../core/src/contracts/storage-port.ts';
 import type { DigestPort } from '../../../../core/src/contracts/runtime.ts';
+import { branchTitle, messagesThroughReply } from '../../../../core/src/contracts/chat-branch.ts';
 import { isRecord, isLowercaseUuid, UUID_PATTERN } from '../../../../core/src/shared/guards.ts';
+import { omitKeys, omitUndefined } from '../../../../core/src/shared/objects.ts';
+import { log } from '../../shared/logger.ts';
 import { createWebExclusiveLock, pluginEngineGraphStorageScope, ScopedFileStorage } from '../storage/index.ts';
 import type { FileStorageLike, WebLocksNavigatorLike } from '../storage/index.ts';
 import { ENGINE_CHAT_JOURNAL_VERSION } from './types.ts';
 import type {
   EngineChat,
+  EngineChatInput,
   EngineChatMessage,
   EngineChatMetadata,
   EngineChatRole,
@@ -15,6 +19,7 @@ import type {
 export { ENGINE_CHAT_JOURNAL_VERSION } from './types.ts';
 export type {
   EngineChat,
+  EngineChatInput,
   EngineChatMessage,
   EngineChatMetadata,
   EngineChatRole,
@@ -147,19 +152,17 @@ function parseLine(line: string, number: number): Record<string, unknown> {
 
 const MAX_CHAT_INSTRUCTIONS = 4_000;
 
+/** Keys that a chat's header has only when it needs them. */
+function optionalHeaderKeys({ instructions, project }: Record<string, unknown>): string[] {
+  return [
+    ...(typeof instructions === 'string' && instructions.length <= MAX_CHAT_INSTRUCTIONS ? ['instructions'] : []),
+    ...(typeof project === 'string' && isLowercaseUuid(project) ? ['project'] : []),
+  ];
+}
+
 function parseHeader(value: Record<string, unknown>, expectedId: string): Journal['meta'] {
   assertJournal(
-    hasExactKeys(value, [
-      'kind',
-      'version',
-      'id',
-      'title',
-      'createdAt',
-      'updatedAt',
-      ...(typeof value.instructions === 'string' && value.instructions.length <= MAX_CHAT_INSTRUCTIONS
-        ? ['instructions']
-        : []),
-    ]),
+    hasExactKeys(value, ['kind', 'version', 'id', 'title', 'createdAt', 'updatedAt', ...optionalHeaderKeys(value)]),
     'metadata has an unsupported shape',
   );
   assertJournal(value.kind === 'meta', 'first record is not metadata');
@@ -175,6 +178,7 @@ function parseHeader(value: Record<string, unknown>, expectedId: string): Journa
     id: value.id,
     title: value.title,
     ...(typeof value.instructions === 'string' ? { instructions: value.instructions } : {}),
+    ...(typeof value.project === 'string' ? { project: value.project } : {}),
     createdAt: value.createdAt,
     updatedAt: value.updatedAt,
   };
@@ -236,6 +240,25 @@ function parseJournal(serialized: string, expectedId: string): Journal {
   return { meta, messages };
 }
 
+type ChatChoices = Omit<EngineChatInput, 'text'>;
+
+function assertChoices({ instructions, project }: ChatChoices): void {
+  const isInstructionText = typeof instructions === 'string' && instructions.length <= MAX_CHAT_INSTRUCTIONS;
+  if (instructions !== undefined && !isInstructionText) throw new TypeError('Invalid chat instructions');
+  if (project && !isLowercaseUuid(project)) throw new TypeError('Invalid chat project');
+}
+
+function withChoices(meta: Journal['meta'], choices: ChatChoices): Journal['meta'] {
+  const { instructions = meta.instructions, project } = choices;
+  return {
+    ...omitKeys(meta, ['instructions', 'project']),
+    ...omitUndefined({
+      instructions: instructions === '' ? undefined : instructions,
+      project: (project === undefined ? meta.project : project) ?? undefined,
+    }),
+  };
+}
+
 function serializeJournal(journal: Journal): string {
   const header: JournalHeader = { kind: 'meta', ...journal.meta };
   const records = [
@@ -295,16 +318,35 @@ export class EngineChatStore {
     });
   }
 
+  /** A new chat with this one's messages up to one reply, its instructions and its project. The original is only read. */
+  async branch(id: string, replyId: string): Promise<EngineChatMetadata> {
+    return this.#lock.runExclusive(ENGINE_CHAT_LOCK_NAME, async () => {
+      const source = await this.#requireJournal(id);
+      const messages = messagesThroughReply(source.messages, replyId);
+      if (!messages) throw new Error('this chat has no such reply');
+
+      const branchId = this.#createId();
+      if (await this.#storage.hasItem(chatKey(branchId))) throw new Error('engine chat id already exists');
+
+      // createdAt stays the original's: every message must lie between it and updatedAt.
+      const updatedAt = Math.max(source.meta.updatedAt, timestampFrom(this.#now));
+      const title = cleanTitle(branchTitle(source.meta.title));
+      const journal: Journal = { meta: { ...source.meta, id: branchId, title, updatedAt }, messages };
+      await this.#write(journal);
+      return metadataFor(journal);
+    });
+  }
+
   async list(): Promise<EngineChatMetadata[]> {
     return this.#lock.runExclusive(ENGINE_CHAT_LOCK_NAME, async () => {
       const ids = await this.#chatIds();
       const chats: EngineChatMetadata[] = [];
 
       for (const id of ids) {
-        const journal = await this.#read(id);
-        if (!journal) throw invalidJournal('listed chat is missing its journal');
-
-        chats.push(metadataFor(journal));
+        // One damaged file must not take every other chat out of the list. Opening it still says what is wrong.
+        const journal = await this.#read(id).catch(() => null);
+        if (journal) chats.push(metadataFor(journal));
+        else log.warn('a saved chat could not be read, so it is not listed', { id });
       }
 
       return chats.sort((first, second) => second.updatedAt - first.updatedAt || first.id.localeCompare(second.id));
@@ -319,17 +361,12 @@ export class EngineChatStore {
     });
   }
 
-  async append(id: string, role: EngineChatRole, text: string, instructions?: string): Promise<EngineChatMessage> {
+  async append(id: string, role: EngineChatRole, content: string | EngineChatInput): Promise<EngineChatMessage> {
+    const { text, ...choices } = typeof content === 'string' ? { text: content } : content;
     assertChatId(id);
     if (role !== 'user' && role !== 'assistant') throw new TypeError('engine chat role must be user or assistant');
 
-    if (
-      instructions !== undefined &&
-      (typeof instructions !== 'string' || instructions.length > MAX_CHAT_INSTRUCTIONS)
-    ) {
-      throw new TypeError('Invalid chat instructions');
-    }
-
+    assertChoices(choices);
     assertMessageText(text);
     return this.#lock.runExclusive(ENGINE_CHAT_LOCK_NAME, async () => {
       const journal = await this.#requireJournal(id);
@@ -351,10 +388,7 @@ export class EngineChatStore {
         createdAt,
       };
 
-      if (role === 'user' && instructions !== undefined) {
-        if (instructions) journal.meta.instructions = instructions;
-        else delete journal.meta.instructions;
-      }
+      if (role === 'user') journal.meta = withChoices(journal.meta, choices);
 
       journal.messages.push(message);
       journal.meta.updatedAt = Math.max(journal.meta.updatedAt, createdAt);

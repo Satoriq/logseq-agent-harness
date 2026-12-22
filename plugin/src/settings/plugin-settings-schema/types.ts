@@ -1,14 +1,18 @@
 import type { ChatApprovalSettings } from '../approval-preferences.ts';
+import type { AppAccessSettings } from '../app-access.ts';
 import type { WorkLimits } from '../../../../core/src/contracts/work-limits';
 import type { ActivityDetail, ModelChoice } from '../../contracts/plugin-contracts';
 
 export type ModelPick = ModelChoice;
 
 export type GlobalSettings = ChatApprovalSettings &
+  AppAccessSettings &
   Partial<WorkLimits> & {
     aiTagEnabled?: boolean;
-  showTurnInspector?: boolean;
+    showTurnInspector?: boolean;
     activityDetail?: ActivityDetail;
+    collapseFloatingActivity?: boolean;
+    collapseFullActivity?: boolean;
     appearanceFont?: string;
     appearanceSize?: string;
     appearanceLightBackground?: string;
@@ -27,11 +31,20 @@ export type GlobalSettings = ChatApprovalSettings &
     /** A MEMORY_WORD_SETTINGS label. */
     memoryWords?: string;
     /** A MEMORY_SAVING_SETTINGS choice. */
+    summarizeCloud?: boolean;
+    summarizeLocal?: boolean;
+    memoryModel?: string;
+    memoryLimit?: string;
+    deleteChatArchive?: string;
     memorySaving?: string;
+    /** What note search looks at (note-search-settings.ts). */
+    noteSearchMode?: string;
     /** The voice model's name (speech-models.ts). */
     voiceInputModel?: string;
     /** A VOICE_RELEASE_SETTINGS choice. */
-    voiceInputRelease?: string;
+    voiceInputKeepFor?: string;
+    /** Before 5 minutes became the default; moved to `voiceInputKeepFor` at start. */
+    voiceInputRelease?: string | null;
   };
 
 export type SettingsChanges = {

@@ -51,7 +51,14 @@ const apply: Pick<ApprovalResponse, 'decision'> = { decision: { decision: 'apply
  * and C2 (4), and Outro (5). A tag "idea" exists.
  */
 function fixture(
-  options: { privateOnSecondRead?: boolean; handles?: boolean; targetTags?: GNode['tags']; policy?: Policy } = {},
+  options: {
+    privateOnSecondRead?: boolean;
+    handles?: boolean;
+    targetTags?: GNode['tags'];
+    policy?: Policy;
+    /** "AI Projects" links to the page. */
+    isProject?: boolean;
+  } = {},
 ) {
   let reads = 0;
   let graphChecks = 0;
@@ -74,6 +81,12 @@ function fixture(
     block(5, 'Outro', 9, 'c'),
   ];
   const idea = node({ id: 30, uuid: uuidOf(30), title: 'idea', name: 'idea', ident: 'user.class/idea-x' });
+  const list = node({ id: 40, uuid: uuidOf(40), title: 'AI Projects', name: 'ai projects' });
+  const link = { id: 41, uuid: uuidOf(41), title: `[[${PAGE}]]`, pageId: 40, parentId: 40 };
+  const projectLine = node({
+    ...link,
+    refs: [{ id: 9, uuid: PAGE, title: page.title, isPage: true }] as GNode['refs'],
+  });
   const reader = {
     async byUuids(uuids: readonly string[]): Promise<GNode[]> {
       reads += 1;
@@ -81,13 +94,17 @@ function fixture(
       return options.privateOnSecondRead && reads > 1 ? [privateTarget] : [target];
     },
     async pageByTitle(title: string): Promise<GNode | null> {
-      return [page, idea].find((candidate) => candidate.title.toLowerCase() === title.toLowerCase()) ?? null;
+      return (
+        [page, idea, ...(options.isProject ? [list] : [])].find(
+          (candidate) => candidate.title.toLowerCase() === title.toLowerCase(),
+        ) ?? null
+      );
     },
-    async pageBlocks(): Promise<GNode[]> {
-      return blocks;
+    async pageBlocks(id: number): Promise<GNode[]> {
+      return id === list.id ? [projectLine] : blocks;
     },
     async byIds(ids: readonly number[]): Promise<GNode[]> {
-      return blocks.filter((candidate) => ids.includes(candidate.id));
+      return [page, ...blocks].filter((candidate) => ids.includes(candidate.id));
     },
   } as unknown as GraphPort<GNode, PropertyInfo>;
   const ensureGraph = async (): Promise<void> => {
@@ -178,6 +195,18 @@ test('the selected add-blocks shape accepts only an opaque current-turn parent r
     /parent_uuid.*not supported/,
   );
   assert.deepEqual(actual.inserted, []);
+});
+
+test('the card of a local model says when the page goes to cloud models with a project', async () => {
+  const warned = async (locality: 'local' | 'cloud', options: Parameters<typeof fixture>[0]) => {
+    const { tool, context, requests } = fixture(options);
+    await tool.run({ page: 'Public page', markdown: '- Rent' }, context(reject, locality));
+    return /Cloud models get this page/.test(requests[0]?.warnings.join() ?? '');
+  };
+
+  assert.equal(await warned('local', { isProject: true }), true);
+  assert.equal(await warned('cloud', { isProject: true }), false);
+  assert.equal(await warned('local', {}), false);
 });
 
 test('every position lands through a verified call, with last-child after the existing children', async () => {

@@ -1,3 +1,4 @@
+import type { ProjectAccess } from '../../../../core/src/contracts/tool.ts';
 import type { GraphPort } from '../../../../core/src/contracts/graph-port.ts';
 import type { GNode, PropertyInfo, Ref } from '../../../../core/src/graph/graph-entities.ts';
 import type { Locality, Policy } from '../privacy/index.ts';
@@ -6,6 +7,8 @@ export type PluginEngineReadContext = {
   locality: Locality;
   /** An ephemeral native-write handle, never a graph UUID. */
   appendRef?: (node: GNode) => string;
+  /** A chat of a project searches inside it. */
+  project?: ProjectAccess | undefined;
 };
 
 export type PluginEngineReadResult = {

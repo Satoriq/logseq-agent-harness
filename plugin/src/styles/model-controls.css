@@ -13,8 +13,7 @@
   display: none;
 }
 #lsai-panel .lsai-under-page {
-  min-width: 0;
-  max-width: 55%;
+  flex: none;
   display: flex;
 }
 #lsai-panel .lsai-pill {
@@ -45,11 +44,15 @@
 #lsai-panel .lsai-pill:hover {
   background: var(--lsai-bg3);
 }
-#lsai-panel .lsai-ctx:not(.lsai-on) {
-  color: var(--lsai-fg2);
-}
 #lsai-panel .lsai-ctx:not(.lsai-on) span {
   text-decoration: line-through;
+}
+#lsai-panel .lsai-ctx.lsai-on .lsai-ring-track {
+  stroke: color-mix(in srgb, currentColor 60%, transparent);
+}
+#lsai-panel .lsai-engine > svg:first-child,
+#lsai-panel .lsai-pick-short {
+  display: none;
 }
 #lsai-panel .lsai-web {
   color: var(--lsai-link);
@@ -64,29 +67,20 @@
   fill: currentColor;
 }
 #lsai-panel .lsai-model,
-#lsai-panel .lsai-effort,
-#lsai-panel .lsai-engine {
-  flex: 0 1 auto;
-  min-width: 0;
+#lsai-panel .lsai-effort {
   padding-right: var(--lsai-space-4);
 }
 #lsai-panel .lsai-model svg,
 #lsai-panel .lsai-effort svg,
-#lsai-panel .lsai-engine svg {
-  color: var(--lsai-fg2);
-}
 #lsai-panel .lsai-effort {
   color: var(--lsai-fg2);
 }
+#lsai-panel .lsai-effort,
 #lsai-panel .lsai-engine {
-  color: var(--lsai-fg2);
+  flex: none;
 }
 #lsai-panel .lsai-pill.lsai-open {
   background: var(--lsai-bg3);
-}
-#lsai-panel .lsai-pick-key {
-  flex: 0 0 auto;
-  white-space: pre;
 }
 #lsai-panel .lsai-open-settings {
   width: 26px;

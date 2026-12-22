@@ -15,6 +15,7 @@ import { PluginEngineAppendHandleStore } from '../reviewed-append-write/index.ts
 import type { ReviewedWritePorts } from '../reviewed-write/index.ts';
 import { assertRuntimeOptions } from './options-check.ts';
 import type { CheckedRuntimeOptions } from './options-check.ts';
+import { nativeFollowedNotes } from './followed-notes.ts';
 import { nativeWriteTools } from './write-tools.ts';
 import type { NativeWriteEditors } from './write-tools.ts';
 import { createPluginEngineRuleOverrideStore } from '../rules-store/index.ts';
@@ -23,6 +24,9 @@ import { SdkGraphPort } from '../sdk-graph/index.ts';
 import type { SdkGraphReadiness } from '../sdk-graph/index.ts';
 import { createWebExclusiveLock } from '../storage/index.ts';
 import type { PluginEngineNativeReadOnlyRuntime, PluginEngineNativeReadOnlyRuntimeOptions } from './types.ts';
+import { wholePages } from '../../../../core/src/graph/whole-pages.ts';
+import type { ProjectRef } from '../../../../core/src/projects/project-scopes.ts';
+import { ProjectScopes } from '../../../../core/src/projects/project-scopes.ts';
 import { omitUndefined } from '../../../../core/src/shared/objects.ts';
 
 export type { PluginEngineNativeReadOnlyRuntime, PluginEngineNativeReadOnlyRuntimeOptions } from './types.ts';
@@ -33,6 +37,13 @@ function unsupportedGraphError(readiness: SdkGraphReadiness): Error {
       ? 'plugin-engine native read-only runtime needs the Logseq DB graph schema; legacy graphs remain disabled'
       : 'plugin-engine native read-only runtime needs a supported Logseq DB graph schema',
   );
+}
+
+async function supportedReadiness(graph: SdkGraphPort): Promise<SdkGraphReadiness> {
+  const readiness = await graph.readiness();
+  if (!readiness.supported) throw unsupportedGraphError(readiness);
+
+  return readiness;
 }
 
 function privacySnapshotFingerprint(snapshot: PluginPrivacySnapshot): string {
@@ -120,6 +131,12 @@ function reviewedWrites(editors: NativeWriteEditors | undefined, ports: Reviewed
   };
 }
 
+/** What the tools of a chat in a project search. */
+function projectAccessIn(ports: ReviewedWritePorts, graph: SdkGraphPort) {
+  const projects = new ProjectScopes({ ...ports, pages: wholePages(graph) });
+  return (project: ProjectRef) => projects.access(project, false);
+}
+
 /**
  * Builds production plugin-owned adapters only after an explicit durable policy
  * snapshot exists and the native graph declares the supported DB schema. It
@@ -136,10 +153,7 @@ export async function createPluginEngineNativeReadOnlyRuntime(
   const checkReadiness = async (): Promise<SdkGraphReadiness> => {
     await guard.currentSnapshot();
     await assertActiveGraph(options);
-    const readiness = await graph.readiness();
-    if (!readiness.supported) throw unsupportedGraphError(readiness);
-
-    return readiness;
+    return supportedReadiness(graph);
   };
 
   const ensureGraph = async (): Promise<void> => {
@@ -173,7 +187,11 @@ export async function createPluginEngineNativeReadOnlyRuntime(
     review,
     events: options.events,
     ...reviewedWrites(options.appendWrite, ports),
+    projectAccess: projectAccessIn(ports, graph),
     ...omitUndefined({ identity: options.identity, emit: options.emit, reportUnexpected: options.reportUnexpected }),
   });
-  return { ...runtime, ...stores, graph, readiness, privacy: guard.privacy };
+  return {
+    ...{ ...runtime, ...stores, graph, readiness, privacy: guard.privacy },
+    ...nativeFollowedNotes({ ...ports, reader: graph }, review),
+  };
 }

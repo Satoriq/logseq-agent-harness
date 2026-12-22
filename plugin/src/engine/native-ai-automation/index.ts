@@ -1,7 +1,9 @@
 import { compileBannedTerms, matchedTerms } from '../../../../core/src/policy/banned-words.ts';
+import { chainOf } from '../../../../core/src/graph/graph-entities.ts';
 import type { GNode } from '../../../../core/src/graph/graph-entities.ts';
 import type { Policy } from '../../../../core/src/policy/privacy-policy.ts';
 import { hasMethods } from '../../../../core/src/shared/guards.ts';
+import { isFollowedPlace } from '../../../../core/src/tools/followed-notes.ts';
 import { NATIVE_CHAT_MODEL } from '../gpu/native-huggingface-runtime.ts';
 import type { NativeHuggingFaceChat } from '../native-huggingface-chat/index.ts';
 import type { SdkGraphPort } from '../sdk-graph/index.ts';
@@ -47,20 +49,6 @@ export type NativeAiAutomationOptions = {
   clearTimer?: (handle: unknown) => void;
   onError?: (error: unknown) => void;
 };
-
-function ancestorsOf(node: GNode): GNode[] {
-  const output: GNode[] = [];
-  const seen = new Set<number>([node.id]);
-  let parent = node.parent;
-
-  while (parent && !seen.has(parent.id)) {
-    output.push(parent);
-    seen.add(parent.id);
-    parent = parent.parent;
-  }
-
-  return output;
-}
 
 function extractQuestion(text: string): string | null {
   if (!NATIVE_AI_MENTION_RE.test(text)) return null;
@@ -216,7 +204,11 @@ export class NativeAiAutomation {
     const question = extractQuestion(node.title);
     if (!question || (node.uuid && this.#seen.get(node.uuid) === node.title)) return null;
 
-    const { visibility } = this.#options.policy.evaluate({ node, chain: ancestorsOf(node) });
+    const chain = chainOf(node);
+    // A reply is written without a card, and models follow what is written there.
+    if (isFollowedPlace(chain)) return null;
+
+    const { visibility } = this.#options.policy.evaluate({ node, chain });
     return visibility === 'hidden' ? null : question;
   }
 

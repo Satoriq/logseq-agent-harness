@@ -56,6 +56,48 @@ export class TabStrip extends Component {
       ...options.tabs.map((item, index) => this.#createTab(options, item, index)),
       this.#newTabButton(options),
     );
+    const index = options.tabs.findIndex(({ presentation }) => presentation.isActive);
+
+    const updateEdges = () => {
+      const { scrollLeft, scrollWidth, clientWidth } = this.root;
+      this.root.toggleAttribute('data-more-left', scrollLeft > 1);
+      this.root.toggleAttribute('data-more-right', scrollWidth - clientWidth - scrollLeft > 1);
+    };
+
+    this.root.addEventListener('scroll', updateEdges, { passive: true, signal: this.signal });
+    const observer = new ResizeObserver(() => {
+      if (index >= 0) this.#centerActive(index, options.tabs.length);
+
+      updateEdges();
+    });
+    observer.observe(this.root);
+    this.signal.addEventListener('abort', () => observer.disconnect());
+  }
+
+  /** Center the active tab, adjusting for unequal title widths so its neighbors fit. */
+  #centerActive(index: number, count: number): void {
+    const row = this.root;
+    if (!row.clientWidth || row.scrollWidth <= row.clientWidth) return;
+
+    const bounds = row.getBoundingClientRect();
+    const tabs = [...row.children].map((child) => child.getBoundingClientRect());
+    const active = tabs[index];
+    if (!active) return;
+
+    const center = (active.left + active.right - bounds.left - bounds.right) / 2;
+    let shift = center;
+
+    // Prefer two whole tabs on either side, then one. The browser clamps at either end.
+    for (const radius of [2, 1]) {
+      const left = (tabs[Math.max(0, index - radius)] ?? active).left - bounds.left;
+      const right = (tabs[Math.min(count - 1, index + radius)] ?? active).right - bounds.right;
+      if (right > left) continue;
+
+      shift = Math.max(right, Math.min(left, center));
+      break;
+    }
+
+    row.scrollLeft += shift;
   }
 
   #createTab(options: TabStripOptions, item: TabStripItem, index: number): HTMLElement {

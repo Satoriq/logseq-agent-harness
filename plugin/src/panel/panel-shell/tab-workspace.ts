@@ -34,7 +34,13 @@ export type TabWorkspaceOptions = {
   onChange: () => void;
 };
 
-type NewTab = { groupId?: string; chatId?: string | null; engine?: Engine };
+type NewTab = {
+  groupId?: string;
+  chatId?: string | null;
+  engine?: Engine;
+  /** What the tab starts with in place of the defaults. */
+  choices?: Omit<Tab, 'id' | 'chatId' | 'engine'>;
+};
 
 export function createTab(engine: Engine, chatId: string | null = null): Tab {
   return { id: createTabLayoutId(), chatId, ...(engine === 'plugin' ? { engine } : {}) };
@@ -65,6 +71,11 @@ export class TabWorkspace {
 
   get views(): ChatView[] {
     return [...this.#views.values()];
+  }
+
+  /** Each tab's chat view, by tab id. */
+  get viewsByTab(): ReadonlyMap<string, ChatView> {
+    return this.#views;
   }
 
   get focusedView(): ChatView | null {
@@ -102,10 +113,10 @@ export class TabWorkspace {
     this.#options.onChange();
   }
 
-  newTab({ groupId, chatId, engine }: NewTab = {}): void {
+  newTab({ groupId, chatId, engine, choices }: NewTab = {}): void {
     if (!this.#layout) return;
 
-    const tab = createTab(engine ?? this.#options.preferredEngine(), chatId);
+    const tab = { ...createTab(engine ?? this.#options.preferredEngine(), chatId), ...choices };
     const group = groupId ?? this.#focusGroup(this.#layout).id;
     this.#focusTab = tab.id;
     this.#commit(addTab(this.#layout, group, tab));

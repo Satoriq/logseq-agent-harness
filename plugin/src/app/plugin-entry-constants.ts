@@ -1,3 +1,6 @@
+/** One message at a time: a newer chat notification replaces the one on screen. */
+export const CHAT_NOTIFICATION_OPTIONS = { key: 'lsai-chat-notification', timeout: 7000 };
+
 const LINE_LIMIT = /\b(\d+) lines\b/i;
 const CONTEXT_LIMIT = /context|tokens|memory/i;
 
@@ -30,6 +33,7 @@ export const PALETTE_COMMAND = {
 
 export const ASK_TEXT = {
   blockMenu: 'Ask Logseq AI about this block',
+  forgetMenu: 'Forget this (Logseq AI)',
   slashCommand: 'Ask Logseq AI',
 } as const;
 
@@ -42,3 +46,7 @@ export const GPU_CHECK_MESSAGE = {
   unknownFailure: 'GPU readiness check failed.',
   failed: (reason: string) => `Logseq AI GPU readiness: ${reason}`,
 } as const;
+
+/** How long the panel waits at start to learn whether the Logseq AI app is installed. */
+export const HELPER_APP_CHECK_WAIT_MS = 1_500;
+export const HELPER_APP_TOGGLE_FAILED = 'The Logseq AI app did not answer. Check it under Settings → Logseq AI app.';

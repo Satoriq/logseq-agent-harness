@@ -45,8 +45,8 @@ export function reviewMode(auto: AutoApprove): { label: string; value: ReviewMod
   return { label, value: 'custom' };
 }
 
-/** The approval pill. Automation that comes from the global setting, not from this chat, says so. */
-export function permissionPill(
+/** Name the source of inherited automation in the settings menu. */
+export function approvalSummary(
   chatAuto: AutoApprove | undefined,
   globalAuto: AutoApprove,
 ): { label: string; value: ReviewMode } {

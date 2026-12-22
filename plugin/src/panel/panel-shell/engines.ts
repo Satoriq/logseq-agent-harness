@@ -150,14 +150,14 @@ export class Engines {
     if (chats) this.#chats[engine] = chats;
   }
 
-  async deleteChat(chatId: string, engine: Engine): Promise<void> {
+  async deleteChat(chatId: string, engine: Engine, removeArchive = true): Promise<void> {
     const client = engine === 'plugin' ? this.#clients.pluginEngine : this.#clients.bridge;
-    await client?.deleteChat(chatId);
+    await client?.deleteChat(chatId, removeArchive);
     this.#chats[engine] = this.#chats[engine].filter((chat) => chat.id !== chatId);
   }
 
   /**
-   * Copies a chat's text into a new chat on the other engine and gives its id. The original stays
+   * Copies a chat's text and its project into a new chat on the other engine and gives its id. The original stays
    * in History. Browser-local → Bridge: the copy is labeled local, so a cloud model sees it only
    * after the share card's Yes. Bridge → browser-local: local models may read everything, so
    * nothing is asked.
@@ -168,8 +168,19 @@ export class Engines {
 
     const [source, copy] = target === 'bridge' ? [pluginEngine, bridge] : [bridge, pluginEngine];
     const state = await source.chat(chatId);
-    const created = await copy.importChat(state.chat.title || PANEL_TEXT.untitledChat, handOffMessages(state));
+    const { title, project } = state.chat;
+    const created = await copy.importChat(title || PANEL_TEXT.untitledChat, handOffMessages(state), project);
     return created.id;
+  }
+
+  /** A new chat on the same engine, with this one's messages up to that reply. */
+  async branchChat(chatId: string, engine: Engine, replyId: string): Promise<ChatMeta> {
+    const client = engine === 'plugin' ? this.#clients.pluginEngine : this.#clients.bridge;
+    if (!client) throw new Error(HANDOFF_TEXT.unavailable[engine]);
+
+    const chat = await client.branchChat(chatId, replyId);
+    this.addChat(chat, engine);
+    return chat;
   }
 
   engineFor(providerId: string): Engine | null {

@@ -84,6 +84,8 @@ export type PluginOllamaChatRequest = {
    * most important first. It is trimmed (from the end) before chat history.
    */
   passages?: readonly PluginOllamaContextPassage[];
+  /** Browser-local transport only: note search stays inside this project. */
+  project?: string;
 };
 
 /**

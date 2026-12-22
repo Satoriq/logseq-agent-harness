@@ -113,6 +113,15 @@
   overscroll-behavior: contain;
 }
 
+#lsai-panel .lsai-run:not(.lsai-run-open) > .lsai-error {
+  display: none;
+}
+#lsai-panel .lsai-run-open:not(.lsai-has-trace) > .lsai-run-header:has(~ .lsai-error) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  border-bottom: 1px solid var(--lsai-border);
+  margin-bottom: var(--lsai-space-8);
+}
 /* Notices inside a run card (an API retry, a context warning) line up with the card's content. */
 #lsai-panel .lsai-run > .lsai-notice,
 #lsai-panel .lsai-run > .lsai-error {

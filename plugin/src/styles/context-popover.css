@@ -40,3 +40,54 @@ html[data-theme='dark'] #lsai-panel .lsai-empty-title {
   color: var(--lsai-fg) !important;
   -webkit-text-fill-color: currentColor !important;
 }
+
+#lsai-panel .lsai-search-scope {
+  border-top: 1px solid var(--lsai-border);
+  margin-top: var(--lsai-space-8);
+  padding: var(--lsai-space-8) var(--lsai-space-2);
+  font-size: var(--lsai-font-12);
+  color: var(--lsai-fg);
+}
+#lsai-panel .lsai-search-scope summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#lsai-panel .lsai-search-scope label {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 2fr);
+  align-items: center;
+  gap: var(--lsai-space-6);
+  margin-top: var(--lsai-space-6);
+}
+#lsai-panel .lsai-search-scope :is(select, input, button) {
+  background: var(--lsai-bg);
+  color: inherit;
+  font: inherit;
+  min-width: 0;
+  padding: var(--lsai-space-4);
+  border: 1px solid var(--lsai-border);
+  border-radius: var(--lsai-space-4);
+}
+#lsai-panel .lsai-search-scope select:disabled {
+  opacity: 0.5;
+}
+#lsai-panel .lsai-context-conversation > label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 3px 8px;
+  font-size: var(--lsai-font-12);
+}
+#lsai-panel .lsai-context-conversation > label .lsai-context-toggle-hint {
+  grid-column: 1 / -1;
+  white-space: normal;
+  overflow: visible;
+}
+#lsai-panel .lsai-context-conversation select {
+  font: inherit;
+  color: inherit;
+  background: var(--lsai-bg);
+  border: 1px solid var(--lsai-border);
+  border-radius: 5px;
+  padding: 4px;
+}

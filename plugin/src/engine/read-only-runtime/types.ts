@@ -9,7 +9,11 @@ import type { PluginEngineAppendRefFactory } from '../read-only/index.ts';
 import type { ToolApprovalPort, ToolEventSink, ToolRunner } from '../tool-runner/index.ts';
 import type { ToolDef } from '../tool-runner/index.ts';
 import type { ContentReview } from '../content-review/index.ts';
-import type { PluginEngineToolLoop, PluginEngineToolRoundOllamaPort } from '../tool-loop/index.ts';
+import type {
+  PluginEngineToolLoop,
+  PluginEngineToolLoopOptions,
+  PluginEngineToolRoundOllamaPort,
+} from '../tool-loop/index.ts';
 import type {
   PluginEngineChatPort,
   PluginEngineOllamaPort,
@@ -49,6 +53,7 @@ export type PluginEngineReadOnlyRuntimeOptions = {
   /** Omitted by the read-only composer; selected callers may inject reviewed writes. */
   writeTools?: readonly ToolDef[];
   approvals?: ToolApprovalPort;
+  projectAccess?: PluginEngineToolLoopOptions['projectAccess'];
   appendRef?: PluginEngineAppendRefFactory;
   identity?: IdentityPort;
   emit?: (event: PluginEngineTurnEvent) => void;

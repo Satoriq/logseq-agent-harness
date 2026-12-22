@@ -1,10 +1,12 @@
 import { recordWarning } from '../shared/warning-log/index.ts';
 import { LIMIT_KEYS, readWorkLimits } from '../../../core/src/contracts/work-limits.ts';
 import { omitUndefined } from '../../../core/src/shared/objects.ts';
-import type { Appearance, ModelChoice, ProviderInfo } from '../contracts/plugin-contracts.ts';
+import type { ActivityDetail, Appearance, ModelChoice, ProviderInfo } from '../contracts/plugin-contracts.ts';
 import { APPEARANCE_KEYS, appearanceFromSettings, appearanceSettings } from '../settings/appearance-settings/index.ts';
 import type { AppearanceSettings } from '../settings/appearance-settings/index.ts';
 import type { prefStore } from '../settings/persisted-preferences/index.ts';
+import { CHAT_APPROVAL_RULES } from '../settings/approval-preferences-constants.ts';
+import { APP_ACCESS_RULES } from '../settings/app-access-constants.ts';
 import { labelFor, settingsChanges } from '../settings/plugin-settings-schema/index.ts';
 import type { GlobalSettings } from '../settings/plugin-settings-schema/index.ts';
 import type { Panel } from '../panel/panel-shell/index.ts';
@@ -15,11 +17,16 @@ import type { PluginSettings } from './plugin-shell-settings/index.ts';
 /** Settings the Bridge keeps a copy of. */
 const BRIDGE_SETTING_KEYS = [
   'aiTagEnabled',
+  ...APP_ACCESS_RULES.map(({ setting }) => setting),
   'aiModel',
   'aiWebSearch',
   'workerModel',
   'workerWeb',
   'memoryWords',
+  'summarizeCloud',
+  'summarizeLocal',
+  'memoryLimit',
+  'memoryModel',
   'memorySaving',
 ] as const;
 
@@ -32,6 +39,8 @@ type SettingsSyncOptions = {
   > | null;
   onBridgeSettings: () => void;
 };
+
+type PanelChanges = { activityDetail: ActivityDetail | undefined; appearance: Appearance | null | undefined };
 
 function pickDefined<Key extends keyof GlobalSettings>(
   settings: GlobalSettings,
@@ -100,18 +109,20 @@ export class SettingsSync {
     const appearance = this.#changedAppearance(incoming);
     Object.assign(this.#shown, pickDefined(incoming, shownKeys), appearance && appearanceSettings(appearance));
 
-    if (incoming.showTurnInspector !== undefined) this.#options.panel()?.inspectorChanged(incoming.showTurnInspector);
-    if (
-      incoming.chatAutoWrites !== undefined ||
-      incoming.chatAutoEdits !== undefined ||
-      incoming.chatAutoDeletes !== undefined
-    ) {
-      this.#options.panel()?.refreshApprovals();
-    }
-    if (isNewDetail) this.#options.panel()?.activityDetailChanged(activityDetail);
-    if (appearance) this.#options.panel()?.appearanceChanged(appearance);
+    this.#tellPanel(incoming, { activityDetail: isNewDetail ? activityDetail : undefined, appearance });
     if (defaultModel) this.#applyDefaultModel(defaultModel);
     if (BRIDGE_SETTING_KEYS.some((key) => incoming[key] !== undefined)) this.#options.onBridgeSettings();
+  }
+
+  /** What an open panel must show differently at once. */
+  #tellPanel({ showTurnInspector, ...incoming }: PluginSettings, { activityDetail, appearance }: PanelChanges): void {
+    const panel = this.#options.panel();
+    if (!panel) return;
+
+    if (showTurnInspector !== undefined) panel.inspectorChanged(showTurnInspector);
+    if (CHAT_APPROVAL_RULES.some(({ setting }) => incoming[setting] !== undefined)) panel.refreshApprovals();
+    if (activityDetail) panel.activityDetailChanged(activityDetail);
+    if (appearance) panel.appearanceChanged(appearance);
   }
 
   #syncLimits(settings: PluginSettings): void {

@@ -1,4 +1,6 @@
-import { CHAT_APPROVAL_RULES } from '../approval-preferences.ts';
+import { OWN_MODEL } from '../../../../core/src/contracts/chat-memory.ts';
+import { CHAT_APPROVAL_RULES } from '../approval-preferences-constants.ts';
+import { APP_ACCESS_CHOICE, APP_ACCESS_RULES } from '../app-access-constants.ts';
 import type { SettingSchemaDesc } from '@logseq/libs/dist/LSPlugin';
 import {
   AI_MODEL_KEY,
@@ -10,12 +12,12 @@ import {
   MEMORY_WORD_SETTINGS,
   OFF,
 } from './plugin-settings-schema-constants.ts';
-import { SETTING_TEXT, type SettingText } from './settings-text-constants.ts';
+import { SETTING_TEXT, TOGGLE_TEXT, type SettingText } from './settings-text-constants.ts';
 
 /** The groups of Logseq's settings page for this plugin, in the order it shows them. */
 
 /** The first choice is the default. */
-function enumSetting(key: string, [title, description]: SettingText, choices: string[]): SettingSchemaDesc {
+export function enumSetting(key: string, [title, description]: SettingText, choices: string[]): SettingSchemaDesc {
   return {
     key,
     type: 'enum',
@@ -50,11 +52,22 @@ export function appearanceSettings(panel: SettingSchemaDesc[]): SettingSchemaDes
     settingHeading('headingActivity', ['Reply activity and diagnostics', '']),
     enumSetting('activityDetail', SETTING_TEXT.activityDetail, ['summary', 'detailed']),
     {
+      key: 'collapseFloatingActivity',
+      type: 'boolean',
+      default: true,
+      ...TOGGLE_TEXT.collapseFloatingActivity,
+    },
+    {
+      key: 'collapseFullActivity',
+      type: 'boolean',
+      default: false,
+      ...TOGGLE_TEXT.collapseFullActivity,
+    },
+    {
       key: 'showTurnInspector',
       type: 'boolean',
       default: false,
-      title: 'Show Turn Inspector',
-      description: 'Review model calls, tool steps and timing for each reply.',
+      ...TOGGLE_TEXT.showTurnInspector,
     },
   ];
 }
@@ -100,10 +113,54 @@ export function approvalSettings(): SettingSchemaDesc[] {
   ];
 }
 
-export function memorySettings(): SettingSchemaDesc[] {
+export function connectedAppSettings(): SettingSchemaDesc[] {
+  return [
+    settingHeading('headingConnectedApps', SETTING_TEXT.connectedApps),
+    ...APP_ACCESS_RULES.map(({ setting, label, hint }) =>
+      enumSetting(setting, [label, hint], Object.values(APP_ACCESS_CHOICE)),
+    ),
+  ];
+}
+
+export function memorySettings(models: string[] = []): SettingSchemaDesc[] {
   const choices = MEMORY_WORD_SETTINGS.map((choice) => choice.label);
   return [
     settingHeading('headingMemory', SETTING_TEXT.memory),
+    enumSetting(
+      'memoryModel',
+      [
+        'Memory model',
+        'A fixed model receives messages from chats with other providers. Summaries and compaction use model quota.',
+      ],
+      [OWN_MODEL, ...models],
+    ),
+    {
+      key: 'summarizeCloud',
+      type: 'boolean',
+      default: true,
+      title: SETTING_TEXT.summarizeCloud[0],
+      description: SETTING_TEXT.summarizeCloud[1],
+    },
+    {
+      key: 'summarizeLocal',
+      type: 'boolean',
+      default: false,
+      title: SETTING_TEXT.summarizeLocal[0],
+      description: SETTING_TEXT.summarizeLocal[1],
+    },
+    enumSetting(
+      'deleteChatArchive',
+      [
+        'Delete archive with chat',
+        'Keep or remove the summary and transcript in AI chats memory when deleting a Bridge chat.',
+      ],
+      ['Ask on first deletion', 'Yes', 'No'],
+    ),
+    enumSetting(
+      'memoryLimit',
+      ['AI Memory size limit', 'Above this word count, review a shorter version before anything changes.'],
+      ['2000', '1500', '1000', '500', 'Off'],
+    ),
     { ...enumSetting('memoryWords', SETTING_TEXT.memoryWords, choices), default: DEFAULT_MEMORY_WORDS_LABEL },
     {
       ...enumSetting('memorySaving', SETTING_TEXT.memorySaving, Object.values(MEMORY_SAVING_SETTINGS)),

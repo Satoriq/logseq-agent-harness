@@ -2,6 +2,7 @@ import { objectInput } from '../../../../core/src/tools/input-schema.ts';
 import { chainOf, isPage } from '../../../../core/src/graph/graph-entities.ts';
 import type { GNode } from '../../../../core/src/graph/graph-entities.ts';
 import { isNoLessRestrictive } from '../../../../core/src/policy/privacy-policy.ts';
+import { projectReaderWarnings } from '../../../../core/src/projects/project-readers.ts';
 import { plural } from '../../../../core/src/shared/text-format.ts';
 
 import { reviewProposedText } from '../proposed-text/index.ts';
@@ -110,6 +111,10 @@ class AppendBlocks {
       policy: this.#options.policy,
       locality: context.locality,
     });
+    const readers = await projectReaderWarnings(this.#options, {
+      notes: [isBeside(position) ? (chainOf(target)[0] ?? target) : target],
+      locality: context.locality,
+    });
     // A target that cannot be located fails now, not after the user approved.
     await this.#placement(target, position);
     return runReviewedWrite(context, this.#options.audit, {
@@ -120,7 +125,7 @@ class AppendBlocks {
         title: `Add ${plan.blocks} ${plural(plan.blocks, 'block')}?`,
         target: placeLabel(request),
         body: { kind: 'blocks', text: plan.markdown },
-        warnings: [...warnings, ...this.#privacyWarnings(request)],
+        warnings: [...warnings, ...readers, ...this.#privacyWarnings(request)],
       },
       targetUuids: target.uuid ? [target.uuid] : [],
       apply: async (change) => this.#apply({ target, position, plan }, change, context),

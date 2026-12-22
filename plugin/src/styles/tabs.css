@@ -85,9 +85,25 @@
 #lsai-panel .lsai-tabs::-webkit-scrollbar {
   display: none;
 }
+/* Fade only the edges that lead to more tabs. The fade takes no space or pointer events. */
+#lsai-panel .lsai-tabs[data-more-left] {
+  --lsai-tab-fade-left: 24px;
+}
+#lsai-panel .lsai-tabs[data-more-right] {
+  --lsai-tab-fade-right: 24px;
+}
+#lsai-panel .lsai-tabs:is([data-more-left], [data-more-right]) {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black var(--lsai-tab-fade-left, 0px),
+    black calc(100% - var(--lsai-tab-fade-right, 0px)),
+    transparent
+  );
+}
 #lsai-panel .lsai-tab-item {
   flex: 0 1 180px;
-  min-width: 64px;
+  min-width: min(144px, 100%);
   position: relative;
 }
 #lsai-panel .lsai-tab-item .lsai-tab-close {
@@ -240,13 +256,5 @@
   }
   #lsai-panel .lsai-composer .lsai-input {
     min-height: 1.5em;
-  }
-}
-@container (max-width: 330px) {
-  #lsai-panel .lsai-under-page {
-    max-width: 34px;
-  }
-  #lsai-panel .lsai-under-page span {
-    display: none;
   }
 }

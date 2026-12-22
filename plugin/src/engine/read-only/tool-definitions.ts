@@ -54,7 +54,7 @@ function searchPagesDefinition(tools: PluginEngineReadOnlyToolPort): ToolDef {
       onlyArguments(argumentsRecord, ['query', 'limit']);
       // The port validates every field itself.
       const input = argumentsRecord as PluginEngineSearchPagesInput;
-      return readOutput(() => tools.searchPages(input, { locality: context.locality }));
+      return readOutput(() => tools.searchPages(input, { locality: context.locality, project: context.project }));
     },
   };
 }

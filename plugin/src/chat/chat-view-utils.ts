@@ -65,9 +65,11 @@ export function optionsForProvider(chatOptions: ChatOptions, provider: string): 
   const options = omitKeys(chatOptions, ['web']);
   if (provider === 'claude') return options;
 
-  if (!options.auto && !options.instructions) return null;
+  const compact = provider === 'codex' ? options.compact : undefined;
+  if (!options.auto && !options.instructions && !compact) return null;
 
   return {
+    ...(compact ? { compact } : {}),
     ...(options.auto ? { auto: options.auto } : {}),
     ...(options.instructions ? { instructions: options.instructions } : {}),
   };

@@ -1,3 +1,4 @@
+import type { ProjectChoice } from '../../../../core/src/contracts/projects.ts';
 import type { ExclusiveLock, KeyValueStore } from '../../../../core/src/contracts/storage-port.ts';
 
 /** Increment this only with an explicit engine-chat migration. */
@@ -8,6 +9,8 @@ export type EngineChatRole = 'user' | 'assistant';
 /** Durable metadata recovered from the first record in one chat's JSONL journal. */
 export type EngineChatMetadata = {
   instructions?: string;
+  /** The id of its project's page. */
+  project?: string;
   version: typeof ENGINE_CHAT_JOURNAL_VERSION;
   id: string;
   title: string;
@@ -25,6 +28,15 @@ export type EngineChatMessage = {
   role: EngineChatRole;
   text: string;
   createdAt: number;
+};
+
+/** A user's message can change what the chat keeps. What it leaves out stays as it was. */
+export type EngineChatInput = {
+  text: string;
+  /** Empty clears them. */
+  instructions?: string;
+  /** null for a chat that leaves its project. */
+  project?: ProjectChoice | undefined;
 };
 
 export type EngineChat = {

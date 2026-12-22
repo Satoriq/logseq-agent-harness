@@ -1,4 +1,7 @@
+import type { ProjectsPort } from '../project-picker/types.ts';
+import { ALL_NOTES, scopedQuestion, type SearchScope } from '../../../../core/src/tools/search-scope.ts';
 import { createButton } from '../../shared/dom/buttons.ts';
+import { classNames } from '../../shared/dom/class-names.ts';
 import { Component } from '../../shared/dom/component.ts';
 import { setChildren, createElement, DOM_ATTRIBUTE, setAttributes } from '../../shared/dom/element.ts';
 import { contextFraction, contextRing, paintContextRing } from '../../shared/context-ring/index';
@@ -22,7 +25,7 @@ const CLASS = CONTEXT_CHIPS_CLASS;
 const TEXT = CONTEXT_CHIPS_TEXT;
 
 /** The chat's model, for the popover's Conversation part. */
-export type ConversationModel = {
+export type ConversationModel = Pick<ConversationContext, 'threshold'> & {
   modelLabel: string;
   /** Only for a model that keeps a session it can compress. Rejects with the reason. */
   compress?: () => Promise<CompressResult>;
@@ -33,7 +36,11 @@ export type ContextChipsOptions = {
   /** Your Context choices; they're shared by every tab. */
   preferences: () => ContextPreferences;
   savePreferences: (preferences: ContextPreferences) => void;
+  currentPage?: () => Promise<CurrentContextPage>;
   rightSidebarPages: () => Promise<SidebarPage[]>;
+  /** The project the next message belongs to, or null. */
+  project?: () => string | null;
+  listProjects?: ProjectsPort['list'] | undefined;
   /** Absent for an engine whose model keeps no conversation context. */
   conversation?: () => ConversationModel;
 };
@@ -47,6 +54,7 @@ export class ContextChips extends Component {
   readonly slot: HTMLElement;
   readonly #options: ContextChipsOptions;
   #text = { leftText: false, rightText: false };
+  scope: SearchScope = ALL_NOTES;
   #page: CurrentContextPage = null;
   readonly #pinned = new Map<string, string>();
   /** The latest reply's context use in this chat. */
@@ -98,19 +106,22 @@ export class ContextChips extends Component {
   async items(): Promise<ContextItem[]> {
     const preferences = this.#options.preferences();
     const wantsSidebar = preferences.rightMetadata || preferences.rightText;
-    const sidebarPages = wantsSidebar ? await this.#options.rightSidebarPages().catch(() => []) : [];
+    const [page, sidebarPages] = await Promise.all([
+      this.#options.currentPage ? this.#options.currentPage().catch(() => null) : this.#page,
+      wantsSidebar ? this.#options.rightSidebarPages().catch(() => []) : [],
+    ]);
     return contextItems({
       preferences,
-      pageUuid: this.#page?.uuid ?? null,
+      pageUuid: page?.uuid ?? null,
       sidebarPages,
       pinnedUuids: this.#pinned.keys(),
     }).map((item) => {
-      if (item.uuid === this.#page?.uuid.toLowerCase() && (preferences.leftMetadata || preferences.leftText)) {
+      if (item.uuid === page?.uuid.toLowerCase() && (preferences.leftMetadata || preferences.leftText)) {
         return { ...item, source: 'main' };
       }
 
       const sidebar = sidebarPages.some(
-        (page) => page.uuid.toLowerCase() === item.uuid && (preferences.rightCollapsed || !page.collapsed),
+        ({ uuid, collapsed }) => uuid.toLowerCase() === item.uuid && (preferences.rightCollapsed || !collapsed),
       );
       return { ...item, source: sidebar ? 'sidebar' : 'pin' };
     });
@@ -125,6 +136,7 @@ export class ContextChips extends Component {
     this.#text = cleared;
     this.close();
     this.render();
+
     return () => {
       if (this.#text !== cleared) return;
 
@@ -151,14 +163,17 @@ export class ContextChips extends Component {
       ? TEXT.used(fullNumber(used.used), fullNumber(used.window), Math.round(contextFraction(used) * PERCENT))
       : '';
     const isOn = isContextOn(this.#options.preferences(), this.#page !== null);
+    const filtered = Boolean(scopedQuestion('', this.scope));
+    const label = filtered ? TEXT.filtered : TEXT.button;
     const button = createButton(doc, {
-      className: isOn ? `${CLASS.button} ${CLASS.on}` : CLASS.button,
-      title: `${usedTitle}${TEXT.title}`,
+      className: classNames(CLASS.button, { [CLASS.on]: isOn, [CLASS.filtered]: filtered }),
+      title: `${usedTitle}${filtered ? `${TEXT.filtered}. ` : ''}${TEXT.title}`,
       signal: this.signal,
-      content: [this.#ring, createElement(doc, 'span', { text: TEXT.button })],
+      content: [this.#ring, createElement(doc, 'span', { text: label })],
       onClick: () => this.#togglePopover(button),
     });
     setAttributes(button, {
+      [DOM_ATTRIBUTE.ariaLabel]: label,
       [DOM_ATTRIBUTE.ariaHasPopup]: 'dialog',
       [DOM_ATTRIBUTE.ariaExpanded]: String(this.isOpen),
     });
@@ -192,6 +207,14 @@ export class ContextChips extends Component {
       document: this.#options.doc,
       host: this.slot.closest<HTMLElement>(PANEL_SELECTOR) ?? this.slot,
       anchor,
+      scopePicker: {
+        scope: this.scope,
+        listProjects: this.#options.listProjects,
+        project: this.#options.project?.() ?? null,
+        change: (scope) => {
+          this.scope = scope;
+        },
+      },
       currentPage: this.#page,
       preferences: this.#options.preferences(),
       rightSidebarPages: this.#options.rightSidebarPages,
@@ -212,6 +235,7 @@ export class ContextChips extends Component {
 
     const { compress } = model;
     return {
+      ...(model.threshold ? { threshold: model.threshold } : {}),
       modelLabel: model.modelLabel,
       used: this.#used,
       ...(compress

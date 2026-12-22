@@ -1,3 +1,5 @@
+import * as queries from '../../core/src/graph/sdk-graph-queries.ts';
+import { isRecord } from '../../core/src/shared/guards.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { GraphError, PROPERTIES_QUERY } from '../../core/src/graph/graph-query.ts';
@@ -249,4 +251,73 @@ test('legacy Logseq schema is reported as unavailable without reading block cont
     db.calls.some((call) => call.query.includes(':block/refs ?p')),
     false,
   );
+});
+
+test('busy morning reviews split creation windows without dropping the midpoint', async () => {
+  const db = new FakeSdkDatabase();
+  const query = db.datascriptQuery.bind(db);
+  db.datascriptQuery = async <T>(source: string, ...inputs: unknown[]): Promise<T> => {
+    if (!source.includes(':block/created-at ?at')) return query<T>(source, ...inputs);
+    const [start, end] = inputs.map(Number);
+    return Array.from({ length: end! - start! }, (_, i) => [start! + i]) as T;
+  };
+  const reader = new SdkGraphPort({ db, graph: 'AI Sandbox' });
+  const count = SDK_GRAPH_PAGE_SIZE + 1;
+  assert.deepEqual(
+    await reader.blockIdsCreatedBetween(100, 100 + count),
+    Array.from({ length: count }, (_, i) => 100 + i),
+  );
+});
+
+test('exact SDK search recovers from overflow with disjoint ID ranges and bound search text', async () => {
+  class Large extends FakeSdkDatabase {
+    override async datascriptQuery<T = unknown>(query: string, ...inputs: unknown[]): Promise<T> {
+      if (!query.includes(':block/title ?title')) return super.datascriptQuery<T>(query, ...inputs);
+      assert.equal(inputs[0], 'orbit');
+      if (query.includes('(max ?b)')) return [[501]] as T;
+      const [, low = -1, high = 501] = inputs;
+      if (inputs.length > 1) assert.match(query, /\?text \?lower \?upper :where/);
+      return Array.from({ length: 501 }, (_, index) => [index + 1]).filter(
+        ([id]) => id! > Number(low) && id! <= Number(high),
+      ) as T;
+    }
+  }
+  const reader = new SdkGraphPort({ db: new Large(), graph: 'AI Sandbox' });
+  const ids = await reader.searchBlocks('ORBIT');
+  assert.deepEqual(
+    ids,
+    Array.from({ length: 501 }, (_, index) => index + 1),
+  );
+});
+
+test('exact SDK word search reads the graph once for all words, and lists more than one page of matches', async () => {
+  const queries: { query: string; inputs: unknown[] }[] = [];
+  let rows: unknown[] = [];
+  class Words extends FakeSdkDatabase {
+    override async datascriptQuery<T = unknown>(query: string, ...inputs: unknown[]): Promise<T> {
+      if (!query.includes('[?text ...]')) return super.datascriptQuery<T>(query, ...inputs);
+      queries.push({ query, inputs });
+      return rows as T;
+    }
+  }
+  const reader = new SdkGraphPort({ db: new Words(), graph: 'AI Sandbox' });
+  rows = [...Array.from({ length: 600 }, (_, index) => [index + 1, 'orbit']), [7, 'moon"] [?x'], ['8', 'moon'], [9]];
+  const found = await reader.blocksWithWords(['orbit', 'moon"] [?x', 'sun']);
+  assert.equal(queries.length, 1);
+  assert.deepEqual(queries[0]?.inputs, [['orbit', 'moon"] [?x', 'sun']]);
+  assert.doesNotMatch(queries[0]?.query ?? '', /moon/u, 'words are inputs, never part of the query');
+  assert.equal(found.get('orbit')?.length, 600);
+  assert.deepEqual(found.get('moon"] [?x'), [7]);
+  assert.equal(found.has('moon'), false, 'a malformed row is dropped');
+  rows = Array.from({ length: 20_001 }, (_, index) => [index, 'orbit']);
+  await assert.rejects(reader.blocksWithWords(['orbit']), /exceeded the beta response limit/u);
+});
+
+test('no fixed query nests a function call: Logseq would compare the call itself and find nothing', () => {
+  const sources = Object.values(queries).flatMap((value: unknown) => {
+    if (typeof value === 'string') return [value];
+    return isRecord(value) && typeof value.source === 'string' ? [value.source] : [];
+  });
+  assert.ok(sources.length > 10);
+  for (const source of sources) assert.doesNotMatch(source, /\[\([^\])]*\(/u);
 });

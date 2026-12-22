@@ -1,7 +1,25 @@
+import { RECYCLED_AT_PROPERTY } from '../../../core/src/graph/graph-entities.ts';
+import { inRecycleBinMessage } from '../engine/reviewed-page-write/reviewed-page-write-constants.ts';
 import type { PluginEngineNativeReadOnlyRuntimeOptions } from '../engine/native-read-only-runtime/index.ts';
 import { logseqEditor } from './logseq-editor-port.ts';
 
-type WriteEditors = Omit<NonNullable<PluginEngineNativeReadOnlyRuntimeOptions['appendWrite']>, 'approvals'>;
+type WriteEditors = Required<Omit<NonNullable<PluginEngineNativeReadOnlyRuntimeOptions['appendWrite']>, 'approvals'>>;
+
+type CreatePageOptions = NonNullable<Parameters<typeof logseq.Editor.createPage>[2]> & { class?: boolean };
+
+/** Logseq (2.0.4) finds deleted pages by name too, with this mark on them. */
+function isDeletedPage(page: object | null): boolean {
+  return page !== null && Boolean(Reflect.get(page, `:${RECYCLED_AT_PROPERTY}`));
+}
+
+/** For a name in the recycle bin, Logseq makes nothing and answers with the deleted page. */
+export async function createNewPage(title: string, options: CreatePageOptions = {}): Promise<string> {
+  const page = await logseq.Editor.createPage(title, {}, { redirect: false, ...options });
+  if (!page?.uuid) throw new Error(`Logseq did not create "${title}".`);
+  if (isDeletedPage(page)) throw new Error(inRecycleBinMessage(title));
+
+  return page.uuid;
+}
 
 /** Logseq's own write calls, as the reviewed write tools use them after a card was accepted. */
 export const logseqWriteEditors: WriteEditors = {
@@ -22,7 +40,10 @@ export const logseqWriteEditors: WriteEditors = {
   },
   pageEditor: {
     async createPage(title) {
-      await logseq.Editor.createPage(title, {}, { redirect: false });
+      await createNewPage(title);
+    },
+    async isInRecycleBin(title) {
+      return isDeletedPage(await logseq.Editor.getPage(title));
     },
     async deletePage(title) {
       await logseq.Editor.deletePage(title);
@@ -51,11 +72,6 @@ export const logseqWriteEditors: WriteEditors = {
       await logseq.Editor.removeBlockTag(uuid, tagUuid);
     },
     // class: true makes a real user tag (user.class/…); createTag would make a plugin-owned one.
-    async createTag(title) {
-      const page = await logseq.Editor.createPage(title, {}, { redirect: false, class: true } as never);
-      if (!page?.uuid) throw new Error(`Logseq did not create #${title}.`);
-
-      return page.uuid;
-    },
+    createTag: (title) => createNewPage(title, { class: true }),
   },
 };

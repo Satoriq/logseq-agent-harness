@@ -5,18 +5,20 @@ export const CONTEXT_CHIPS_CLASS = {
   slot: 'lsai-under-page',
   button: 'lsai-pill lsai-ctx',
   on: 'lsai-on',
+  filtered: 'lsai-filtered',
   pinned: 'lsai-pinned',
 } as const;
 
 /** The popover mounts in the panel, so it can sit over the whole chat. */
 export const PANEL_SELECTOR = `#${PANEL_ROOT_ID}`;
 
-export const CONTEXT_RING_SIZE = 14;
+export const CONTEXT_RING_SIZE = 16;
 export const PINNED_TITLE_MAX = 40;
 export const PERCENT = 100;
 
 export const CONTEXT_CHIPS_TEXT = {
   button: 'Context',
+  filtered: 'Context · filtered',
   title: 'Choose current-page and right-sidebar context',
   /** Leads the title once a reply has reported its context use. */
   used: (used: string, window: string, percent: number) =>

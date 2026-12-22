@@ -22,6 +22,11 @@ export function visibilityAction(state: {
   return state.streamOpen ? 'scroll' : 'resume';
 }
 
+/** What the tab holds of its own is for the chat it had, not for the one that is opened in it. */
+export function forgetChoices(tab: Tab): void {
+  Object.assign(tab, { provider: undefined, options: undefined, project: undefined } satisfies Partial<Tab>);
+}
+
 export function restoredChoices(tab: Tab, { provider, model, effort, options }: ChatMeta): Partial<Tab> | null {
   if (tab.provider || !provider) {
     return !tab.options && options?.instructions ? { options: { instructions: options.instructions } } : null;

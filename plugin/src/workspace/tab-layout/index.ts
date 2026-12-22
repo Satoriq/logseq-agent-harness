@@ -3,7 +3,7 @@
  * split shares its space between two children. No DOM here, so it's tested on its own.
  */
 
-import { isRecord } from '../../../../core/src/shared/guards.ts';
+import { isLowercaseUuid, isRecord } from '../../../../core/src/shared/guards.ts';
 import type { Group, LayoutNode, Split, Tab, Zone } from './types';
 
 export type { Group, LayoutNode, Split, Tab, Zone } from './types';
@@ -181,6 +181,11 @@ function nonEmptyTexts<Key extends string>(fields: Record<Key, unknown>): Partia
   >;
 }
 
+function savedProject({ project }: Partial<Tab>): Pick<Tab, 'project'> {
+  const isUsable = project === null || (typeof project === 'string' && isLowercaseUuid(project));
+  return isUsable ? { project } : {};
+}
+
 function cleanTab(value: unknown, seenTabIds: Set<string>): Tab | null {
   const tab = value as Partial<Tab> | null;
   if (typeof tab?.id !== 'string' || seenTabIds.has(tab.id)) return null;
@@ -194,6 +199,7 @@ function cleanTab(value: unknown, seenTabIds: Set<string>): Tab | null {
     ...nonEmptyTexts({ provider: tab.provider, model: tab.model, effort: tab.effort }),
     // The bridge checks these with every message, so damage here can't do more than be refused.
     ...(isRecord(options) ? { options } : {}),
+    ...savedProject(tab),
   };
 }
 

@@ -3,6 +3,7 @@ import { chainOf } from '../../../../core/src/graph/graph-entities.ts';
 import type { GNode } from '../../../../core/src/graph/graph-entities.ts';
 import { mentionsTag } from '../../../../core/src/tools/graph-write-text.ts';
 import { renderReferenceText } from '../../../../core/src/tools/graph-read-rendering.ts';
+import { projectReaderWarnings } from '../../../../core/src/projects/project-readers.ts';
 import { plural } from '../../../../core/src/shared/text-format.ts';
 
 import { normalizeBlockText, reviewProposedText } from '../proposed-text/index.ts';
@@ -63,6 +64,7 @@ class UpdateBlock {
       locality: context.locality,
       existingTags: node.tags.map((tag) => tag.title),
     });
+    const readers = await projectReaderWarnings(this.#options, { notes: [node], locality: context.locality });
     return runReviewedWrite(context, this.#options.audit, {
       tool: PLUGIN_ENGINE_UPDATE_BLOCK_TOOL,
       noun: 'edit',
@@ -70,7 +72,7 @@ class UpdateBlock {
         title: UPDATE_WRITE_TEXT.title,
         target: `a block on page "${chainOf(node).at(-1)?.title ?? '?'}"`,
         body: { kind: 'diff', before, after },
-        warnings,
+        warnings: [...warnings, ...readers],
       },
       targetUuids: [uuid],
       apply: async (change) => {

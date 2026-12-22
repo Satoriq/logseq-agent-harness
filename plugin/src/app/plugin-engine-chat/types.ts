@@ -1,3 +1,5 @@
+import type { ProjectText } from '../../../../core/src/projects/project-page.ts';
+import type { PickedSkills } from '../../../../core/src/skills/skill-page.ts';
 import type { NativeHuggingFaceChat } from '../../engine/native-huggingface-chat/index.ts';
 import type { ContentReviewOptions } from '../../engine/content-review/index.ts';
 import type { PluginEngineNativeReadOnlyRuntime } from '../../engine/native-read-only-runtime/index.ts';
@@ -45,6 +47,9 @@ export type PluginEngineChatClientOptions = {
 /** The one reply a chat is working on. */
 export type ActiveTurn = {
   instructions?: string;
+  skills?: PickedSkills;
+  /** null when the chat leaves its project. */
+  project?: ProjectText | null;
   chatId: string;
   turnId: string;
   text: string;

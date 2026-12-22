@@ -1,3 +1,4 @@
+import type { ProjectAccess } from '../../../../core/src/contracts/tool.ts';
 import type { Locality } from '../privacy/index.ts';
 import type {
   PluginOllamaEffort,
@@ -27,6 +28,8 @@ export type PluginEngineToolLoopInput = {
   contextTokens: number;
   effort?: PluginOllamaEffort;
   mode?: ToolTurnMode;
+  /** The chat's project, when this message searches only inside it. */
+  project?: string;
   signal: AbortSignal;
 };
 
@@ -55,6 +58,8 @@ export type PluginEngineToolLoopOptions = {
   allowWrites?: boolean;
   /** Optional host-backed preflight before this public loop can expose data to a model. */
   beforeRun?: () => Promise<void>;
+  /** What belongs to a project, for the tools of a chat in it. */
+  projectAccess?: (project: { uuid: string; locality: Locality }) => ProjectAccess;
   maxRounds?: number;
   maxCalls?: number;
 };
