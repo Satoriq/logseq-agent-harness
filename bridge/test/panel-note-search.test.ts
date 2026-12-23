@@ -5,9 +5,11 @@ import { HttpError } from '../src/http/http-error.ts';
 import { parseFoundNotes } from '../src/http/chat-request-parsers.ts';
 import { Policy } from '../src/policy/privacy-policy/index.ts';
 import { NoteSources } from '../src/rag/note-sources.ts';
+import type { NoteSourcesOptions } from '../src/rag/note-sources.ts';
 import { PanelNoteSearch, searchKnowledgeTool } from '../src/rag/panel-note-search.ts';
 import type { ToolContext } from '../src/tools/tool-contracts/index.ts';
-import { FakeLogseq } from './fixtures/fake-graph.ts';
+import { FakeLogseq, sampleEntities } from './fixtures/fake-graph.ts';
+import type { FakeOptions } from './fixtures/fake-graph.ts';
 
 // Blocks on the sample page "AI Test".
 const APPLES = 'a558ac4e-ae05-43f3-af22-f167c5f56975';
@@ -26,7 +28,7 @@ function sources(): NoteSources {
 
 test("found notes are read again in the reading model's privacy view", async () => {
   const refs = [APPLES, SECRET, LOCAL_ONLY, MISSING].map((uuid) => ({ uuid, ordinal: 0 }));
-  const cloud = await sources().render(refs, 'cloud');
+  const cloud = await sources().render(refs, { locality: 'cloud' });
   assert.match(cloud.text, /Apples are red/);
   assert.match(cloud.text, /A child block about apples/, 'its direct child comes along');
   assert.doesNotMatch(
@@ -39,12 +41,85 @@ test("found notes are read again in the reading model's privacy view", async () 
     [APPLES],
   );
 
-  const local = await sources().render(refs, 'local');
+  const local = await sources().render(refs, { locality: 'local' });
   assert.match(local.text, /This one is secret/);
   assert.match(local.text, /Local only note/);
   assert.equal(local.sources.length, 3, 'a deleted block is skipped');
   assert.match(local.text, /^\[1\]/m);
   assert.match(local.text, /^\[3\]/m, 'sources are numbered in order');
+});
+
+const uuid = (id: number) => `10000000-0000-4000-8000-${String(id).padStart(12, '0')}`;
+
+/** A page "Home" with "Kettle" on it, and these lines under "Kettle". The ids count from 9002 up. */
+function kettle(lines: Partial<NonNullable<FakeOptions['entities']>[number]>[]) {
+  const row = (id: number, title: string, parent: number) => ({
+    ...{ id, uuid: uuid(id), title, page: 9000, parent, order: String(id) },
+  });
+  const graph = new FakeLogseq({
+    entities: [
+      ...sampleEntities(),
+      { id: 9000, uuid: uuid(9000), title: 'Home', name: 'home' },
+      row(9001, 'Kettle', 9000),
+      ...lines.map((line, index) => ({ ...row(9002 + index, `Line ${index + 1}`, 9001), ...line })),
+    ],
+  });
+  return (options: Partial<NoteSourcesOptions> = {}) =>
+    new NoteSources({
+      reader: new GraphReader({ run: graph.run, graph: 'AI Sandbox' }),
+      policy: new Policy({ deny: [], allow: [] }),
+      ensureGraph: async () => undefined,
+      ...options,
+    });
+}
+
+const refsTo = (...ids: number[]) => ids.map((id) => ({ uuid: uuid(id), ordinal: 0 }));
+
+test('a found block shows two neighbours on each side and names the parent', async () => {
+  const notes = await kettle(Array.from({ length: 7 }, () => ({})))().render(refsTo(9005), { locality: 'cloud' });
+  const shown = [...notes.text.matchAll(/^- (before|after): (.+)$/gmu)].map(([, side, text]) => `${side} ${text}`);
+  assert.deepEqual(shown, ['before Line 2', 'before Line 3', 'after Line 5', 'after Line 6']);
+  assert.ok(notes.text.includes(`get_block [id:${uuid(9001)}]`));
+  assert.deepEqual(notes.sentUuidsBySource, [[9005, 9003, 9004, 9006, 9007].map(uuid)]);
+});
+
+test('under a page the neighbours point to get_page, and an only child has none', async () => {
+  const sourcesOf = kettle([{}, { parent: 9000 }]);
+  const top = await sourcesOf().render(refsTo(9003), { locality: 'cloud' });
+  assert.match(top.text, /- before: Kettle\nIf more .* get_page "Home"/u);
+  const only = await sourcesOf().render(refsTo(9002), { locality: 'cloud' });
+  assert.doesNotMatch(only.text, /Next to it/u);
+});
+
+test('neighbours are only what the reader may see', async () => {
+  const PRIVATE_TAG = 195;
+  const sourcesOf = kettle([
+    { title: 'Visible far line' },
+    { title: 'HiddenCanary', tags: [PRIVATE_TAG] },
+    { title: 'Near [[SecretCanary]]', refs: [9100] },
+    {},
+    { title: 'Also HiddenCanary', tags: [PRIVATE_TAG] },
+    { id: 9100, uuid: uuid(9100), title: 'SecretCanary', name: 'secretcanary', tags: [PRIVATE_TAG] },
+  ]);
+  const cloud = await sourcesOf().render(refsTo(9005), { locality: 'cloud' });
+  assert.match(cloud.text, /before: Visible far line\n- before: Near /u, 'a hidden line is skipped, not counted');
+  assert.doesNotMatch(cloud.text, /Canary/u);
+  assert.ok(!cloud.sentUuids.includes(uuid(9003)));
+  const local = await sourcesOf().render(refsTo(9005), { locality: 'local' });
+  assert.match(local.text, /before: HiddenCanary/u);
+});
+
+test('no line is shown twice, and neighbours never push out a found note', async () => {
+  const long = { title: 'water '.repeat(50).trim() };
+  const sourcesOf = kettle([{}, long, long, {}]);
+  const pair = await sourcesOf().render(refsTo(9003, 9004), { locality: 'cloud' });
+  assert.equal(pair.text.match(/(before|after): /gu)?.length, 2, 'lines 1 and 4, once each');
+  const withParent = await sourcesOf().render(refsTo(9001, 9003), { locality: 'cloud' });
+  assert.doesNotMatch(withParent.text, /(before|after): Line/u, 'the parent already shows its children');
+
+  const bare = pair.text.replace(/\n\nNext to it[^]*?get_block [^\n]*/gu, '');
+  const tight = await sourcesOf({ maxCharacters: bare.length + 10 }).render(refsTo(9003, 9004), { locality: 'cloud' });
+  assert.equal(tight.text, bare);
 });
 
 function context(patch: Partial<ToolContext> = {}): {
@@ -175,4 +250,45 @@ test('what the panel found for @ai notes is ids only, for the notes in that even
   ]) {
     assert.throws(() => parseFoundNotes(bad, [note]), HttpError);
   }
+});
+
+test("a chat's search and the app's automatic matches go to the plugin on the Connected apps channel", async () => {
+  const APPS = '00000000-0000-4000-8000-0000000000a1';
+  const appEvents: { type: string; data: Record<string, unknown> }[] = [];
+  const apps = {
+    chatId: APPS,
+    emit: (type: string, data: Record<string, unknown>) => void appEvents.push({ type, data }),
+    app: true,
+  };
+  const search = new PanelNoteSearch({ panelWatching: (chatId) => chatId === APPS, graph: () => 'AI Sandbox', apps });
+  // The chat may be shown only in the Logseq AI app, which has no index: the plugin answers.
+  const { ctx, events } = context();
+  const running = searchKnowledgeTool(search, sources(), apps).run({ query: 'apples' }, ctx);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(events.length, 0, "nothing goes on the chat's own stream");
+  assert.equal(appEvents[0]?.data.purpose, undefined, 'a model call is a requested search');
+  search.complete(String(appEvents[0]?.data.id), { refs: [{ uuid: APPLES, ordinal: 0 }] });
+  assert.match((await running).text, /Apples are red/);
+
+  const found = search.searchInLogseq({ query: 'apples', locality: 'local', purpose: 'automatic' });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(appEvents[1]?.data.purpose, 'automatic');
+  search.complete(String(appEvents[1]?.data.id), { refs: [{ uuid: SECRET, ordinal: 0 }] });
+  assert.deepEqual(await found, [{ uuid: SECRET, ordinal: 0 }], 'refs only: the turn reads them later');
+
+  const closed = new PanelNoteSearch({ panelWatching: () => false, graph: () => 'AI Sandbox', apps });
+  await assert.rejects(closed.searchInLogseq({ query: 'apples', locality: 'cloud' }), /needs Logseq open/);
+});
+
+test('search_knowledge does not distinguish withheld results from an empty index match', async () => {
+  const search = new PanelNoteSearch({ panelWatching: () => true, graph: () => 'AI Sandbox' });
+  const tool = searchKnowledgeTool(search, sources());
+  const ask = async (uuids: string[]) => {
+    const { ctx, events } = context();
+    const pending = tool.run({ query: 'apples' }, ctx);
+    await new Promise((resolve) => setImmediate(resolve));
+    search.complete(String(events[0]?.data.id), { refs: uuids.map((uuid) => ({ uuid, ordinal: 0 })) });
+    return pending;
+  };
+  assert.deepEqual(await ask([SECRET, LOCAL_ONLY]), await ask([]));
 });

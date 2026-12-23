@@ -1,10 +1,17 @@
+import type { ProjectAccess } from '../../../core/src/contracts/tool.ts';
+import type { ProjectMembers } from '../../../core/src/projects/project-members.ts';
+import type { SearchScope } from '../../../core/src/tools/search-scope.ts';
+import { EXCLUDED_NOTE_PAGES, PANEL_ONLY_PAGES } from '../../../core/src/contracts/chat-memory.ts';
 import { createHash } from 'node:crypto';
 import { RagChunker } from '../../../core/src/rag/rag-chunker.ts';
 import type { RagSource } from '../../../core/src/rag/rag-chunker.ts';
+import { guardedRead } from '../../../core/src/tools/graph-read-guard.ts';
 import type { GraphPort } from '../../../core/src/contracts/graph-port.ts';
 import type { GNode, PropertyInfo } from '../../../core/src/graph/graph-entities.ts';
 import type { Locality } from '../chats/chat-store/index.ts';
 import type { Policy } from '../policy/privacy-policy/index.ts';
+import { neighbourWriter } from './neighbour-notes.ts';
+import type { FoundBlock, NeighbourNotes } from './neighbour-notes.ts';
 import { EMPTY_NOTE_CONTEXT } from './note-sources-constants.ts';
 
 const FIRST_SOURCE_MARKER = /^\[1\]/gmu;
@@ -35,6 +42,17 @@ export type NoteSourcesOptions = {
   policy: Policy;
   ensureGraph: () => Promise<void>;
   maxCharacters?: number;
+  /** Pages a connected app never gets (default PANEL_ONLY_PAGES). */
+  panelOnlyPages?: readonly string[];
+};
+
+/** Who reads the found notes. `client` is the connected app, if it isn't a panel chat. */
+export type NoteRecipient = {
+  searchScope?: SearchScope | undefined;
+  locality: Locality;
+  client?: string;
+  signal?: AbortSignal;
+  project?: ProjectAccess | undefined;
 };
 
 /**
@@ -45,67 +63,104 @@ export type NoteSourcesOptions = {
  */
 export class NoteSources {
   readonly #options: NoteSourcesOptions;
-  readonly #chunkers = new Map<Locality, RagChunker>();
+  readonly #chunkers = new Map<string, RagChunker>();
 
   constructor(options: NoteSourcesOptions) {
     this.#options = options;
   }
 
-  #chunker(locality: Locality): RagChunker {
-    let chunker = this.#chunkers.get(locality);
+  #chunker(recipient: NoteRecipient, members: ProjectMembers | undefined): RagChunker {
+    // What belongs to a project can change between two searches.
+    if (recipient.project?.isLimit) return this.#newChunker(recipient, members);
 
-    if (!chunker) {
-      chunker = new RagChunker(
-        {
-          reader: this.#options.reader,
-          policy: this.#options.policy,
-          ensureGraph: this.#options.ensureGraph,
-          propertyMode: 'values',
-        },
-        { locality, hash: (text) => createHash('sha256').update(text).digest('hex') },
-      );
-      this.#chunkers.set(locality, chunker);
-    }
-
+    const { locality, client } = recipient;
+    const key = client ? `${locality} app` : locality;
+    const chunker = this.#chunkers.get(key) ?? this.#newChunker(recipient);
+    this.#chunkers.set(key, chunker);
     return chunker;
   }
 
-  /** A found block plus its direct children, read again so today's privacy rules win. */
-  async #nodesFor(sourceUuid: string): Promise<GNode[]> {
-    const sourceNodes = await this.#options.reader.byUuids([sourceUuid]);
-    const selected = new Set(sourceNodes.map((node) => node.id));
-    if (selected.size === 0) return [];
+  #newChunker({ locality, client }: NoteRecipient, limit?: ProjectMembers): RagChunker {
+    return new RagChunker(
+      {
+        reader: this.#options.reader,
+        policy: this.#options.policy,
+        ensureGraph: this.#options.ensureGraph,
+        propertyMode: 'values',
+      },
+      {
+        ...{ locality, limit },
+        hash: (text) => createHash('sha256').update(text).digest('hex'),
+        withheldPages: client
+          ? [...EXCLUDED_NOTE_PAGES, ...(this.#options.panelOnlyPages ?? PANEL_ONLY_PAGES)]
+          : EXCLUDED_NOTE_PAGES,
+      },
+    );
+  }
 
-    const nodes = new Map<number, GNode>(sourceNodes.map((node) => [node.id, node]));
+  /** Reuse page reads only within this guarded render. A subsequent request always reads live data. */
+  async #nodeLookup(uuids: string[]) {
+    const sources = await this.#options.reader.byUuids(uuids);
+    const byUuid = new Map(sources.map((node) => [node.uuid?.toLowerCase(), node]));
+    const pages = new Map<number, GNode[]>();
 
-    for (const pageId of new Set(sourceNodes.flatMap((node) => (node.pageId === null ? [] : [node.pageId])))) {
-      for (const node of await this.#options.reader.pageBlocksWithChains(pageId)) {
-        if (selected.has(node.id) || (node.parentId !== null && selected.has(node.parentId))) nodes.set(node.id, node);
-      }
-    }
+    return async (uuid: string): Promise<LiveBlock | null> => {
+      const source = byUuid.get(uuid);
+      if (!source) return null;
+      if (source.pageId === null) return { block: source, children: [], siblings: [] };
 
-    return [...nodes.values()];
+      const page = pages.get(source.pageId) ?? (await this.#options.reader.pageBlocksWithChains(source.pageId));
+      pages.set(source.pageId, page);
+      const live = page.find((node) => node.id === source.id && node.uuid?.toLowerCase() === uuid);
+      if (!live) return null;
+
+      return {
+        block: live,
+        children: page.filter((node) => node.parentId === live.id),
+        siblings: page.filter((node) => node.parentId === live.parentId && node.id !== live.id),
+      };
+    };
   }
 
   /** Renders refs in their order until the budget is full. Hidden or deleted blocks are skipped. */
-  async render(refs: readonly NoteRef[], locality: Locality, signal?: AbortSignal): Promise<NoteContext> {
-    if (refs.length === 0 || signal?.aborted) return EMPTY_NOTE_CONTEXT;
+  async render(refs: readonly NoteRef[], recipient: NoteRecipient): Promise<NoteContext> {
+    if (refs.length === 0 || recipient.signal?.aborted) return EMPTY_NOTE_CONTEXT;
 
-    await this.#options.ensureGraph();
-    const chunker = this.#chunker(locality);
+    return guardedRead(this.#options, () => this.#renderRefs(refs, recipient));
+  }
+
+  async #renderRefs(refs: readonly NoteRef[], recipient: NoteRecipient): Promise<NoteContext> {
+    const { signal } = recipient;
     const draft = new NoteContextDraft(this.#options.maxCharacters ?? NOTE_CONTEXT_CHARACTERS);
 
-    for (const [uuid, ordinal] of firstOrdinals(refs)) {
+    const unique = firstOrdinals(refs);
+    const members = await recipient.project?.members();
+    const chunker = this.#chunker(recipient, members);
+    const isWanted = (node: GNode) => chunker.inScope(node, recipient.searchScope) && (members?.has(node) ?? true);
+    const lookUp = await this.#nodeLookup([...unique.keys()]);
+    const added: LiveBlock[] = [];
+
+    for (const [uuid, ordinal] of unique) {
       if (signal?.aborted) return EMPTY_NOTE_CONTEXT;
       if (draft.remaining < MIN_PIECE_CHARACTERS) break;
 
-      const nodes = await this.#nodesFor(uuid);
-      if (nodes.length > 0) draft.add(await chunker.render(nodes, draft.remaining, new Map([[uuid, ordinal]])));
+      const live = await lookUp(uuid);
+      if (!live || !isWanted(live.block)) continue;
+
+      const nodes = [live.block, ...live.children];
+      const isAdded = draft.add(await chunker.render(nodes, draft.remaining, new Map([[uuid, ordinal]])));
+      if (isAdded) added.push({ ...live, siblings: live.siblings.filter(isWanted) });
     }
 
+    // Last, so that a neighbour never takes the room of a note that was found.
+    const session = { dependencies: this.#options, collector: chunker.collector() };
+    draft.addNeighbours(await neighbourWriter(session, added));
     return draft.finish();
   }
 }
+
+/** A found block as it is in the graph now. */
+type LiveBlock = FoundBlock & { children: GNode[] };
 
 /** Each found block once, with the fragment it was first found by. */
 function firstOrdinals(refs: readonly NoteRef[]): Map<string, number> {
@@ -124,14 +179,18 @@ class NoteContextDraft {
   readonly #maximum: number;
   readonly #sources: RagSource[] = [];
   readonly #sentUuidsBySource: string[][] = [];
-  #text = '';
+  readonly #texts: string[] = [];
 
   constructor(maximum: number) {
     this.#maximum = maximum;
   }
 
   get #separator(): string {
-    return this.#text === '' ? '' : SOURCE_SEPARATOR;
+    return this.#texts.length === 0 ? '' : SOURCE_SEPARATOR;
+  }
+
+  get #text(): string {
+    return this.#texts.join(SOURCE_SEPARATOR);
   }
 
   get remaining(): number {
@@ -139,15 +198,30 @@ class NoteContextDraft {
   }
 
   /** Adds one rendered source. One that is empty, or no longer fits once numbered, is left out. */
-  add(rendered: Awaited<ReturnType<RagChunker['render']>>): void {
-    if (rendered.text === '' || rendered.sources.length === 0) return;
+  add(rendered: Awaited<ReturnType<RagChunker['render']>>): boolean {
+    if (rendered.text === '' || rendered.sources.length === 0) return false;
 
     const numbered = rendered.text.replace(FIRST_SOURCE_MARKER, `[${this.#sources.length + 1}]`);
-    if (numbered.length > this.remaining) return;
+    if (numbered.length > this.remaining) return false;
 
-    this.#text += `${this.#separator}${numbered}`;
+    this.#texts.push(numbered);
     this.#sources.push(...rendered.sources);
     this.#sentUuidsBySource.push(...rendered.sentUuidsBySource.map((uuids) => [...uuids]));
+    return true;
+  }
+
+  /** Puts the neighbours of each source under it, as far as there is room. A block is never shown twice. */
+  addNeighbours(write: (uuid: string, shown: ReadonlySet<string>) => NeighbourNotes | null): void {
+    const shown = new Set(this.#sentUuidsBySource.flat());
+
+    for (const [index, { uuid }] of this.#sources.entries()) {
+      const neighbours = write(uuid, shown);
+      if (!neighbours || neighbours.text.length > this.remaining) continue;
+
+      this.#texts[index] += `${SOURCE_SEPARATOR}${neighbours.text}`;
+      this.#sentUuidsBySource[index]?.push(...neighbours.uuids);
+      for (const each of neighbours.uuids) shown.add(each);
+    }
   }
 
   finish(): NoteContext {

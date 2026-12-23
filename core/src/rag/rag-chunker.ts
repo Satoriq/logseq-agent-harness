@@ -1,15 +1,17 @@
-import { chainOf } from '../graph/graph-entities.ts';
+import { inSearchScope, type SearchScope } from '../tools/search-scope.ts';
+import { chainOf, isPage } from '../graph/graph-entities.ts';
 import type { GNode, Ref } from '../graph/graph-entities-types.ts';
-import { ACCESS_PROPERTY, visibleTo } from '../policy/privacy-policy.ts';
 import type { Locality } from '../policy/privacy-policy.ts';
 import {
   GraphReadCollector,
   hiddenRefTargets,
-  renderReferenceText,
+  shownProperties,
   tagSuffix,
+  titleOf,
   valueText,
 } from '../tools/graph-read-rendering.ts';
 import type { ReadToolDeps } from '../tools/graph-read-contracts.ts';
+import type { ProjectMembers } from '../projects/project-members.ts';
 import { LINE_BREAK, WHITESPACE_RUN } from '../shared/text-patterns.ts';
 import { compareByOrder } from '../graph/block-order.ts';
 
@@ -42,6 +44,8 @@ export type RagSource = {
 export type RagChunk = {
   sourceUuid: string;
   pageId: number;
+  /** The block right on the page that holds this one: one meeting, one decision list, one journal line. */
+  itemId: number;
   ordinal: number;
   sourceHash: string;
   text: string;
@@ -57,6 +61,10 @@ export type RagChunkerOptions = {
   hash: (text: string) => string;
   /** Which privacy view chunks are rendered for. The Bridge indexes the cloud view. */
   locality?: Locality;
+  /** Pages this reader never gets, on top of the privacy lists. */
+  withheldPages?: readonly string[];
+  /** The project this reader may not leave: a line keeps its page's title, but not the lines above it. */
+  limit?: ProjectMembers | undefined;
 };
 
 /**
@@ -83,35 +91,19 @@ function clip(text: string, maximum: number): string {
   return text.length <= maximum ? text : `${text.slice(0, Math.max(0, maximum - 1))}${ELLIPSIS}`;
 }
 
+/** Empty for a parent the requester may not see: the path then goes on without it. */
 function safeTitle(node: GNode, hiddenReferences: Map<number, Ref>): string {
-  return renderReferenceText(node.title, node.refs, hiddenReferences);
+  return hiddenReferences.has(node.id) ? '' : titleOf(node, hiddenReferences);
 }
 
-function sourceLabel(node: GNode, chain: readonly GNode[], hiddenReferences: Map<number, Ref>): RagSource | null {
-  if (!node.uuid) return null;
-
-  const page = chain.at(-1);
-  const ancestors = chain
-    .slice(0, -1)
-    .reverse()
-    .map((item) => safeTitle(item, hiddenReferences))
-    .filter(Boolean)
-    .slice(-MAX_BREADCRUMB_PARTS);
-  const label = [page ? safeTitle(page, hiddenReferences) : '', ...ancestors, safeTitle(node, hiddenReferences)]
-    .filter(Boolean)
-    .map((part) => clip(part.replace(WHITESPACE_RUN, ' ').trim(), MAX_PATH_PART_CHARS))
-    .join(PATH_SEPARATOR);
-  return { uuid: node.uuid.toLowerCase(), label: label || 'Logseq block' };
+function sourceLabel(visible: VisibleRagNode, hiddenReferences: Map<number, Ref>): RagSource {
+  return { uuid: visible.uuid.toLowerCase(), label: fullPathOf(visible, hiddenReferences) || 'Logseq block' };
 }
 
 function visibleProperties(node: GNode, hiddenReferences: Map<number, Ref>): string[] {
   const values: string[] = [];
 
-  for (const property of node.properties) {
-    if (property.info.title.toLowerCase() === ACCESS_PROPERTY || property.info.ident === 'logseq.property/status') {
-      continue;
-    }
-
+  for (const property of shownProperties(node, hiddenReferences)) {
     const rendered = property.values.map((value) => valueText(value, hiddenReferences)).filter((value) => value !== '');
     if (rendered.length > 0) values.push(`${property.info.title}: ${rendered.join(', ')}`);
   }
@@ -164,7 +156,7 @@ function withChildSummary(
   const childUuids: string[] = [];
 
   for (const child of children) {
-    const childText = normalizedText(renderReferenceText(child.node.title, child.node.refs, hiddenReferences));
+    const childText = normalizedText(titleOf(child.node, hiddenReferences));
     if (childText === '') continue;
 
     const prefix = summary === '' ? CHILD_CONTEXT_HEADING : '\n- ';
@@ -254,6 +246,8 @@ export class RagChunker {
   #dependencies: ReadToolDeps;
   #hash: (text: string) => string;
   #locality: Locality;
+  #withheldPages: readonly string[];
+  #limit: ProjectMembers | undefined;
 
   constructor(dependencies: ReadToolDeps, options: RagChunkerOptions) {
     if (!options || typeof options.hash !== 'function') throw new Error('RAG chunking requires a hash function.');
@@ -261,6 +255,8 @@ export class RagChunker {
     this.#dependencies = dependencies;
     this.#hash = options.hash;
     this.#locality = options.locality ?? 'cloud';
+    this.#withheldPages = options.withheldPages ?? [];
+    this.#limit = options.limit;
   }
 
   async chunks(nodes: readonly GNode[], onlySourceUuids?: ReadonlySet<string>): Promise<RagChunk[]> {
@@ -273,8 +269,8 @@ export class RagChunker {
     // flooding Logseq's DB worker with thousands of tiny reads.
     const hiddenReferences = await hiddenRefTargets(
       this.#dependencies,
-      new GraphReadCollector(this.#dependencies.policy, this.#locality),
-      visibleNodes.flatMap(({ node, chain }) => [node, ...chain]),
+      this.collector(),
+      visibleNodes.map(({ node }) => node),
     );
     const childrenByParentId = groupByParent(visibleNodes);
     return visibleNodes
@@ -285,22 +281,43 @@ export class RagChunker {
       });
   }
 
+  /** Exact ranking must compare the same titles the recipient can read. */
+  async visibleTitles(nodes: readonly GNode[]) {
+    const visible = this.#visibleNodes(nodes);
+    const linked = visible.filter(({ node }) => node.refs.length > 0 || node.tags.length > 0).map(({ node }) => node);
+    const hidden = await hiddenRefTargets(this.#dependencies, this.collector(), linked);
+    return visible.map(({ node, uuid }) => ({ uuid: uuid.toLowerCase(), title: titleOf(node, hidden) }));
+  }
+
+  inScope(node: GNode, scope?: SearchScope): boolean {
+    return inSearchScope(node, scope, (page) => this.collector().isVisible(page, []));
+  }
+
+  /** What this reader may see, for text that is shown next to the chunks. */
+  collector(): GraphReadCollector {
+    return new GraphReadCollector(this.#dependencies.policy, this.#locality, {
+      withheldPages: this.#withheldPages,
+      limit: this.#limit,
+    });
+  }
+
   #visibleNodes(nodes: readonly GNode[]): VisibleRagNode[] {
+    const collector = this.collector();
     return nodes.flatMap((node) => {
       const { uuid, pageId } = node;
       if (!uuid || pageId === null || node.createdFromProperty !== null) return [];
 
       const chain = chainOf(node);
-      const { visibility } = this.#dependencies.policy.evaluate({ node, chain });
-      return visibleTo(visibility, this.#locality) ? [{ node, chain, uuid, pageId }] : [];
+      return collector.canOpen(node, chain) ? [{ node, chain: collector.pathInLimit(chain), uuid, pageId }] : [];
     });
   }
 
   #chunksOfNode(visible: VisibleRagNode, children: VisibleRagNode[], hiddenReferences: Map<number, Ref>): RagChunk[] {
     const { node, chain, uuid, pageId } = visible;
-    const source = sourceLabel(node, chain, hiddenReferences);
-    const body = normalizedText(renderReferenceText(node.title, node.refs, hiddenReferences));
-    if (!source || body === '') return [];
+    const itemId = [node, ...chain].filter((entry) => !isPage(entry)).at(-1)?.id ?? node.id;
+    const source = sourceLabel(visible, hiddenReferences);
+    const body = normalizedText(titleOf(node, hiddenReferences));
+    if (body === '') return [];
 
     const prefix = clip(metadataOf(visible, hiddenReferences), MAX_METADATA_CHARS);
     const bodyBudget = Math.max(
@@ -315,6 +332,7 @@ export class RagChunker {
       return {
         sourceUuid: uuid.toLowerCase(),
         pageId,
+        itemId,
         ordinal,
         sourceHash: this.#hash(`rag-v${RAG_CHUNK_FORMAT_VERSION}\n${uuid}\n${ordinal}\n${text}`),
         text,

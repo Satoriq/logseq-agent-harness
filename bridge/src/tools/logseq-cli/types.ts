@@ -10,6 +10,8 @@ export type CliRequest = {
   /** Must be true for upsert/remove (set only by the approved-write path). */
   allowWrite?: boolean;
   timeoutMs?: number;
+  /** Only for the Bridge's own fixed queries: may ask the graph's local server without starting the command. */
+  viaServer?: boolean;
 };
 
 export type CliResult = {
