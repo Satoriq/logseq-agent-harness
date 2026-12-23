@@ -12,6 +12,7 @@
   border: 1px solid var(--lsai-border);
   border-radius: var(--lsai-radius-12);
   box-shadow: var(--lsai-shadow-float);
+  outline: none;
 }
 #lsai-panel .lsai-pop-group {
   padding: var(--lsai-space-7) var(--lsai-space-10) var(--lsai-space-3);
@@ -56,6 +57,117 @@
 #lsai-panel .lsai-pop-check {
   flex: 0 0 auto;
   color: var(--lsai-link);
+}
+/* A section of a menu with its own content: a text box, a list under it, and lines that explain. */
+#lsai-panel .lsai-menu-section {
+  display: flex;
+  flex-direction: column;
+  width: 288px;
+  max-width: 100%;
+}
+#lsai-panel .lsai-menu-section:not(:last-child) {
+  margin-bottom: var(--lsai-space-5);
+  padding-bottom: var(--lsai-space-5);
+  border-bottom: 1px solid var(--lsai-border);
+}
+#lsai-panel .lsai-menu-text-box {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 32px;
+  margin-bottom: var(--lsai-space-4);
+  padding: var(--lsai-space-5) var(--lsai-space-10);
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--lsai-fg);
+  background: var(--lsai-bg2);
+  border: 1px solid var(--lsai-border);
+  border-radius: var(--lsai-radius-8);
+  outline: none;
+}
+/* The border shows the focus; the panel's focus ring would double it. */
+#lsai-panel .lsai-menu-section .lsai-menu-text-box:focus-visible {
+  border-color: var(--lsai-mark);
+  outline: none !important;
+}
+#lsai-panel .lsai-menu-text-box::placeholder {
+  color: var(--lsai-fg2);
+}
+#lsai-panel .lsai-menu-list {
+  box-sizing: border-box;
+  max-height: min(240px, 32vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#lsai-panel .lsai-menu-list + .lsai-menu-actions {
+  margin-top: var(--lsai-space-5);
+  padding-top: var(--lsai-space-5);
+  border-top: 1px solid var(--lsai-border);
+}
+#lsai-panel .lsai-menu-hint {
+  margin: 0;
+  padding: var(--lsai-space-5) var(--lsai-space-10);
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--lsai-fg2);
+}
+#lsai-panel .lsai-menu-hint:empty {
+  display: none;
+}
+/* A part that is one row until it is opened, such as the skills. */
+#lsai-panel .lsai-menu-fold {
+  width: 288px;
+  max-width: 100%;
+}
+#lsai-panel .lsai-menu-fold-note {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  color: var(--lsai-fg2);
+}
+#lsai-panel .lsai-menu-fold-arrow {
+  display: inline-flex;
+  transform: rotate(-90deg);
+}
+#lsai-panel [aria-expanded='true'] > .lsai-menu-fold-arrow {
+  transform: none;
+}
+/* The last fold ends the part above the chat's own rows. A line around an open one keeps it apart. */
+#lsai-panel .lsai-menu-fold:not(:has(+ .lsai-menu-fold)),
+#lsai-panel .lsai-menu-fold:has(> [aria-expanded='true']):has(+ .lsai-menu-fold) {
+  margin-bottom: var(--lsai-space-5);
+  padding-bottom: var(--lsai-space-5);
+  border-bottom: 1px solid var(--lsai-border);
+}
+#lsai-panel .lsai-menu-row-words {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+#lsai-panel .lsai-menu-row-name,
+#lsai-panel .lsai-menu-row-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#lsai-panel .lsai-menu-row-detail {
+  font-size: 11.5px;
+  color: var(--lsai-fg2);
+}
+#lsai-panel .lsai-menu-list [role='menuitemcheckbox']::after {
+  content: '';
+  box-sizing: border-box;
+  flex: 0 0 16px;
+  height: 16px;
+  border: 1px solid var(--lsai-fg2);
+  border-radius: 4px;
+}
+#lsai-panel .lsai-menu-list [aria-checked='true']::after {
+  content: '✓';
+  line-height: 14px;
+  text-align: center;
+  color: var(--lsai-bg);
+  background: var(--lsai-fg);
+  border-color: var(--lsai-fg);
 }
 #lsai-panel .lsai-switch {
   flex: 0 0 auto;

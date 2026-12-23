@@ -1,11 +1,12 @@
 import { isLimitAction, UNDONE_DETAIL } from '../../../../core/src/contracts/approval.ts';
 import type { ApprovalOutcome, ApprovalPreviewBody, ApprovalView } from '../../../../core/src/contracts/approval.ts';
+import { MCP_TOOL } from '../../../../core/src/contracts/mcp-servers.ts';
 import { APPROVAL_TEXT, OUTLINE_INDENT } from './approval-cards-constants.ts';
 import type { PendingApproval } from './types';
 
 const OUTLINE_LIST_ITEM = /^(\s*)-\s+(.*)$/;
 
-/** A change to the graph, a question for a cloud model, or blocks that matched a banned word. */
+/** A change to the graph, a question for a cloud model, a call to an MCP server, or blocks that matched a banned word. */
 export type ApprovalKind = PendingApproval['kind'];
 
 /** What a card's buttons can answer. */
@@ -21,6 +22,7 @@ const SENDING_STATE: Record<ApprovalKind, Record<Exclude<CardDecision, 'apply-al
   limit: { apply: 'continuing…', reject: 'stopping…', abort: 'stopping…' },
   change: { apply: 'applying…', reject: 'rejecting…', abort: 'aborting…' },
   consult: { apply: 'sending…', reject: 'rejecting…', abort: 'aborting…' },
+  outside: { apply: 'sending…', reject: 'rejecting…', abort: 'aborting…' },
   banned: { apply: 'sending…', reject: 'denying…', abort: 'stopping…' },
 };
 
@@ -28,6 +30,7 @@ const RESOLVED_STATE: Record<ApprovalKind, Record<ApprovalOutcome, string>> = {
   limit: { applied: 'continued', rejected: 'declined', failed: 'failed', aborted: 'stopped' },
   change: { applied: 'applied', rejected: 'not applied', failed: 'failed', aborted: 'aborted' },
   consult: { applied: 'answered', rejected: 'not sent', failed: 'failed', aborted: 'aborted' },
+  outside: { applied: 'answered', rejected: 'not sent', failed: 'failed', aborted: 'aborted' },
   banned: {
     applied: 'sent with your choices',
     rejected: 'nothing sent',
@@ -39,6 +42,7 @@ const RESOLVED_STATE: Record<ApprovalKind, Record<ApprovalOutcome, string>> = {
 export function approvalKind(view: ApprovalView): ApprovalKind {
   if (isLimitAction(view.tool)) return 'limit';
   if (view.tool === CONSULT_TOOL) return 'consult';
+  if (view.tool === MCP_TOOL.call) return 'outside';
 
   return view.body.kind === 'banned' ? 'banned' : 'change';
 }
@@ -97,7 +101,7 @@ export function sendingState(kind: ApprovalKind, decision: CardDecision): string
 }
 
 export function applyingState(kind: ApprovalKind): string {
-  return kind === 'consult' ? APPROVAL_TEXT.waitingForAnswer : APPROVAL_TEXT.applying;
+  return kind === 'consult' || kind === 'outside' ? APPROVAL_TEXT.waitingForAnswer : APPROVAL_TEXT.applying;
 }
 
 /** The card's head line. A memory saved without asking says what was saved, as it stays folded. */

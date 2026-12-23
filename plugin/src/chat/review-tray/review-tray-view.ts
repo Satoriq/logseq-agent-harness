@@ -12,11 +12,12 @@ export function waitingReviews(cards: readonly PendingApproval[]): PendingApprov
 }
 
 export function reviewStateLabel({ kind, state }: Pick<PendingApproval, 'kind' | 'state'>): string {
-  if (state === 'applying') return kind === 'banned' ? STATE.sending : STATE.applying;
+  if (state === 'applying') return kind === 'banned' || kind === 'outside' ? STATE.sending : STATE.applying;
 
   switch (kind) {
     case 'limit':
     case 'consult':
+    case 'outside':
       return STATE.question;
     case 'banned':
       return STATE.banned;

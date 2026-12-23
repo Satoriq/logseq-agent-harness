@@ -3,6 +3,9 @@ import { test } from 'node:test';
 import type { PluginPrivacySnapshot } from '../src/engine/privacy-store/index.ts';
 import { apiKeyListFailure } from '../src/settings/api-key-settings/index.ts';
 import { API_KEY_TEXT } from '../src/settings/api-key-settings/api-key-settings-constants.ts';
+import { serverRowDetail } from '../src/chat/mcp-picker/mcp-menu.ts';
+import { MCP_SERVER_TEXT } from '../src/settings/mcp-server-settings/mcp-server-settings-constants.ts';
+import { serverDetail, serverListFailure } from '../src/settings/mcp-server-settings/mcp-server-view.ts';
 import {
   NATIVE_MODEL_CLASS,
   NATIVE_MODEL_TEXT,
@@ -52,6 +55,24 @@ test('a Bridge without the API-key routes is told apart from one that does not a
   assert.equal(apiKeyListFailure(new Error('Route not found')), API_KEY_TEXT.outdatedBridge);
   assert.equal(apiKeyListFailure(new TypeError('Failed to fetch')), API_KEY_TEXT.offlineBridge);
   assert.equal(apiKeyListFailure('404'), API_KEY_TEXT.offlineBridge);
+});
+
+test('an MCP server says whether it is on, how many tools it has and how its token is kept', () => {
+  const url = 'https://example.com/mcp';
+  const server = { id: '1', name: 'Tracker', url, enabled: true, hasToken: false };
+  assert.equal(serverDetail(server), `On · ${url}`);
+  assert.equal(serverDetail({ ...server, tools: ['a'], hasToken: true }), `On, 1 tool · token saved · ${url}`);
+  assert.equal(
+    serverDetail({ ...server, enabled: false, tools: ['a'], hasToken: true, unencrypted: true }),
+    `Off · token saved, not encrypted · ${url}`,
+  );
+  const signedIn = { ...server, hasToken: true, hasSignIn: true };
+  assert.equal(serverDetail(signedIn), `On · signed in · ${url}`);
+  assert.equal(serverDetail({ ...signedIn, needsSignIn: true }), `On · sign in again from the + menu · ${url}`);
+  assert.equal(serverRowDetail({ ...signedIn, tools: ['a'] }), '1 tool · example.com');
+  assert.equal(serverRowDetail({ ...signedIn, needsSignIn: true }), 'Sign in again · example.com');
+  assert.equal(serverListFailure(new Error('not found')), MCP_SERVER_TEXT.outdatedBridge);
+  assert.equal(serverListFailure(new TypeError('Failed to fetch')), MCP_SERVER_TEXT.offlineBridge);
 });
 
 test('download sizes read in whole megabytes below a gigabyte and one decimal above', () => {

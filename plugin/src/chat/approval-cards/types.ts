@@ -9,7 +9,7 @@ export type PendingApproval = {
   warnings: readonly string[];
   /** An automatic change can still be applying, but does not need a review click. */
   reviewable: boolean;
-  kind: 'limit' | 'change' | 'consult' | 'banned';
+  kind: 'limit' | 'change' | 'consult' | 'outside' | 'banned';
   state: 'waiting' | 'applying';
 };
 

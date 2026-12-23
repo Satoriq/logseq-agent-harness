@@ -1,11 +1,11 @@
 import { recordWarning } from '../shared/warning-log/index.ts';
 import { readWorkLimits, WORK_DEFAULTS } from '../../../core/src/contracts/work-limits.ts';
 import { MS_PER_SECOND } from '../../../core/src/shared/units.ts';
-import '@logseq/libs';
-import { BridgeClient } from '../transport/bridge-client/index';
-import type { HttpResult, ProxyRequest } from '../transport/bridge-client/index';
+import type {} from '@logseq/libs';
+import { BridgeClient } from '../transport/bridge-client/index.ts';
+import type { HttpResult, ProxyRequest } from '../transport/bridge-client/index.ts';
 import type { BridgeClientOptions } from '../transport/bridge-client/types';
-import { parseJson } from '../shared/json-utils';
+import { parseJson } from '../shared/json-utils.ts';
 import { BRIDGE_SERVICE_LIMIT } from './bridge-service/bridge-service-constants.ts';
 import type { PluginSettings } from './plugin-shell-settings/index';
 
@@ -100,7 +100,7 @@ export async function probeLogseqBridge(settings: Pick<PluginSettings, 'bridgeUr
 /** Creates the local-only bridge client through Logseq's network adapter when configured. */
 export function createLogseqBridgeClient(
   settings: Pick<PluginSettings, 'bridgeUrl' | 'bridgeToken'>,
-  options: Pick<BridgeClientOptions, 'prepareSend'> = {},
+  options: Pick<BridgeClientOptions, 'prepareSend' | 'prepareSave'> = {},
 ): BridgeClient | null {
   const bridgeUrl = bridgeUrlFrom(settings);
   const token = (settings.bridgeToken ?? '').trim();
@@ -125,6 +125,7 @@ export function createLogseqBridgeClient(
       void logseq.UI.showMsg(message, 'warning');
     },
     proxy: logseqProxy(),
+    prepareSave: options.prepareSave,
     ...(options.prepareSend ? { prepareSend: options.prepareSend } : {}),
   });
 }

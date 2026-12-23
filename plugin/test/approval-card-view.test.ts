@@ -40,6 +40,7 @@ const banned = view({ body: { kind: 'banned', items: [] } });
 test('a card is a change, a cloud question or a banned-words review, and its snapshot is a copy', () => {
   assert.equal(approvalKind(view()), 'change');
   assert.equal(approvalKind(consult), 'consult');
+  assert.equal(approvalKind({ ...consult, tool: 'call_mcp_tool' }), 'outside');
   assert.equal(approvalKind(banned), 'banned');
   const source = view({ auto: true });
   const snapshot = pendingApproval(source, 'applying');
@@ -89,6 +90,7 @@ test('each kind of card says what its answer is doing and how it ended', () => {
   assert.equal(sendingState('banned', 'reject'), 'denying…');
   assert.equal(sendingState('banned', 'abort'), 'stopping…');
   assert.equal(resolvedState('consult', 'applied', ''), 'answered');
+  assert.equal(resolvedState('outside', 'rejected', ''), 'not sent');
   assert.equal(resolvedState('change', 'aborted', 'stopped after 1'), 'aborted (stopped after 1)');
   assert.equal(resolvedState('change', 'aborted', 'aborted'), 'aborted');
   assert.equal(resolvedState('banned', 'aborted', 'why'), 'question stopped');

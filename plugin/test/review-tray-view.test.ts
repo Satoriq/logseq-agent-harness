@@ -33,6 +33,8 @@ test('only reviewable cards still waiting for you are listed', () => {
 test('each row says what kind of decision waits', () => {
   assert.equal(reviewStateLabel({ kind: 'change', state: 'waiting' }), STATE.review);
   assert.equal(reviewStateLabel({ kind: 'consult', state: 'waiting' }), STATE.question);
+  assert.equal(reviewStateLabel({ kind: 'outside', state: 'waiting' }), STATE.question);
+  assert.equal(reviewStateLabel({ kind: 'outside', state: 'applying' }), STATE.sending);
   assert.equal(reviewStateLabel({ kind: 'banned', state: 'waiting' }), STATE.banned);
   assert.equal(reviewStateLabel({ kind: 'banned', state: 'applying' }), STATE.sending);
   assert.equal(reviewStateLabel({ kind: 'change', state: 'applying' }), STATE.applying);
