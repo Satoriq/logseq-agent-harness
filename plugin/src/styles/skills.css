@@ -1,0 +1,6 @@
+/* The skills a sent message used. */
+#lsai-panel .lsai-skills-used {
+  margin-bottom: var(--lsai-space-3);
+  font-size: 11.5px;
+  color: var(--lsai-fg2);
+}
