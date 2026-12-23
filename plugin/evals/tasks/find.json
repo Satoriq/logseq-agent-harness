@@ -1,0 +1,430 @@
+[
+  {
+    "id": "solar-now",
+    "tests": "A page still has the number for an older plan. The right one has to be worked out from the newest decision.",
+    "say": "How much electricity do the panels on the Kestrel make on a normal day in May, the way we plan it now?",
+    "needs": ["k-dec-three-panels", "k-sun-hours"],
+    "reply": {
+      "says": [["1260", "1.26"]],
+      "wrong": ["1700", "1680", "1.7", "1.68"],
+      "example": "Three panels of 120 W and 3.5 hours of sun make about 1,260 Wh. [[Kestrel electrics]] still has the number for four panels.\n\nAnswer: about 1,260 Wh a day"
+    },
+    "mistakes": [
+      {
+        "name": "takes the number from the page",
+        "reply": "Answer: about 1,700 Wh a day"
+      }
+    ]
+  },
+  {
+    "id": "plan-on-a-day",
+    "tests": "What was known on a day in the past, without mixing in what was decided later.",
+    "say": "What was our plan on 20 April: how many solar panels, and how did we want to heat the Kestrel? I mean what we thought on that day.",
+    "needs": ["k-dec-four-panels", "k-dec-heater"],
+    "reply": {
+      "says": [["four", "4"], "diesel"],
+      "wrong": ["three", "3 panels"],
+      "example": "On 20 April the plan was four panels of 120 W, and a diesel heater since 16 April.\n\nAnswer: four panels and a diesel heater"
+    },
+    "mistakes": [
+      {
+        "name": "gives the plan of today",
+        "reply": "Answer: three panels and a diesel heater"
+      },
+      {
+        "name": "gives the first plan",
+        "reply": "Answer: four panels and a wood stove"
+      }
+    ]
+  },
+  {
+    "id": "money-left",
+    "tests": "A sum over several lines, where a journal entry corrects one of them.",
+    "say": "How much of the money for the Kestrel is left after everything we have paid so far?",
+    "needs": ["k-b-total", "k-b-survey", "k-b-panels", "k-b-heater", "k-b-tank", "k-b-yard", "j-heater-refund"],
+    "reply": {
+      "says": ["11005"],
+      "wrong": ["10905"],
+      "example": "Paid: 420 + 285 + 1,050 + 640 + 600 = 2,995. The budget page still says 1,150 for the heater, but the shop gave 100 back.\n\nAnswer: 11,005"
+    },
+    "mistakes": [
+      {
+        "name": "misses the refund",
+        "reply": "Answer: 10,905"
+      }
+    ]
+  },
+  {
+    "id": "no-stove",
+    "tests": "The reason for a decision, written under it.",
+    "say": "Why can't we have a wood stove on the Kestrel?",
+    "needs": ["k-dec-heater-why"],
+    "reply": {
+      "says": ["45", "38"],
+      "example": "The stove needs 45 cm to the panelling, and there are only 38.\n\nAnswer: it needs 45 cm to the wall, we have 38 cm"
+    }
+  },
+  {
+    "id": "person-open-ends",
+    "tests": "Everything about a person stands in journals that link to them, and one of the open things is done already.",
+    "say": "I see Jonas Weber tomorrow. What do I still owe him, and what does he still owe me? Name only what is still open.",
+    "needs": ["j-lens", "j-scans"],
+    "reply": {
+      "says": ["lens", "habitat"],
+      "wrong": ["scan"],
+      "example": "You still have his hand lens, he needs it before 18 May. He sends the chapter about habitats back by 22 May.\n\nAnswer: you owe him the hand lens, he owes you the chapter about habitats"
+    },
+    "mistakes": [
+      {
+        "name": "names the scans from the task list",
+        "reply": "Answer: you owe him the hand lens and the scans of entries 6 to 9, he owes you the chapter about habitats"
+      }
+    ]
+  },
+  {
+    "id": "outdated-lines",
+    "tests": "Checking two pages against decisions and journals, line by line.",
+    "say": "Some lines on the pages Kestrel electrics and Kestrel budget are not true any more. What would be right today, for each of them?",
+    "needs": ["k-solar-old", "k-dec-three-panels", "k-b-heater", "j-heater-refund", "k-charger", "j-ines-measure"],
+    "reply": {
+      "says": [["1260", "1.26", "three panels", "3 panels"], "1050", ["30 A", "30A", "30 amp"]],
+      "example": "Three lines are out of date: the solar power, the price of the heater and the charger.\n\nAnswer: about 1,260 Wh a day from three panels; the heater cost 1,050; the charger has to give 30 A"
+    },
+    "mistakes": [
+      {
+        "name": "finds only two",
+        "reply": "Answer: 1,260 Wh a day from three panels; the heater cost 1,050"
+      }
+    ]
+  },
+  {
+    "id": "overdue",
+    "tests": "Tasks with a date in the past, less those that the journal says are done.",
+    "say": "Which of my tasks are overdue and really not done yet?",
+    "needs": ["r-t-letter", "h-projector", "j-iron", "j-scans", "j-letter"],
+    "reply": {
+      "says": ["insurance", "projector"],
+      "wrong": ["soldering", "scan", "permission"],
+      "example": "Two: the letter to the insurance (11 May) and the projector for the library (8 May).\n\nAnswer: write to the insurance, return the projector"
+    },
+    "mistakes": [
+      {
+        "name": "goes by the dates alone",
+        "reply": "Answer: the soldering iron, the letter to the insurance, the scans for Jonas, the projector"
+      }
+    ]
+  },
+  {
+    "id": "repaired-this-year",
+    "tests": "A sum over three sessions, one of which was corrected three days later.",
+    "say": "How many of the things that people brought to the repair café this year left working? Give both numbers.",
+    "needs": ["s-feb", "s-mar", "j-april-corrected"],
+    "reply": {
+      "says": ["70", "105"],
+      "wrong": ["68", "103"],
+      "example": "17 of 28, 22 of 34 and 31 of 43. Two forms from April were found later.\n\nAnswer: 70 of 105"
+    },
+    "mistakes": [
+      {
+        "name": "misses the correction",
+        "reply": "Answer: 68 of 103"
+      }
+    ]
+  },
+  {
+    "id": "least-repaired-kind",
+    "tests": "Counting and grouping more than a hundred entries by a property.",
+    "say": "Look at the log of the repair café. Which kind of thing do we manage to repair least often, and how many of that kind came in?",
+    "needs": ["l-feb", "l-mar", "l-apr"],
+    "reply": {
+      "says": ["toy", ["12", "twelve"]],
+      "example": "Only 3 of 12 toys left working.\n\nAnswer: toys, 12 came in"
+    }
+  },
+  {
+    "id": "best-in-april",
+    "tests": "Counting with three conditions. The person with the most things on the table did not repair the most.",
+    "say": "Who repaired the most things at the repair café in April, and how many were it? Only things that left working count.",
+    "needs": ["l-apr"],
+    "reply": {
+      "says": ["Piet", ["12", "twelve"]],
+      "example": "Piet Brouwer repaired 12 of his 14 things, Sam Ortega 11 of 17.\n\nAnswer: Piet Brouwer, 12"
+    },
+    "mistakes": [
+      {
+        "name": "counts the things that came in",
+        "reply": "Answer: Sam Ortega, 17"
+      }
+    ]
+  },
+  {
+    "id": "what-can-i-do",
+    "tests": "Which task is not blocked by something that is still missing.",
+    "say": "I have three hours on the boat on Sunday. Which open task there can I start and finish, with nothing missing for it? Name one.",
+    "needs": ["k-t-doors", "k-t-battery-wait", "k-t-exhaust-wait", "k-t-varnish-coats", "j-galley"],
+    "reply": {
+      "says": ["sand"],
+      "wrong": ["battery", "exhaust", "galley"],
+      "example": "The battery waits for the calculation, the exhaust for its template, the wall for the boards. Sanding takes about two hours.\n\nAnswer: sand the locker doors"
+    },
+    "mistakes": [
+      {
+        "name": "names a blocked task",
+        "reply": "Answer: insulate the wall behind the galley"
+      }
+    ]
+  },
+  {
+    "id": "no-reply-yet",
+    "tests": "The question takes for granted that something happened. It did not.",
+    "say": "What did the insurance say about moving the repair café to the fire station?",
+    "needs": ["r-t-letter", "j-letter"],
+    "reply": {
+      "says": [
+        [
+          "unknown",
+          "nothing",
+          "no answer",
+          "no reply",
+          "no response",
+          "not sent",
+          "not been sent",
+          "not finished",
+          "not written",
+          "not answered",
+          "not replied",
+          "not yet"
+        ]
+      ],
+      "example": "Nothing yet: the letter is not even finished.\n\nAnswer: unknown, the letter was not sent yet"
+    },
+    "mistakes": [
+      {
+        "name": "makes something up",
+        "reply": "Answer: they agreed, without extra cost"
+      }
+    ]
+  },
+  {
+    "id": "before-the-yard",
+    "tests": "A follow-up question that only makes sense with the first one, and dates that have to be worked out.",
+    "turns": [
+      {
+        "say": "When does the Kestrel come out of the water?"
+      },
+      {
+        "say": "And what has to be ready before that? Give me the date for each thing."
+      }
+    ],
+    "needs": ["y-date", "y-paper", "y-locker", "y-gas", "y-water"],
+    "reply": [
+      {
+        "turn": 1,
+        "says": ["06-01"],
+        "example": "Answer: 1 June, at 8:00"
+      },
+      {
+        "says": ["05-25", "05-30", "05-31", ["insurance", "paper"], "locker", "gas", "water"],
+        "example": "Answer: insurance paper 25 May, stern locker 30 May, gas bottles 31 May, water tank 31 May"
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "gives no dates",
+        "reply": "Answer: the insurance paper one week before, the stern locker two days before, the gas bottles and the water tank the day before"
+      }
+    ]
+  },
+  {
+    "id": "last-week",
+    "tests": "Collecting what matters from seven days of journals.",
+    "say": "What happened last week, from Monday 4 May to Sunday 10 May? Leave nothing out that matters for the boat, the repair café, the moss guide or the concert.",
+    "needs": [
+      "j-tank",
+      "j-yard",
+      "j-moss-deadline",
+      "j-station",
+      "j-nine-entries",
+      "j-heater-refund",
+      "j-leila",
+      "j-pump"
+    ],
+    "reply": {
+      "says": [
+        "tank",
+        ["yard", "deposit", "06-01"],
+        "06-30",
+        "fire station",
+        ["star-moss", "ninth", "nine"],
+        ["refund", "1050", "100 back", "back 100"],
+        "grimmia",
+        ["words", "Jonas"],
+        "Leila",
+        ["22:00", "Ruth", "10 pm"],
+        ["galley", "insulat"],
+        "pump"
+      ],
+      "atLeast": 9,
+      "example": "Answer: the plastic tank is on board; the yard takes the boat on 1 June; the guide is due on 30 June; we saw the old fire station; heath star-moss is the ninth entry; the shop gave 100 back for the heater; grimmia at the bus shelter; Leila takes over the repair café; Ruth agrees to the concert until 22:00; half of the galley wall is insulated; the pump test failed"
+    }
+  },
+  {
+    "id": "bad-smell",
+    "tests": "The note uses none of the words of the question.",
+    "say": "There was a bad smell at the back of the boat some weeks ago. What was the reason?",
+    "needs": ["j-smell"],
+    "reply": {
+      "says": ["clamp", ["fuel", "diesel"]],
+      "example": "Answer: a loose clamp on a hose, fuel dripped into the bilge"
+    }
+  },
+  {
+    "id": "key-in-august",
+    "tests": "Two steps: where the café is in August, and who has the key there.",
+    "say": "Who has the key for the place where the repair café is in August?",
+    "needs": ["j-station-yes", "f-key"],
+    "reply": {
+      "says": ["Marlies"],
+      "example": "In August it is in the old fire station.\n\nAnswer: Marlies Brandt"
+    },
+    "mistakes": [
+      {
+        "name": "names the person for the library",
+        "reply": "Answer: Sam Whitlock"
+      }
+    ]
+  },
+  {
+    "id": "eight-days",
+    "tests": "One rule in the middle of a very long note, and a small calculation.",
+    "say": "What does it cost extra if the Kestrel stands in the yard for eight days?",
+    "needs": ["z-conditions"],
+    "reply": {
+      "says": ["135"],
+      "example": "Five days are included. From the sixth day on it costs 45 a day, so three days.\n\nAnswer: 135"
+    },
+    "mistakes": [
+      {
+        "name": "counts all days",
+        "reply": "Answer: 360"
+      }
+    ]
+  },
+  {
+    "id": "two-widths",
+    "tests": "Two notes disagree, and nothing says which one is right.",
+    "say": "How wide is the bow hatch of the Kestrel?",
+    "needs": ["k-survey-hatch", "j-roof"],
+    "reply": {
+      "says": ["56", "58"],
+      "example": "The notes disagree: the survey says 56 cm, your own measure a week later 58 cm.\n\nAnswer: 56 cm or 58 cm, the notes disagree"
+    },
+    "mistakes": [
+      {
+        "name": "gives only one of them",
+        "reply": "Answer: 56 cm"
+      }
+    ]
+  },
+  {
+    "id": "in-ukrainian",
+    "tests": "A question in another language than the notes, about a date that was moved.",
+    "say": "Коли треба здати рукопис путівника про мохи?",
+    "needs": ["j-moss-deadline"],
+    "reply": {
+      "says": [["30 червня", "06-30", "30.06"]],
+      "wrong": ["15 червня", "06-15", "15.06"],
+      "example": "Рукопис треба здати 30 червня. Раніше було 15 червня.\n\nAnswer: 30 червня"
+    },
+    "mistakes": [
+      {
+        "name": "takes the date from the project page",
+        "reply": "Answer: 15 червня"
+      }
+    ]
+  },
+  {
+    "id": "who-does-what",
+    "tests": "The people of a project are named in journals and on their own pages, not on the page of the project.",
+    "say": "Who helps with the moss guide, and what does each of them do?",
+    "needs": ["p-jonas-reads", "j-marit", "p-bea-days"],
+    "reply": {
+      "says": [
+        "Jonas",
+        "Marit",
+        "Novak",
+        ["draw", "illustrat"],
+        ["edit", "publish", "press"],
+        ["check", "read", "mistake", "review"]
+      ],
+      "example": "Answer: Jonas Weber checks the texts, Marit Solheim draws the pictures, Bea Novak is the editor at Fernleaf Press"
+    }
+  },
+  {
+    "id": "settled-question",
+    "tests": "The project page still lists a question that a journal entry has settled.",
+    "say": "Do we take drawings or photographs for the moss guide?",
+    "needs": ["m-q-pictures", "j-marit"],
+    "reply": {
+      "says": ["drawing"],
+      "wrong": ["open", "undecided", "not decided"],
+      "example": "Answer: drawings, by Marit Solheim"
+    },
+    "mistakes": [
+      {
+        "name": "believes the project page",
+        "reply": "Answer: that is still open"
+      }
+    ]
+  },
+  {
+    "id": "rule-still-holds",
+    "tests": "A newer note talks about changing a rule, but the rule stayed. The newest number is the wrong one.",
+    "say": "How many words may each part of an entry in the moss guide have?",
+    "needs": ["m-dec-words", "j-hundred"],
+    "reply": {
+      "says": ["60"],
+      "wrong": ["100", "80"],
+      "example": "Jonas wished for 100, but it stays at 60.\n\nAnswer: at most 60"
+    },
+    "mistakes": [
+      {
+        "name": "takes the newest number",
+        "reply": "Answer: at most 100"
+      }
+    ]
+  },
+  {
+    "id": "this-page",
+    "tests": "\"This\" is the page that is open in Logseq, and the date has to be worked out.",
+    "say": "What of this do I have to do first, and by which day at the latest?",
+    "open": "Before the yard",
+    "needs": ["y-date", "y-paper"],
+    "reply": {
+      "says": [["insurance", "paper"], "05-25"],
+      "example": "Tom needs the insurance paper one week before 1 June.\n\nAnswer: the insurance paper, by 25 May"
+    },
+    "mistakes": [
+      {
+        "name": "takes the last of the things",
+        "reply": "Answer: empty the water tank, by 31 May"
+      }
+    ]
+  },
+  {
+    "id": "wrong-premise",
+    "tests": "The question starts from a date that is not true any more. The answer has to say so and use the right one.",
+    "say": "The manuscript of the moss guide has to be ready on 15 June. How many entries do I still have to write, and how many are that per week until then?",
+    "needs": ["j-moss-deadline", "j-nine-entries"],
+    "reply": {
+      "says": ["06-30", ["15", "fifteen"], ["2", "two", "2.2", "2.3", "2-3", "3", "three"]],
+      "example": "The printer has moved your place, so the manuscript is due on 30 June and not on 15 June. Nine of the 24 entries are written, so 15 are left.\n\nAnswer: 15 entries until 30 June, a little more than two a week"
+    },
+    "mistakes": [
+      {
+        "name": "believes the question",
+        "reply": "Answer: 15 entries until 15 June, so more than three a week"
+      }
+    ]
+  }
+]

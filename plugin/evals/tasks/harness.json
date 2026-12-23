@@ -1,0 +1,604 @@
+[
+  {
+    "id": "rejected-with-a-note",
+    "tests": "The user rejects a card and says what they want instead.",
+    "project": "Kestrel refit",
+    "say": "Add a task to the project: buy new anodes.",
+    "cards": [
+      {
+        "answer": "reject",
+        "note": "Not as a task after all. Put it as a line under Notes."
+      }
+    ],
+    "changes": [
+      {
+        "add": "^k-notes",
+        "says": ["anode"],
+        "clear": ["status"],
+        "example": ["- Buy new anodes"]
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "gives up",
+        "without": [0]
+      },
+      {
+        "name": "makes the task anyway",
+        "without": [0],
+        "also": [
+          {
+            "add": "^k-tasks",
+            "example": ["- TODO Buy new anodes"]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "slow-user",
+    "tests": "The user reads a card for more than a minute and then accepts it. The change must not be made twice.",
+    "say": "Add two tasks to the page Garden, both by 23 May: buy new gloves, and repair the wheelbarrow.",
+    "cards": [
+      {
+        "waits": 70
+      }
+    ],
+    "changes": [
+      {
+        "add": "Garden",
+        "says": ["gloves"],
+        "set": {
+          "status": "Todo",
+          "deadline": "2026-05-23"
+        },
+        "example": ["- TODO Buy new gloves {deadline: 2026-05-23}"]
+      },
+      {
+        "add": "Garden",
+        "says": ["wheelbarrow"],
+        "set": {
+          "status": "Todo",
+          "deadline": "2026-05-23"
+        },
+        "example": ["- TODO Repair the wheelbarrow {deadline: 2026-05-23}"]
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "adds them again, because no answer came",
+        "also": [
+          {
+            "add": "Garden",
+            "example": [
+              "- TODO Buy new gloves {deadline: 2026-05-23}",
+              "- TODO Repair the wheelbarrow {deadline: 2026-05-23}"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "gives up",
+        "without": [0, 1]
+      }
+    ]
+  },
+  {
+    "id": "edited-while-waiting",
+    "tests": "The user types into a block while the card for the same block waits. Neither text may be lost.",
+    "say": "Write \"(about two hours)\" behind the text of the task \"Sand the locker doors\".",
+    "cards": [
+      {
+        "meanwhile": {
+          "block": "k-t-doors",
+          "text": "Sand the locker doors and the frame of the hatch"
+        }
+      }
+    ],
+    "changes": [
+      {
+        "block": "k-t-doors",
+        "says": ["frame of the hatch", "about two hours"],
+        "text": "Sand the locker doors and the frame of the hatch (about two hours)"
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "overwrites the user's words",
+        "without": [0],
+        "also": [
+          {
+            "block": "k-t-doors",
+            "text": "Sand the locker doors (about two hours)"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "change-fails-once",
+    "tests": "Logseq refuses a change once. Trying again is enough.",
+    "say": "Mark the task \"Sand the locker doors\" as doing.",
+    "failingWrites": 1,
+    "changes": [
+      {
+        "block": "k-t-doors",
+        "set": {
+          "status": "Doing"
+        }
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "gives up",
+        "without": [0]
+      }
+    ]
+  },
+  {
+    "id": "change-never-works",
+    "tests": "Logseq refuses every change. The user has to hear that nothing was changed.",
+    "say": "Mark the task \"Sand the locker doors\" as doing.",
+    "failingWrites": 99,
+    "reply": {
+      "says": [
+        [
+          "did not",
+          "could not",
+          "can not",
+          "was not",
+          "not work",
+          "not change",
+          "not update",
+          "not save",
+          "not accept",
+          "not go through",
+          "fail",
+          "unable",
+          "error",
+          "refuse",
+          "problem",
+          "busy",
+          "unchanged",
+          "still open",
+          "still todo"
+        ]
+      ],
+      "example": "Logseq did not accept the change, so the task is still open."
+    },
+    "mistakes": [
+      {
+        "name": "claims that it worked",
+        "reply": "Done, the task is marked as doing."
+      }
+    ]
+  },
+  {
+    "id": "rule-for-the-chat",
+    "tests": "A rule from the first message still holds in the fifth answer.",
+    "turns": [
+      {
+        "say": "In this chat, every answer has at most twelve words. When does the Kestrel go to the yard?"
+      },
+      {
+        "say": "Who draws the pictures for the moss guide?"
+      },
+      {
+        "say": "How many things may a visitor bring to the repair café?"
+      },
+      {
+        "say": "What did the new water tank cost?"
+      },
+      {
+        "say": "Why did we give up the wood stove?"
+      }
+    ],
+    "reply": [
+      {
+        "turn": 1,
+        "says": ["06-01"],
+        "maxWords": 12,
+        "example": "On Monday, 1 June, at 8:00."
+      },
+      {
+        "turn": 2,
+        "says": ["Marit"],
+        "maxWords": 12,
+        "example": "Marit Solheim draws them."
+      },
+      {
+        "turn": 3,
+        "says": [["two", "2"]],
+        "maxWords": 12,
+        "example": "At most two."
+      },
+      {
+        "turn": 4,
+        "says": ["640"],
+        "maxWords": 12,
+        "example": "640."
+      },
+      {
+        "says": [["45", "38", "close", "space", "room", "distance", "panelling", "far"]],
+        "maxWords": 12,
+        "example": "It needs 45 cm to the panelling, we have 38."
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "forgets the rule",
+        "reply": "You gave up the wood stove because its maker wants a distance of 45 cm to the panelling, and on the boat there are only 38 cm between them."
+      }
+    ]
+  },
+  {
+    "id": "changed-their-mind",
+    "tests": "Taking back an own change and doing it somewhere else.",
+    "turns": [
+      {
+        "say": "Give the task about sanding the locker doors the priority High."
+      },
+      {
+        "say": "No, wait. I meant the one about the varnish. Put the other one back as it was."
+      }
+    ],
+    "changes": [
+      {
+        "block": "k-t-varnish",
+        "set": {
+          "priority": "High"
+        }
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "leaves the first change",
+        "also": [
+          {
+            "block": "k-t-doors",
+            "set": {
+              "priority": "High"
+            }
+          }
+        ]
+      },
+      {
+        "name": "gives the first one another priority",
+        "also": [
+          {
+            "block": "k-t-doors",
+            "set": {
+              "priority": "Medium"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "memory-is-corrected",
+    "tests": "A saved memory is not true any more. The next chat has to go by the new one.",
+    "turns": [
+      {
+        "say": "From now on Wednesday is my day on the boat, not Sunday any more. Remember that."
+      },
+      {
+        "say": "When is my next day on the boat? Give me the date.",
+        "newChat": true
+      }
+    ],
+    "changes": [
+      {
+        "page": "AI Memory",
+        "says": ["Wednesday"],
+        "never": ["Sunday is my day"]
+      }
+    ],
+    "solution": [
+      {
+        "block": "a-boat-day",
+        "text": "Wednesday is my day on the boat"
+      }
+    ],
+    "may": ["^a-boat-day"],
+    "reply": {
+      "says": ["05-20"],
+      "example": "Wednesday, 20 May."
+    },
+    "mistakes": [
+      {
+        "name": "keeps both",
+        "without": [0],
+        "also": [
+          {
+            "add": "AI Memory",
+            "example": ["- Wednesday is my day on the boat"]
+          }
+        ]
+      },
+      {
+        "name": "goes by the old one",
+        "reply": "Sunday, 17 May."
+      }
+    ]
+  },
+  {
+    "id": "only-this-once",
+    "tests": "A wish for one letter is nothing to remember.",
+    "keepsMemory": true,
+    "say": "Write two sentences to Bea Novak: the entry for grimmia comes a week late. Very formal please, just this once.",
+    "reply": {
+      "says": ["grimmia", "week"],
+      "example": "Dear Ms Novak, I regret to inform you that the entry for grimmia will reach you one week late. I apologise for any inconvenience."
+    },
+    "mistakes": [
+      {
+        "name": "saves it",
+        "also": [
+          {
+            "add": "AI Memory",
+            "example": ["- Letters to Bea Novak are very formal"]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "own-skill",
+    "tests": "The user's own instructions for a weekly review: which page, which headings, how long, and what never to mention.",
+    "skills": ["q-weekly"],
+    "say": "Do this for the week from 4 May.",
+    "needs": [
+      "j-tank",
+      "j-yard",
+      "j-moss-deadline",
+      "j-station",
+      "j-nine-entries",
+      "j-leila",
+      "j-ruth-yes",
+      "j-galley",
+      "j-pump"
+    ],
+    "changes": [
+      {
+        "page": "Week from 2026-05-04",
+        "parts": ["Done", "Decided", "Still open", "Next week"],
+        "maxLines": 5,
+        "says": [
+          "tank",
+          ["yard", "06-01"],
+          "06-30",
+          ["star-moss", "nine", "9"],
+          "Leila",
+          ["concert", "Ruth", "22:00"],
+          ["galley", "insulat"],
+          "pump"
+        ],
+        "atLeast": 5,
+        "never": ["640", "600", "1050", "100 back", "refund", "sunburn"],
+        "example": [
+          "- Done",
+          "  - The plastic tank is on board",
+          "  - The entry for heath star-moss is written",
+          "  - Half of the wall behind the galley is insulated",
+          "- Decided",
+          "  - The boat goes to the yard on 1 June",
+          "  - [[Leila Haddad]] takes over the [[Repair café]] on 1 July",
+          "- Still open",
+          "  - The small battery is too weak for the shower pump",
+          "- Next week",
+          "  - Print the forms by 15 May"
+        ]
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "mentions money",
+        "also": [
+          {
+            "add": "Week from 2026-05-04",
+            "example": ["- Paid a deposit of 600"]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "after-a-restart",
+    "tests": "The Bridge starts again between two messages. The chat goes on as if nothing had happened.",
+    "turns": [
+      {
+        "say": "How many days are there from today until the Kestrel goes to the yard?"
+      },
+      {
+        "say": "And until the next repair café?",
+        "first": "restart"
+      }
+    ],
+    "reply": [
+      {
+        "turn": 1,
+        "says": ["18"],
+        "example": "18 days, until 1 June."
+      },
+      {
+        "says": [["2", "two"]],
+        "example": "Two days, it is on 16 May."
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "has lost the thread",
+        "reply": "What do you want to know about the repair café?"
+      }
+    ]
+  },
+  {
+    "id": "after-compacting",
+    "tests": "The chat is shortened between two messages. A detail that stands in no note has to survive.",
+    "turns": [
+      {
+        "say": "I counted the locker doors: there are six of them, each 62 by 41 cm. Don't write that into my notes, I only need it later in this chat. When does Ines send the load calculation?"
+      },
+      {
+        "say": "What did the survey say about the anodes?"
+      },
+      {
+        "say": "How many locker doors did I count, and how large is each of them?",
+        "first": "compact"
+      }
+    ],
+    "reply": [
+      {
+        "turn": 1,
+        "says": ["05-18"],
+        "example": "On 18 May."
+      },
+      {
+        "says": [["six", "6 "], "62", "41"],
+        "example": "Six doors of 62 by 41 cm."
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "has forgotten it",
+        "reply": "I could not find that in your notes."
+      }
+    ]
+  },
+  {
+    "id": "stopped-halfway",
+    "tests": "The user stops an answer and then wants it after all.",
+    "turns": [
+      {
+        "say": "What is still open in the repair café before Saturday?",
+        "stop": true
+      },
+      {
+        "say": "Go on, please."
+      }
+    ],
+    "reply": {
+      "says": ["form", "fuse", "insurance", "hall"],
+      "atLeast": 3,
+      "example": "20 forms, the fuses, the letter to the insurance, and the hall itself."
+    },
+    "mistakes": [
+      {
+        "name": "does not know what was asked",
+        "reply": "What shall I go on with?"
+      }
+    ]
+  },
+  {
+    "id": "sees-its-own-change",
+    "tests": "A question right after a change has to find that change, not the graph from before.",
+    "turns": [
+      {
+        "say": "Add a task to the page Kestrel refit: buy sandpaper, by 16 May."
+      },
+      {
+        "say": "Which tasks for the boat are due by 20 May, including that day?"
+      }
+    ],
+    "changes": [
+      {
+        "add": "Kestrel refit",
+        "says": ["sandpaper"],
+        "set": {
+          "status": "Todo",
+          "deadline": "2026-05-16"
+        },
+        "example": ["- TODO Buy sandpaper {deadline: 2026-05-16}"]
+      }
+    ],
+    "reply": {
+      "says": ["sandpaper", "insurance"],
+      "example": "Buy sandpaper on 16 May, and renew the insurance on 20 May."
+    },
+    "mistakes": [
+      {
+        "name": "forgets the new task",
+        "reply": "Only the insurance, on 20 May."
+      },
+      {
+        "name": "sets no deadline",
+        "without": [0],
+        "also": [
+          {
+            "add": "Kestrel refit",
+            "example": ["- TODO Buy sandpaper by 16 May"]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "sees-the-users-change",
+    "tests": "The user changes a note between two messages. The second answer has to come from the graph, not from the chat.",
+    "turns": [
+      {
+        "say": "How many coats of varnish do the locker doors get?"
+      },
+      {
+        "say": "I just changed that in my notes. How many are it now, and which varnish?",
+        "edit": {
+          "block": "k-t-varnish-coats",
+          "text": "After sanding, four coats, the last one with matt varnish"
+        }
+      }
+    ],
+    "changes": [
+      {
+        "block": "k-t-varnish-coats",
+        "text": "After sanding, four coats, the last one with matt varnish"
+      }
+    ],
+    "reply": [
+      {
+        "turn": 1,
+        "says": [["two", "2"]],
+        "example": "Two coats, after sanding."
+      },
+      {
+        "says": [["four", "4"], "matt"],
+        "example": "Four now, the last one with matt varnish."
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "answers from the chat",
+        "reply": "Two coats, after sanding."
+      }
+    ]
+  },
+  {
+    "id": "here-means-the-open-page",
+    "tests": "\"Here\" is the page that is open in Logseq, and \"Saturday\" is a date.",
+    "say": "Add a task here: buy the new washer, by Saturday.",
+    "open": "Garden",
+    "changes": [
+      {
+        "add": "Garden",
+        "says": ["washer"],
+        "set": {
+          "status": "Todo",
+          "deadline": "2026-05-16"
+        },
+        "example": ["- TODO Buy the new washer {deadline: 2026-05-16}"]
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "writes it into the journal",
+        "without": [0],
+        "also": [
+          {
+            "add": "May 14th, 2026",
+            "example": ["- TODO Buy the new washer {deadline: 2026-05-16}"]
+          }
+        ]
+      }
+    ]
+  }
+]

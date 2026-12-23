@@ -1,0 +1,110 @@
+# Repair log {written: 2026-02-22}
+
+- 21 February {written: 2026-02-21} ^l-feb
+  - Toaster, the lever does not stay down #Repair {session: 2026-02-21; kind: Household; by: [[Piet Brouwer]]; fixed: yes; minutes: 25; written: 2026-02-21}
+  - Kettle, does not switch off #Repair {session: 2026-02-21; kind: Household; by: [[Piet Brouwer]]; fixed: yes; minutes: 20; written: 2026-02-21}
+  - Hand mixer, smells burnt #Repair {session: 2026-02-21; kind: Household; by: [[Ewa Lind]]; fixed: no; minutes: 40; written: 2026-02-21}
+  - Coffee grinder, does not turn #Repair {session: 2026-02-21; kind: Household; by: [[Piet Brouwer]]; fixed: yes; minutes: 35; written: 2026-02-21}
+  - Iron, stays cold #Repair {session: 2026-02-21; kind: Household; by: [[Sam Ortega]]; fixed: no; minutes: 30; written: 2026-02-21}
+  - Sandwich maker, the cable is broken #Repair {session: 2026-02-21; kind: Household; by: [[Piet Brouwer]]; fixed: yes; minutes: 15; written: 2026-02-21}
+  - Vacuum cleaner, the cord does not go back in #Repair {session: 2026-02-21; kind: Household; by: [[Piet Brouwer]]; fixed: yes; minutes: 45; written: 2026-02-21}
+  - Scales, show nothing #Repair {session: 2026-02-21; kind: Household; by: [[Sam Ortega]]; fixed: yes; minutes: 20; written: 2026-02-21}
+  - Blender, leaks at the bottom #Repair {session: 2026-02-21; kind: Household; by: [[Ewa Lind]]; fixed: no; minutes: 30; written: 2026-02-21}
+  - Kitchen radio, only noise #Repair {session: 2026-02-21; kind: Audio; by: [[Sam Ortega]]; fixed: yes; minutes: 30; written: 2026-02-21}
+  - Cassette player, eats the tapes #Repair {session: 2026-02-21; kind: Audio; by: [[Sam Ortega]]; fixed: no; minutes: 50; written: 2026-02-21}
+  - Headphones, one side is silent #Repair {session: 2026-02-21; kind: Audio; by: [[Sam Ortega]]; fixed: yes; minutes: 25; written: 2026-02-21}
+  - Alarm clock radio, the display is dark #Repair {session: 2026-02-21; kind: Audio; by: [[Sam Ortega]]; fixed: yes; minutes: 35; written: 2026-02-21}
+  - Record player, turns too slowly #Repair {session: 2026-02-21; kind: Audio; by: [[Sam Ortega]]; fixed: yes; minutes: 40; written: 2026-02-21}
+  - CD player, does not open #Repair {session: 2026-02-21; kind: Audio; by: [[Sam Ortega]]; fixed: no; minutes: 45; written: 2026-02-21}
+  - Loudspeaker, crackles #Repair {session: 2026-02-21; kind: Audio; by: [[Sam Ortega]]; fixed: no; minutes: 35; written: 2026-02-21}
+  - Desk lamp, flickers #Repair {session: 2026-02-21; kind: Lamps; by: [[Piet Brouwer]]; fixed: yes; minutes: 15; written: 2026-02-21}
+  - Floor lamp, the switch is broken #Repair {session: 2026-02-21; kind: Lamps; by: [[Piet Brouwer]]; fixed: yes; minutes: 20; written: 2026-02-21}
+  - Bicycle lamp, stays dark #Repair {session: 2026-02-21; kind: Lamps; by: [[Piet Brouwer]]; fixed: yes; minutes: 15; written: 2026-02-21}
+  - Lava lamp, does not get warm #Repair {session: 2026-02-21; kind: Lamps; by: [[Piet Brouwer]]; fixed: no; minutes: 30; written: 2026-02-21}
+  - Winter jacket, the zip is broken #Repair {session: 2026-02-21; kind: Clothes; by: [[Leila Haddad]]; fixed: yes; minutes: 45; written: 2026-02-21}
+  - Backpack, a strap is torn off #Repair {session: 2026-02-21; kind: Clothes; by: [[Leila Haddad]]; fixed: yes; minutes: 30; written: 2026-02-21}
+  - Wool jumper, hole in the elbow #Repair {session: 2026-02-21; kind: Clothes; by: [[Leila Haddad]]; fixed: yes; minutes: 40; written: 2026-02-21}
+  - Leather glove, the seam is open #Repair {session: 2026-02-21; kind: Clothes; by: [[Leila Haddad]]; fixed: no; minutes: 25; written: 2026-02-21}
+  - Reading lamp, the joint does not hold #Repair {session: 2026-02-21; kind: Lamps; by: [[Piet Brouwer]]; fixed: yes; minutes: 20; written: 2026-02-21}
+  - Remote-controlled car, does not react #Repair {session: 2026-02-21; kind: Toys; by: [[Ewa Lind]]; fixed: no; minutes: 50; written: 2026-02-21}
+  - Talking bear, is silent #Repair {session: 2026-02-21; kind: Toys; by: [[Ewa Lind]]; fixed: no; minutes: 40; written: 2026-02-21}
+  - Toy train, does not move #Repair {session: 2026-02-21; kind: Toys; by: [[Ewa Lind]]; fixed: no; minutes: 45; written: 2026-02-21}
+- 21 March {written: 2026-03-21} ^l-mar
+  - Kettle, leaks at the lid #Repair {session: 2026-03-21; kind: Household; by: [[Piet Brouwer]]; fixed: yes; minutes: 20; written: 2026-03-21}
+  - Toaster, only one side gets hot #Repair {session: 2026-03-21; kind: Household; by: [[Piet Brouwer]]; fixed: no; minutes: 40; written: 2026-03-21}
+  - Coffee machine, the pump is loud and nothing comes out #Repair {session: 2026-03-21; kind: Household; by: [[Piet Brouwer]]; fixed: yes; minutes: 50; written: 2026-03-21}
+  - Hair clipper, stops after a minute #Repair {session: 2026-03-21; kind: Household; by: [[Sam Ortega]]; fixed: yes; minutes: 25; written: 2026-03-21}
+  - Waffle iron, the light stays off #Repair {session: 2026-03-21; kind: Household; by: [[Piet Brouwer]]; fixed: yes; minutes: 20; written: 2026-03-21}
+  - Fan, the blades touch the cage #Repair {session: 2026-03-21; kind: Household; by: [[Ewa Lind]]; fixed: yes; minutes: 15; written: 2026-03-21}
+  - Electric knife, the button is stuck #Repair {session: 2026-03-21; kind: Household; by: [[Ewa Lind]]; fixed: no; minutes: 30; written: 2026-03-21}
+  - Vacuum cleaner, loses air at the hose #Repair {session: 2026-03-21; kind: Household; by: [[Piet Brouwer]]; fixed: yes; minutes: 25; written: 2026-03-21}
+  - Rice cooker, does not get hot #Repair {session: 2026-03-21; kind: Household; by: [[Sam Ortega]]; fixed: no; minutes: 35; written: 2026-03-21}
+  - Sewing machine, the needle stays up #Repair {session: 2026-03-21; kind: Household; by: [[Ewa Lind]]; fixed: no; minutes: 60; written: 2026-03-21}
+  - Portable radio, the battery case is broken #Repair {session: 2026-03-21; kind: Audio; by: [[Sam Ortega]]; fixed: yes; minutes: 20; written: 2026-03-21}
+  - Amplifier, hums #Repair {session: 2026-03-21; kind: Audio; by: [[Sam Ortega]]; fixed: yes; minutes: 60; written: 2026-03-21}
+  - Walkman, the belt is worn out #Repair {session: 2026-03-21; kind: Audio; by: [[Sam Ortega]]; fixed: yes; minutes: 30; written: 2026-03-21}
+  - Headphones, the cable has a break #Repair {session: 2026-03-21; kind: Audio; by: [[Sam Ortega]]; fixed: yes; minutes: 20; written: 2026-03-21}
+  - CD player, skips #Repair {session: 2026-03-21; kind: Audio; by: [[Sam Ortega]]; fixed: no; minutes: 40; written: 2026-03-21}
+  - Radio with a clock, loses the time #Repair {session: 2026-03-21; kind: Audio; by: [[Sam Ortega]]; fixed: no; minutes: 35; written: 2026-03-21}
+  - Turntable, no sound on the left #Repair {session: 2026-03-21; kind: Audio; by: [[Sam Ortega]]; fixed: yes; minutes: 40; written: 2026-03-21}
+  - Loudspeaker, the cone is torn #Repair {session: 2026-03-21; kind: Audio; by: [[Sam Ortega]]; fixed: no; minutes: 30; written: 2026-03-21}
+  - Dictaphone, the button is stuck #Repair {session: 2026-03-21; kind: Audio; by: [[Sam Ortega]]; fixed: yes; minutes: 15; written: 2026-03-21}
+  - Desk lamp, the cable is broken #Repair {session: 2026-03-21; kind: Lamps; by: [[Piet Brouwer]]; fixed: yes; minutes: 15; written: 2026-03-21}
+  - Bedside lamp, the socket is loose #Repair {session: 2026-03-21; kind: Lamps; by: [[Piet Brouwer]]; fixed: yes; minutes: 15; written: 2026-03-21}
+  - Fairy lights, half of them are dark #Repair {session: 2026-03-21; kind: Lamps; by: [[Piet Brouwer]]; fixed: no; minutes: 55; written: 2026-03-21}
+  - Torch, the contact is rusty #Repair {session: 2026-03-21; kind: Lamps; by: [[Piet Brouwer]]; fixed: yes; minutes: 10; written: 2026-03-21}
+  - Ceiling lamp, the dimmer hums #Repair {session: 2026-03-21; kind: Lamps; by: [[Piet Brouwer]]; fixed: yes; minutes: 30; written: 2026-03-21}
+  - Garden lamp, water inside #Repair {session: 2026-03-21; kind: Lamps; by: [[Piet Brouwer]]; fixed: yes; minutes: 25; written: 2026-03-21}
+  - Rain jacket, the zip is stuck #Repair {session: 2026-03-21; kind: Clothes; by: [[Leila Haddad]]; fixed: yes; minutes: 20; written: 2026-03-21}
+  - Trousers, hole in the knee #Repair {session: 2026-03-21; kind: Clothes; by: [[Leila Haddad]]; fixed: yes; minutes: 30; written: 2026-03-21}
+  - Coat, the lining is loose #Repair {session: 2026-03-21; kind: Clothes; by: [[Leila Haddad]]; fixed: yes; minutes: 40; written: 2026-03-21}
+  - Tent bag, torn at the side #Repair {session: 2026-03-21; kind: Clothes; by: [[Leila Haddad]]; fixed: yes; minutes: 35; written: 2026-03-21}
+  - Silk scarf, a long tear #Repair {session: 2026-03-21; kind: Clothes; by: [[Leila Haddad]]; fixed: no; minutes: 45; written: 2026-03-21}
+  - Music box, does not turn #Repair {session: 2026-03-21; kind: Toys; by: [[Ewa Lind]]; fixed: yes; minutes: 35; written: 2026-03-21}
+  - Toy piano, three keys are silent #Repair {session: 2026-03-21; kind: Toys; by: [[Ewa Lind]]; fixed: no; minutes: 40; written: 2026-03-21}
+  - Robot, walks in circles #Repair {session: 2026-03-21; kind: Toys; by: [[Ewa Lind]]; fixed: no; minutes: 45; written: 2026-03-21}
+  - Doll's pram, a wheel is missing #Repair {session: 2026-03-21; kind: Toys; by: [[Ewa Lind]]; fixed: no; minutes: 20; written: 2026-03-21}
+- 18 April {written: 2026-04-18} ^l-apr
+  - Kettle, does not switch on #Repair {session: 2026-04-18; kind: Household; by: [[Piet Brouwer]]; fixed: yes; minutes: 20; written: 2026-04-18}
+  - Toaster, smells of plastic #Repair {session: 2026-04-18; kind: Household; by: [[Piet Brouwer]]; fixed: yes; minutes: 30; written: 2026-04-18}
+  - Hand mixer, one whisk falls out #Repair {session: 2026-04-18; kind: Household; by: [[Piet Brouwer]]; fixed: yes; minutes: 20; written: 2026-04-18}
+  - Iron, leaks #Repair {session: 2026-04-18; kind: Household; by: [[Sam Ortega]]; fixed: no; minutes: 35; written: 2026-04-18}
+  - Coffee grinder, is very loud #Repair {session: 2026-04-18; kind: Household; by: [[Piet Brouwer]]; fixed: yes; minutes: 30; written: 2026-04-18}
+  - Egg boiler, beeps all the time #Repair {session: 2026-04-18; kind: Household; by: [[Sam Ortega]]; fixed: yes; minutes: 15; written: 2026-04-18}
+  - Vacuum cleaner, the switch is broken #Repair {session: 2026-04-18; kind: Household; by: [[Piet Brouwer]]; fixed: yes; minutes: 25; written: 2026-04-18}
+  - Bread slicer, the blade does not turn #Repair {session: 2026-04-18; kind: Household; by: [[Sam Ortega]]; fixed: no; minutes: 40; written: 2026-04-18}
+  - Heated blanket, stays cold #Repair {session: 2026-04-18; kind: Household; by: [[Sam Ortega]]; fixed: no; minutes: 45; written: 2026-04-18}
+  - Kitchen timer, is stuck at zero #Repair {session: 2026-04-18; kind: Household; by: [[Sam Ortega]]; fixed: yes; minutes: 15; written: 2026-04-18}
+  - Fan, does not turn #Repair {session: 2026-04-18; kind: Household; by: [[Piet Brouwer]]; fixed: yes; minutes: 25; written: 2026-04-18}
+  - Hair dryer, switches off after a minute #Repair {session: 2026-04-18; kind: Household; by: [[Sam Ortega]]; fixed: yes; minutes: 20; written: 2026-04-18}
+  - Radio, no sound #Repair {session: 2026-04-18; kind: Audio; by: [[Sam Ortega]]; fixed: yes; minutes: 30; written: 2026-04-18}
+  - Radio, the dial is loose #Repair {session: 2026-04-18; kind: Audio; by: [[Sam Ortega]]; fixed: yes; minutes: 15; written: 2026-04-18}
+  - Cassette player, the lid does not close #Repair {session: 2026-04-18; kind: Audio; by: [[Sam Ortega]]; fixed: yes; minutes: 20; written: 2026-04-18}
+  - Amplifier, one channel is silent #Repair {session: 2026-04-18; kind: Audio; by: [[Sam Ortega]]; fixed: no; minutes: 60; written: 2026-04-18}
+  - Headphones, the plug is bent #Repair {session: 2026-04-18; kind: Audio; by: [[Sam Ortega]]; fixed: yes; minutes: 15; written: 2026-04-18}
+  - Record player, the needle jumps #Repair {session: 2026-04-18; kind: Audio; by: [[Sam Ortega]]; fixed: yes; minutes: 35; written: 2026-04-18}
+  - Loudspeaker, the cable is loose #Repair {session: 2026-04-18; kind: Audio; by: [[Sam Ortega]]; fixed: yes; minutes: 10; written: 2026-04-18}
+  - CD player, does not read the discs #Repair {session: 2026-04-18; kind: Audio; by: [[Sam Ortega]]; fixed: no; minutes: 50; written: 2026-04-18}
+  - Baby monitor, only noise #Repair {session: 2026-04-18; kind: Audio; by: [[Sam Ortega]]; fixed: no; minutes: 35; written: 2026-04-18}
+  - Portable radio, the aerial is broken off #Repair {session: 2026-04-18; kind: Audio; by: [[Sam Ortega]]; fixed: yes; minutes: 20; written: 2026-04-18}
+  - Telephone, the bell does not ring #Repair {session: 2026-04-18; kind: Audio; by: [[Sam Ortega]]; fixed: yes; minutes: 40; written: 2026-04-18}
+  - Desk lamp, the head falls down #Repair {session: 2026-04-18; kind: Lamps; by: [[Piet Brouwer]]; fixed: yes; minutes: 20; written: 2026-04-18}
+  - Floor lamp, flickers #Repair {session: 2026-04-18; kind: Lamps; by: [[Piet Brouwer]]; fixed: yes; minutes: 15; written: 2026-04-18}
+  - Bicycle lamp, the holder is broken #Repair {session: 2026-04-18; kind: Lamps; by: [[Piet Brouwer]]; fixed: no; minutes: 20; written: 2026-04-18}
+  - Paper lamp, the socket is burnt #Repair {session: 2026-04-18; kind: Lamps; by: [[Piet Brouwer]]; fixed: yes; minutes: 25; written: 2026-04-18}
+  - Torch, does not switch off #Repair {session: 2026-04-18; kind: Lamps; by: [[Piet Brouwer]]; fixed: yes; minutes: 10; written: 2026-04-18}
+  - Fairy lights, the plug is broken #Repair {session: 2026-04-18; kind: Lamps; by: [[Piet Brouwer]]; fixed: yes; minutes: 15; written: 2026-04-18}
+  - Salt lamp, stays dark #Repair {session: 2026-04-18; kind: Lamps; by: [[Piet Brouwer]]; fixed: yes; minutes: 10; written: 2026-04-18}
+  - Aquarium lamp, hums #Repair {session: 2026-04-18; kind: Lamps; by: [[Piet Brouwer]]; fixed: no; minutes: 30; written: 2026-04-18}
+  - Winter jacket, the pocket is torn #Repair {session: 2026-04-18; kind: Clothes; by: [[Leila Haddad]]; fixed: yes; minutes: 25; written: 2026-04-18}
+  - Backpack, the zip is broken #Repair {session: 2026-04-18; kind: Clothes; by: [[Leila Haddad]]; fixed: yes; minutes: 45; written: 2026-04-18}
+  - Jeans, hole in the knee #Repair {session: 2026-04-18; kind: Clothes; by: [[Leila Haddad]]; fixed: yes; minutes: 25; written: 2026-04-18}
+  - Wool jumper, the collar is loose #Repair {session: 2026-04-18; kind: Clothes; by: [[Leila Haddad]]; fixed: yes; minutes: 30; written: 2026-04-18}
+  - Bicycle bag, the buckle is broken #Repair {session: 2026-04-18; kind: Clothes; by: [[Leila Haddad]]; fixed: yes; minutes: 20; written: 2026-04-18}
+  - Curtain, too long by a hand #Repair {session: 2026-04-18; kind: Clothes; by: [[Leila Haddad]]; fixed: yes; minutes: 30; written: 2026-04-18}
+  - Felt hat, lost its shape #Repair {session: 2026-04-18; kind: Clothes; by: [[Leila Haddad]]; fixed: no; minutes: 35; written: 2026-04-18}
+  - Toy car, a wheel is loose #Repair {session: 2026-04-18; kind: Toys; by: [[Ewa Lind]]; fixed: yes; minutes: 10; written: 2026-04-18}
+  - Talking bear, says everything twice #Repair {session: 2026-04-18; kind: Toys; by: [[Ewa Lind]]; fixed: no; minutes: 45; written: 2026-04-18}
+  - Toy train, derails in every curve #Repair {session: 2026-04-18; kind: Toys; by: [[Ewa Lind]]; fixed: no; minutes: 40; written: 2026-04-18}
+  - Spinning top, does not light up #Repair {session: 2026-04-18; kind: Toys; by: [[Ewa Lind]]; fixed: yes; minutes: 20; written: 2026-04-18}
+  - Remote-controlled boat, turns only left #Repair {session: 2026-04-18; kind: Toys; by: [[Ewa Lind]]; fixed: no; minutes: 50; written: 2026-04-18}

@@ -3,6 +3,7 @@ node_modules/
 plugin/build/
 plugin/bridge/
 plugin/core/
+plugin/helper/
 plugin/release/
 plugin/test-results/
 plugin/playwright-report/
@@ -26,3 +27,10 @@ mcp-clients.json
 # Tool output
 *.tsbuildinfo
 *.ses
+
+# Vectors of the search evals, made again when missing
+plugin/evals/.vectors/
+# The practice graph of the evals, built again from its notes when missing
+plugin/evals/.graphs/
+# The assistant's answers in the evals
+plugin/evals/.runs/

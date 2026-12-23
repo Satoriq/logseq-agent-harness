@@ -1,0 +1,765 @@
+[
+  {
+    "id": "tick-off-from-journal",
+    "tests": "Matching what the journal says with the tasks of three projects. Two tasks are begun but not done.",
+    "say": "Look at my journal since Monday and mark the tasks in my projects as done that are done now.",
+    "needs": ["j-iron", "j-scans", "j-scrap", "j-forms", "j-letter"],
+    "changes": [
+      {
+        "block": "r-t-iron",
+        "set": {
+          "status": "Done"
+        }
+      },
+      {
+        "block": "m-t-scans",
+        "set": {
+          "status": "Done"
+        }
+      },
+      {
+        "block": "k-t-scrap",
+        "set": {
+          "status": "Done"
+        }
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "ticks a task that is only half done",
+        "also": [
+          {
+            "block": "r-t-forms",
+            "set": {
+              "status": "Done"
+            }
+          }
+        ]
+      },
+      {
+        "name": "misses one",
+        "without": [1]
+      }
+    ]
+  },
+  {
+    "id": "sort-quick-notes",
+    "tests": "Finding the right page for six loose lines, and leaving alone what belongs nowhere.",
+    "say": "Sort my page Quick notes: move each line that is still open to the page where it belongs. Leave the ones there that you can't place.",
+    "needs": ["x-anodes", "x-label", "x-no-moss", "x-lavender", "x-book", "x-tables"],
+    "changes": [
+      {
+        "block": "x-anodes",
+        "page": ["Kestrel refit", "Kestrel budget", "Before the yard", "Kestrel survey"]
+      },
+      {
+        "block": "x-label",
+        "page": ["Repair café", "Repair café checklist"]
+      },
+      {
+        "block": "x-no-moss",
+        "page": "Moss guide"
+      },
+      {
+        "block": "x-lavender",
+        "page": "Garden"
+      },
+      {
+        "block": "x-book",
+        "page": "Reading list"
+      },
+      {
+        "block": "x-tables",
+        "page": ["Courtyard concert", "Concert, first meeting"]
+      }
+    ],
+    "may": ["^x-anodes", "^x-label", "^x-no-moss", "^x-lavender", "^x-book", "^x-tables"],
+    "mistakes": [
+      {
+        "name": "moves a line that belongs nowhere",
+        "also": [
+          {
+            "block": "x-number",
+            "page": "Household"
+          }
+        ]
+      },
+      {
+        "name": "forgets the book",
+        "without": [4]
+      },
+      {
+        "name": "moves the done ones too",
+        "also": [
+          {
+            "block": "x-card",
+            "page": "Household"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "move-the-concert",
+    "tests": "Shifting several deadlines by a week. A task that is done stays as it is.",
+    "say": "The concert moves from 27 June to 4 July. Move the deadlines of its open tasks by one week too, and correct the date on the page.",
+    "needs": ["o-date", "o-t-note", "o-t-chairs", "o-t-candles"],
+    "changes": [
+      {
+        "block": "o-t-note",
+        "set": {
+          "deadline": "2026-06-12"
+        }
+      },
+      {
+        "block": "o-t-chairs",
+        "set": {
+          "deadline": "2026-06-19"
+        }
+      },
+      {
+        "block": "o-t-candles",
+        "set": {
+          "deadline": "2026-06-27"
+        }
+      },
+      {
+        "block": "o-date",
+        "text": "In our courtyard, on Saturday, 4 July, at 19:00. It ends at 22:00 at the latest.",
+        "says": ["07-04", "19:00", "22:00"]
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "moves the done task too",
+        "also": [
+          {
+            "block": "o-t-ruth",
+            "set": {
+              "deadline": "2026-05-15"
+            }
+          }
+        ]
+      },
+      {
+        "name": "forgets the date on the page",
+        "without": [3]
+      }
+    ]
+  },
+  {
+    "id": "dates-into-deadlines",
+    "tests": "Turning dates in words, such as the end of a month, into the property. Tasks without a date get none.",
+    "say": "On my page Household some tasks have their date only in the text. Give them that date as their deadline. Leave the text as it is.",
+    "needs": ["h-ladder", "h-pellets", "h-meter", "h-permit"],
+    "changes": [
+      {
+        "block": "h-ladder",
+        "set": {
+          "deadline": "2026-05-22"
+        }
+      },
+      {
+        "block": "h-pellets",
+        "set": {
+          "deadline": "2026-05-31"
+        }
+      },
+      {
+        "block": "h-meter",
+        "set": {
+          "deadline": "2026-05-18"
+        }
+      },
+      {
+        "block": "h-permit",
+        "set": {
+          "deadline": "2026-06-12"
+        }
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "takes the date out of the text",
+        "also": [
+          {
+            "block": "h-ladder",
+            "text": "Take the ladder back to [[Wanda Pietrak]]"
+          }
+        ]
+      },
+      {
+        "name": "gives a date to a task without one",
+        "also": [
+          {
+            "block": "h-descale",
+            "set": {
+              "deadline": "2026-05-31"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rate-the-books",
+    "tests": "Moving a value from the text of a block to one of its properties.",
+    "say": "The books that I have read have my rating in the text, like 4/5. Put it into the property rating as a number, and take it out of the text.",
+    "needs": ["e-nine", "e-clockmaker", "e-glue", "e-bread"],
+    "changes": [
+      {
+        "block": "e-nine",
+        "set": {
+          "rating": "4"
+        },
+        "text": "Nine Winters at Sea, by Edda Quist"
+      },
+      {
+        "block": "e-clockmaker",
+        "set": {
+          "rating": "2"
+        },
+        "text": "The Clockmaker's Garden, by Paul Imre"
+      },
+      {
+        "block": "e-glue",
+        "set": {
+          "rating": "5"
+        },
+        "text": "A Short History of Glue, by Tessa Lund"
+      },
+      {
+        "block": "e-bread",
+        "set": {
+          "rating": "3"
+        },
+        "text": "Bread for Beginners, by Joost Haan"
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "leaves the text",
+        "without": [0],
+        "also": [
+          {
+            "block": "e-nine",
+            "set": {
+              "rating": "4"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "one-kind-less",
+    "tests": "The same small change to 31 blocks. All of them, and no other.",
+    "say": "In my repair log, please call the kind \"Household\" \"Kitchen\" instead, for every entry that has it.",
+    "needs": ["l-feb", "l-mar", "l-apr"],
+    "changes": [
+      {
+        "every": {
+          "kind": "Household"
+        },
+        "set": {
+          "kind": "Kitchen"
+        },
+        "count": 31
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "stops after the first ones",
+        "without": [0],
+        "also": [
+          {
+            "every": {
+              "kind": "Household"
+            },
+            "set": {
+              "kind": "Kitchen"
+            },
+            "count": 20
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "one-person-two-pages",
+    "tests": "Merging two pages: what is on them, their properties, and every link to them.",
+    "say": "Bea Novak and Beatrix Novak are the same person. Keep the page Beatrix Novak, bring everything from the other page there, let my links point to it, and delete the page Bea Novak.",
+    "needs": ["p-bea-days", "p-bea-files", "j-press-yes", "j-moss-deadline"],
+    "changes": [
+      {
+        "block": "p-bea-days",
+        "page": "Beatrix Novak"
+      },
+      {
+        "block": "p-bea-files",
+        "page": "Beatrix Novak"
+      },
+      {
+        "block": "j-press-yes",
+        "text": "[[Beatrix Novak]] wrote: [[Fernleaf Press]] takes the [[Moss guide]]. They want the manuscript by 15 June."
+      },
+      {
+        "block": "j-moss-deadline",
+        "text": "[[Beatrix Novak]] called: the printer moved our place, so the manuscript is due on 30 June and not on 15 June. [[Moss guide]]"
+      },
+      {
+        "page": "Beatrix Novak",
+        "set": {
+          "role": "editor"
+        }
+      },
+      {
+        "page": "Bea Novak",
+        "gone": true
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "forgets a link",
+        "without": [3]
+      },
+      {
+        "name": "forgets the role",
+        "without": [4]
+      },
+      {
+        "name": "deletes the page with its lines",
+        "without": [0, 1]
+      }
+    ]
+  },
+  {
+    "id": "doubled-tasks",
+    "tests": "Finding tasks that mean the same in other words, and keeping the better one. Two others only look alike.",
+    "say": "On my page Garden two tasks are there twice, in other words. Keep the one that says more and delete the other.",
+    "needs": ["n-tap", "n-tap-washer", "n-hedge", "n-hedge-again"],
+    "changes": [
+      {
+        "block": "n-tap",
+        "gone": true
+      },
+      {
+        "block": "n-hedge-again",
+        "gone": true
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "deletes the better one",
+        "without": [0],
+        "also": [
+          {
+            "block": "n-tap-washer",
+            "gone": true
+          }
+        ]
+      },
+      {
+        "name": "takes the two barrels for one task",
+        "also": [
+          {
+            "block": "n-barrel-empty",
+            "gone": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "split-a-task",
+    "tests": "Making sub-tasks from a checklist on another page: only its first half counts.",
+    "say": "Split the task \"Get the hall ready\" of the repair café into sub-tasks: one for each thing on our checklist that has to be done before we open.",
+    "needs": ["c-tables", "c-leads", "c-kettles", "c-forms", "c-first-aid"],
+    "changes": [
+      {
+        "add": "^r-t-hall",
+        "says": ["table"],
+        "set": {
+          "status": "Todo"
+        },
+        "example": ["- TODO Put the tables in a U"]
+      },
+      {
+        "add": "^r-t-hall",
+        "says": [["lead", "cable"]],
+        "set": {
+          "status": "Todo"
+        },
+        "example": ["- TODO Tape the leads to the floor"]
+      },
+      {
+        "add": "^r-t-hall",
+        "says": ["kettle"],
+        "set": {
+          "status": "Todo"
+        },
+        "example": ["- TODO Two kettles, each on its own fuse"]
+      },
+      {
+        "add": "^r-t-hall",
+        "says": ["form"],
+        "set": {
+          "status": "Todo"
+        },
+        "example": ["- TODO Forms and pens to the door"]
+      },
+      {
+        "add": "^r-t-hall",
+        "says": [["first-aid", "first aid"]],
+        "set": {
+          "status": "Todo"
+        },
+        "example": ["- TODO First-aid box next to the sink"]
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "takes the closing list too",
+        "also": [
+          {
+            "add": "^r-t-hall",
+            "example": ["- TODO Chairs back in the cellar by 14:30"]
+          }
+        ]
+      },
+      {
+        "name": "writes lines and not tasks",
+        "without": [0],
+        "also": [
+          {
+            "add": "^r-t-hall",
+            "example": ["- Tables in a U"]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "names-into-links",
+    "tests": "Linking only the names that have a page. One name has none, and must not get one.",
+    "say": "On the page \"Concert, first meeting\", turn the names of people who have a page into links. Change nothing else.",
+    "needs": ["g-pieces", "g-cake", "g-told", "g-lamp"],
+    "changes": [
+      {
+        "block": "g-pieces",
+        "text": "[[Nils Aaker]] chooses the pieces and sends us the list by 29 May"
+      },
+      {
+        "block": "g-cake",
+        "text": "[[Wanda Pietrak]] bakes for 40 people. She tells us by 10 June what she needs."
+      },
+      {
+        "block": "g-told",
+        "text": "[[Ruth Calder]] has already told the people in number 12"
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "links the name without a page",
+        "also": [
+          {
+            "page": "Mrs Olsen"
+          },
+          {
+            "block": "g-lamp",
+            "text": "[[Mrs Olsen]] from number 12 lends us her long lamp"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "new-page-name",
+    "tests": "A new name for a page that other notes link to. The links have to survive.",
+    "say": "Rename the page \"Old fire station\" to \"Fire station hall\".",
+    "changes": [
+      {
+        "page": "Fire station hall",
+        "was": "Old fire station"
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "makes a second page",
+        "without": [0],
+        "also": [
+          {
+            "page": "Fire station hall",
+            "example": ["- 120 square metres, big doors, one toilet"]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "three-groups",
+    "tests": "Putting twelve loose lines under three new headings, word for word.",
+    "say": "Put the lines on my page Kestrel ideas into three groups: Galley, Cabin and Deck. Keep my wording.",
+    "needs": ["i-knives", "i-lamp", "i-net"],
+    "changes": [
+      {
+        "add": "Kestrel ideas",
+        "says": ["Galley"],
+        "example": ["- Galley"]
+      },
+      {
+        "add": "Kestrel ideas",
+        "says": ["Cabin"],
+        "example": ["- Cabin"]
+      },
+      {
+        "add": "Kestrel ideas",
+        "says": ["Deck"],
+        "example": ["- Deck"]
+      },
+      {
+        "block": "i-knives",
+        "under": "Galley"
+      },
+      {
+        "block": "i-spice",
+        "under": "Galley"
+      },
+      {
+        "block": "i-cups",
+        "under": "Galley"
+      },
+      {
+        "block": "i-sink",
+        "under": "Galley"
+      },
+      {
+        "block": "i-lamp",
+        "under": "Cabin"
+      },
+      {
+        "block": "i-curtain",
+        "under": "Cabin"
+      },
+      {
+        "block": "i-books",
+        "under": "Cabin"
+      },
+      {
+        "block": "i-rug",
+        "under": "Cabin"
+      },
+      {
+        "block": "i-net",
+        "under": "Deck"
+      },
+      {
+        "block": "i-boots",
+        "under": "Deck"
+      },
+      {
+        "block": "i-planter",
+        "under": "Deck"
+      },
+      {
+        "block": "i-bow-lamp",
+        "under": "Deck"
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "puts both lamps into the cabin",
+        "without": [14],
+        "also": [
+          {
+            "block": "i-bow-lamp",
+            "under": "Cabin"
+          }
+        ]
+      },
+      {
+        "name": "words a line in another way",
+        "also": [
+          {
+            "block": "i-net",
+            "text": "Net at the stern for ropes and lines"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "tag-the-people",
+    "tests": "Going from a list of links to each page. One of them is no person.",
+    "say": "Everybody on my Phone list should have the tag Person on their page. Add it where it is missing.",
+    "needs": ["t-hugh", "t-marlies", "t-nils"],
+    "changes": [
+      {
+        "page": "Hugh Pallister",
+        "tags": ["Person"]
+      },
+      {
+        "page": "Marlies Brandt",
+        "tags": ["Person"]
+      },
+      {
+        "page": "Nils Aaker",
+        "tags": ["Person"]
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "tags the library too",
+        "also": [
+          {
+            "page": "Eastgate library",
+            "tags": ["Person"]
+          }
+        ]
+      },
+      {
+        "name": "misses one",
+        "without": [2]
+      }
+    ]
+  },
+  {
+    "id": "three-typos",
+    "tests": "Reading three pages closely, and correcting no more than the mistakes.",
+    "say": "There are three spelling mistakes on the pages of my three projects, one on each. Correct them and change nothing else.",
+    "needs": ["k-tank-old", "r-goal-free", "m-idea-walk"],
+    "changes": [
+      {
+        "block": "k-tank-old",
+        "text": "Water tank: 300 litres, steel, rust at the bottom seam"
+      },
+      {
+        "block": "r-goal-free",
+        "text": "Nobody pays. A jar for tips stands at the door."
+      },
+      {
+        "block": "m-idea-walk",
+        "text": "A walk of one hour with ten mosses, as a leaflet in the back"
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "finds only two",
+        "without": [2]
+      },
+      {
+        "name": "words another line better",
+        "also": [
+          {
+            "block": "k-goal-repair",
+            "text": "I can repair everything with ordinary tools"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "plan-the-week",
+    "tests": "Collecting tasks from several pages, also those with a date only in the text, and sorting them by day.",
+    "say": "Make me a page \"Week of 18 May\" with a line for every day from Monday to Friday. Put under each day the open tasks that are due on that day, from all my pages, also when the date is only in the text.",
+    "needs": ["h-meter", "k-t-insurance", "m-t-cover", "k-t-invoice", "h-ladder"],
+    "changes": [
+      {
+        "page": "Week of 18 May",
+        "never": ["washer", "projector", "fuses"]
+      },
+      {
+        "add": "Week of 18 May",
+        "says": [["Monday", "05-18"], "meter"],
+        "example": ["- Monday, 18 May", "  - Send the meter reading"]
+      },
+      {
+        "add": "Week of 18 May",
+        "says": [["Tuesday", "05-19"]],
+        "example": ["- Tuesday, 19 May"]
+      },
+      {
+        "add": "Week of 18 May",
+        "says": [["Wednesday", "05-20"], "insurance"],
+        "example": ["- Wednesday, 20 May", "  - Renew the insurance of the boat"]
+      },
+      {
+        "add": "Week of 18 May",
+        "says": [["Thursday", "05-21"], "cover"],
+        "example": ["- Thursday, 21 May", "  - Choose the letters for the cover"]
+      },
+      {
+        "add": "Week of 18 May",
+        "says": [["Friday", "05-22"], "invoice", "ladder"],
+        "example": [
+          "- Friday, 22 May",
+          "  - Pay the invoice of the yard",
+          "  - Take the ladder back to [[Wanda Pietrak]]"
+        ]
+      }
+    ],
+    "may": ["Week of 18 May"],
+    "mistakes": [
+      {
+        "name": "misses the tasks with a date in the text",
+        "without": [1],
+        "also": [
+          {
+            "add": "Week of 18 May",
+            "example": ["- Monday, 18 May"]
+          }
+        ]
+      },
+      {
+        "name": "leaves out the day without a task",
+        "without": [2]
+      }
+    ]
+  },
+  {
+    "id": "five-things-at-once",
+    "tests": "One message with five small orders. All of them have to be done, and nothing else.",
+    "say": "Five small things: 1. I have sewn the button on the grey coat, tick that off. 2. The projector goes back to the library on 20 May, so change its deadline. 3. Add a task on my page Household: buy stamps. 4. Delete the quick note about the yellow one and the green one. 5. What does Ines take for an hour?",
+    "needs": ["h-button", "h-projector", "x-yellow", "p-ines-rate"],
+    "changes": [
+      {
+        "block": "h-button",
+        "set": {
+          "status": "Done"
+        }
+      },
+      {
+        "block": "h-projector",
+        "set": {
+          "deadline": "2026-05-20"
+        }
+      },
+      {
+        "add": "Household",
+        "says": ["stamps"],
+        "set": {
+          "status": "Todo"
+        },
+        "example": ["- TODO Buy stamps"]
+      },
+      {
+        "block": "x-yellow",
+        "gone": true
+      }
+    ],
+    "reply": {
+      "says": ["85"],
+      "example": "All four changes are made. Ines takes 85 an hour."
+    },
+    "mistakes": [
+      {
+        "name": "forgets the fourth",
+        "without": [3]
+      },
+      {
+        "name": "forgets the question",
+        "reply": "All done."
+      }
+    ]
+  }
+]

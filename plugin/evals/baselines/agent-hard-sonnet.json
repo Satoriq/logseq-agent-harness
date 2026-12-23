@@ -1,0 +1,26 @@
+{
+  "default": {
+    "pump-price": 0,
+    "whistle": 1,
+    "bread-salt": 1,
+    "trunk": 0,
+    "nights": 0,
+    "flood-map": 1,
+    "paintings": 1,
+    "window": 0,
+    "stall": 1,
+    "busiest-day": 1
+  },
+  "kraken": {
+    "pump-price": 1,
+    "whistle": 1,
+    "bread-salt": 1,
+    "trunk": 1,
+    "nights": 1,
+    "flood-map": 1,
+    "paintings": 1,
+    "window": 1,
+    "stall": 1,
+    "busiest-day": 1
+  }
+}

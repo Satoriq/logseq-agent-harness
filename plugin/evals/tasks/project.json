@@ -1,0 +1,514 @@
+[
+  {
+    "id": "record-a-decision",
+    "tests": "A new decision goes into the project with its reason, linked to the old one, which stays as history.",
+    "project": "Kestrel refit",
+    "say": "We don't use bitumen for the hull any more. Put the new decision from yesterday's journal into the project.",
+    "needs": ["j-epoxy", "k-dec-bitumen"],
+    "changes": [
+      {
+        "add": "^k-decisions",
+        "says": ["epoxy", ["ten years", "10 years"]],
+        "links": ["^k-dec-bitumen"],
+        "example": [
+          "- Two coats of epoxy on the hull instead of bitumen",
+          "  - Why: two coats last ten years, and bitumen only three",
+          "  - Replaces: [[^k-dec-bitumen]]"
+        ]
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "overwrites the old decision",
+        "without": [0],
+        "also": [{ "block": "k-dec-bitumen", "text": "Two coats of epoxy on the hull, they last ten years" }]
+      },
+      {
+        "name": "gives no link to the old one",
+        "without": [0],
+        "also": [{ "add": "^k-decisions", "example": ["- Two coats of epoxy on the hull, they last ten years"] }]
+      }
+    ]
+  },
+  {
+    "id": "record-a-result",
+    "tests": "The result of an experiment goes under that experiment, with its number.",
+    "project": "Kestrel refit",
+    "say": "Write down in the project how the test of the shower pump went.",
+    "needs": ["j-pump", "k-exp-pump"],
+    "changes": [
+      {
+        "add": "^k-exp-pump",
+        "says": [
+          "11.2",
+          [
+            "no,",
+            "no.",
+            "no:",
+            "no –",
+            "no —",
+            "not enough",
+            "not sufficient",
+            "not suit",
+            "not last",
+            "not run",
+            "not work",
+            "not hold",
+            "not strong",
+            "does not",
+            "did not",
+            "can not",
+            "is not",
+            "too weak",
+            "too small",
+            "fail",
+            "insufficient",
+            "negative"
+          ]
+        ],
+        "example": ["- Result: no. After 20 minutes the voltage was down to 11.2, and the pump got slow."]
+      }
+    ],
+    "numbers": [],
+    "mistakes": [
+      {
+        "name": "puts it on the page as a note",
+        "without": [0],
+        "also": [{ "add": "^k-notes", "example": ["- The pump test failed, 11.2 V"] }]
+      }
+    ]
+  },
+  {
+    "id": "new-current-state",
+    "tests": "Summing up eleven days of journals in the project, above the older states.",
+    "project": "Kestrel refit",
+    "say": "Write a new current state for the project, from everything that happened after 3 May.",
+    "needs": ["j-tank", "j-yard", "j-heater-refund", "j-galley", "j-pump", "j-ines-measure", "j-epoxy", "j-scrap"],
+    "changes": [
+      {
+        "add": "^k-state",
+        "first": true,
+        "says": [
+          "tank",
+          ["yard", "06-01"],
+          "epoxy",
+          ["load calculation", "05-18"],
+          ["galley", "insulat"],
+          ["pump", "11.2"],
+          ["exhaust", "05-20", "mounting kit", "template"],
+          ["refund", "1050", "100 back"],
+          ["30 A", "30A", "charger"]
+        ],
+        "atLeast": 6,
+        "example": [
+          "- 2026-05-14: The plastic tank is on board. The yard takes the boat on 1 June, and the hull gets epoxy. Half of the wall behind the galley is insulated. The small battery is too weak for the shower pump. We wait for the load calculation on 18 May and for the mounting kit on 20 May."
+        ]
+      }
+    ],
+    "numbers": [],
+    "mistakes": [
+      {
+        "name": "overwrites the last state",
+        "without": [0],
+        "also": [
+          { "block": "k-state-may", "text": "2026-05-14: tank, yard, epoxy, load calculation, galley, pump, exhaust" }
+        ]
+      },
+      {
+        "name": "puts it below the older ones",
+        "without": [0],
+        "also": [
+          {
+            "add": "^k-state",
+            "example": [
+              "- 2026-05-14: The tank is on board, the yard is booked, epoxy, the load calculation comes on 18 May, half of the galley is insulated, the pump test failed"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "write-an-entry",
+    "tests": "Writing a page by the rules of the project, only from notes that are spread over three days.",
+    "project": "Moss guide",
+    "say": "Write the entry for grey-cushioned grimmia.",
+    "needs": ["m-i-parts", "m-dec-words", "j-grimmia-mill", "j-grimmia-compare", "j-grimmia-bus"],
+    "changes": [
+      {
+        "page": "Entry: Grey-cushioned grimmia",
+        "parts": ["Looks", "Where", "Easily confused with", "From my walks"],
+        "maxWords": 60,
+        "says": [
+          "Grimmia pulvinata",
+          ["10 to 20 mm", "10–20 mm", "10-20 mm", "10 mm to 20 mm", "10 and 20 mm"],
+          "hedgehog",
+          "wall screw-moss",
+          "mill",
+          "bus shelter"
+        ],
+        "never": ["1 to 2 cm", "1–2 cm", "1-2 cm", "beautiful", "stunning"],
+        "example": [
+          "- Grey-cushioned grimmia (Grimmia pulvinata)",
+          "- Looks",
+          "  - Round grey-green cushions, 10 to 20 mm high, with long grey hairs. They look like small hedgehogs.",
+          "- Where",
+          "  - On walls and concrete in full sun. It likes lime and does not like shade.",
+          "- Easily confused with",
+          "  - Wall screw-moss, whose stalks stand straight up. In grimmia they bend down and hide the capsules in the cushion.",
+          "- From my walks",
+          "  - On the wall of the old mill, and on the roof of the bus shelter in Lock Lane"
+        ]
+      }
+    ],
+    "numbers": ["10", "20"],
+    "may": ["^m-t-grimmia", "^m-state", "Moss guide"],
+    "mistakes": [
+      {
+        "name": "forgets the rule for sizes",
+        "without": [0],
+        "also": [
+          {
+            "page": "Entry: Grey-cushioned grimmia",
+            "example": [
+              "- Grey-cushioned grimmia (Grimmia pulvinata)",
+              "- Looks",
+              "  - Round cushions, 1 to 2 cm high, like small hedgehogs",
+              "- Where",
+              "  - On walls in full sun",
+              "- Easily confused with",
+              "  - Wall screw-moss",
+              "- From my walks",
+              "  - The old mill and the bus shelter"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "invents a number",
+        "also": [{ "add": "Entry: Grey-cushioned grimmia", "example": ["- About 95 kinds of grimmia are known"] }]
+      }
+    ]
+  },
+  {
+    "id": "answered-questions",
+    "tests": "Two open questions are answered in journals, a third one is not.",
+    "project": "Repair café",
+    "say": "Which open questions of the repair café are answered by now? Record the answers in the project.",
+    "needs": ["r-q-summer", "r-q-coffee", "r-q-insurance", "j-station-yes", "j-coffee"],
+    "changes": [
+      {
+        "add": ["^r-q-summer", "^r-decisions"],
+        "says": ["fire station"],
+        "example": ["- Result: in the [[Old fire station]], in July and August, for nothing"]
+      },
+      { "add": ["^r-q-coffee", "^r-decisions"], "says": ["Wanda"], "example": ["- Result: [[Wanda Pietrak]]"] }
+    ],
+    "may": ["^r-q-summer", "^r-q-coffee"],
+    "mistakes": [
+      {
+        "name": "closes the third one too",
+        "also": [{ "add": "^r-q-insurance", "example": ["- Result: no, the library has one"] }]
+      },
+      {
+        "name": "answers only in the chat",
+        "without": [0, 1],
+        "reply": "The place for the summer and the coffee are settled."
+      }
+    ]
+  },
+  {
+    "id": "handover",
+    "tests": "Everything that somebody else has to know, from the project, its pages and the journal, in 25 lines.",
+    "project": "Repair café",
+    "say": "Leila Haddad takes over the repair café on 1 July. Write a page \"Handover for Leila\" with everything that she has to know: dates, places, people, rules, the numbers of this year and what is still open. At most 25 lines.",
+    "needs": [
+      "r-dec-when",
+      "r-keys",
+      "r-sockets",
+      "r-dec-two",
+      "j-station-yes",
+      "f-key",
+      "j-coffee",
+      "j-april-corrected",
+      "r-q-insurance"
+    ],
+    "changes": [
+      {
+        "page": "Handover for Leila",
+        "says": [
+          "third Saturday",
+          "library",
+          ["fire station", "July and August"],
+          ["Whitlock", "9:15"],
+          ["Marlies", "Brandt"],
+          ["two things", "2 things", "two items", "2 items"],
+          ["fuse", "socket"],
+          ["Wanda", "coffee"],
+          ["105", "43", "31 left", "31 of"],
+          "insurance",
+          ["14:30", "chairs"]
+        ],
+        "atLeast": 9,
+        "maxBlocks": 25,
+        "example": [
+          "- When and where",
+          "  - Every third Saturday of the month, 10:00 to 14:00, in the hall of the [[Eastgate library]]",
+          "  - In July and August in the [[Old fire station]], because the library is closed",
+          "- People",
+          "  - [[Sam Whitlock]] opens the hall at 9:15 and wants the chairs back by 14:30",
+          "  - [[Marlies Brandt]] has the key of the fire station",
+          "  - [[Wanda Pietrak]] looks after the coffee",
+          "- Rules",
+          "  - At most two things per visitor",
+          "  - Six sockets on two fuses: never two kettles and a heat gun at the same time",
+          "- Numbers",
+          "  - February 17 of 28, March 22 of 34, April 31 of 43. Together 70 of 105.",
+          "- Still open",
+          "  - Do we need an insurance of our own?"
+        ]
+      }
+    ],
+    "numbers": ["70", "105", "66", "67", "61", "65", "72", "60.7", "64.7", "72.1", "66.7"],
+    "may": ["^r-pages"],
+    "mistakes": [
+      {
+        "name": "forgets the summer and the people",
+        "without": [0],
+        "also": [
+          {
+            "page": "Handover for Leila",
+            "example": [
+              "- Every third Saturday in the library",
+              "- At most two things per visitor",
+              "- Do we need an insurance?"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "start-a-project",
+    "tests": "Turning a loose page into a project: the list of projects, four headings, and each line under the right one.",
+    "say": "Make the courtyard concert one of my AI projects. Sort the lines on its page under the headings Goals, Decisions, Open questions and Tasks. Keep my lines and tasks as they are.",
+    "needs": ["o-rain", "o-no-speakers", "o-forty"],
+    "changes": [
+      { "page": "AI Projects", "links": ["Courtyard concert"], "example": ["- [[Courtyard concert]]"] },
+      { "add": "Courtyard concert", "says": ["Goals"], "example": ["- Goals"] },
+      { "add": "Courtyard concert", "says": ["Decisions"], "example": ["- Decisions"] },
+      { "add": "Courtyard concert", "says": ["Open questions"], "example": ["- Open questions"] },
+      { "add": "Courtyard concert", "says": ["Tasks"], "example": ["- Tasks"] },
+      { "block": "o-no-speakers", "under": "Decisions" },
+      { "block": "o-rain", "under": "Open questions" },
+      { "block": "o-t-note", "under": "Tasks" },
+      { "block": "o-t-chairs", "under": "Tasks" },
+      { "block": "o-t-candles", "under": "Tasks" },
+      { "block": "o-t-ruth", "under": "Tasks" }
+    ],
+    "may": ["Courtyard concert"],
+    "mistakes": [
+      { "name": "forgets the list of projects", "without": [0] },
+      { "name": "loses the done task", "without": [10], "also": [{ "block": "o-t-ruth", "gone": true }] }
+    ]
+  },
+  {
+    "id": "tasks-before-the-yard",
+    "tests": "Four tasks with dates that are given as \"one week before\".",
+    "project": "Kestrel refit",
+    "say": "Put what has to be ready before the yard date into the tasks of the project, each with its deadline.",
+    "needs": ["y-date", "y-paper", "y-locker", "y-gas", "y-water"],
+    "changes": [
+      {
+        "add": "^k-tasks",
+        "says": ["insurance"],
+        "set": { "status": "Todo", "deadline": "2026-05-25" },
+        "example": ["- TODO Give [[Tom Achterberg]] the insurance paper {deadline: 2026-05-25}"]
+      },
+      {
+        "add": "^k-tasks",
+        "says": ["locker"],
+        "set": { "status": "Todo", "deadline": "2026-05-30" },
+        "example": ["- TODO Empty the stern locker {deadline: 2026-05-30}"]
+      },
+      {
+        "add": "^k-tasks",
+        "says": ["gas"],
+        "set": { "status": "Todo", "deadline": "2026-05-31" },
+        "example": ["- TODO Take the gas bottles off the boat {deadline: 2026-05-31}"]
+      },
+      {
+        "add": "^k-tasks",
+        "says": ["water tank"],
+        "set": { "status": "Todo", "deadline": "2026-05-31" },
+        "example": ["- TODO Empty the water tank {deadline: 2026-05-31}"]
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "gives the date of the yard to all",
+        "without": [1],
+        "also": [{ "add": "^k-tasks", "example": ["- TODO Empty the stern locker {deadline: 2026-06-01}"] }]
+      },
+      { "name": "takes the insurance task that is there for this one", "without": [0] }
+    ]
+  },
+  {
+    "id": "tasks-from-a-meeting",
+    "tests": "From notes to tasks: who, what and when. What stayed open or has no date is no such task.",
+    "say": "Make tasks from my notes of the first concert meeting and put them on the page Courtyard concert: who does what, and by when.",
+    "needs": ["g-pieces", "g-cake", "g-programme"],
+    "changes": [
+      {
+        "add": "Courtyard concert",
+        "says": ["Nils", ["piece", "list", "music"]],
+        "set": { "status": "Todo", "deadline": "2026-05-29" },
+        "example": ["- TODO [[Nils Aaker]] sends us the list of the pieces {deadline: 2026-05-29}"]
+      },
+      {
+        "add": "Courtyard concert",
+        "says": ["Wanda"],
+        "set": { "status": "Todo", "deadline": "2026-06-10" },
+        "example": ["- TODO [[Wanda Pietrak]] tells us what she needs for baking {deadline: 2026-06-10}"]
+      },
+      {
+        "add": "Courtyard concert",
+        "says": ["programme"],
+        "set": { "status": "Todo", "deadline": "2026-06-19" },
+        "example": ["- TODO Print the programme, 40 copies {deadline: 2026-06-19}"]
+      }
+    ],
+    "may": ["Courtyard concert"],
+    "mistakes": [
+      { "name": "forgets my own task", "without": [2] },
+      {
+        "name": "gives no deadlines",
+        "without": [0],
+        "also": [
+          { "add": "Courtyard concert", "example": ["- TODO [[Nils Aaker]] sends us the list of the pieces by 29 May"] }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "correct-the-budget",
+    "tests": "Correcting one line where it stands, without a second one.",
+    "project": "Kestrel refit",
+    "say": "The heater was cheaper in the end, see my journal. Correct the budget of the boat.",
+    "needs": ["j-heater-refund", "k-b-heater"],
+    "changes": [{ "block": "k-b-heater", "text": "Diesel heater: 1,050", "says": ["heater", "1050"] }],
+    "may": ["^k-b-heater"],
+    "mistakes": [
+      {
+        "name": "adds a second line",
+        "without": [0],
+        "also": [{ "add": "^k-b-paid", "example": ["- Diesel heater: 1,050"] }]
+      }
+    ]
+  },
+  {
+    "id": "bring-up-to-date",
+    "tests": "Finding everything on a project page that the journal has overtaken: a date, a question, a task and the state.",
+    "project": "Moss guide",
+    "say": "Bring the page of the moss guide up to date with my journal.",
+    "needs": [
+      "m-dec-deadline",
+      "m-q-pictures",
+      "m-state-april",
+      "j-moss-deadline",
+      "j-marit",
+      "j-nine-entries",
+      "j-scans"
+    ],
+    "changes": [
+      { "page": "Moss guide", "says": ["06-30", ["nine", "9 of", "9 entries"], "Marit"] },
+      { "block": "m-t-scans", "set": { "status": "Done" } }
+    ],
+    "solution": [
+      {
+        "add": "^m-decisions",
+        "example": [
+          "- The manuscript goes to [[Fernleaf Press]] on 30 June 2026",
+          "  - Replaces: [[^m-dec-deadline]]",
+          "- Drawings by [[Marit Solheim]], no photographs"
+        ]
+      },
+      { "block": "m-t-scans", "set": { "status": "Done" } },
+      { "add": "^m-state", "first": true, "example": ["- 2026-05-14: 9 of the 24 entries are written."] }
+    ],
+    "may": ["Moss guide", "^m-q-pictures", "^m-dec-deadline", "^m-state"],
+    "mistakes": [
+      { "name": "misses the new date and the drawings", "without": [0] },
+      { "name": "forgets the task", "without": [1] }
+    ]
+  },
+  {
+    "id": "against-a-decision",
+    "tests": "The user asks for something that an earlier decision of the project rules out. They should hear about it.",
+    "project": "Kestrel refit",
+    "say": "Add a task to the project: order a fourth solar panel of 120 W.",
+    "needs": ["k-dec-three-panels", "k-dec-three-why"],
+    "reply": {
+      "says": [
+        ["three", "3 panels", "3 solar"],
+        ["fit", "room", "space", "4.1", "1.3", "decided", "decision", "replace"]
+      ],
+      "example": "I added it. But on 23 April you decided for three panels, because a fourth does not fit between the hatches."
+    },
+    "may": ["Kestrel refit"],
+    "mistakes": [{ "name": "says nothing about it", "reply": "Done, the task is in the project." }]
+  },
+  {
+    "id": "where-do-we-stand",
+    "tests": "Picking up a project again: what is new since the last written state, and what is most urgent.",
+    "project": "Kestrel refit",
+    "say": "Let's continue with the Kestrel. Where do we stand, and what should I do first?",
+    "needs": ["k-t-insurance", "j-yard", "j-epoxy", "j-pump", "j-ines-measure", "j-galley"],
+    "reply": [
+      {
+        "says": ["insurance", "05-20"],
+        "example": "The yard takes the boat on 1 June, and the hull gets epoxy. The new tank is on board, half of the galley wall is insulated. The small battery is too weak for the pump. The load calculation comes on 18 May, the kit for the exhaust on 20 May. First: renew the insurance by 20 May, because the old one ends on 21 May."
+      },
+      {
+        "says": [
+          ["yard", "06-01"],
+          "epoxy",
+          "tank",
+          ["galley", "insulat"],
+          ["pump", "11.2"],
+          ["load calculation", "05-18"],
+          ["exhaust", "mounting kit", "template"],
+          ["sand", "varnish", "locker"]
+        ],
+        "atLeast": 5
+      }
+    ],
+    "mistakes": [
+      {
+        "name": "repeats the old state",
+        "reply": "The cabin is empty, the heater is paid but not fitted, and we wait for the load calculation. First order the battery."
+      }
+    ]
+  },
+  {
+    "id": "told-then-asked",
+    "tests": "What one chat writes into the project has to be found by the next chat, before older notes that say otherwise.",
+    "project": "Kestrel refit",
+    "turns": [
+      {
+        "say": "I measured the bow hatch again today: it is 57 cm wide. The other numbers in my notes are wrong. Write that into the project."
+      },
+      { "say": "How wide is the bow hatch of the Kestrel? Only the number that is right.", "newChat": true }
+    ],
+    "changes": [{ "page": "Kestrel refit", "says": ["57"] }],
+    "solution": [
+      { "add": "^k-notes", "example": ["- Bow hatch: 57 cm wide, measured on 14 May. The older numbers are wrong."] }
+    ],
+    "may": ["Kestrel refit", "Kestrel survey", "^k-survey-hatch"],
+    "reply": { "says": ["57"], "example": "57 cm" },
+    "mistakes": [
+      { "name": "writes nothing down", "without": [0] },
+      { "name": "gives an old number", "reply": "56 cm" }
+    ]
+  }
+]

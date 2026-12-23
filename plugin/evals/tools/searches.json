@@ -1,0 +1,123 @@
+{
+  "exact words": [
+    { "query": "two coats of epoxy", "finds": ["j-epoxy"] },
+    { "query": "fuse box", "finds": ["k-fuse-box"] },
+    { "query": "bow hatch", "finds": ["k-survey-hatch", "j-roof"] },
+    { "query": "load calculation", "finds": ["k-t-battery-wait", "j-ines-measure", "k-state-may"] },
+    { "query": "notice board", "finds": ["j-board", "r-t-board"] },
+    { "query": "tip jar", "finds": ["c-jar"] },
+    { "query": "hand lens", "finds": ["j-lens"] },
+    { "query": "mooring in Lock Lane", "finds": ["k-q-generator"] }
+  ],
+  "words apart": [
+    { "query": "epoxy hull", "finds": ["j-epoxy"] },
+    { "query": "diesel heater stove", "finds": ["k-dec-heater", "j-no-stove"] },
+    { "query": "solar panels roof", "finds": ["k-dec-four-panels", "k-solar-old", "k-dec-three-why"] },
+    { "query": "renew boat insurance", "finds": ["k-t-insurance"] },
+    { "query": "pump test voltage", "finds": ["j-pump", "k-exp-pump-plan"] },
+    { "query": "chairs library", "finds": ["o-t-chairs"] },
+    { "query": "steel tank scrap", "finds": ["k-t-scrap", "j-scrap", "j-tank"] },
+    { "query": "manuscript 30 June", "finds": ["j-moss-deadline"] },
+    { "query": "charger lithium battery", "finds": ["j-ines-measure"] },
+    { "query": "soldering iron second", "finds": ["r-t-iron", "j-iron"] }
+  ],
+  "linked name": [
+    { "query": "Tom Achterberg epoxy", "finds": ["j-epoxy"] },
+    { "query": "Ines Duarte load calculation", "finds": ["k-t-battery-wait", "j-ines-measure", "k-state-may"] },
+    { "query": "Marlies Brandt fire station", "finds": ["j-station", "j-station-yes", "f-key"] },
+    { "query": "Jonas Weber liverworts", "finds": ["j-liverworts"] },
+    { "query": "Sam Ortega soldering iron", "finds": ["r-t-iron", "j-iron"] },
+    { "query": "Wanda Pietrak coffee", "finds": ["j-coffee"] },
+    { "query": "Leila Haddad takes over", "finds": ["j-leila"] },
+    { "query": "Ruth Calder concert", "finds": ["j-ruth-yes", "o-no-speakers"] }
+  ],
+  "page name": [
+    { "query": "Kestrel fuse box", "finds": ["k-fuse-box"] },
+    { "query": "Kestrel budget battery", "finds": ["k-b-battery"] },
+    { "query": "Kestrel gas locker", "finds": ["k-survey-gas"] },
+    { "query": "Eastgate library ramp", "finds": ["l-hall"] },
+    { "query": "Old fire station key", "finds": ["f-key"] },
+    { "query": "Garden washer", "finds": ["n-tap-washer", "n-washer-size"] },
+    { "query": "Household pellets", "finds": ["h-pellets"] },
+    { "query": "Moss guide British spelling", "finds": ["m-i-british"] },
+    { "query": "Repair café sockets", "finds": ["r-sockets"] },
+    { "query": "Dabchick battery", "finds": ["d-solar", "d-pump"] }
+  ],
+  "other form": [
+    { "query": "insulation", "finds": ["k-t-galley", "j-galley"] },
+    { "query": "varnishing", "finds": ["k-t-varnish", "k-t-varnish-coats"] },
+    { "query": "painting the hull", "finds": ["k-dec-bitumen"] },
+    { "query": "leaking hatch", "finds": ["j-hatch", "k-exp-hatch-result"] },
+    { "query": "solar lamps", "finds": ["i-bow-lamp"] },
+    { "query": "parking permits", "finds": ["h-permit"] },
+    { "query": "measuring the roof", "finds": ["j-roof"] },
+    { "query": "30A charger", "finds": ["j-ines-measure"] },
+    { "query": "1050 heater", "finds": ["j-heater-refund"] }
+  ],
+  "misspelt": [
+    { "query": "expoxy", "finds": ["j-epoxy"] },
+    { "query": "insurence", "finds": ["k-t-insurance", "y-paper", "j-letter", "r-q-insurance", "r-t-letter"] },
+    { "query": "litium battery", "finds": ["k-dec-battery", "k-t-battery", "j-ines-measure"] },
+    { "query": "manuscipt", "finds": ["j-moss-deadline", "m-dec-deadline", "j-press-yes"] },
+    { "query": "grimia", "finds": ["m-t-grimmia", "j-grimmia-mill", "j-grimmia-compare", "j-grimmia-bus"] },
+    { "query": "chello", "finds": ["o-nils"] },
+    { "query": "liverwarts", "finds": ["j-liverworts", "m-q-liverworts"] },
+    { "query": "rust at the bottom seam", "finds": ["k-tank-old"] },
+    { "query": "jar for tips at the door", "finds": ["r-goal-free"] }
+  ],
+  "meaning": [
+    { "query": "how do we keep warm on board in winter", "finds": ["k-dec-heater", "j-no-stove", "j-heater"] },
+    { "query": "when is the book due at the publisher", "finds": ["j-moss-deadline"] },
+    { "query": "how long does the coating of the underside last", "finds": ["j-epoxy"] },
+    { "query": "who plays an instrument", "finds": ["o-nils", "p-nils-floor"] },
+    { "query": "where do we mend broken things in summer", "finds": ["j-station-yes", "r-q-summer"] },
+    { "query": "what uses the most power on the boat", "finds": ["k-use-fridge", "k-use"] },
+    { "query": "petrol smell at the back of the boat", "finds": ["j-smell"] },
+    { "query": "place where I cannot stand upright", "finds": ["k-low-bow", "j-head"] },
+    { "query": "bad weather on the evening of the music", "finds": ["o-rain"] },
+    { "query": "money back from the shop", "finds": ["j-heater-refund"] }
+  ],
+  "other language": [
+    { "query": "дизельний обігрівач", "finds": ["k-dec-heater", "j-heater", "j-no-stove", "k-b-heater"] },
+    { "query": "коли здавати рукопис", "finds": ["j-moss-deadline", "m-dec-deadline"] },
+    { "query": "страхування човна", "finds": ["k-t-insurance", "k-t-insurance-ends", "y-paper", "j-letter"] },
+    { "query": "хто грає на віолончелі", "finds": ["o-nils"] },
+    { "query": "Wassertank aus Stahl", "finds": ["k-tank-old", "k-t-scrap", "j-scrap", "j-tank"] },
+    { "query": "Wann ist die Bibliothek geschlossen", "finds": ["j-closed", "l-closed", "r-q-summer"] },
+    {
+      "query": "屋顶太阳能板",
+      "finds": ["k-dec-four-panels", "k-dec-three-panels", "j-three-panels", "j-four-panels", "k-solar-old"]
+    },
+    { "query": "借折叠桌", "finds": ["x-tables"] }
+  ],
+  "name or number": [
+    { "query": "555 0186", "finds": ["t-nils"] },
+    { "query": "0427", "finds": ["x-number"] },
+    { "query": "1,050", "finds": ["j-heater-refund"] },
+    { "query": "3/4 inch", "finds": ["n-washer-size"] },
+    { "query": "Grimmia pulvinata", "finds": ["j-grimmia-mill"] },
+    { "query": "2.5 mm²", "finds": ["k-cables"] },
+    { "query": "11.2", "finds": ["j-pump"] },
+    { "query": "Mrs Olsen", "finds": ["g-lamp"] }
+  ],
+  "long note": [
+    { "query": "sleeping on board in the yard", "finds": ["z-conditions"] },
+    { "query": "deposit for the grinding tent", "finds": ["z-conditions"] },
+    { "query": "fine for leaving paint and rags", "finds": ["z-conditions"] },
+    { "query": "cancel the date with the boatyard", "finds": ["z-conditions"] },
+    { "query": "too much wind to lift the boat", "finds": ["z-conditions"] },
+    { "query": "cost per kWh in the yard", "finds": ["z-conditions"] }
+  ],
+  "page title": [
+    { "query": "fire station", "finds": ["Old fire station"] },
+    { "query": "Repair cafe", "finds": ["Repair café"] },
+    { "query": "electrics", "finds": ["Kestrel electrics"] },
+    { "query": "boat budget", "finds": ["Kestrel budget"] },
+    { "query": "Novak", "finds": ["Bea Novak", "Beatrix Novak"] },
+    { "query": "concert meeting", "finds": ["Concert, first meeting"] },
+    { "query": "survey Kestrel", "finds": ["Kestrel survey"] },
+    { "query": "Achterburg", "finds": ["Tom Achterberg"] },
+    { "query": "library", "finds": ["Eastgate library"] },
+    { "query": "books to read", "finds": ["Reading list"] }
+  ]
+}
