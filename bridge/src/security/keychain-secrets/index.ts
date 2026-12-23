@@ -1,6 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { dataPaths, defaultDataDir } from '../../configuration/bridge-configuration/index.ts';
+import { STORED_ENTRY } from './long-secret.ts';
 import { withPlainFallback } from './plain-files.ts';
 import { createSecretServiceStore } from './secret-service.ts';
 import type { Secrets, SecurityResult } from './types.ts';
@@ -8,6 +9,7 @@ import { createWindowsSecretStore } from './windows-protected-files.ts';
 
 const PRINTABLE_SECRET = /^[\x21-\x7e]{8,512}$/;
 
+export { getLongSecret, isLongSecretUnencrypted, removeLongSecret, setLongSecret } from './long-secret.ts';
 export type { Secrets } from './types.ts';
 
 /**
@@ -57,8 +59,8 @@ function securityWithInput(commands: string): Promise<boolean> {
   });
 }
 
-/** The names the Bridge uses: a preset's key name. */
-const ACCOUNT = /^[a-z0-9-]{1,40}$/;
+/** The names the Bridge uses: a preset's key name, or an MCP server's id with the number of a part. */
+const ACCOUNT = /^[a-z0-9-]{1,48}$/;
 
 /** Something you'd paste as an API key: 8–512 visible characters, no spaces or line breaks. */
 export function isPlausibleApiKey(value: unknown): value is string {
@@ -87,7 +89,7 @@ export function withCheckedInput(store: Secrets): Secrets {
     has: async (name) => ACCOUNT.test(name) && (await store.has(name)),
     get: async (name) => (ACCOUNT.test(name) ? store.get(name) : null),
     set: async (name, value) =>
-      ACCOUNT.test(name) && isPlausibleApiKey(value) && (await store.set?.(name, value)) === true,
+      ACCOUNT.test(name) && STORED_ENTRY.test(value) && (await store.set?.(name, value)) === true,
     remove: async (name) => ACCOUNT.test(name) && (await store.remove?.(name)) === true,
     isUnencrypted: async (name) => ACCOUNT.test(name) && (await store.isUnencrypted?.(name)) === true,
   };

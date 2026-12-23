@@ -1,0 +1,46 @@
+/* Settings page: MCP servers, one row per server. */
+.lsai-mcp-server-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lsai-space-8);
+}
+.lsai-mcp-server-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lsai-space-12);
+}
+.lsai-mcp-server-about {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.lsai-mcp-server-name {
+  font-size: var(--lsai-font-13);
+  font-weight: 600;
+  color: var(--lx-gray-12, var(--rx-gray-12));
+}
+.lsai-mcp-server-detail {
+  overflow: hidden;
+  font-size: var(--lsai-font-12);
+  color: var(--lx-gray-10, var(--rx-gray-10));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lsai-mcp-server-controls {
+  display: flex;
+  flex: none;
+  gap: var(--lsai-space-6);
+}
+.lsai-mcp-server-status {
+  margin-top: var(--lsai-space-8);
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--lx-gray-11, var(--rx-gray-11));
+}
+.lsai-mcp-server-status:empty {
+  display: none;
+}
+.lsai-mcp-server-status.lsai-bad {
+  color: var(--ls-error-text-color, var(--lsai-settings-error));
+}
