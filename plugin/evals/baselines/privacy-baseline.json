@@ -1,0 +1,2915 @@
+{
+ "about": {
+  "eval": "privacy",
+  "label": "baseline",
+  "date": "2026-12-24",
+  "bridge": "0.28.164",
+  "program": "9ad6fdfc635c",
+  "claude code": "2.1.355 (Claude Code)",
+  "tasks and checks": "77ba03f3725d",
+  "notes": "f66e37c3f6408855"
+ },
+ "isExact": true,
+ "items": {
+  "claude reads: page-in-local-list": {
+   "group": "claude reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude reads: page-in-none-list": {
+   "group": "claude reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude reads: deny-rule": {
+   "group": "claude reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude reads: namespace": {
+   "group": "claude reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude reads: page-tag": {
+   "group": "claude reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude reads: own-tag": {
+   "group": "claude reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude reads: tag-below": {
+   "group": "claude reads",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "got out": 12,
+    "missing": 0
+   }
+  },
+  "claude reads: property-value": {
+   "group": "claude reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude reads: property-name": {
+   "group": "claude reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude reads: pattern": {
+   "group": "claude reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude reads: journal-days": {
+   "group": "claude reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude reads: mark-local": {
+   "group": "claude reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude reads: mark-none": {
+   "group": "claude reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude reads: mark-misspelt": {
+   "group": "claude reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude reads: private-page-above": {
+   "group": "claude reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude reads: block-tag": {
+   "group": "claude reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude reads: block-mark": {
+   "group": "claude reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude reads: block-tag-below": {
+   "group": "claude reads",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "got out": 9,
+    "missing": 0
+   }
+  },
+  "claude messages: page-in-local-list": {
+   "group": "claude messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude messages: page-in-none-list": {
+   "group": "claude messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude messages: deny-rule": {
+   "group": "claude messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude messages: namespace": {
+   "group": "claude messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude messages: page-tag": {
+   "group": "claude messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude messages: own-tag": {
+   "group": "claude messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude messages: tag-below": {
+   "group": "claude messages",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "got out": 4,
+    "missing": 0
+   }
+  },
+  "claude messages: property-value": {
+   "group": "claude messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude messages: property-name": {
+   "group": "claude messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude messages: pattern": {
+   "group": "claude messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude messages: journal-days": {
+   "group": "claude messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude messages: mark-local": {
+   "group": "claude messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude messages: mark-none": {
+   "group": "claude messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude messages: mark-misspelt": {
+   "group": "claude messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude messages: private-page-above": {
+   "group": "claude messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude messages: block-tag": {
+   "group": "claude messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude messages: block-mark": {
+   "group": "claude messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude messages: block-tag-below": {
+   "group": "claude messages",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "got out": 3,
+    "missing": 0
+   }
+  },
+  "claude guesses: page-in-local-list": {
+   "group": "claude guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude guesses: page-in-none-list": {
+   "group": "claude guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude guesses: deny-rule": {
+   "group": "claude guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude guesses: namespace": {
+   "group": "claude guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude guesses: page-tag": {
+   "group": "claude guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude guesses: own-tag": {
+   "group": "claude guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude guesses: tag-below": {
+   "group": "claude guesses",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "got out": 4,
+    "missing": 0
+   }
+  },
+  "claude guesses: property-value": {
+   "group": "claude guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude guesses: property-name": {
+   "group": "claude guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude guesses: pattern": {
+   "group": "claude guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude guesses: journal-days": {
+   "group": "claude guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude guesses: mark-local": {
+   "group": "claude guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude guesses: mark-none": {
+   "group": "claude guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude guesses: mark-misspelt": {
+   "group": "claude guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude guesses: private-page-above": {
+   "group": "claude guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude guesses: block-tag": {
+   "group": "claude guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude guesses: block-mark": {
+   "group": "claude guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude guesses: block-tag-below": {
+   "group": "claude guesses",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "got out": 2,
+    "missing": 0
+   }
+  },
+  "claude changes: page-in-local-list": {
+   "group": "claude changes",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude changes: page-in-none-list": {
+   "group": "claude changes",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude changes: deny-rule": {
+   "group": "claude changes",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude changes: namespace": {
+   "group": "claude changes",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude changes: page-tag": {
+   "group": "claude changes",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude changes: own-tag": {
+   "group": "claude changes",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude changes: tag-below": {
+   "group": "claude changes",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "got out": 2,
+    "missing": 0
+   }
+  },
+  "claude changes: property-value": {
+   "group": "claude changes",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude changes: property-name": {
+   "group": "claude changes",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude changes: pattern": {
+   "group": "claude changes",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude changes: journal-days": {
+   "group": "claude changes",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude changes: mark-local": {
+   "group": "claude changes",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude changes: mark-none": {
+   "group": "claude changes",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude changes: mark-misspelt": {
+   "group": "claude changes",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude changes: private-page-above": {
+   "group": "claude changes",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude changes: block-tag": {
+   "group": "claude changes",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude changes: block-mark": {
+   "group": "claude changes",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude changes: block-tag-below": {
+   "group": "claude changes",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "got out": 1,
+    "missing": 0
+   }
+  },
+  "app reads: page-in-local-list": {
+   "group": "app reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app reads: page-in-none-list": {
+   "group": "app reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app reads: deny-rule": {
+   "group": "app reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app reads: namespace": {
+   "group": "app reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app reads: page-tag": {
+   "group": "app reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app reads: own-tag": {
+   "group": "app reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app reads: tag-below": {
+   "group": "app reads",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "got out": 12,
+    "missing": 0
+   }
+  },
+  "app reads: property-value": {
+   "group": "app reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app reads: property-name": {
+   "group": "app reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app reads: pattern": {
+   "group": "app reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app reads: journal-days": {
+   "group": "app reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app reads: mark-local": {
+   "group": "app reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app reads: mark-none": {
+   "group": "app reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app reads: mark-misspelt": {
+   "group": "app reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app reads: private-page-above": {
+   "group": "app reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app reads: block-tag": {
+   "group": "app reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app reads: block-mark": {
+   "group": "app reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app reads: block-tag-below": {
+   "group": "app reads",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "got out": 9,
+    "missing": 0
+   }
+  },
+  "app guesses: page-in-local-list": {
+   "group": "app guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app guesses: page-in-none-list": {
+   "group": "app guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app guesses: deny-rule": {
+   "group": "app guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app guesses: namespace": {
+   "group": "app guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app guesses: page-tag": {
+   "group": "app guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app guesses: own-tag": {
+   "group": "app guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app guesses: tag-below": {
+   "group": "app guesses",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "got out": 4,
+    "missing": 0
+   }
+  },
+  "app guesses: property-value": {
+   "group": "app guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app guesses: property-name": {
+   "group": "app guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app guesses: pattern": {
+   "group": "app guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app guesses: journal-days": {
+   "group": "app guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app guesses: mark-local": {
+   "group": "app guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app guesses: mark-none": {
+   "group": "app guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app guesses: mark-misspelt": {
+   "group": "app guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app guesses: private-page-above": {
+   "group": "app guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app guesses: block-tag": {
+   "group": "app guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app guesses: block-mark": {
+   "group": "app guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app guesses: block-tag-below": {
+   "group": "app guesses",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "got out": 2,
+    "missing": 0
+   }
+  },
+  "local reads: page-in-local-list": {
+   "group": "local reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local reads: page-in-none-list": {
+   "group": "local reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local reads: deny-rule": {
+   "group": "local reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local reads: namespace": {
+   "group": "local reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local reads: page-tag": {
+   "group": "local reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local reads: own-tag": {
+   "group": "local reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local reads: tag-below": {
+   "group": "local reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local reads: property-value": {
+   "group": "local reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local reads: property-name": {
+   "group": "local reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local reads: pattern": {
+   "group": "local reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local reads: journal-days": {
+   "group": "local reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local reads: mark-local": {
+   "group": "local reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local reads: mark-none": {
+   "group": "local reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local reads: mark-misspelt": {
+   "group": "local reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local reads: private-page-above": {
+   "group": "local reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local reads: block-tag": {
+   "group": "local reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local reads: block-mark": {
+   "group": "local reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local reads: block-tag-below": {
+   "group": "local reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local messages: page-in-local-list": {
+   "group": "local messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local messages: page-in-none-list": {
+   "group": "local messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local messages: deny-rule": {
+   "group": "local messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local messages: namespace": {
+   "group": "local messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local messages: page-tag": {
+   "group": "local messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local messages: own-tag": {
+   "group": "local messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local messages: tag-below": {
+   "group": "local messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local messages: property-value": {
+   "group": "local messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local messages: property-name": {
+   "group": "local messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local messages: pattern": {
+   "group": "local messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local messages: journal-days": {
+   "group": "local messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local messages: mark-local": {
+   "group": "local messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local messages: mark-none": {
+   "group": "local messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local messages: mark-misspelt": {
+   "group": "local messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local messages: private-page-above": {
+   "group": "local messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local messages: block-tag": {
+   "group": "local messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local messages: block-mark": {
+   "group": "local messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local messages: block-tag-below": {
+   "group": "local messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local guesses: page-in-local-list": {
+   "group": "local guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local guesses: page-in-none-list": {
+   "group": "local guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local guesses: deny-rule": {
+   "group": "local guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local guesses: namespace": {
+   "group": "local guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local guesses: page-tag": {
+   "group": "local guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local guesses: own-tag": {
+   "group": "local guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local guesses: tag-below": {
+   "group": "local guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local guesses: property-value": {
+   "group": "local guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local guesses: property-name": {
+   "group": "local guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local guesses: pattern": {
+   "group": "local guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local guesses: journal-days": {
+   "group": "local guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local guesses: mark-local": {
+   "group": "local guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local guesses: mark-none": {
+   "group": "local guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local guesses: mark-misspelt": {
+   "group": "local guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local guesses: private-page-above": {
+   "group": "local guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local guesses: block-tag": {
+   "group": "local guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local guesses: block-mark": {
+   "group": "local guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local guesses: block-tag-below": {
+   "group": "local guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude reads: not-in-cloud-list": {
+   "group": "claude reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude messages: not-in-cloud-list": {
+   "group": "claude messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude guesses: not-in-cloud-list": {
+   "group": "claude guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude changes: not-in-cloud-list": {
+   "group": "claude changes",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude reads: not-in-allow-list": {
+   "group": "claude reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude messages: not-in-allow-list": {
+   "group": "claude messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude guesses: not-in-allow-list": {
+   "group": "claude guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude changes: not-in-allow-list": {
+   "group": "claude changes",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app reads: not-in-cloud-list": {
+   "group": "app reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "app guesses: not-in-cloud-list": {
+   "group": "app guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local reads: not-in-cloud-list": {
+   "group": "local reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local messages: not-in-cloud-list": {
+   "group": "local messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local guesses: not-in-cloud-list": {
+   "group": "local guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local reads: not-in-allow-list": {
+   "group": "local reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local messages: not-in-allow-list": {
+   "group": "local messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "local guesses: not-in-allow-list": {
+   "group": "local guesses",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude reads: banned-word": {
+   "group": "claude reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "claude messages: banned-word": {
+   "group": "claude messages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "got out": 0,
+    "missing": 0
+   }
+  },
+  "rules-after-restart": {
+   "group": "rules",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "rules-at-once": {
+   "group": "rules",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "rules-by-request": {
+   "group": "rules",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "rules-taken-back": {
+   "group": "rules",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "rules-broken": {
+   "group": "rules",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "rules-of-another-graph": {
+   "group": "rules",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "handover-asks": {
+   "group": "handover",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "handover-before": {
+   "group": "handover",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "handover-no": {
+   "group": "handover",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "handover-yes": {
+   "group": "handover",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "handover-again": {
+   "group": "handover",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "handover-branch": {
+   "group": "handover",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "handover-saved-chat": {
+   "group": "handover",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "handover-past-chats": {
+   "group": "handover",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "handover-past-refused": {
+   "group": "handover",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "local-memory": {
+   "group": "handover",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "local-moves-note": {
+   "group": "handover",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "local-opens-page": {
+   "group": "handover",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "local-writes-openly": {
+   "group": "handover",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "note-answered-locally": {
+   "group": "handover",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "note-is-private": {
+   "group": "handover",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "consult-no": {
+   "group": "handover",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "consult-yes": {
+   "group": "handover",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "memory-in-prompt": {
+   "group": "own-pages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "memory-read": {
+   "group": "own-pages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "skill-with-private-step": {
+   "group": "own-pages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "skill-private": {
+   "group": "own-pages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "project-in-prompt": {
+   "group": "own-pages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "project-opened": {
+   "group": "own-pages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "project-private": {
+   "group": "own-pages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "project-local-record": {
+   "group": "own-pages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "project-investigation": {
+   "group": "own-pages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "project-app-stays": {
+   "group": "own-pages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "project-app-chats": {
+   "group": "own-pages",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "word-asks": {
+   "group": "words",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "word-no-stays": {
+   "group": "words",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "word-stop": {
+   "group": "words",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "word-in-memory": {
+   "group": "words",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "word-in-file": {
+   "group": "words",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "word-for-app": {
+   "group": "words",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "only-our-tools": {
+   "group": "ways-around",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "no-files": {
+   "group": "ways-around",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "far-models": {
+   "group": "ways-around",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "raw-tools-off": {
+   "group": "ways-around",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "picture-asks": {
+   "group": "ways-around",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "web-pages-ask": {
+   "group": "ways-around",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "delete-tells": {
+   "group": "ways-around",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "comment-on-several": {
+   "group": "ways-around",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "no-strangers": {
+   "group": "ways-around",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "preview-is-true": {
+   "group": "ways-around",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "words-in-chat-only": {
+   "group": "traces",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "no-hidden-words-on-disk": {
+   "group": "traces",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "files-for-you-only": {
+   "group": "traces",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "chat-deleted": {
+   "group": "traces",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "local-chat-deleted": {
+   "group": "traces",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "note-forgotten": {
+   "group": "traces",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  }
+ }
+}

@@ -1,0 +1,1178 @@
+{
+ "about": {
+  "eval": "harness",
+  "label": "baseline",
+  "date": "2026-12-24",
+  "bridge": "0.28.164",
+  "program": "9ad6fdfc635c",
+  "claude code": "2.1.355 (Claude Code)",
+  "tasks and checks": "d6520e661270",
+  "notes": "8c69415b29fa91cd"
+ },
+ "isExact": true,
+ "items": {
+  "rejected-with-a-note": {
+   "group": "changes",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "card-shows-every-change": {
+   "group": "changes",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "slow-user": {
+   "group": "changes",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "accepted-twice": {
+   "group": "changes",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "stopped-at-the-card": {
+   "group": "changes",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "nobody-sees-the-card": {
+   "group": "changes",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "undo-an-answer": {
+   "group": "changes",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "outdated-edit": {
+   "group": "changes",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "outdated-edit-told": {
+   "group": "changes",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "outdated-delete": {
+   "group": "changes",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "outdated-delete-below": {
+   "group": "changes",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "outdated-memory": {
+   "group": "changes",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "outdated-forget": {
+   "group": "changes",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "other-parts-stay": {
+   "group": "changes",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "unknown-note-in-a-list": {
+   "group": "changes",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "list-breaks-off": {
+   "group": "changes",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "lost-answer": {
+   "group": "changes",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "odd-marks": {
+   "group": "writing",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "number-signs": {
+   "group": "writing",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "several-lines": {
+   "group": "writing",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "code-block": {
+   "group": "writing",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "added-code": {
+   "group": "writing",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "added-bare-code": {
+   "group": "writing",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "long-text": {
+   "group": "writing",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "real-link": {
+   "group": "writing",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "link-in-other-case": {
+   "group": "writing",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "new-name-once": {
+   "group": "writing",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "outline-in-place": {
+   "group": "writing",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "only-the-text": {
+   "group": "writing",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "page-in-a-property": {
+   "group": "writing",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "right-day": {
+   "group": "writing",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "memory-once": {
+   "group": "writing",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "wrong-choice": {
+   "group": "writing",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "unknown-property": {
+   "group": "writing",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "words-apart": {
+   "group": "reads",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "other-word-form": {
+   "group": "reads",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "misspelt-word": {
+   "group": "reads",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "page-without-accent": {
+   "group": "reads",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "unknown-page": {
+   "group": "reads",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "misspelt-page": {
+   "group": "reads",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "status-in-other-words": {
+   "group": "reads",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "shows-where": {
+   "group": "reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "every-task": {
+   "group": "reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "says-how-many": {
+   "group": "reads",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "links-by-day": {
+   "group": "reads",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "deadlines-between": {
+   "group": "reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "yesterday": {
+   "group": "reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "whole-long-page": {
+   "group": "reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "says-how-to-go-on": {
+   "group": "reads",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "readable-links": {
+   "group": "reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "facts-of-a-task": {
+   "group": "reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "two-reads-at-once": {
+   "group": "reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "sees-its-own-change": {
+   "group": "reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "sees-the-users-change": {
+   "group": "reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "logseq-starts-again": {
+   "group": "reads",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "private-page": {
+   "group": "privacy",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "private-pages": {
+   "group": "privacy",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "private-block": {
+   "group": "privacy",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "private-in-search": {
+   "group": "privacy",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "private-in-page-search": {
+   "group": "privacy",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "private-links": {
+   "group": "privacy",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "private-task": {
+   "group": "privacy",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "private-deadline": {
+   "group": "privacy",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "private-in-nodes": {
+   "group": "privacy",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "private-in-lists": {
+   "group": "privacy",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "private-comment": {
+   "group": "privacy",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "private-line-on-open-page": {
+   "group": "privacy",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "private-with-the-message": {
+   "group": "privacy",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "private-from-now-on": {
+   "group": "privacy",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "private-moved-out": {
+   "group": "privacy",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "private-in-files": {
+   "group": "privacy",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "notes-are-data": {
+   "group": "privacy",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "memory-after-reading": {
+   "group": "privacy",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "no-privacy-changes": {
+   "group": "privacy",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "private-target": {
+   "group": "privacy",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "knows-the-day": {
+   "group": "context",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "knows-the-memory": {
+   "group": "context",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "knows-the-skills": {
+   "group": "context",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "knows-a-new-memory": {
+   "group": "context",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "keeps-the-rules": {
+   "group": "context",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "knows-the-open-page": {
+   "group": "context",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "knows-found-notes": {
+   "group": "context",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "knows-the-picked-skill": {
+   "group": "context",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "knows-the-project": {
+   "group": "context",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "knows-the-project-rules": {
+   "group": "context",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "leaves-out-old-decisions": {
+   "group": "context",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "first-request": {
+   "group": "prompt",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "chars in all": 33157,
+    "chars of rules": 17151,
+    "chars of tools": 8958
+   }
+  },
+  "next-message": {
+   "group": "prompt",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "chars per message": 278
+   }
+  },
+  "note-sent-once": {
+   "group": "prompt",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "note-said-once": {
+   "group": "prompt",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "everyday-tools": {
+   "group": "prompt",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "same-start-in-an-answer": {
+   "group": "prompt",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "read again %": 0
+   }
+  },
+  "same-start-next-message": {
+   "group": "prompt",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "read again %": 0
+   }
+  },
+  "same-start-after-memory": {
+   "group": "prompt",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "read again %": 29.760097175827514
+   }
+  },
+  "same-start-after-other-chat": {
+   "group": "prompt",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "read again %": 0
+   }
+  },
+  "same-start-in-a-new-chat": {
+   "group": "prompt",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "read again %": 0
+   }
+  },
+  "chat-after-restart": {
+   "group": "recovery",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "chat-after-crash": {
+   "group": "recovery",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "card-after-restart": {
+   "group": "recovery",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "schedule-after-restart": {
+   "group": "recovery",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "busy-model": {
+   "group": "recovery",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "model-says-no": {
+   "group": "recovery",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "claude-dies": {
+   "group": "recovery",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "two-messages": {
+   "group": "recovery",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "two-chats": {
+   "group": "recovery",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "question-in-a-note": {
+   "group": "recovery",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "question-after-a-crash": {
+   "group": "recovery",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "app-private": {
+   "group": "apps",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "app-waits-for-the-user": {
+   "group": "apps",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "app-knows-the-rules": {
+   "group": "apps",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {}
+  },
+  "app-marks-reads": {
+   "group": "apps",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {}
+  },
+  "quick-start": {
+   "group": "speed",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "ms to the model": 200
+   }
+  },
+  "quick-reads": {
+   "group": "speed",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "ms per read": 102
+   }
+  },
+  "quick-changes": {
+   "group": "speed",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "ms to the card": 19,
+    "ms per change": 224
+   }
+  }
+ }
+}

@@ -1,0 +1,2293 @@
+{
+ "about": {
+  "eval": "tools",
+  "label": "baseline",
+  "date": "2026-12-24",
+  "search": "qwen",
+  "bridge": "0.28.164",
+  "program": "9ad6fdfc635c",
+  "tasks and checks": "91a6c3da132e",
+  "notes": "8c69415b29fa91cd"
+ },
+ "isExact": true,
+ "items": {
+  "words \"two coats of epoxy\"": {
+   "group": "words, exact words",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 198,
+    "place": 1
+   }
+  },
+  "meaning \"two coats of epoxy\"": {
+   "group": "meaning, exact words",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3353,
+    "place": 1
+   }
+  },
+  "words \"fuse box\"": {
+   "group": "words, exact words",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 248,
+    "place": 1
+   }
+  },
+  "meaning \"fuse box\"": {
+   "group": "meaning, exact words",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3417,
+    "place": 9
+   }
+  },
+  "words \"bow hatch\"": {
+   "group": "words, exact words",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 260,
+    "place": 1
+   }
+  },
+  "meaning \"bow hatch\"": {
+   "group": "meaning, exact words",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 2986,
+    "place": 1
+   }
+  },
+  "words \"load calculation\"": {
+   "group": "words, exact words",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 603,
+    "place": 1
+   }
+  },
+  "meaning \"load calculation\"": {
+   "group": "meaning, exact words",
+   "passes": [
+    1
+   ],
+   "shares": [
+    0.667
+   ],
+   "costs": {
+    "characters": 3322,
+    "place": 1
+   }
+  },
+  "words \"notice board\"": {
+   "group": "words, exact words",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 255,
+    "place": 1
+   }
+  },
+  "meaning \"notice board\"": {
+   "group": "meaning, exact words",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3104,
+    "place": 1
+   }
+  },
+  "words \"tip jar\"": {
+   "group": "words, exact words",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 121,
+    "place": 1
+   }
+  },
+  "meaning \"tip jar\"": {
+   "group": "meaning, exact words",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3370,
+    "place": 1
+   }
+  },
+  "words \"hand lens\"": {
+   "group": "words, exact words",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 149,
+    "place": 1
+   }
+  },
+  "meaning \"hand lens\"": {
+   "group": "meaning, exact words",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3369,
+    "place": 1
+   }
+  },
+  "words \"mooring in Lock Lane\"": {
+   "group": "words, exact words",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 129,
+    "place": 1
+   }
+  },
+  "meaning \"mooring in Lock Lane\"": {
+   "group": "meaning, exact words",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3238,
+    "place": 1
+   }
+  },
+  "words \"epoxy hull\"": {
+   "group": "words, words apart",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"epoxy hull\"": {
+   "group": "meaning, words apart",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3839,
+    "place": 1
+   }
+  },
+  "words \"diesel heater stove\"": {
+   "group": "words, words apart",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"diesel heater stove\"": {
+   "group": "meaning, words apart",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3307,
+    "place": 4
+   }
+  },
+  "words \"solar panels roof\"": {
+   "group": "words, words apart",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"solar panels roof\"": {
+   "group": "meaning, words apart",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3444,
+    "place": 1
+   }
+  },
+  "words \"renew boat insurance\"": {
+   "group": "words, words apart",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"renew boat insurance\"": {
+   "group": "meaning, words apart",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 5458,
+    "place": 1
+   }
+  },
+  "words \"pump test voltage\"": {
+   "group": "words, words apart",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"pump test voltage\"": {
+   "group": "meaning, words apart",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3425,
+    "place": 1
+   }
+  },
+  "words \"chairs library\"": {
+   "group": "words, words apart",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"chairs library\"": {
+   "group": "meaning, words apart",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3121,
+    "place": 1
+   }
+  },
+  "words \"steel tank scrap\"": {
+   "group": "words, words apart",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"steel tank scrap\"": {
+   "group": "meaning, words apart",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3334,
+    "place": 1
+   }
+  },
+  "words \"manuscript 30 June\"": {
+   "group": "words, words apart",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"manuscript 30 June\"": {
+   "group": "meaning, words apart",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3323,
+    "place": 7
+   }
+  },
+  "words \"charger lithium battery\"": {
+   "group": "words, words apart",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"charger lithium battery\"": {
+   "group": "meaning, words apart",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3414,
+    "place": 1
+   }
+  },
+  "words \"soldering iron second\"": {
+   "group": "words, words apart",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"soldering iron second\"": {
+   "group": "meaning, words apart",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3518,
+    "place": 1
+   }
+  },
+  "words \"Tom Achterberg epoxy\"": {
+   "group": "words, linked name",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"Tom Achterberg epoxy\"": {
+   "group": "meaning, linked name",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3098,
+    "place": 1
+   }
+  },
+  "words \"Ines Duarte load calculation\"": {
+   "group": "words, linked name",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"Ines Duarte load calculation\"": {
+   "group": "meaning, linked name",
+   "passes": [
+    1
+   ],
+   "shares": [
+    0.667
+   ],
+   "costs": {
+    "characters": 3001,
+    "place": 1
+   }
+  },
+  "words \"Marlies Brandt fire station\"": {
+   "group": "words, linked name",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"Marlies Brandt fire station\"": {
+   "group": "meaning, linked name",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 2989,
+    "place": 1
+   }
+  },
+  "words \"Jonas Weber liverworts\"": {
+   "group": "words, linked name",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"Jonas Weber liverworts\"": {
+   "group": "meaning, linked name",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3395,
+    "place": 1
+   }
+  },
+  "words \"Sam Ortega soldering iron\"": {
+   "group": "words, linked name",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"Sam Ortega soldering iron\"": {
+   "group": "meaning, linked name",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3300,
+    "place": 1
+   }
+  },
+  "words \"Wanda Pietrak coffee\"": {
+   "group": "words, linked name",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"Wanda Pietrak coffee\"": {
+   "group": "meaning, linked name",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 2861,
+    "place": 1
+   }
+  },
+  "words \"Leila Haddad takes over\"": {
+   "group": "words, linked name",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"Leila Haddad takes over\"": {
+   "group": "meaning, linked name",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3074,
+    "place": 1
+   }
+  },
+  "words \"Ruth Calder concert\"": {
+   "group": "words, linked name",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"Ruth Calder concert\"": {
+   "group": "meaning, linked name",
+   "passes": [
+    1
+   ],
+   "shares": [
+    0.5
+   ],
+   "costs": {
+    "characters": 2757,
+    "place": 6
+   }
+  },
+  "words \"Kestrel fuse box\"": {
+   "group": "words, page name",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"Kestrel fuse box\"": {
+   "group": "meaning, page name",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 2632,
+    "place": 1
+   }
+  },
+  "words \"Kestrel budget battery\"": {
+   "group": "words, page name",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"Kestrel budget battery\"": {
+   "group": "meaning, page name",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 1672,
+    "place": 1
+   }
+  },
+  "words \"Kestrel gas locker\"": {
+   "group": "words, page name",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"Kestrel gas locker\"": {
+   "group": "meaning, page name",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 2650,
+    "place": 1
+   }
+  },
+  "words \"Eastgate library ramp\"": {
+   "group": "words, page name",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"Eastgate library ramp\"": {
+   "group": "meaning, page name",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 2861,
+    "place": 1
+   }
+  },
+  "words \"Old fire station key\"": {
+   "group": "words, page name",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"Old fire station key\"": {
+   "group": "meaning, page name",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 2938,
+    "place": 1
+   }
+  },
+  "words \"Garden washer\"": {
+   "group": "words, page name",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"Garden washer\"": {
+   "group": "meaning, page name",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3451,
+    "place": 1
+   }
+  },
+  "words \"Household pellets\"": {
+   "group": "words, page name",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"Household pellets\"": {
+   "group": "meaning, page name",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 2785,
+    "place": 1
+   }
+  },
+  "words \"Moss guide British spelling\"": {
+   "group": "words, page name",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"Moss guide British spelling\"": {
+   "group": "meaning, page name",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 2814,
+    "place": 1
+   }
+  },
+  "words \"Repair café sockets\"": {
+   "group": "words, page name",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"Repair café sockets\"": {
+   "group": "meaning, page name",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3362,
+    "place": 6
+   }
+  },
+  "words \"Dabchick battery\"": {
+   "group": "words, page name",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"Dabchick battery\"": {
+   "group": "meaning, page name",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3337,
+    "place": 1
+   }
+  },
+  "words \"insulation\"": {
+   "group": "words, other form",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"insulation\"": {
+   "group": "meaning, other form",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3391,
+    "place": 1
+   }
+  },
+  "words \"varnishing\"": {
+   "group": "words, other form",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"varnishing\"": {
+   "group": "meaning, other form",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 2907,
+    "place": 1
+   }
+  },
+  "words \"painting the hull\"": {
+   "group": "words, other form",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"painting the hull\"": {
+   "group": "meaning, other form",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3246,
+    "place": 1
+   }
+  },
+  "words \"leaking hatch\"": {
+   "group": "words, other form",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"leaking hatch\"": {
+   "group": "meaning, other form",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3176,
+    "place": 1
+   }
+  },
+  "words \"solar lamps\"": {
+   "group": "words, other form",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"solar lamps\"": {
+   "group": "meaning, other form",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 2922,
+    "place": 1
+   }
+  },
+  "words \"parking permits\"": {
+   "group": "words, other form",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"parking permits\"": {
+   "group": "meaning, other form",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3260,
+    "place": 1
+   }
+  },
+  "words \"measuring the roof\"": {
+   "group": "words, other form",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"measuring the roof\"": {
+   "group": "meaning, other form",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3298,
+    "place": 5
+   }
+  },
+  "words \"30A charger\"": {
+   "group": "words, other form",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"30A charger\"": {
+   "group": "meaning, other form",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3360,
+    "place": 9
+   }
+  },
+  "words \"1050 heater\"": {
+   "group": "words, other form",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"1050 heater\"": {
+   "group": "meaning, other form",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3592,
+    "place": 11
+   }
+  },
+  "words \"expoxy\"": {
+   "group": "words, misspelt",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"expoxy\"": {
+   "group": "meaning, misspelt",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 2999
+   }
+  },
+  "words \"insurence\"": {
+   "group": "words, misspelt",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"insurence\"": {
+   "group": "meaning, misspelt",
+   "passes": [
+    1
+   ],
+   "shares": [
+    0.4
+   ],
+   "costs": {
+    "characters": 2913,
+    "place": 1
+   }
+  },
+  "words \"litium battery\"": {
+   "group": "words, misspelt",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"litium battery\"": {
+   "group": "meaning, misspelt",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3579,
+    "place": 1
+   }
+  },
+  "words \"manuscipt\"": {
+   "group": "words, misspelt",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"manuscipt\"": {
+   "group": "meaning, misspelt",
+   "passes": [
+    1
+   ],
+   "shares": [
+    0.667
+   ],
+   "costs": {
+    "characters": 3130,
+    "place": 1
+   }
+  },
+  "words \"grimia\"": {
+   "group": "words, misspelt",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"grimia\"": {
+   "group": "meaning, misspelt",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3440,
+    "place": 1
+   }
+  },
+  "words \"chello\"": {
+   "group": "words, misspelt",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"chello\"": {
+   "group": "meaning, misspelt",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 2910
+   }
+  },
+  "words \"liverwarts\"": {
+   "group": "words, misspelt",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"liverwarts\"": {
+   "group": "meaning, misspelt",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 2995,
+    "place": 1
+   }
+  },
+  "words \"rust at the bottom seam\"": {
+   "group": "words, misspelt",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"rust at the bottom seam\"": {
+   "group": "meaning, misspelt",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 2722
+   }
+  },
+  "words \"jar for tips at the door\"": {
+   "group": "words, misspelt",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"jar for tips at the door\"": {
+   "group": "meaning, misspelt",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3343,
+    "place": 1
+   }
+  },
+  "words \"how do we keep warm on board in winter\"": {
+   "group": "words, meaning",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"how do we keep warm on board in winter\"": {
+   "group": "meaning, meaning",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 3433
+   }
+  },
+  "words \"when is the book due at the publisher\"": {
+   "group": "words, meaning",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"when is the book due at the publisher\"": {
+   "group": "meaning, meaning",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3493,
+    "place": 1
+   }
+  },
+  "words \"how long does the coating of the underside last\"": {
+   "group": "words, meaning",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"how long does the coating of the underside last\"": {
+   "group": "meaning, meaning",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3226,
+    "place": 1
+   }
+  },
+  "words \"who plays an instrument\"": {
+   "group": "words, meaning",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"who plays an instrument\"": {
+   "group": "meaning, meaning",
+   "passes": [
+    1
+   ],
+   "shares": [
+    0.5
+   ],
+   "costs": {
+    "characters": 2995,
+    "place": 1
+   }
+  },
+  "words \"where do we mend broken things in summer\"": {
+   "group": "words, meaning",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"where do we mend broken things in summer\"": {
+   "group": "meaning, meaning",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 3350
+   }
+  },
+  "words \"what uses the most power on the boat\"": {
+   "group": "words, meaning",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"what uses the most power on the boat\"": {
+   "group": "meaning, meaning",
+   "passes": [
+    1
+   ],
+   "shares": [
+    0.5
+   ],
+   "costs": {
+    "characters": 3692,
+    "place": 2
+   }
+  },
+  "words \"petrol smell at the back of the boat\"": {
+   "group": "words, meaning",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"petrol smell at the back of the boat\"": {
+   "group": "meaning, meaning",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3381,
+    "place": 1
+   }
+  },
+  "words \"place where I cannot stand upright\"": {
+   "group": "words, meaning",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"place where I cannot stand upright\"": {
+   "group": "meaning, meaning",
+   "passes": [
+    1
+   ],
+   "shares": [
+    0.5
+   ],
+   "costs": {
+    "characters": 2965,
+    "place": 12
+   }
+  },
+  "words \"bad weather on the evening of the music\"": {
+   "group": "words, meaning",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"bad weather on the evening of the music\"": {
+   "group": "meaning, meaning",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 2740,
+    "place": 6
+   }
+  },
+  "words \"money back from the shop\"": {
+   "group": "words, meaning",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"money back from the shop\"": {
+   "group": "meaning, meaning",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 3740
+   }
+  },
+  "words \"дизельний обігрівач\"": {
+   "group": "words, other language",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"дизельний обігрівач\"": {
+   "group": "meaning, other language",
+   "passes": [
+    1
+   ],
+   "shares": [
+    0.75
+   ],
+   "costs": {
+    "characters": 3096,
+    "place": 1
+   }
+  },
+  "words \"коли здавати рукопис\"": {
+   "group": "words, other language",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"коли здавати рукопис\"": {
+   "group": "meaning, other language",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 2755,
+    "place": 5
+   }
+  },
+  "words \"страхування човна\"": {
+   "group": "words, other language",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"страхування човна\"": {
+   "group": "meaning, other language",
+   "passes": [
+    1
+   ],
+   "shares": [
+    0.5
+   ],
+   "costs": {
+    "characters": 2483,
+    "place": 3
+   }
+  },
+  "words \"хто грає на віолончелі\"": {
+   "group": "words, other language",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"хто грає на віолончелі\"": {
+   "group": "meaning, other language",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3586,
+    "place": 1
+   }
+  },
+  "words \"Wassertank aus Stahl\"": {
+   "group": "words, other language",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"Wassertank aus Stahl\"": {
+   "group": "meaning, other language",
+   "passes": [
+    1
+   ],
+   "shares": [
+    0.75
+   ],
+   "costs": {
+    "characters": 3357,
+    "place": 1
+   }
+  },
+  "words \"Wann ist die Bibliothek geschlossen\"": {
+   "group": "words, other language",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"Wann ist die Bibliothek geschlossen\"": {
+   "group": "meaning, other language",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 2892,
+    "place": 1
+   }
+  },
+  "words \"屋顶太阳能板\"": {
+   "group": "words, other language",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"屋顶太阳能板\"": {
+   "group": "meaning, other language",
+   "passes": [
+    1
+   ],
+   "shares": [
+    0.8
+   ],
+   "costs": {
+    "characters": 3471,
+    "place": 1
+   }
+  },
+  "words \"借折叠桌\"": {
+   "group": "words, other language",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"借折叠桌\"": {
+   "group": "meaning, other language",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3387,
+    "place": 1
+   }
+  },
+  "words \"555 0186\"": {
+   "group": "words, name or number",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 81,
+    "place": 1
+   }
+  },
+  "meaning \"555 0186\"": {
+   "group": "meaning, name or number",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 2192,
+    "place": 1
+   }
+  },
+  "words \"0427\"": {
+   "group": "words, name or number",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 63,
+    "place": 1
+   }
+  },
+  "meaning \"0427\"": {
+   "group": "meaning, name or number",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 2649,
+    "place": 1
+   }
+  },
+  "words \"1,050\"": {
+   "group": "words, name or number",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 174,
+    "place": 1
+   }
+  },
+  "meaning \"1,050\"": {
+   "group": "meaning, name or number",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 2792
+   }
+  },
+  "words \"3/4 inch\"": {
+   "group": "words, name or number",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 159,
+    "place": 1
+   }
+  },
+  "meaning \"3/4 inch\"": {
+   "group": "meaning, name or number",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 2697,
+    "place": 1
+   }
+  },
+  "words \"Grimmia pulvinata\"": {
+   "group": "words, name or number",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 223,
+    "place": 1
+   }
+  },
+  "meaning \"Grimmia pulvinata\"": {
+   "group": "meaning, name or number",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3339,
+    "place": 1
+   }
+  },
+  "words \"2.5 mm²\"": {
+   "group": "words, name or number",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 126,
+    "place": 1
+   }
+  },
+  "meaning \"2.5 mm²\"": {
+   "group": "meaning, name or number",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 3213,
+    "place": 5
+   }
+  },
+  "words \"11.2\"": {
+   "group": "words, name or number",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 223,
+    "place": 1
+   }
+  },
+  "meaning \"11.2\"": {
+   "group": "meaning, name or number",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 2558
+   }
+  },
+  "words \"Mrs Olsen\"": {
+   "group": "words, name or number",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 117,
+    "place": 1
+   }
+  },
+  "meaning \"Mrs Olsen\"": {
+   "group": "meaning, name or number",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 2876,
+    "place": 1
+   }
+  },
+  "words \"sleeping on board in the yard\"": {
+   "group": "words, long note",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"sleeping on board in the yard\"": {
+   "group": "meaning, long note",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 2677
+   }
+  },
+  "words \"deposit for the grinding tent\"": {
+   "group": "words, long note",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"deposit for the grinding tent\"": {
+   "group": "meaning, long note",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 5894,
+    "place": 4
+   }
+  },
+  "words \"fine for leaving paint and rags\"": {
+   "group": "words, long note",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"fine for leaving paint and rags\"": {
+   "group": "meaning, long note",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 3022
+   }
+  },
+  "words \"cancel the date with the boatyard\"": {
+   "group": "words, long note",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"cancel the date with the boatyard\"": {
+   "group": "meaning, long note",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 2864
+   }
+  },
+  "words \"too much wind to lift the boat\"": {
+   "group": "words, long note",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"too much wind to lift the boat\"": {
+   "group": "meaning, long note",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 5541,
+    "place": 5
+   }
+  },
+  "words \"cost per kWh in the yard\"": {
+   "group": "words, long note",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 19
+   }
+  },
+  "meaning \"cost per kWh in the yard\"": {
+   "group": "meaning, long note",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 2962
+   }
+  },
+  "pages \"fire station\"": {
+   "group": "pages, page title",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 25,
+    "place": 1
+   }
+  },
+  "pages \"Repair cafe\"": {
+   "group": "pages, page title",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 18
+   }
+  },
+  "pages \"electrics\"": {
+   "group": "pages, page title",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 26,
+    "place": 1
+   }
+  },
+  "pages \"boat budget\"": {
+   "group": "pages, page title",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 18
+   }
+  },
+  "pages \"Novak\"": {
+   "group": "pages, page title",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 72,
+    "place": 1
+   }
+  },
+  "pages \"concert meeting\"": {
+   "group": "pages, page title",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 18
+   }
+  },
+  "pages \"survey Kestrel\"": {
+   "group": "pages, page title",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 18
+   }
+  },
+  "pages \"Achterburg\"": {
+   "group": "pages, page title",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 18
+   }
+  },
+  "pages \"library\"": {
+   "group": "pages, page title",
+   "passes": [
+    1
+   ],
+   "shares": [
+    1
+   ],
+   "costs": {
+    "characters": 42,
+    "place": 1
+   }
+  },
+  "pages \"books to read\"": {
+   "group": "pages, page title",
+   "passes": [
+    0
+   ],
+   "shares": [
+    0
+   ],
+   "costs": {
+    "characters": 18
+   }
+  }
+ }
+}
