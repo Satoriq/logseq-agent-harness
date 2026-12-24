@@ -40,16 +40,26 @@ export const BRIDGE_EVENT = {
   approvalApplying: 'approval.applying',
   approvalProgress: 'approval.progress',
   approvalResolved: 'approval.resolved',
+  approvalUndoable: 'approval.undoable',
   editorOpenPage: 'editor.open_page',
   editorOpenBlock: 'editor.open_block',
   editorRenamePage: 'editor.rename_page',
+  editorEditing: 'editor.editing',
   notesSearch: 'notes.search',
+  memorySuggestions: 'memory.suggestions',
   inboxChanged: 'inbox.changed',
+  jobsChanged: 'jobs.changed',
 } as const;
 
 export type BridgeEventType = (typeof BRIDGE_EVENT)[keyof typeof BRIDGE_EVENT];
 
 export type ModelOperation = 'chat' | 'rag_rerank';
+
+/**
+ * Why the Bridge asks the panel's note index: a model's search_knowledge call (looser matches)
+ * or the close matches added to a message automatically (for the Logseq AI app, which has no index).
+ */
+export type NoteSearchPurpose = 'automatic' | 'requested';
 
 /**
  * What each event's `data` holds. Fields a producer may leave out are optional; the consumer picks
@@ -82,6 +92,8 @@ export type BridgeEventPayloads = {
     elapsedMs?: number;
     usage?: Record<string, number>;
     fast?: boolean;
+    /** The stored reply, for branching from it. Absent when nothing was stored. */
+    messageId?: string;
   };
   [BRIDGE_EVENT.turnTimeoutWarning]: { elapsedMs: number; remainingMs: number; timeoutMs: number };
   [BRIDGE_EVENT.turnTimeoutContinued]: Record<string, never>;
@@ -125,6 +137,8 @@ export type BridgeEventPayloads = {
   [BRIDGE_EVENT.approvalApplying]: { id: string };
   [BRIDGE_EVENT.approvalProgress]: { id: string; done: number; total: number };
   [BRIDGE_EVENT.approvalResolved]: { id: string; outcome: ApprovalOutcome; detail: string };
+  /** The Bridge can take this applied change back. Comes after `approval.resolved`. */
+  [BRIDGE_EVENT.approvalUndoable]: { id: string };
   [BRIDGE_EVENT.editorOpenPage]: { title: string };
   [BRIDGE_EVENT.editorOpenBlock]: { uuid: string };
   [BRIDGE_EVENT.editorRenamePage]: {
@@ -134,8 +148,21 @@ export type BridgeEventPayloads = {
     pageUuid: string;
     graph?: string;
   };
-  [BRIDGE_EVENT.notesSearch]: { id: string; query: string; locality: Locality; graph: string };
+  /** Which block has the cursor? The answer is its id. */
+  [BRIDGE_EVENT.editorEditing]: { id: string; graph?: string };
+  [BRIDGE_EVENT.notesSearch]: {
+    id: string;
+    query: string;
+    locality: Locality;
+    graph: string;
+    purpose?: NoteSearchPurpose;
+    /** Search only what belongs to this project. */
+    project?: string;
+  };
+  [BRIDGE_EVENT.memorySuggestions]: { count: number };
   [BRIDGE_EVENT.inboxChanged]: { state: string };
+  /** A job was changed, started or ended. */
+  [BRIDGE_EVENT.jobsChanged]: { id: string };
 };
 
 /** The fields every event carries, whatever its type. */
@@ -192,6 +219,7 @@ const APPROVAL_EVENT_TYPES: ReadonlySet<string> = new Set<BridgeEventType>([
   BRIDGE_EVENT.approvalApplying,
   BRIDGE_EVENT.approvalProgress,
   BRIDGE_EVENT.approvalResolved,
+  BRIDGE_EVENT.approvalUndoable,
 ]);
 
 export type ApprovalEvent = Extract<
@@ -201,7 +229,8 @@ export type ApprovalEvent = Extract<
       | typeof BRIDGE_EVENT.approvalRequest
       | typeof BRIDGE_EVENT.approvalApplying
       | typeof BRIDGE_EVENT.approvalProgress
-      | typeof BRIDGE_EVENT.approvalResolved;
+      | typeof BRIDGE_EVENT.approvalResolved
+      | typeof BRIDGE_EVENT.approvalUndoable;
   }
 >;
 

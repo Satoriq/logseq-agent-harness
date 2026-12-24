@@ -89,6 +89,7 @@ const READERS: { [Type in BridgeEventType]: PayloadReader<Type> } = {
       elapsedMs: readFiniteNumber(data.elapsedMs),
       usage: numericRecord(data.usage),
       fast: readBoolean(data.fast),
+      messageId: readText(data.messageId),
     }),
   [BRIDGE_EVENT.turnTimeoutWarning]: (data) => {
     const [elapsedMs, remainingMs, timeoutMs] = [data.elapsedMs, data.remainingMs, data.timeoutMs].map(
@@ -177,17 +178,23 @@ const READERS: { [Type in BridgeEventType]: PayloadReader<Type> } = {
 
     return withId(data, { outcome: outcome as ApprovalOutcome, detail: readText(data.detail) ?? '' });
   },
+  [BRIDGE_EVENT.approvalUndoable]: (data) => withId(data, {}),
   [BRIDGE_EVENT.editorOpenPage]: (data) => requiredText(data, ['title']),
   [BRIDGE_EVENT.editorOpenBlock]: (data) => requiredText(data, ['uuid']),
   [BRIDGE_EVENT.editorRenamePage]: (data) => {
     const fields = requiredText(data, ['id', 'oldTitle', 'newTitle', 'pageUuid']);
     return fields && { ...fields, ...omitUndefined({ graph: readText(data.graph) }) };
   },
+  [BRIDGE_EVENT.editorEditing]: (data) => withId(data, omitUndefined({ graph: readText(data.graph) })),
   [BRIDGE_EVENT.notesSearch]: (data) => {
     const fields = requiredText(data, ['id', 'query', 'graph']);
-    return fields && { ...fields, locality: readLocality(data.locality) ?? 'cloud' };
+    const automatic = data.purpose === 'automatic' ? { purpose: 'automatic' as const } : {};
+    const project = omitUndefined({ project: readText(data.project) });
+    return fields && { ...fields, locality: readLocality(data.locality) ?? 'cloud', ...automatic, ...project };
   },
+  [BRIDGE_EVENT.memorySuggestions]: (data) => (typeof data.count === 'number' ? { count: data.count } : null),
   [BRIDGE_EVENT.inboxChanged]: (data) => requiredText(data, ['state']),
+  [BRIDGE_EVENT.jobsChanged]: (data) => requiredText(data, ['id']),
 };
 
 function isBridgeEventType(type: string): type is BridgeEventType {

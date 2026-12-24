@@ -2,11 +2,11 @@
  * Normalized graph entities, built from the CLI's `query` JSON
  * (`{"status":"ok","data":{"result":[[{...}], ...]}}`, keys like "block/title", "db/id").
  */
-import type { GNode, PropEntry, PropertyInfo, PropValue, Ref, TagRef } from './graph-entities-types.ts';
+import type { CommentedNode, GNode, PropEntry, PropertyInfo, PropValue, Ref, TagRef } from './graph-entities-types.ts';
 import { truncate } from '../shared/text-format.ts';
 import { journalDayParts } from '../shared/journal-day.ts';
 
-export type { GNode, PropEntry, PropertyInfo, PropValue, Ref, TagRef } from './graph-entities-types.ts';
+export type { CommentedNode, GNode, PropEntry, PropertyInfo, PropValue, Ref, TagRef } from './graph-entities-types.ts';
 
 const MAX_SERIALIZED_VALUE_CHARS = 300;
 
@@ -101,15 +101,21 @@ export function formatJournalDay(day: number): string {
   return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`;
 }
 
+/** Local date "2026-11-05". */
+export function formatDate(milliseconds: number): string {
+  const date = new Date(milliseconds);
+  if (Number.isNaN(date.getTime())) return String(milliseconds);
+
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 /** Local time "2026-11-05 14:30", or just the date at midnight. */
 export function formatDateTime(milliseconds: number): string {
   const dateTime = new Date(milliseconds);
-  if (Number.isNaN(dateTime.getTime())) return String(milliseconds);
+  const date = formatDate(milliseconds);
+  if (Number.isNaN(dateTime.getTime()) || (dateTime.getHours() === 0 && dateTime.getMinutes() === 0)) return date;
 
-  const date = `${dateTime.getFullYear()}-${pad(dateTime.getMonth() + 1)}-${pad(dateTime.getDate())}`;
-  return dateTime.getHours() === 0 && dateTime.getMinutes() === 0
-    ? date
-    : `${date} ${pad(dateTime.getHours())}:${pad(dateTime.getMinutes())}`;
+  return `${date} ${pad(dateTime.getHours())}:${pad(dateTime.getMinutes())}`;
 }
 
 function inlineText(value: unknown, propertyType: string | null): string | null {
@@ -236,6 +242,13 @@ function propertiesOf(
   });
 }
 
+function commentedNodesOf(rawEntity: Record<string, unknown>): CommentedNode[] {
+  return identifiedEntities(rawEntity['logseq.property.comments/blocks']).map(({ id, entity }) => ({
+    id,
+    uuid: asString(entity['block/uuid'])?.toLowerCase() ?? '',
+  }));
+}
+
 /** Two properties can share a title (yours and a built-in one): the privacy rules see both. */
 function rawValuesByTitle(properties: readonly PropEntry[]): Map<string, string[]> {
   const valuesByTitle = new Map<string, string[]>();
@@ -272,6 +285,8 @@ export function toNode(
   if (isRecycledEntity(rawEntity)) return null;
 
   const properties = propertiesOf(rawEntity, propertyInfoByIdent);
+  const commentedOn = commentedNodesOf(rawEntity);
+  const assetType = asString(rawEntity['logseq.property.asset/type']);
   return {
     id,
     uuid: asString(rawEntity['block/uuid']),
@@ -283,6 +298,8 @@ export function toNode(
     order: asString(rawEntity['block/order']) ?? '',
     journalDay: asInteger(rawEntity['block/journal-day']),
     status: asString(asObject(rawEntity['logseq.property/status'])?.['block/title']),
+    ...(assetType === null ? {} : { assetType }),
+    ...(commentedOn.length === 0 ? {} : { commentedOn }),
     tags: tagsOf(rawEntity['block/tags']),
     refs: blockRefsOf(rawEntity['block/refs']),
     props: rawValuesByTitle(properties),
@@ -299,17 +316,45 @@ export function isPage(node: GNode): boolean {
   return node.pageId === null && (node.name !== null || node.ident !== null);
 }
 
-/** Parent chain from a recursive pull, nearest first. */
+/**
+ * Parent chain from a recursive pull, nearest first, ending with the page. A page in a namespace has
+ * parents too; those stay on `page.parent`, where the privacy policy reads them (see `pageParentsOf`).
+ */
 export function chainOf(node: GNode): GNode[] {
+  if (isPage(node)) return [];
+
   const parentChain: GNode[] = [];
   const visitedIds = new Set<number>([node.id]);
   let parent = node.parent;
 
   while (parent && !visitedIds.has(parent.id)) {
     parentChain.push(parent);
+    if (isPage(parent)) break;
+
     visitedIds.add(parent.id);
     parent = parent.parent;
   }
 
   return parentChain;
+}
+
+/** The pages above a page: Logseq keeps "Work/Salary" as a page "Salary" whose parent is "Work". */
+export function pageParentsOf(page: GNode): GNode[] {
+  const parents: GNode[] = [];
+  const visitedIds = new Set<number>([page.id]);
+  let { parent } = page;
+
+  while (parent && !visitedIds.has(parent.id)) {
+    parents.push(parent);
+    visitedIds.add(parent.id);
+    parent = parent.parent;
+  }
+
+  return parents;
+}
+
+/** True when some parent of the page was not read, so rules on it can't be checked. */
+export function hasUnreadParent(page: GNode): boolean {
+  const top = pageParentsOf(page).at(-1) ?? page;
+  return top.parentId !== null && top.parent === null;
 }

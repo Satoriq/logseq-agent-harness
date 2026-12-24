@@ -1,6 +1,8 @@
 export type TagRef = { id: number; title: string; ident: string | null };
 export type Ref = { id: number; title: string; uuid: string | null; isPage: boolean };
 
+export type CommentedNode = { id: number; uuid: string };
+
 export type GNode = {
   id: number;
   uuid: string | null;
@@ -13,6 +15,10 @@ export type GNode = {
   parentId: number | null;
   order: string;
   journalDay: number | null;
+  /** The file's extension, when the block is an image or another file: `assets/<uuid>.<assetType>`. */
+  assetType?: string;
+  /** For a comment area: the block, page or blocks that its comments are about. */
+  commentedOn?: readonly CommentedNode[];
   /** Task status title (e.g. "Todo"), when the block is a task. */
   status: string | null;
   tags: TagRef[];
@@ -28,6 +34,8 @@ export type GNode = {
   createdFromProperty: number | null;
   /** From a recursive parent pull: the parent chain, nearest first (the page is last). */
   parent: GNode | null;
+  /** The notes that this text was taken from, null for one that is gone. A reader needs access to all of them. */
+  sources?: readonly (GNode | null)[];
 };
 
 export type PropertyInfo = {

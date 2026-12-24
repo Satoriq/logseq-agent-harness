@@ -255,6 +255,11 @@ export class ApprovalQueue {
     this.#emit(view, BRIDGE_EVENT.approvalResolved, { id: view.id, outcome, detail });
   }
 
+  /** The applied change of this card can be taken back. */
+  undoable(view: { id: string; chatId: string; turnId: string }): void {
+    this.#emit(view, BRIDGE_EVENT.approvalUndoable, { id: view.id });
+  }
+
   #emit<Type extends BridgeEventType>(
     view: { chatId: string; turnId: string },
     type: Type,

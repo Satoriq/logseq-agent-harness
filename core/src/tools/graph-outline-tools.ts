@@ -1,6 +1,10 @@
+import { HIDDEN_MARK, showsWord } from '../policy/privacy-redaction.ts';
+import { PERIOD_ARGS, searchPeriod } from './search-period.ts';
+import { inSearchScope } from './search-scope.ts';
+import { OFFSET_ARG, searchPage } from './search-results.ts';
 import { plainOutput } from './plain-output.ts';
 import { chainOf, isPage } from '../graph/graph-entities.ts';
-import type { GNode } from '../graph/graph-entities.ts';
+import type { GNode, Ref } from '../graph/graph-entities.ts';
 import { compareByOrder } from '../graph/block-order.ts';
 import type { ToolDef, ToolOutput } from '../contracts/tool.ts';
 import { isUuid } from '../shared/guards.ts';
@@ -8,7 +12,6 @@ import type { ReadToolDeps } from './graph-read-contracts.ts';
 import { renderHits, renderSearchHitsWithChildren } from './graph-hit-rendering.ts';
 import {
   IDS_ARG,
-  MAX_CANDIDATES,
   MAX_STANDARD_RESULTS,
   PROPERTIES_ARG,
   linesOutput,
@@ -24,15 +27,20 @@ import {
   hiddenRefTargets,
   nodeIdTag,
   notFoundPage,
+  outlineLines,
   propertyLines,
-  renderOutline,
   tagSuffix,
   timestampLines,
+  titleOf,
   visibleOutline,
 } from './graph-read-rendering.ts';
+import type { OutlineItem } from './graph-read-rendering.ts';
 import { objectInput, blockUuid, limitProperty } from './input-schema.ts';
-import { argBool, argInt, argString, ToolInputError } from './tool-contracts.ts';
+import { argInt, argString, ToolInputError } from './tool-contracts.ts';
 import { TOOL_ERROR } from './tool-errors.ts';
+import { SEARCH_TEXT } from './word-search-constants.ts';
+import { missingWords, WordRanking, wordQuery } from './word-search.ts';
+import type { ShownBlock } from './word-search.ts';
 
 /** Reads that return note text: block search, page and block outlines, backlinks. */
 export function outlineTools(dependencies: ReadToolDeps): ToolDef[] {
@@ -49,11 +57,12 @@ function searchBlocksTool(dependencies: ReadToolDeps): ToolDef {
   return {
     name: 'search_blocks',
     kind: 'read',
-    description:
-      'Search block text. Results include breadcrumb paths, direct children, and block IDs by default so a matching question includes its answer context.',
+    description: SEARCH_TEXT.description,
     inputSchema: objectInput(
       {
-        query: { type: 'string', description: 'Text to search for' },
+        query: { type: 'string', description: SEARCH_TEXT.query },
+        ...PERIOD_ARGS,
+        offset: OFFSET_ARG,
         limit: limitProperty(MAX_STANDARD_RESULTS, 'Max results (default 20)'),
         properties: PROPERTIES_ARG,
         include_ids: IDS_ARG,
@@ -67,36 +76,68 @@ function searchBlocksTool(dependencies: ReadToolDeps): ToolDef {
 
 async function searchBlocks(request: ReadRequest): Promise<ToolOutput> {
   const { args, dependencies } = request;
-  const query = argString(args, 'query', { required: true, max: 500 });
+  const query = wordQuery(argString(args, 'query', { required: true, max: 500 }));
   const limit = argInt(args, 'limit', { min: 1, max: 50, fallback: 20 });
-  const matchingIds = (await dependencies.reader.searchBlocks(query)).slice(0, MAX_CANDIDATES);
-  const nodes = await dependencies.reader.byIds(matchingIds);
-  const childrenByParentId = await childrenOnPagesOf(dependencies, nodes);
+  const period = searchPeriod(args);
+  const ranking = await WordRanking.of(dependencies.reader, query);
+  const shownText = new Map<number, string>();
+  const { nodes, continuation } = await searchPage(request, ranking.ids, {
+    limit,
+    rank: async (batch, nextId) => {
+      const inScope = batch.filter(
+        (node) => !isPage(node) && inSearchScope(node, period, (page) => request.collector.isVisible(page, [])),
+      );
+      const blocks = await shownBlocks(request, inScope);
+      for (const { node, text } of blocks) shownText.set(node.id, text);
+      return ranking.add(blocks, nextId);
+    },
+  });
+  const childrenByParentId = await childrenOf(dependencies, nodes);
   const lines = await renderSearchHitsWithChildren(
     request,
-    { nodes, childrenByParentId },
+    { nodes, childrenByParentId, showDates: Boolean(period ?? request.toolContext.searchScope ?? args.date_field) },
     { limit, view: propertyView(request), includeIds: wantsIds(request, true) },
   );
-  return linesOutput(request, lines, 'No matching blocks.');
+  const missing = nodes.length
+    ? missingWords(
+        query,
+        nodes.map(({ id }) => shownText.get(id) ?? ''),
+      )
+    : [];
+  const notes = [...(missing.length ? [SEARCH_TEXT.missing(missing)] : []), ...continuation];
+  return linesOutput(request, [...notes, ...lines], 'No matching blocks.');
 }
 
-/** The blocks of every page that has a match, grouped by parent and in page order. */
-async function childrenOnPagesOf(dependencies: ReadToolDeps, nodes: readonly GNode[]): Promise<Map<number, GNode[]>> {
-  const childrenByParentId = new Map<number, GNode[]>();
-  const pageIds = new Set(nodes.map((node) => node.pageId).filter((pageId): pageId is number => pageId !== null));
+/** A DB match on a private link must not expose a public block, even through the continuation marker. */
+async function visibleTextMatches(
+  { dependencies, collector }: ReadRequest,
+  nodes: GNode[],
+  query: string,
+): Promise<GNode[]> {
+  const linked = nodes.filter((node) => node.refs.length > 0 || node.tags.length > 0);
+  if (!linked.length) return nodes;
 
-  for (const pageId of pageIds) {
-    for (const block of await dependencies.reader.pageBlocksWithChains(pageId)) {
-      if (block.parentId === null) continue;
+  const hidden = await hiddenRefTargets(dependencies, collector, linked);
+  if (!hidden.size) return nodes;
 
-      const children = childrenByParentId.get(block.parentId) ?? [];
-      children.push(block);
-      childrenByParentId.set(block.parentId, children);
-    }
-  }
+  return nodes.filter((node) => {
+    const title = titleOf(node, hidden);
+    return !title.includes(HIDDEN_MARK) || showsWord(title, query);
+  });
+}
 
-  for (const children of childrenByParentId.values()) children.sort(compareByOrder);
-  return childrenByParentId;
+/** The text of each block as this reader sees it: names of linked pages are in it, private ones are not. */
+async function shownBlocks({ dependencies, collector }: ReadRequest, nodes: readonly GNode[]): Promise<ShownBlock[]> {
+  const linked = nodes.filter((node) => node.refs.length > 0 || node.tags.length > 0);
+  const hidden = linked.length ? await hiddenRefTargets(dependencies, collector, linked) : new Map<number, Ref>();
+  return nodes.map((node) => ({ node, text: titleOf(node, hidden) }));
+}
+
+/** The blocks right under each match, in page order. */
+async function childrenOf({ reader }: ReadToolDeps, nodes: readonly GNode[]): Promise<Map<number, GNode[]>> {
+  const children = nodes.length > 0 ? await reader.childBlocks(nodes.map((node) => node.id)) : [];
+  const ordered = [...children].sort(compareByOrder);
+  return new Map(nodes.map(({ id }) => [id, ordered.filter((child) => child.parentId === id)]));
 }
 
 function searchPagesTool(dependencies: ReadToolDeps): ToolDef {
@@ -107,6 +148,7 @@ function searchPagesTool(dependencies: ReadToolDeps): ToolDef {
     inputSchema: objectInput(
       {
         query: { type: 'string' },
+        offset: OFFSET_ARG,
         limit: limitProperty(MAX_STANDARD_RESULTS),
         properties: PROPERTIES_ARG,
       },
@@ -117,10 +159,12 @@ function searchPagesTool(dependencies: ReadToolDeps): ToolDef {
       const { args } = request;
       const query = argString(args, 'query', { required: true, max: 300 });
       const limit = argInt(args, 'limit', { min: 1, max: 50, fallback: 20 });
-      const matchingIds = (await dependencies.reader.searchPages(query)).slice(0, MAX_CANDIDATES);
-      const pages = (await dependencies.reader.byIds(matchingIds)).filter(isPage);
+      const { nodes: pages, continuation } = await searchPage(request, await dependencies.reader.searchPages(query), {
+        limit,
+        match: (nodes) => visibleTextMatches(request, nodes.filter(isPage), query),
+      });
       const lines = await renderHits(request, pages, { limit, view: propertyView(request), includeIds: false });
-      return linesOutput(request, lines, 'No matching pages.');
+      return linesOutput(request, [...continuation, ...lines], 'No matching pages.');
     }),
   };
 }
@@ -151,22 +195,49 @@ async function getPage(request: ReadRequest): Promise<ToolOutput> {
   const title = argString(args, 'title', { required: true, max: 300 });
   const maxDepth = argInt(args, 'depth', { min: 1, max: 20, fallback: 10 });
   const page = await dependencies.reader.pageByTitle(title);
-  if (!page || !collector.isVisible(page, [])) return notFoundPage(title);
+  if (!page || !collector.canOpen(page, [])) return notFoundPage(title);
 
+  return pageOutline(request, page, maxDepth);
+}
+
+export type PageOutline = { page: GNode; items: OutlineItem[] };
+
+/** What the requester may see of a page. `blocks` are all of its blocks. */
+export function visiblePage(
+  { collector }: ReadRequest,
+  { page, blocks }: { page: GNode; blocks: GNode[] },
+  maxDepth: number,
+): PageOutline {
   collector.markSent(page);
-  const tree = buildTree(page, await dependencies.reader.pageBlocks(page.id));
-  const outlineItems = visibleOutline(tree, { id: page.id, chain: [page], maxDepth }, collector);
+  return { page, items: visibleOutline(buildTree(page, blocks), { id: page.id, chain: [page], maxDepth }, collector) };
+}
+
+/** The page's own properties are always shown in full: one short list, often what was asked. */
+export function pageLines(request: ReadRequest, { page, items }: PageOutline, hiddenRefs: Map<number, Ref>): string[] {
   const includeIds = wantsIds(request);
-  const pageRefs = await hiddenRefTargets(dependencies, collector, [page]);
-  // The page's own properties are always shown in full: one short list, often what was asked.
-  const head = [
-    `Page "${page.title}"${tagSuffix(page, pageRefs)}${nodeIdTag(page, includeIds)}`,
-    ...propertyLines(page, '', pageRefs),
+  const body = outlineLines(items, hiddenRefs, outlineOptions(request));
+  return [
+    `Page "${titleOf(page, hiddenRefs)}"${tagSuffix(page, hiddenRefs)}${nodeIdTag(page, includeIds)}`,
+    ...propertyLines(page, '', hiddenRefs),
     ...timestampLines(page, ''),
+    ...(body.length > 0 ? body : ['(no visible blocks)']),
   ];
-  const body = await renderOutline(request, outlineItems, { view: propertyView(request), includeIds });
-  const output = collector.output([...head, ...(body.length ? body : ['(no visible blocks)'])].join('\n'));
-  return withImages(request, output, [page, ...outlineItems.map((item) => item.node)]);
+}
+
+function outlineOptions(request: ReadRequest) {
+  return {
+    view: propertyView(request),
+    includeIds: wantsIds(request),
+    fullText: request.collector.budget !== undefined,
+  };
+}
+
+async function pageOutline(request: ReadRequest, page: GNode, maxDepth: number): Promise<ToolOutput> {
+  const { dependencies, collector } = request;
+  const outline = visiblePage(request, { page, blocks: await dependencies.reader.pageBlocks(page.id) }, maxDepth);
+  const nodes = [page, ...outline.items.map((item) => item.node)];
+  const hiddenRefs = await hiddenRefTargets(dependencies, collector, nodes);
+  return withImages(request, collector.output(pageLines(request, outline, hiddenRefs).join('\n')), nodes);
 }
 
 function getBlockTool(dependencies: ReadToolDeps): ToolDef {
@@ -202,13 +273,10 @@ async function getBlock(request: ReadRequest): Promise<ToolOutput> {
   const notFoundBlock = plainOutput(`No block with id ${uuid}.`);
   if (!node || node.createdFromProperty !== null) return notFoundBlock;
 
-  if (isPage(node)) {
-    const properties = argBool(args, 'properties', false);
-    const pageArgs = { title: node.title, depth, properties, include_ids: wantsIds(request) };
-    return getPageTool(dependencies).run(pageArgs, request.toolContext);
-  }
+  // A hidden page answers like a missing block: its title must not come back with the id.
+  if (!collector.canOpen(node, chainOf(node))) return notFoundBlock;
 
-  return collector.isVisible(node, chainOf(node)) ? blockOutline(request, node, depth) : notFoundBlock;
+  return isPage(node) ? pageOutline(request, node, depth) : blockOutline(request, node, depth);
 }
 
 async function blockOutline(request: ReadRequest, block: GNode, maxDepth: number): Promise<ToolOutput> {
@@ -218,14 +286,16 @@ async function blockOutline(request: ReadRequest, block: GNode, maxDepth: number
   collector.markSent(block);
   const tree = buildTree(page, await dependencies.reader.pageBlocks(page.id));
   const children = visibleOutline(tree, { id: block.id, chain: [block, ...parents], maxDepth }, collector);
-  const includeIds = wantsIds(request);
+  const nodes = [block, ...children.map((item) => item.node)];
+  const hiddenRefs = await hiddenRefTargets(dependencies, collector, nodes);
+  const options = outlineOptions(request);
   const lines = [
-    `On page "${page.title}"`,
-    ...(await renderOutline(request, [{ node: block, depth: 0 }], { view: 'values', includeIds })),
+    `On page "${titleOf(page, hiddenRefs)}"`,
+    ...outlineLines([{ node: block, depth: 0 }], hiddenRefs, { ...options, view: 'values' }),
     ...timestampLines(block, ''),
-    ...(await renderOutline(request, children, { view: propertyView(request), includeIds, indent: '  ' })),
+    ...outlineLines(children, hiddenRefs, { ...options, indent: '  ' }),
   ];
-  return withImages(request, collector.output(lines.join('\n')), [block, ...children.map((item) => item.node)]);
+  return withImages(request, collector.output(lines.join('\n')), nodes);
 }
 
 function getBacklinksTool(dependencies: ReadToolDeps): ToolDef {
@@ -237,6 +307,7 @@ function getBacklinksTool(dependencies: ReadToolDeps): ToolDef {
     inputSchema: objectInput(
       {
         title: { type: 'string' },
+        offset: OFFSET_ARG,
         limit: limitProperty(MAX_STANDARD_RESULTS),
         properties: PROPERTIES_ARG,
         include_ids: IDS_ARG,
@@ -249,12 +320,17 @@ function getBacklinksTool(dependencies: ReadToolDeps): ToolDef {
       const title = argString(args, 'title', { required: true, max: 300 });
       const limit = argInt(args, 'limit', { min: 1, max: 50, fallback: 20 });
       const page = await dependencies.reader.pageByTitle(title);
-      if (!page || !collector.isVisible(page, [])) return notFoundPage(title);
+      if (!page || !collector.canOpen(page, [])) return notFoundPage(title);
 
-      const linkingBlocks = await dependencies.reader.backlinks(page.id, MAX_CANDIDATES);
+      const links = await dependencies.reader.backlinks(page.id, Number.MAX_SAFE_INTEGER);
+      const { nodes: linkingBlocks, continuation } = await searchPage(
+        request,
+        links.map((node) => node.id),
+        { limit, loaded: links },
+      );
       const options = { limit, view: propertyView(request), includeIds: wantsIds(request, true) };
       const lines = await renderHits(request, linkingBlocks, options);
-      return linesOutput(request, lines, `No blocks link to "${page.title}".`);
+      return linesOutput(request, [...continuation, ...lines], `No blocks link to "${title}".`);
     }),
   };
 }

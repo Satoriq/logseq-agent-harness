@@ -1,12 +1,31 @@
-import type { ApprovalProgressPort, ApprovalRequest, ApprovalResolvedPort, ApprovalResponse } from './approval.ts';
+import type { ProjectMembers } from '../projects/project-members.ts';
+import type { SearchScope } from '../tools/search-scope.ts';
+import type {
+  ApprovalProgressPort,
+  ApprovalRequest,
+  ApprovalResolvedPort,
+  ApprovalResponse,
+  ApprovalUndoablePort,
+} from './approval.ts';
 import type { Locality } from '../policy/privacy-policy.ts';
 import type { BridgeEventEmitter } from './bridge-events.ts';
+
+/** The project a request is about. */
+export type ProjectAccess = {
+  uuid: string;
+  /** True for a connection that may not leave its project. A chat only searches inside it, and can open other notes. */
+  isLimit: boolean;
+  members: () => Promise<ProjectMembers>;
+};
 
 /** Per-turn override for which reviewed graph changes may skip a card. */
 export type ToolAutoApprove = { writes: boolean; edits: boolean; deletes: boolean };
 
-/** A non-interactive worker turn is deliberately read-only. */
-export type ToolTurnMode = 'worker';
+/**
+ * A run with fewer tools than a chat reply: `worker` answers an @ai note, `kraken` follows links for
+ * another agent and can only read, and so does `plan` for the model that does the work. A job runs at its own time: `job` may propose changes, `report` only reads.
+ */
+export type ToolTurnMode = 'worker' | 'kraken' | 'plan' | 'job' | 'report';
 
 /** Provider-neutral tool definition. */
 export type ToolKind = 'read' | 'write' | 'editor';
@@ -18,6 +37,11 @@ export type ToolImage = { data: string; mimeType: 'image/jpeg' | 'image/png' | '
 export type ToolApproveFn = (request: ApprovalRequest) => Promise<ApprovalResponse>;
 
 export type ToolContext = {
+  requireMemoryApproval?: boolean;
+  searchScope?: SearchScope | undefined;
+  project?: ProjectAccess | undefined;
+  /** The project of the chat or connection, also when its searches go further. */
+  homeProject?: string | undefined;
   toolChars?: number;
   /** Who will see the result. Cloud hides #private / local-only material. */
   locality: Locality;
@@ -32,6 +56,8 @@ export type ToolContext = {
   approve?: ToolApproveFn;
   /** Records how an approval ended. */
   resolved?: ApprovalResolvedPort;
+  /** Says that an applied change can be taken back. */
+  undoable?: ApprovalUndoablePort;
   /** Records reviewed batch progress. */
   progress?: ApprovalProgressPort;
   /** Requests a UI-only event. Never available to an external connected app. */
@@ -49,6 +75,8 @@ export type ToolOutput = {
   /** Count of hidden items, never exposed to a model by the tool itself. */
   hiddenCount: number;
   images?: readonly ToolImage[];
+  /** The user's own instructions for the project that was opened. They are followed, so they stay outside the notes. */
+  guide?: string;
 };
 
 export type ToolDef = {
@@ -63,6 +91,10 @@ export type ToolDef = {
    * Connected apps channel, which the plugin follows while Logseq runs.
    */
   apps?: boolean;
+  /** Only for connected apps. A panel chat has its own tools for this. */
+  appsOnly?: boolean;
+  /** Its result holds text from outside, so the banned-words review covers it like a read. */
+  reviewsOutput?: boolean;
   /** Runtime feature switch. Disabled tools must not enter a model's tool list. */
   isEnabled?: (locality: Locality) => boolean | Promise<boolean>;
   /** Short content-free activity label. */

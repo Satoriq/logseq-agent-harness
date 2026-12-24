@@ -1,5 +1,7 @@
 import type { Locality } from '../policy/privacy-policy.ts';
 import type { RagSource } from '../rag/rag-chunker.ts';
+import type { ProjectChoice } from './projects.ts';
+import type { SkillRef } from './skills.ts';
 import type { AutoApprove } from './bridge-settings.ts';
 
 /**
@@ -17,6 +19,9 @@ export type ImageAttachment = { type: 'image'; name: string; mediaType: ImageMed
 export type PdfAttachment = { type: 'pdf'; name: string; data: string };
 export type ChatAttachment = FileAttachment | ImageAttachment | PdfAttachment;
 
+/** A message that nobody typed into the chat: an @ai note, or a job that may (`job`) or may not (`report`) change notes. */
+export type UnattendedMode = 'worker' | 'job' | 'report';
+
 /** A page or block intentionally attached from the panel's context picker. */
 export type ContextItem = {
   source?: 'main' | 'sidebar' | 'pin';
@@ -32,6 +37,7 @@ export type MessagePart =
   | { type: 'tool_result'; id: string; content: string; isError?: boolean };
 
 export type MessageMeta = {
+  graph?: string;
   provider?: string;
   model?: string;
   effort?: string;
@@ -44,16 +50,24 @@ export type MessageMeta = {
   contextUuids?: string[];
   /** Which parts of each attached page/block were requested by the user. */
   contextItems?: ContextItem[];
-  /** Sources the local RAG layer actually supplied for this user turn. */
+  /** Present when notes accompanied this turn. Empty when review withheld the citation labels. */
   ragSources?: RagSource[];
+  /** Skills the user picked for this message. Their text is not kept with the chat. */
+  skills?: SkillRef[];
+  /** The page of the project this message was sent with. Its text is not kept with the chat. */
+  project?: string;
   /** Web search was on for this message. */
   web?: boolean;
+  /** A Kraken agent followed the links in the notes before this message was answered. */
+  kraken?: boolean;
+  /** The model that planned this message for the one that answered. */
+  planner?: string;
   /** What to show for a message whose text is a prompt built for the model, such as an @ai request. */
   display?: string;
   /** Claude really answered in fast mode, which is more than asking for it. */
   fast?: boolean;
   /** Came from a read-only @ai answer in your notes. */
-  mode?: 'worker';
+  mode?: UnattendedMode;
 };
 
 export type StoredMessage = {
@@ -67,8 +81,11 @@ export type StoredMessage = {
 export type ChatViewer = { id: string; locality: Locality };
 export type MessageAudience = { locality?: Locality; provider?: string };
 
-/** How long a chat gets before Claude summarizes it. Claude Code takes "auto" (no flag here) or 100k to 1M. */
-export const COMPACT_SIZES = ['200k', '500k', '1M'] as const;
+/** How long a chat gets before Claude or Codex summarizes it. "auto" leaves it to the model's own default. */
+export const COMPACT_SIZES = ['auto', '200k', '500k', '1M'] as const;
+
+/** For a chat without a choice. Claude Code and Codex both lower it to what a smaller model can hold. */
+export const DEFAULT_COMPACT_SIZE: (typeof COMPACT_SIZES)[number] = '500k';
 
 /** Claude's settings for one chat. */
 export type ChatOptions = {
@@ -87,6 +104,8 @@ export type ChatOptions = {
 
 /** A request waiting for the reply before it. */
 export type QueuedTurn = {
+  /** A queued request belongs to the graph where the user submitted it. */
+  graph?: string | null;
   /** Also becomes the turn id once this request starts. */
   id: string;
   queuedAt: number;
@@ -99,9 +118,14 @@ export type QueuedTurn = {
   contextUuids: string[];
   contextItems?: ContextItem[];
   retrieved?: { uuid: string; ordinal: number }[];
+  /** UUIDs of the skills picked for this message. */
+  skills?: string[];
+  project?: ProjectChoice;
   web?: boolean;
+  kraken?: boolean;
+  planner?: string;
   options?: ChatOptions;
-  mode?: 'worker';
+  mode?: UnattendedMode;
   display?: string;
 };
 
@@ -116,11 +140,16 @@ export type ChatShare = {
 /** The Codex CLI session a chat continues. */
 export type CodexSession = {
   id: string;
-  /** The picked model. Another one starts a new session. */
+  /** The most recent model selected for this thread. */
   model: string;
+  /** Last Bridge turn accepted by Codex, even if it never produced a reply. */
+  turnId?: string;
   /** Codex's token counts for the whole session so far. */
   usage?: Record<string, number>;
 };
+
+/** What the user decided about a website Claude opened several pages of. */
+export type SiteAnswer = 'allowed' | 'blocked';
 
 export type ChatMeta = {
   id: string;
@@ -139,11 +168,17 @@ export type ChatMeta = {
   codexSessions?: string[];
   /** UUIDs of blocks/pages the AI created in this chat (for autoApply "own"). */
   aiCreated?: string[];
+  /** Per website, for the rest of this chat. */
+  webSites?: Record<string, SiteAnswer>;
   /** Per provider id. */
   shares?: Record<string, ChatShare>;
   options?: ChatOptions;
+  /** The page of the project this chat belongs to. */
+  project?: string | undefined;
   /** Requests that have been accepted but have not started yet. */
   queue?: QueuedTurn[];
   /** The page this chat was saved to, and how many messages are on it. */
   saved?: { page: string; upTo: number };
 };
+
+export const MEMORY_REVIEW_COMMAND = '/review-memory';

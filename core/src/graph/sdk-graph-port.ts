@@ -1,11 +1,21 @@
-import type { GraphPort } from '../contracts/graph-port.ts';
+import type { ChildKind, GraphPort, WordPlace } from '../contracts/graph-port.ts';
 import { isUuid } from '../shared/guards.ts';
-import { GraphError, PROPERTIES_QUERY, nodePullPattern, propertyInfo } from './graph-query.ts';
-import { sdkResultIds, sdkResultRows } from './sdk-result-normalizer.ts';
+import {
+  CHILD_QUERIES,
+  CREATED_BLOCKS_QUERY,
+  GraphError,
+  PROPERTIES_QUERY,
+  nodePullPattern,
+  propertyInfo,
+} from './graph-query.ts';
+import { sdkResultIds, sdkResultIdsByText, sdkResultRows } from './sdk-result-normalizer.ts';
 import { toNode } from './graph-entities.ts';
+import { plainReads, withSources } from './quoted-sources.ts';
 import type { GNode, PropertyInfo } from './graph-entities.ts';
 import {
+  SDK_DB_SCHEMA_QUERY,
   SDK_GRAPH_PAGE_SIZE,
+  SDK_LEGACY_SCHEMA_QUERY,
   UUID_BATCH_SIZE,
   asCheckpoint,
   asDay,
@@ -13,21 +23,28 @@ import {
   assertResultLimit,
   boundedQuery,
   completeIdsInRanges,
+  identsOf,
+  inOrder,
   namesFromOption,
+  nodesWithQuery,
   queryParts,
+  rangedSearch,
   requireUuid,
   sdkQueryFailure,
   splitIntoChunks,
   uniqueIds,
+  unsupportedSchema,
   uuidWhere,
   PAGE_IDS_QUERY,
   MAX_PAGE_ID_QUERY,
   MAX_PAGE_BLOCK_ID_QUERY,
   PAGE_IDS_IN_RANGE_QUERY,
   PAGE_BLOCK_IDS_IN_RANGE_QUERY,
+  PAGES_WITH_ASSETS_QUERY,
   PAGES_WITH_CHANGED_BLOCKS_QUERY,
   CHANGED_ENTITIES_QUERY,
   CHANGED_BLOCKS_WITH_TEXT_QUERY,
+  BLOCKS_WITH_WORDS_QUERIES,
   SEARCH_BLOCKS_QUERY,
   SEARCH_PAGES_QUERY,
   SEARCH_TAGS_QUERY,
@@ -35,46 +52,19 @@ import {
   TASKS_WITH_STATUS_QUERY,
 } from './sdk-graph-queries.ts';
 import type { BoundedQuery } from './sdk-graph-queries.ts';
+import type {
+  QueryRequest,
+  SdkDatabase,
+  SdkGraphPortOptions,
+  SdkGraphReadiness,
+  SdkGraphSchema,
+} from './sdk-graph-types.ts';
 
-export { SDK_GRAPH_PAGE_SIZE } from './sdk-graph-queries.ts';
+export type { SdkDatabase, SdkGraphPortOptions, SdkGraphReadiness, SdkGraphSchema } from './sdk-graph-types.ts';
+
+export { SDK_DB_SCHEMA_QUERY, SDK_GRAPH_PAGE_SIZE, SDK_LEGACY_SCHEMA_QUERY } from './sdk-graph-queries.ts';
 
 const DEFAULT_PROPERTIES_TTL_MS = 60_000;
-
-/** The fixed graph-port subset implemented by Logseq's plugin SDK. */
-export type SdkDatabase = {
-  datascriptQuery<T = unknown>(query: string, ...inputs: unknown[]): Promise<T>;
-};
-
-export type SdkGraphPortOptions = {
-  db: SdkDatabase;
-  /** Identity only: the adapter always queries the graph currently served by its host. */
-  graph: string | null;
-  propsTtlMs?: number;
-  now?: () => number;
-};
-
-/** The current Logseq DB schema stores visible entity text in `:block/title`. */
-export const SDK_DB_SCHEMA_QUERY = '[:find (count ?e) :where [?e :block/title _]]';
-/** Logseq OG uses `:block/original-name` plus `:block/content`; it needs its own adapter. */
-export const SDK_LEGACY_SCHEMA_QUERY = '[:find (count ?e) :where [?e :block/original-name _]]';
-
-type QueryRequest<T> = {
-  query: string | BoundedQuery;
-  inputs: readonly unknown[];
-  mapResult: (result: unknown) => T;
-  enforceResultLimit: boolean;
-  preserveGraphError: boolean;
-};
-
-export type SdkGraphSchema = 'db' | 'legacy' | 'unknown';
-
-export type SdkGraphReadiness = {
-  graph: string | null;
-  properties: number;
-  schema: SdkGraphSchema;
-  /** Only the DB schema has the strict, shared normalization contract at this migration stage. */
-  supported: boolean;
-};
 
 /**
  * Native read adapter. All text goes through `datascriptQuery` inputs. The two exceptions are
@@ -86,6 +76,8 @@ export class SdkGraphPort implements GraphPort<GNode, PropertyInfo> {
   graph: string | null;
   readonly propsTtlMs: number;
   readonly #db: SdkDatabase;
+  /** The same reads without sources, to look those up. */
+  readonly #plain: SdkGraphPort | null;
   readonly #now: () => number;
   #props: Map<string, PropertyInfo> | null = null;
   #propsAt = 0;
@@ -93,6 +85,7 @@ export class SdkGraphPort implements GraphPort<GNode, PropertyInfo> {
 
   constructor(options: SdkGraphPortOptions) {
     this.#db = options.db;
+    this.#plain = options.isPlain ? null : new SdkGraphPort({ ...options, isPlain: true });
     this.graph = options.graph;
     this.propsTtlMs = options.propsTtlMs ?? DEFAULT_PROPERTIES_TTL_MS;
     this.#now = options.now ?? Date.now;
@@ -163,18 +156,16 @@ export class SdkGraphPort implements GraphPort<GNode, PropertyInfo> {
 
   async #requireDbSchema(): Promise<void> {
     const schema = await this.schema();
-    if (schema === 'db') return;
-
-    throw new GraphError(
-      'unsupported-schema',
-      schema === 'legacy'
-        ? 'This Logseq build uses the legacy graph schema; native graph reads beta needs a dedicated legacy adapter.'
-        : 'This Logseq graph does not expose the DB schema required by native graph reads beta.',
-    );
+    if (schema !== 'db') throw unsupportedSchema(schema);
   }
 
-  #toNodes(rows: readonly Record<string, unknown>[], props: ReadonlyMap<string, PropertyInfo>): GNode[] {
-    return rows.map((row) => toNode(row, props)).filter((node): node is GNode => node !== null);
+  async #toNodes(
+    rows: readonly Record<string, unknown>[],
+    props: ReadonlyMap<string, PropertyInfo>,
+    isWholePage = false,
+  ): Promise<GNode[]> {
+    const nodes = rows.map((row) => toNode(row, props)).filter((node): node is GNode => node !== null);
+    return this.#plain ? withSources(nodes, plainReads(this.#plain), isWholePage) : nodes;
   }
 
   async properties(): Promise<Map<string, PropertyInfo>> {
@@ -195,39 +186,47 @@ export class SdkGraphPort implements GraphPort<GNode, PropertyInfo> {
 
   useGraph(graph: string): void {
     this.graph = graph;
+    this.#plain?.useGraph(graph);
     this.dropPropertyCache();
     this.#schema = null;
   }
 
   dropPropertyCache(): void {
     this.#props = null;
+    this.#plain?.dropPropertyCache();
   }
 
   async pageByTitle(title: string): Promise<GNode | null> {
-    const { pattern, props } = await this.#pullPattern(false);
+    const { pattern, props } = await this.#pullPattern(true);
     const rows = await this.#rows(
       `[:find (pull ?p ${pattern}) :in $ ?name :where [?p :block/name ?name]]`,
       title.toLowerCase(),
     );
-    return this.#toNodes(rows, props)[0] ?? null;
+    return (await this.#toNodes(rows, props))[0] ?? null;
   }
 
-  async pageBlocks(pageId: number): Promise<GNode[]> {
-    const { pattern, props } = await this.#pullPattern(false);
-    const rows = await this.#rows(
-      boundedQuery(`[:find (pull ?b ${pattern}) :in $ ?pid :where [?b :block/page ?pid]]`, SDK_GRAPH_PAGE_SIZE),
-      asId(pageId),
-    );
-    return this.#toNodes(rows, props);
+  pageBlocks(pageId: number): Promise<GNode[]> {
+    return this.#readPage(pageId, false);
   }
 
-  async pageBlocksWithChains(pageId: number): Promise<GNode[]> {
-    const { pattern, props } = await this.#pullPattern(true);
-    const rows = await this.#rows(
-      boundedQuery(`[:find (pull ?b ${pattern}) :in $ ?pid :where [?b :block/page ?pid]]`, SDK_GRAPH_PAGE_SIZE),
-      asId(pageId),
-    );
-    return this.#toNodes(rows, props);
+  pageBlocksWithChains(pageId: number): Promise<GNode[]> {
+    return this.#readPage(pageId, true);
+  }
+
+  async #readPage(pageId: number, chains: boolean): Promise<GNode[]> {
+    const { pattern, props } = await this.#pullPattern(chains);
+
+    try {
+      const rows = await this.#rows(
+        boundedQuery(`[:find (pull ?b ${pattern}) :in $ ?pid :where [?b :block/page ?pid]]`, SDK_GRAPH_PAGE_SIZE),
+        asId(pageId),
+      );
+      return await this.#toNodes(rows, props, true);
+    } catch (error) {
+      if (!(error instanceof GraphError) || error.code !== 'result-limit') throw error;
+
+      return this.pageBlocksWithChainsComplete(pageId);
+    }
   }
 
   async indexPageIds(): Promise<number[]> {
@@ -235,20 +234,14 @@ export class SdkGraphPort implements GraphPort<GNode, PropertyInfo> {
     return this.#queryIds(boundedQuery(PAGE_IDS_QUERY, SDK_GRAPH_PAGE_SIZE));
   }
 
-  async #maxPageId(): Promise<number | null> {
-    const ids = await this.#queryIds(MAX_PAGE_ID_QUERY);
-    return ids[0] ?? null;
-  }
-
-  async #maxBlockIdForPage(pageId: number): Promise<number | null> {
-    const ids = await this.#queryIds(MAX_PAGE_BLOCK_ID_QUERY, asId(pageId));
-    return ids[0] ?? null;
+  async #firstId(query: string, ...inputs: unknown[]): Promise<number | null> {
+    return (await this.#queryIds(query, ...inputs))[0] ?? null;
   }
 
   /** Full DB-only page scan for native indexing; ordinary tool reads remain capped at 500. */
   async indexPageIdsComplete(): Promise<number[]> {
     await this.#requireDbSchema();
-    const maxId = await this.#maxPageId();
+    const maxId = await this.#firstId(MAX_PAGE_ID_QUERY);
     if (maxId === null) return [];
 
     return completeIdsInRanges(maxId, (lower, upper) =>
@@ -256,11 +249,17 @@ export class SdkGraphPort implements GraphPort<GNode, PropertyInfo> {
     );
   }
 
-  /** Full block scan for one page, used only by the explicit native RAG indexer. */
+  /** Pages with a saved file of one of these types (an extension without its dot). */
+  async pageIdsWithAssets(types: readonly string[]): Promise<number[]> {
+    await this.#requireDbSchema();
+    return this.#matchingIds(PAGES_WITH_ASSETS_QUERY, Number.MAX_SAFE_INTEGER, types);
+  }
+
+  /** Full block scan for indexing or a page that overflowed one SDK response. */
   async pageBlocksWithChainsComplete(pageId: number): Promise<GNode[]> {
     await this.#requireDbSchema();
     const normalizedPageId = asId(pageId);
-    const maxId = await this.#maxBlockIdForPage(normalizedPageId);
+    const maxId = await this.#firstId(MAX_PAGE_BLOCK_ID_QUERY, normalizedPageId);
     if (maxId === null) return [];
 
     const ids = await completeIdsInRanges(maxId, (lower, upper) =>
@@ -290,8 +289,7 @@ export class SdkGraphPort implements GraphPort<GNode, PropertyInfo> {
       rows.push(...(await this.#rows(`[:find (pull ?e ${pattern}) :in $ [?e ...]]`, batch)));
     }
 
-    const rank = new Map(requested.map((id, index) => [id, index]));
-    return this.#toNodes(rows, props).sort((first, second) => (rank.get(first.id) ?? 0) - (rank.get(second.id) ?? 0));
+    return inOrder(await this.#toNodes(rows, props), requested, ({ id }) => id);
   }
 
   async byUuids(uuids: readonly string[]): Promise<GNode[]> {
@@ -305,35 +303,59 @@ export class SdkGraphPort implements GraphPort<GNode, PropertyInfo> {
       rows.push(...(await this.#rows(`[:find (pull ?e ${pattern}) :where ${uuidWhere(batch)}]`)));
     }
 
-    const rank = new Map(requested.map((uuid, index) => [uuid, index]));
-    return this.#toNodes(rows, props).sort(
-      (first, second) =>
-        (rank.get(first.uuid?.toLowerCase() ?? '') ?? 0) - (rank.get(second.uuid?.toLowerCase() ?? '') ?? 0),
-    );
+    return inOrder(await this.#toNodes(rows, props), requested, ({ uuid }) => uuid?.toLowerCase());
+  }
+
+  /** Retry overflowing fixed searches in disjoint entity ranges. Never accept a partial SDK response. */
+  async #matchingIds(source: string, limit: number, ...inputs: unknown[]): Promise<number[]> {
+    try {
+      return await this.#queryIds(boundedQuery(source, limit), ...inputs);
+    } catch (error) {
+      if (!(error instanceof GraphError) || error.code !== 'result-limit' || limit !== Number.MAX_SAFE_INTEGER) {
+        throw error;
+      }
+
+      const { highestId, inRange } = rangedSearch(source);
+      const last = await this.#firstId(highestId, ...inputs);
+      if (last === null) throw error;
+
+      return completeIdsInRanges(last, (lower, upper) =>
+        this.#queryIds(boundedQuery(inRange, SDK_GRAPH_PAGE_SIZE), ...inputs, lower, upper),
+      );
+    }
+  }
+
+  async childIds(parentIds: readonly number[], kind: ChildKind): Promise<number[]> {
+    await this.#requireDbSchema();
+    const ids: number[] = [];
+
+    for (const batch of splitIntoChunks(parentIds.map(asId), SDK_GRAPH_PAGE_SIZE)) {
+      ids.push(...(await this.#matchingIds(CHILD_QUERIES[kind], Number.MAX_SAFE_INTEGER, batch)));
+    }
+
+    return uniqueIds(ids);
+  }
+
+  async childBlocks(parentIds: readonly number[]): Promise<GNode[]> {
+    return this.byIds(await this.childIds(parentIds, 'blocks'));
   }
 
   async backlinks(pageId: number, limit: number): Promise<GNode[]> {
     await this.#requireDbSchema();
-    const ids = await this.#queryIds(
-      boundedQuery('[:find ?b :in $ ?p :where [?b :block/refs ?p]]', limit),
-      asId(pageId),
-    );
+    const ids = await this.#matchingIds('[:find ?b :in $ ?p :where [?b :block/refs ?p]]', limit, asId(pageId));
     return this.byIds(ids);
   }
 
   async withProperty(ident: string, limit: number): Promise<number[]> {
     if (!(await this.properties()).has(ident)) throw new GraphError('bad-property', 'unknown property');
 
-    return this.#queryIds(boundedQuery(`[:find ?b :where [?b :${ident} _]]`, limit));
+    return this.#matchingIds(`[:find ?b :where [?b :${ident} _]]`, limit);
   }
 
   async journalByDay(day: number): Promise<GNode | null> {
-    const { pattern, props } = await this.#pullPattern(false);
-    const rows = await this.#rows(
-      `[:find (pull ?e ${pattern}) :in $ ?d :where [?e :block/journal-day ?d]]`,
-      asDay(day),
-    );
-    return this.#toNodes(rows, props)[0] ?? null;
+    const { pattern, props } = await this.#pullPattern(true);
+    const query = `[:find (pull ?e ${pattern}) :in $ ?d :where [?e :block/journal-day ?d]]`;
+    return (await this.#toNodes(await this.#rows(query, asDay(day)), props))[0] ?? null;
   }
 
   async changedWith(text: string, since: number): Promise<string[]> {
@@ -348,32 +370,52 @@ export class SdkGraphPort implements GraphPort<GNode, PropertyInfo> {
       .filter((uuid): uuid is string => typeof uuid === 'string' && isUuid(uuid));
   }
 
+  async blockIdsCreatedBetween(start: number, end: number): Promise<number[]> {
+    await this.#requireDbSchema();
+    const duration = asCheckpoint(end) - asCheckpoint(start);
+    // Split busy days into smaller time windows if the SDK exceeds its response cap.
+    return completeIdsInRanges(duration - 1, (lower, upper) =>
+      this.#queryIds(CREATED_BLOCKS_QUERY, start + lower + 1, start + upper + 1),
+    );
+  }
+
   async searchBlocks(text: string): Promise<number[]> {
     await this.#requireDbSchema();
-    return this.#queryIds(boundedQuery(SEARCH_BLOCKS_QUERY, SDK_GRAPH_PAGE_SIZE), text.toLowerCase());
+    return this.#matchingIds(SEARCH_BLOCKS_QUERY, Number.MAX_SAFE_INTEGER, text.toLowerCase());
+  }
+
+  /** The blocks holding each of these lowercase words. Throws when there are too many to list. */
+  async blocksWithWords(words: readonly string[], place: WordPlace = 'text'): Promise<Map<string, number[]>> {
+    await this.#requireDbSchema();
+    return this.#query({
+      query: BLOCKS_WITH_WORDS_QUERIES[place],
+      inputs: [words],
+      mapResult: sdkResultIdsByText,
+      enforceResultLimit: true,
+      preserveGraphError: true,
+    });
   }
 
   async searchPages(text: string): Promise<number[]> {
     await this.#requireDbSchema();
-    return this.#queryIds(boundedQuery(SEARCH_PAGES_QUERY, SDK_GRAPH_PAGE_SIZE), text.toLowerCase());
+    return this.#matchingIds(SEARCH_PAGES_QUERY, Number.MAX_SAFE_INTEGER, text.toLowerCase());
   }
 
   async searchTags(text: string): Promise<number[]> {
     await this.#requireDbSchema();
-    return this.#queryIds(boundedQuery(SEARCH_TAGS_QUERY, SDK_GRAPH_PAGE_SIZE), text.toLowerCase());
+    return this.#matchingIds(SEARCH_TAGS_QUERY, Number.MAX_SAFE_INTEGER, text.toLowerCase());
   }
 
   async searchProperties(text: string): Promise<number[]> {
     await this.#requireDbSchema();
-    const needle = text.toLowerCase();
     return [...(await this.properties()).values()]
-      .filter((property) => property.title.toLowerCase().includes(needle))
+      .filter((property) => property.title.toLowerCase().includes(text.toLowerCase()))
       .map((property) => property.id);
   }
 
   async listTags(options: { limit: number }): Promise<number[]> {
     await this.#requireDbSchema();
-    return this.#queryIds(boundedQuery(LIST_TAGS_QUERY, options.limit));
+    return this.#matchingIds(LIST_TAGS_QUERY, options.limit);
   }
 
   async #tagIds(names: readonly string[]): Promise<number[]> {
@@ -400,18 +442,10 @@ export class SdkGraphPort implements GraphPort<GNode, PropertyInfo> {
     if (tagNames.length > 0 && tagIds.length !== tagNames.length) return [];
 
     const props = await this.properties();
-    const propertyIdents = propertyNames.map(
-      (name) => [...props.values()].find((property) => property.title.toLowerCase() === name)?.ident ?? null,
-    );
+    const propertyIdents = identsOf(props, propertyNames);
     if (propertyIdents.some((ident) => ident === null)) return [];
 
-    // IDs and property idents come from the graph or strict local parsing, never raw model text.
-    const clauses = [
-      '[?e :block/title _]',
-      ...tagIds.map((id) => `[?e :block/tags ${id}]`),
-      ...(propertyIdents as string[]).map((ident) => `[?e :${ident} _]`),
-    ];
-    return this.#queryIds(boundedQuery(`[:find ?e :where ${clauses.join(' ')}]`, options.limit));
+    return this.#matchingIds(nodesWithQuery(tagIds, propertyIdents as string[]), options.limit);
   }
 
   async listTasks(options: { status?: string; limit: number }): Promise<number[]> {
@@ -427,7 +461,7 @@ export class SdkGraphPort implements GraphPort<GNode, PropertyInfo> {
   async listPages(options: { journalOnly: boolean; limit: number }): Promise<number[]> {
     await this.#requireDbSchema();
     const where = options.journalOnly ? '[?p :block/name _] [?p :block/journal-day _]' : '[?p :block/name _]';
-    return this.#queryIds(boundedQuery(`[:find ?p :where ${where}]`, options.limit));
+    return this.#matchingIds(`[:find ?p :where ${where}]`, options.limit);
   }
 
   /** Visible diagnostic fact for a command palette check; it does not return note text. */

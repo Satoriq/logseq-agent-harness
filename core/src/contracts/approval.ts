@@ -81,4 +81,5 @@ export type ApprovalRequestPort = (
 ) => Promise<ApprovalResponse>;
 
 export type ApprovalResolvedPort = (view: ApprovalView, outcome: ApprovalOutcome, detail: string) => void;
+export type ApprovalUndoablePort = (view: ApprovalView) => void;
 export type ApprovalProgressPort = (view: ApprovalView, done: number, total: number) => void;
