@@ -1,7 +1,7 @@
 import { safeException } from '../../observability/bridge-logger/graph-exception.ts';
 import { BRIDGE_EVENT } from '../../../../core/src/contracts/bridge-events.ts';
 import { INBOX_CHAT_ID } from '../../../../core/src/contracts/fixed-chats.ts';
-import { messageText } from '../../chats/chat-store/index.ts';
+import { isFollowedPlace } from '../../../../core/src/tools/followed-notes.ts';
 import { TurnError } from '../../chats/turn-runner/index.ts';
 import type { StartTurnInput } from '../../chats/turn-runner/index.ts';
 import { writeFileAtomic } from '../../configuration/bridge-configuration/index.ts';
@@ -11,10 +11,12 @@ import { log } from '../../observability/bridge-logger/index.ts';
 import { visibleTo } from '../../policy/privacy-policy/index.ts';
 import { pickModel } from '../../providers/provider-utils.ts';
 import type { Provider } from '../../providers/provider-types.ts';
+import type { Locality } from '../../chats/chat-store/index.ts';
 import { SettingsError } from '../../configuration/bridge-settings/index.ts';
 import type { ModelChoice } from '../../configuration/bridge-settings/index.ts';
 import type { Job, JobState, WorkerDeps } from './types.ts';
 import { HTTP_STATUS } from '../../../../core/src/contracts/http-status.ts';
+import { finishedReply, followChanges } from '../unattended-turn.ts';
 import { hasTag, loadJobs, replyJob, oneLineText, requestPrompt, changesApplied } from './inbox-job-records.ts';
 import type { FoundRef } from './inbox-job-records.ts';
 
@@ -205,6 +207,9 @@ export class Worker {
     if (!node.uuid || isPage(node) || node.createdFromProperty !== null || !mentionsAi(node.title)) return;
 
     const chain = chainOf(node);
+    // A reply is written without a card, and the AI follows what is written there.
+    if (isFollowedPlace(chain)) return;
+
     // What the AI wrote, or anything on a page it wrote, isn't a request: its own words must not start it again.
     const aiTag = this.#dependencies.aiTag.toLowerCase();
     const { actions } = this.#dependencies;
@@ -279,7 +284,7 @@ export class Worker {
     const chat = await this.#dependencies.store.create(oneLineText(job).slice(0, MAX_CHAT_TITLE_CHARS));
     await this.#setJobState(job, 'working', { chatId: chat.id });
     const request = await this.#turnRequest(job, target, note.text);
-    const changes = this.#followChanges(job, chat.id);
+    const changes = followChanges(this.#dependencies, chat.id, (card) => this.#updateCard(job, chat.id, card));
 
     try {
       const { turnId, done } = await this.#dependencies.turns.start(chat.id, request);
@@ -299,6 +304,17 @@ export class Worker {
     }
   }
 
+  /** A rule can show a note and still hide its page; then the model isn't told where the note is. */
+  async #pageTitleFor(job: Job, locality: Locality): Promise<string> {
+    const { reader, policy } = this.#dependencies;
+    const [node] = await reader.byUuids([job.block]);
+    const page = node && chainOf(node).at(-1);
+    if (!page) return '';
+
+    const { visibility } = policy.evaluate({ node: page, chain: chainOf(page) });
+    return visibleTo(visibility, locality) ? page.title : '';
+  }
+
   async #turnRequest(
     job: Job,
     { provider, model }: { provider: Provider; model: string },
@@ -307,7 +323,7 @@ export class Worker {
     const { settings } = this.#dependencies;
     const web = provider.webSearch === true && (await settings.workerWeb());
     return {
-      text: requestPrompt(job, noteText),
+      text: requestPrompt(await this.#pageTitleFor(job, provider.locality), noteText),
       display: `${job.page ? `On "${job.page}": ` : ''}${oneLineText(job)}`,
       providerId: provider.id,
       model,
@@ -327,38 +343,12 @@ export class Worker {
   }
 
   /**
-   * A change gets the same card as in a chat. Nothing has to show this chat, so the worker
-   * watches it (approvals need a watcher) and copies a waiting card into the job: the Inbox
-   * shows it there, with Apply and Reject.
-   */
-  #followChanges(job: Job, chatId: string): { applied: () => number; stop: () => void } {
-    let appliedCount = 0;
-    const detachUi = this.#dependencies.approvals.uiAttach(chatId);
-    const unsubscribe = this.#dependencies.turns.eventLog(chatId).subscribe((event) => {
-      if (event.type === 'approval.request' && event.data.auto !== true) {
-        this.#updateCard(job, chatId, event.data);
-      }
-
-      if (event.type !== 'approval.resolved') return;
-      if (event.data.outcome === 'applied') appliedCount += 1;
-      if (job.card?.id === event.data.id) this.#updateCard(job, chatId, undefined);
-    });
-    return {
-      applied: () => appliedCount,
-      stop: () => {
-        unsubscribe();
-        detachUi();
-      },
-    };
-  }
-
-  /**
    * A completed answer is written directly under its source note. When the request changed
    * notes, a reply that can't be written (the note itself was deleted, say) doesn't undo that.
    */
   async #finishJob({ job, chatId, turnId, provider, changed }: RunningAnswer): Promise<void> {
     Object.assign(job, { card: undefined });
-    const reply = await this.#finishedReply(chatId, turnId);
+    const reply = await finishedReply(this.#dependencies.store, chatId, turnId);
 
     if (reply === null) {
       return changed > 0
@@ -382,19 +372,18 @@ export class Worker {
     }
   }
 
-  /** The turn's answer, or null when it is empty or stopped early. */
-  async #finishedReply(chatId: string, turnId: string): Promise<string | null> {
-    const message = (await this.#dependencies.store.messages(chatId)).findLast(
-      (candidate) => candidate.role === 'assistant' && candidate.meta?.turnId === turnId,
-    );
-    const reply = message ? messageText(message).trim() : '';
-    return reply !== '' && message?.meta?.stopReason === 'end' ? reply : null;
-  }
-
   async #writeReply(job: Job, { text, chatId }: { text: string; chatId: string }): Promise<void> {
-    const createdBlockUuids = await this.#dependencies.actions.postReply(job.block, text, job.comment);
+    const { block, comment } = job;
+    const locality = await this.#replyLocality(chatId);
+    const createdBlockUuids = await this.#dependencies.actions.postReply({ uuid: block, text, comment, locality });
     await this.#setJobState(job, 'applied');
     await this.#auditReply({ chatId, outcome: 'applied', targetUuids: [job.block, ...createdBlockUuids] });
+  }
+
+  /** Where the model that answered in this chat ran. A chat that can't tell counts as local, the private one. */
+  async #replyLocality(chatId: string): Promise<Locality> {
+    const messages = await this.#dependencies.store.messages(chatId).catch(() => []);
+    return messages.findLast((message) => message.role === 'assistant')?.meta?.locality ?? 'local';
   }
 
   async #auditReply(reply: { chatId: string; outcome: string; targetUuids: string[] }): Promise<void> {

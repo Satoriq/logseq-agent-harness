@@ -1,10 +1,12 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { DEFAULT_MEMORY_PAGE } from '../../../../core/src/contracts/chat-memory.ts';
 import { mergeConfig } from './config-parsers.ts';
 import type { BridgeConfig, DataPaths } from './types.ts';
 import { defaultProgram, findProgram } from '../../runtime/program-lookup.ts';
+import { replaceFile } from '../../runtime/replace-file.ts';
 import { OWNER_ONLY_DIRECTORY_MODE } from '../../security/file-modes.ts';
 
 export { BRIDGE_VERSION } from '../../../../core/src/contracts/bridge-version.ts';
@@ -36,6 +38,8 @@ export function dataPaths(root: string): DataPaths {
     secrets,
     tokens: join(secrets, 'tokens.json'),
     mcpClients: join(secrets, 'mcp-clients.json'),
+    projectConnections: join(secrets, 'project-connections.json'),
+    mcpServers: join(root, 'mcp-servers.json'),
     chats: join(root, 'chats'),
     audit: join(root, 'audit.jsonl'),
     traces: join(root, 'traces.jsonl'),
@@ -47,8 +51,18 @@ export function dataPaths(root: string): DataPaths {
     instructions: join(root, 'instructions.md'),
     rules: join(root, 'rules.md'),
     privacy: join(root, 'privacy.json'),
+    chatMemory: join(root, 'chat-memory.json'),
+    memorySuggestions: join(root, 'memory-suggestions.json'),
+    memoryBackup: join(root, 'memory-backup.json'),
     settings: join(root, 'settings.json'),
     jobs: join(root, 'jobs.json'),
+    scheduledJobs: join(root, 'scheduled-jobs.json'),
+    taskJobs: join(root, 'task-jobs.json'),
+    imports: join(root, 'imports.json'),
+    investigations: join(root, 'investigations'),
+    pinnedAnswers: join(root, 'pinned-answers'),
+    journalSummaries: join(root, 'journal-summaries.json'),
+    panelState: join(root, 'panel-state.json'),
   };
 }
 
@@ -66,7 +80,7 @@ export function defaultConfig(): BridgeConfig {
     writeGraphs: [],
     autoApply: {},
     aiTag: 'ai',
-    memoryPage: 'AI Memory',
+    memoryPage: DEFAULT_MEMORY_PAGE,
     readProperties: 'names',
     cliTimeoutMs: 15000,
     cliConcurrency: 2,
@@ -90,6 +104,8 @@ export async function ensureDataDirs(paths: DataPaths): Promise<void> {
     paths.claudeCwd,
     paths.codexCwd,
     paths.doctor,
+    paths.investigations,
+    paths.pinnedAnswers,
   ]) {
     await mkdir(dir, { recursive: true, mode: 0o700 });
     await chmod(dir, OWNER_ONLY_DIRECTORY_MODE);
@@ -137,5 +153,5 @@ export async function writeFileAtomic(path: string, content: string): Promise<vo
   // A collision lets one rename the other's temp file, turning a harmless pair of saves into 500s.
   const temporaryPath = `${path}.${process.pid}.${Date.now()}.${randomUUID()}.tmp`;
   await writeFile(temporaryPath, content, { mode: 0o600 });
-  await rename(temporaryPath, path);
+  await replaceFile(temporaryPath, path);
 }

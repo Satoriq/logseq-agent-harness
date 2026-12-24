@@ -15,7 +15,7 @@ import {
 import type { DataPaths } from '../../src/configuration/bridge-configuration/index.ts';
 import { Settings } from '../../src/configuration/bridge-settings/index.ts';
 import { MemoryPage } from '../../src/memory/memory-page/index.ts';
-import { memorySaving, sendsNamesOnly } from '../../src/memory/memory-saving/index.ts';
+import { memorySaving } from '../../src/memory/memory-saving/index.ts';
 import { readMemoryTool } from '../../src/memory/read-memory-tool.ts';
 import type { ToolDef } from '../../src/tools/tool-contracts/index.ts';
 import { GraphReader } from '../../src/graph/graph-reader/index.ts';
@@ -23,7 +23,9 @@ import { Policy } from '../../src/policy/privacy-policy/index.ts';
 import { LogseqCli } from '../../src/tools/logseq-cli/index.ts';
 import { GraphGuard, readTools } from '../../src/tools/graph-read-tools.ts';
 import { graphWrites } from '../../src/tools/graph-write-tools/index.ts';
+import type { WriteToolDeps } from '../../src/tools/graph-write-tools/index.ts';
 import { FakeLogseq } from './fake-graph.ts';
+import './provider-homes.ts';
 
 const NO_BOXES = { writes: false, edits: false, deletes: false };
 const FAKE_CLAUDE = fileURLToPath(new URL('./fake-claude.mjs', import.meta.url));
@@ -33,6 +35,8 @@ export type WriteRuntime = {
   logseq: FakeLogseq;
   paths: DataPaths;
   tokens: Tokens;
+  /** What the write tools use, for a service of a test's own beside the runtime's. */
+  writes: WriteToolDeps;
   base: string;
   api: (method: string, path: string, body?: unknown, token?: string) => Promise<{ status: number; json: any }>;
 };
@@ -41,7 +45,7 @@ export type WriteRuntime = {
 export async function writeRuntime(
   ollamaUrl: string,
   dir?: string,
-  { withMemory = false } = {},
+  { withMemory = false, withPlans = false } = {},
 ): Promise<WriteRuntime> {
   const paths = dataPaths(dir ?? (await mkdtemp(join(tmpdir(), 'lsai-writes-'))));
   await ensureDataDirs(paths);
@@ -51,7 +55,7 @@ export async function writeRuntime(
     writeGraphs: ['AI Sandbox'],
     ollamaUrl,
     // The memory tests read tool results back, which need more room than the tool list leaves in 8K.
-    ollamaContext: withMemory ? 32_768 : 8192,
+    ollamaContext: withMemory || withPlans ? 32_768 : 8192,
     claudeBin: FAKE_CLAUDE,
   });
   const logseq = new FakeLogseq();
@@ -66,7 +70,7 @@ export async function writeRuntime(
     read: (locality) => getPage.run({ title: 'AI Memory', depth: 2, include_ids: true }, { locality }),
   });
   const settings = new Settings({ file: paths.settings, graph: 'AI Sandbox', fallback: () => NO_BOXES });
-  const writes = graphWrites({
+  const writeDependencies: WriteToolDeps = {
     run: logseq.run,
     reader,
     policy,
@@ -75,22 +79,24 @@ export async function writeRuntime(
     writeGraphs: ['AI Sandbox'],
     runDir: paths.run,
     aiTag: 'ai',
+    jobTasks: new Map(),
+    // Without a record of what a chat added, there is no tool that updates a plan.
+    ...(withPlans ? { own: { list: async () => new Set<string>(), add: async () => undefined } } : {}),
     aiTagEnabled: () => settings.aiTagEnabled(),
     ...(withMemory
       ? {
           memory: {
             title: memory.title,
-            invalidate: () => memory.invalidate(),
             savesSilently: (reply) =>
               memorySaving({
                 store: rt.store,
                 settings,
-                areNamesOnly: (uuids) => sendsNamesOnly(reader, uuids),
               })(reply),
           },
         }
       : {}),
-  });
+  };
+  const writes = graphWrites(writeDependencies);
   const graph: Graph = {
     cli: new LogseqCli({ bin: '/bin/false', writeGraphs: [], timeoutMs: 1000, concurrency: 1 }),
     reader,
@@ -116,5 +122,5 @@ export async function writeRuntime(
     });
     return { status: r.status, json: await r.json() };
   };
-  return { rt, logseq, paths, tokens, base, api };
+  return { rt, logseq, paths, tokens, writes: writeDependencies, base, api };
 }

@@ -73,7 +73,7 @@ after(async () => {
 async function turn(
   chatId: string,
   text: string,
-  opts: { provider?: string; context?: string[]; web?: boolean } = {},
+  opts: { provider?: string; context?: string[]; web?: boolean; kraken?: boolean } = {},
 ): Promise<BridgeEvent[]> {
   const events: BridgeEvent[] = [];
   const off = rt.turns.eventLog(chatId).subscribe((e) => events.push(e));
@@ -86,6 +86,7 @@ async function turn(
     effort: isClaude ? 'medium' : 'auto',
     contextUuids: opts.context ?? [],
     ...(opts.web ? { web: true } : {}),
+    ...(opts.kraken ? { kraken: true } : {}),
   });
   await done;
   off();
@@ -133,7 +134,7 @@ test('claude turn: exact flags, filtered tools over MCP, session saved, nothing 
   const events = await turn(chat.id, 'hello FAKE:tool');
   const text = textOf(events);
   assert.match(text, /Hello from fake claude \(new\)/);
-  assert.match(text, /tools=24/); // 14 graph tools plus ten chat-only tools
+  assert.match(text, /tools=27/); // 17 graph tools plus ten chat-only tools
   assert.match(text, /Apples are red/);
   assert.ok(!text.includes('secret'), 'claude is cloud: #private content must not come through MCP');
   assert.ok(!text.includes('Local only note'));
@@ -160,6 +161,7 @@ test('claude turn: exact flags, filtered tools over MCP, session saved, nothing 
     assert.ok(after_('--disallowedTools')?.split(',').includes(tool));
   const delegate = JSON.parse(String(after_('--agents')))['logseq-assistant'];
   assert.ok(delegate.tools.includes('mcp__lsq__get_page'));
+  assert.ok(delegate.tools.includes('mcp__lsq__list_yesterday_blocks'));
   assert.deepEqual(
     delegate.tools,
     after_('--allowedTools')
@@ -581,7 +583,11 @@ test('web search: WebSearch and WebFetch only when asked for the message; shown 
   assert.equal(argv[argv.indexOf('--tools') + 1], CHAT_BUILTINS + ',WebFetch,WebSearch');
   const allowed = argv[argv.indexOf('--allowedTools') + 1]?.split(',') ?? [];
   assert.ok(allowed.includes('WebSearch'));
-  assert.ok(allowed.includes('WebFetch'));
+  // Pages are left off the list: claude has to ask the Bridge about each one.
+  assert.ok(!allowed.includes('WebFetch'));
+  assert.equal(argv[argv.indexOf('--permission-mode') + 1], 'manual');
+  assert.equal(argv[argv.indexOf('--permission-prompts') + 1], 'host');
+  assert.equal(argv[argv.indexOf('--permission-prompt-tool') + 1], 'mcp__lsq__web_page_permission');
   assert.ok(!allowed.includes('Bash'));
   assert.match(await fakeFile('fake-claude-prompt.txt'), /Web search: on for this message/);
   const start = events.filter(isEventType('tool.start')).find((e) => e.data.name === 'web_search');
@@ -605,6 +611,37 @@ test('web search: WebSearch and WebFetch only when asked for the message; shown 
     }),
     /web search isn't available/,
   );
+});
+
+test('web pages: the fifth in a row on a site stays closed without an answer, and the question exists only with web on', async () => {
+  const chat = await rt.store.create('pages');
+  assert.match(textOf(await turn(chat.id, 'FAKE:pages')), /pages=refused,refused,refused,refused,refused/);
+  // No panel is open here, so nobody can answer the card.
+  assert.match(textOf(await turn(chat.id, 'FAKE:pages', { web: true })), /pages=allow,allow,allow,allow,deny/);
+});
+
+test('Kraken opens web pages with the same question as the chat, and has no other chat action', async () => {
+  const reportOf = async (web: boolean) => {
+    const chat = await rt.store.create('kraken pages');
+    const events = await turn(chat.id, 'FAKE:pages FAKE:web', { web, kraken: true });
+    const report =
+      /<kraken_report>([\s\S]*)<\/kraken_report>/.exec(await fakeFile('fake-claude-prompt.txt'))?.[1] ?? '';
+    return { report, events };
+  };
+
+  const { report, events } = await reportOf(true);
+  // The fifth in a row on a site needs an answer, and no panel is open here to give one.
+  assert.match(report, /pages=allow,allow,allow,allow,deny/);
+  assert.match(report, /web=searched/);
+  const searches = events.filter(isEventType('tool.start')).filter((event) => event.data.name === 'web_search');
+  assert.ok(
+    searches.some((event) => event.data.callId.startsWith('kraken-')),
+    'its searches show in the chat',
+  );
+
+  const { report: withoutWeb } = await reportOf(false);
+  assert.match(withoutWeb, /pages=refused,refused,refused,refused,refused/);
+  assert.match(withoutWeb, /web=unavailable/);
 });
 
 test('memory: the memory page goes after the prompt every turn, filtered for cloud, audited by id', async () => {
@@ -675,6 +712,7 @@ test('subagent steps are paired and private child messages stay out of chat', as
   const events = await turn(chat.id, 'FAKE:agents');
   const steps = events.filter(isEventType('tool.start')).filter((e) => e.data.name === 'subagent');
   assert.equal(steps.length, 1);
+  assert.match(await fakeFile('fake-claude-system.txt'), /You have subagents/);
   assert.deepEqual(
     events.filter(isEventType('tool.end')).map((e) => e.data.callId),
     steps.map((e) => e.data.callId),
@@ -707,6 +745,11 @@ test('cloud raw access disables delegation and rejects unexpected child events',
     assert.ok(!argv.includes('--agents'));
     const denied = await turn(chat.id, 'FAKE:force-task');
     assert.equal(denied.filter(isEventType('turn.end')).at(-1)?.data.stopReason, 'error');
+    assert.doesNotMatch(
+      await fakeFile('fake-claude-system.txt'),
+      /subagents/,
+      'never offer agents the turn does not have',
+    );
   } finally {
     await settings.setAdvancedGraphTools(original);
   }
@@ -780,4 +823,31 @@ test('malformed reports are logged privately and do not stop a valid answer', as
   assert.match(log, /unknown_informational/);
   assert.match(log, /prohibited .*category=command .*stop/);
   assert.doesNotMatch(log, /PRIVATE/);
+});
+
+test("Kraken runs in its own Claude session, and the chat's own session still gets the attached page", async () => {
+  const chat = await rt.store.create('kraken');
+  const context = ['a558ac4e-ae05-43f3-af22-f167c5f56975'];
+  const events = await turn(chat.id, 'Go deep FAKE:tool', { context, kraken: true });
+
+  const prompt = await fakeFile('fake-claude-prompt.txt');
+  const report = /<kraken_report>([\s\S]*)<\/kraken_report>/.exec(prompt)?.[1] ?? '';
+  assert.match(report, /Hello from fake claude \(new\)/);
+  assert.match(report, /Apples are red/);
+  assert.ok(!report.includes('secret'), 'Kraken reads through the same privacy filter');
+  const toolCount = Number(/tools=(\d+)/.exec(report)?.[1]);
+  assert.ok(toolCount > 0 && toolCount <= 17, `only graph reads, not the chat tools (${toolCount})`);
+  assert.match(prompt, /The user attached this Logseq context/, 'Kraken having read the page does not count as sent');
+
+  const afterKraken = await rt.store.get(chat.id);
+  assert.equal(afterKraken?.claudeSessions?.length, 2, 'both are on record, so deleting the chat removes both');
+  assert.equal(afterKraken?.claudeSessionId, afterKraken?.claudeSessions?.at(-1));
+  assert.equal(textOf(events).match(/Hello from fake claude/g)?.length, 1);
+  const steps = events.filter((event) => event.type === 'tool.start').map((event) => event.data.name);
+  assert.equal(steps[0], 'kraken');
+
+  assert.match(textOf(await turn(chat.id, 'next')), /resumed/);
+  const argv = JSON.parse(await fakeFile('fake-claude-argv.json')) as string[];
+  assert.equal(argv[argv.indexOf('--resume') + 1], afterKraken?.claudeSessionId);
+  assert.ok(!(await fakeFile('fake-claude-prompt.txt')).includes('kraken_report'));
 });

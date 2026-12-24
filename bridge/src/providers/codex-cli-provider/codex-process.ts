@@ -12,6 +12,10 @@ import type { CodexArgsOptions } from './types.ts';
 const PROBE_TIMEOUT_MS = 5_000;
 const DELETE_TIMEOUT_MS = 10_000;
 const PROMPT_FROM_STDIN = '-';
+const VERSION_OUTPUT = /^(?:codex-cli )?(\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?)$/u;
+const SIGNED_OUT = /^not logged in\s*$/imu;
+const SIGNED_IN_CHATGPT = /^logged in (?:using|with) chatgpt\b/imu;
+const SIGNED_IN_API_KEY = /^logged in (?:using|with) (?:an? )?api key\b/imu;
 
 /**
  * Exact argv, with no shell. The MCP bearer token is intentionally absent: it lives only in the
@@ -52,7 +56,10 @@ export function appServerArgs(options: CodexArgsOptions): string[] {
   ];
 }
 
+const COMPACT_TOKENS = { '200k': 200_000, '500k': 500_000, '1M': 1_000_000 } as const;
+
 function policyArgs(options: CodexArgsOptions): string[] {
+  const { compact } = options;
   return [
     '-c',
     'default_permissions="logseq"',
@@ -83,6 +90,7 @@ function policyArgs(options: CodexArgsOptions): string[] {
     `mcp_servers.${MCP_SERVER_NAME}.bearer_token_env_var="LOGSEQ_AI_MCP_TOKEN"`,
     '-c',
     `mcp_servers.${MCP_SERVER_NAME}.enabled_tools=${JSON.stringify(options.allowedTools)}`,
+    ...(compact && compact !== 'auto' ? ['-c', `model_auto_compact_token_limit=${COMPACT_TOKENS[compact]}`] : []),
     ...(options.effort === 'auto'
       ? []
       : ['-c', `model_reasoning_effort=${JSON.stringify(options.effort === 'off' ? 'none' : options.effort)}`]),
@@ -146,7 +154,7 @@ export function probeCodex(binaryPath: string, cwd: string, timeout = PROBE_TIME
         maxBuffer: 4096,
       },
       (error, stdout) => {
-        const version = /^(?:codex-cli )?(\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?)$/u.exec(stdout.trim())?.[1];
+        const version = VERSION_OUTPUT.exec(stdout.trim())?.[1];
         resolve(error ? null : (version ?? 'unknown'));
       },
     );
@@ -192,10 +200,10 @@ export function listCodexModels(binaryPath: string, cwd: string, timeoutMs = PRO
 
 // The CLI may write status to stderr. Return only the login kind to the panel.
 export function parseCodexLogin(output: string, success: boolean): CodexLogin {
-  if (/^not logged in\s*$/imu.test(output)) return 'signed-out';
+  if (SIGNED_OUT.test(output)) return 'signed-out';
   if (!success) return 'unknown';
-  if (/^logged in (?:using|with) chatgpt\b/imu.test(output)) return 'chatgpt';
-  if (/^logged in (?:using|with) (?:an? )?api key\b/imu.test(output)) return 'api-key';
+  if (SIGNED_IN_CHATGPT.test(output)) return 'chatgpt';
+  if (SIGNED_IN_API_KEY.test(output)) return 'api-key';
 
   return 'unknown';
 }

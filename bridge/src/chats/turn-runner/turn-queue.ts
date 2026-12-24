@@ -1,12 +1,34 @@
+import { HTTP_STATUS } from '../../../../core/src/contracts/http-status.ts';
+import { omitUndefined } from '../../../../core/src/shared/objects.ts';
+import { TurnError } from './turn-error.ts';
 import { randomUUID } from 'node:crypto';
 import type { Effort } from '../../providers/provider-types.ts';
 import type { QueuedTurn } from '../chat-store/index.ts';
 import type { QueuedDone, StartTurnInput } from './types.ts';
 
+export function checkRequestGraph(current: string | null | undefined, submitted: string | null | undefined): void {
+  if (current !== submitted) {
+    throw new TurnError(HTTP_STATUS.conflict, 'The graph changed. Open the original graph and send the message again.');
+  }
+}
+
+/** What the user switched on for one message. Stored only when it is on. */
+export function switchedOn({ web, kraken, planner }: Pick<StartTurnInput, 'web' | 'kraken' | 'planner'>): {
+  web?: true;
+  kraken?: true;
+  planner?: string;
+} {
+  return {
+    ...(web === true ? { web: true } : {}),
+    ...(kraken === true ? { kraken: true } : {}),
+    ...(planner ? { planner } : {}),
+  };
+}
+
 /** Request fields that are stored, and restored, only when they were given. */
 function optionalFields(
   source: StartTurnInput | QueuedTurn,
-): Pick<QueuedTurn, 'retrieved' | 'attachments' | 'model' | 'contextItems' | 'web' | 'options' | 'mode' | 'display'> {
+): Omit<Partial<QueuedTurn>, 'id' | 'queuedAt' | 'graph' | 'text' | 'providerId' | 'effort' | 'contextUuids'> {
   const { attachments, contextItems, options } = source;
   return {
     ...(attachments && attachments.length > 0
@@ -14,8 +36,10 @@ function optionalFields(
       : {}),
     ...(source.model ? { model: source.model } : {}),
     ...(source.retrieved ? { retrieved: source.retrieved.map((ref) => ({ ...ref })) } : {}),
+    ...(source.skills ? { skills: [...source.skills] } : {}),
+    ...omitUndefined({ project: source.project }),
     ...(contextItems ? { contextItems: contextItems.map((item) => ({ ...item })) } : {}),
-    ...(source.web === true ? { web: true } : {}),
+    ...switchedOn(source),
     ...(options ? { options: { ...options } } : {}),
     ...(source.mode ? { mode: source.mode } : {}),
     ...(source.display ? { display: source.display } : {}),
@@ -42,25 +66,6 @@ export function turnInputFrom(queuedTurn: QueuedTurn): StartTurnInput {
     contextUuids: queuedTurn.contextUuids,
     ...optionalFields(queuedTurn),
   };
-}
-
-/** Serializes enqueue/dequeue storage changes per chat, so no request can jump or overwrite one. */
-export class ChatLocks {
-  readonly #locks = new Map<string, Promise<void>>();
-
-  async run<Result>(chatId: string, work: () => Promise<Result>): Promise<Result> {
-    const previousLock = this.#locks.get(chatId) ?? Promise.resolve();
-    const { promise: marker, resolve: release } = Promise.withResolvers<void>();
-    this.#locks.set(chatId, marker);
-    await previousLock;
-
-    try {
-      return await work();
-    } finally {
-      release();
-      if (this.#locks.get(chatId) === marker) this.#locks.delete(chatId);
-    }
-  }
 }
 
 /** Lets the @ai worker await a request that was initially queued. */

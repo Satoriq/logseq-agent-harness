@@ -264,7 +264,7 @@ test('stdio without a bridge: no token, bad JSON and notifications', async () =>
 
 test('connect for Claude Desktop keeps every other setting, keeps a backup and is safe to repeat', async () => {
   const h = await mkdtemp(join(tmpdir(), 'lsai-home-'));
-  const file = clientConfigPath('claude-desktop', h);
+  const file = clientConfigPath('claude-desktop', { home: h });
   await mkdir(dirname(file), { recursive: true });
   const original = JSON.stringify({ preferences: { a: 1 }, mcpServers: { other: { command: 'x' } } });
   await writeFile(file, original);
@@ -291,7 +291,7 @@ test('connect for Claude Desktop keeps every other setting, keeps a backup and i
 
 test('connect leaves a damaged Claude Desktop config alone', async () => {
   const h = await mkdtemp(join(tmpdir(), 'lsai-home-'));
-  const file = clientConfigPath('claude-desktop', h);
+  const file = clientConfigPath('claude-desktop', { home: h });
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, '{ not json');
   const o = { ...opts(), home: h, tokensFile: join(h, 'tokens.json') };
@@ -302,7 +302,7 @@ test('connect leaves a damaged Claude Desktop config alone', async () => {
 
 test('connect for Codex adds one table and disconnect removes only that table', async () => {
   const h = await mkdtemp(join(tmpdir(), 'lsai-home-'));
-  const file = clientConfigPath('codex', h);
+  const file = clientConfigPath('codex', { home: h });
   await mkdir(dirname(file), { recursive: true });
   const original = 'model = "x"\n\n[projects."/a"]\ntrust_level = "trusted"\n';
   await writeFile(file, original);
@@ -335,11 +335,11 @@ test('on Logseq’s own Node, both app configs carry the variable that runtime n
     runtimeEnvironment: { ELECTRON_RUN_AS_NODE: '1' },
   };
   await connectClient('claude-desktop', o);
-  const desktop = JSON.parse(await readFile(clientConfigPath('claude-desktop', h), 'utf8'));
+  const desktop = JSON.parse(await readFile(clientConfigPath('claude-desktop', { home: h }), 'utf8'));
   assert.deepEqual(desktop.mcpServers['logseq-ai'].env, { ELECTRON_RUN_AS_NODE: '1' });
 
   await connectClient('codex', o);
-  const codexFile = clientConfigPath('codex', h);
+  const codexFile = clientConfigPath('codex', { home: h });
   assert.match(await readFile(codexFile, 'utf8'), /"codex"\]\nenv = \{ ELECTRON_RUN_AS_NODE = "1" \}\n/);
   await disconnectClient('codex', o);
   assert.doesNotMatch(await readFile(codexFile, 'utf8'), /ELECTRON_RUN_AS_NODE/);

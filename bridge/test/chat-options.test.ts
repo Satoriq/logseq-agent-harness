@@ -111,6 +111,19 @@ test('an image is sent to Claude only as a structured stdin user message', () =>
   assert.equal(claudeInput('Text only', []), 'Text only');
 });
 
+test('a chat without a choice is compacted at 500k, and Auto leaves it to the model', async () => {
+  const compactFlagFor = async (options: unknown) => {
+    const { chat } = await send(options);
+    await settled(chat.id);
+    return flag(
+      JSON.parse(await readFile(join(w.paths.claudeCwd, 'fake-claude-argv.json'), 'utf8')) as string[],
+      '--autocompact',
+    );
+  };
+  assert.equal(await compactFlagFor({}), '500k');
+  assert.equal(await compactFlagFor({ compact: 'auto' }), 'auto');
+});
+
 test('a backup that is the main model is left out', () => {
   assert.equal(flag(args({ fallback: 'sonnet' }), '--fallback-model'), undefined);
 });

@@ -1,31 +1,95 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { HTTP_STATUS } from '../../../../core/src/contracts/http-status.ts';
 import { BRIDGE_NAME, BRIDGE_VERSION } from '../../configuration/bridge-configuration/index.ts';
-import type { Scope } from '../../security/token-authentication/index.ts';
+import type { ClientScope } from '../../security/token-authentication/index.ts';
 import type { ServerDeps } from '../bridge-http-server/types.ts';
 import { HttpError, notFound } from '../http-error.ts';
 import { sendJson } from '../http-response-utils.ts';
 import { ANSWER_ROUTES } from './answer-routes.ts';
 import { BRIDGE_ROUTES } from './bridge-routes.ts';
 import { CHAT_ROUTES } from './chat-routes.ts';
+import { FORGET_ROUTES } from './forget-routes.ts';
+import { IMPORT_ROUTES } from './import-routes.ts';
+import { INVESTIGATION_ROUTES } from './investigation-routes.ts';
+import { JOURNAL_SUMMARY_ROUTES } from './journal-summary-routes.ts';
+import { PINNED_ROUTES } from './pinned-routes.ts';
 import { GRAPH_ROUTES } from './graph-routes.ts';
+import { MCP_SERVER_ROUTES } from './mcp-server-routes.ts';
+import { JOB_ROUTES } from './job-routes.ts';
+import { PANEL_STATE_ROUTES } from './panel-state-routes.ts';
+import { PROJECT_ROUTES } from './project-routes.ts';
 import type { RouteHandler } from './route-context.ts';
 import { SETTINGS_ROUTES } from './settings-routes.ts';
+import { TASK_JOB_ROUTES } from './task-job-routes.ts';
 
 const HEALTH_ROUTE = 'GET health';
 
-/** Every route here is for the panel only. A Map, so a path like "constructor" never finds a handler. */
+/** Every route the panel's token reaches. A Map, so a path like "constructor" never finds a handler. */
 const PANEL_ROUTES: ReadonlyMap<string, RouteHandler> = new Map(
-  [BRIDGE_ROUTES, SETTINGS_ROUTES, GRAPH_ROUTES, ANSWER_ROUTES, CHAT_ROUTES].flatMap((routes) =>
-    Object.entries(routes),
-  ),
+  [
+    BRIDGE_ROUTES,
+    SETTINGS_ROUTES,
+    GRAPH_ROUTES,
+    PROJECT_ROUTES,
+    FORGET_ROUTES,
+    IMPORT_ROUTES,
+    INVESTIGATION_ROUTES,
+    PINNED_ROUTES,
+    JOURNAL_SUMMARY_ROUTES,
+    ANSWER_ROUTES,
+    CHAT_ROUTES,
+    PANEL_STATE_ROUTES,
+    MCP_SERVER_ROUTES,
+    JOB_ROUTES,
+    TASK_JOB_ROUTES,
+  ].flatMap((routes) => Object.entries(routes)),
 );
+
+/**
+ * What the helper app's token reaches: its chats, their approval cards and what the chat view reads, plus its
+ * own event stream and reports. Never API keys, MCP servers, settings changes (privacy rules come from Logseq), the login
+ * agent, launchers, installing the helper, graph events or the browser index's answers.
+ */
+const HELPER_SCOPE_ROUTES: ReadonlySet<string> = new Set([
+  ...Object.keys(CHAT_ROUTES),
+  // The shared tabs; its preferences part refuses the helper (see panel-state-routes.ts).
+  ...Object.keys(PANEL_STATE_ROUTES),
+  'POST approvals/:id',
+  'POST approvals/:id/undo',
+  // The app has no note index: the Bridge asks the plugin in Logseq for a message's close matches.
+  'POST note-search',
+  'GET page-context',
+  // Names and descriptions for the app's own menus; the Bridge reads a picked skill or project itself.
+  'GET skills',
+  'GET projects',
+  // The panel's Inbox: @ai requests from notes, decided by the user like approvals.
+  'GET inbox',
+  'POST inbox/:id',
+  // A job may do no more than a message from this window, which carries its own permissions.
+  ...Object.keys(JOB_ROUTES),
+  ...Object.keys(TASK_JOB_ROUTES),
+  // Answers from chats that this window shows anyway.
+  ...Object.keys(PINNED_ROUTES),
+  'GET providers',
+  'GET codex-status',
+  'GET claude-status',
+  'GET settings',
+  'GET instructions',
+  'GET memory-suggestions',
+  'POST memory-suggestions/:id',
+  'GET helper/:id',
+  'POST helper/:id',
+]);
+
+function isAllowed(scope: ClientScope, route: string): boolean {
+  return scope === 'plugin' || (scope === 'helper' && HELPER_SCOPE_ROUTES.has(route));
+}
 
 export type AuthenticatedRequest = {
   request: IncomingMessage;
   response: ServerResponse;
   url: URL;
-  scope: Scope;
+  scope: ClientScope;
   corsHeaders: Record<string, string>;
 };
 
@@ -47,9 +111,9 @@ export async function routeRequest(
 
   const handler = PANEL_ROUTES.get(route);
   if (!handler) throw notFound();
-  if (scope !== 'plugin') throw new HttpError(HTTP_STATUS.forbidden, 'token scope does not allow this');
+  if (!isAllowed(scope, route)) throw new HttpError(HTTP_STATUS.forbidden, 'token scope does not allow this');
 
-  await handler({ request, response, url, resourceId, corsHeaders, dependencies, reply });
+  await handler({ request, response, url, resourceId, corsHeaders, dependencies, scope, reply });
 }
 
 /** "POST chats/:id/messages" for POST /v1/chats/<id>/messages, with the id apart. */

@@ -1,12 +1,14 @@
 import { homedir } from 'node:os';
 import { buildGraph } from '../application/bridge-runtime/index.ts';
 import { runAgentCommandFor } from '../automation/agent-control.ts';
+import { startSession } from '../automation/session.ts';
 import { BRIDGE_SCRIPT } from '../automation/bridge-process.ts';
 import type { DataPaths } from '../configuration/bridge-configuration/index.ts';
 import { runDoctor } from '../diagnostics/bridge-doctor/index.ts';
 import { checkClaude } from '../diagnostics/verify-claude.ts';
 import { checkCodex } from '../diagnostics/verify-codex.ts';
 import {
+  CLAUDE_CODE_CLIENT,
   connectClient,
   disconnectClient,
   isMcpClient,
@@ -14,6 +16,7 @@ import {
   readClientTokens,
 } from '../mcp/client-connections/index.ts';
 import { runStdio } from '../mcp/stdio-adapter/index.ts';
+import { ProjectConnections } from '../projects/project-connections.ts';
 import { API_PRESETS } from '../providers/api-provider/index.ts';
 import { CLAUDE_MODELS } from '../providers/claude-cli-provider/index.ts';
 import { isEffort } from '../providers/provider-utils.ts';
@@ -22,6 +25,7 @@ import { addKeyCommand, keychain } from '../security/keychain-secrets/index.ts';
 import { loadOrCreateTokens, rotateTokens } from '../security/token-authentication/index.ts';
 import { print, readFlagValue, setExitCode } from './command-arguments.ts';
 import type { Command, CommandContext } from './command-arguments.ts';
+import { runHelperCommand } from './helper-command.ts';
 import { runStartCommand } from './start-command.ts';
 import { runToolCommand } from './tool-command.ts';
 
@@ -95,36 +99,51 @@ function requireClient(command: string, name: string | undefined): McpClientName
   return name;
 }
 
-function backupNote(file: string): string {
-  return `(changed ${file}; the old version is next to it, ending in .logseq-ai.bak).`;
+function backupNote(files: readonly string[]): string {
+  return `(changed ${files.join(' and ')}; the old version is next to it, ending in .logseq-ai.bak).`;
 }
 
 async function runConnectCommand({ args, paths }: CommandContext): Promise<void> {
   const client = requireClient('connect', args[0]);
-  const file = await connectClient(client, {
+  const files = await connectClient(client, {
     tokensFile: paths.mcpClients,
     home: homedir(),
+    env: process.env,
     node: runtimeProgram(),
     script: BRIDGE_SCRIPT,
     runtimeEnvironment: runtimeEnvironment(),
   });
-  print(`Connected ${client} ${backupNote(file)}`);
+  print(`Connected ${client} ${backupNote(files)}`);
   print('Quit and reopen the app. No bridge restart is needed.');
 }
 
 async function runDisconnectCommand({ args, paths }: CommandContext): Promise<void> {
   const client = requireClient('disconnect', args[0]);
-  const file = await disconnectClient(client, { tokensFile: paths.mcpClients, home: homedir() });
-  print(`Disconnected ${client} ${backupNote(file)}`);
+  const place = { home: homedir(), env: process.env };
+  const files = await disconnectClient(client, { ...place, tokensFile: paths.mcpClients });
+  print(`Disconnected ${client} ${backupNote(files)}`);
   print('Its token stopped working right away.');
 }
 
-/** Started by Claude Desktop or Codex. stdout carries MCP messages only. */
-async function runMcpCommand({ args, config, paths }: CommandContext): Promise<void> {
-  const client = requireClient('mcp', args[0]);
+/** Read again for every message, so a new or removed connection counts at once. */
+function clientToken({ args, paths }: CommandContext): () => Promise<string | undefined> {
+  if (args[0] !== CLAUDE_CODE_CLIENT) {
+    const client = requireClient('mcp', args[0]);
+    return async () => (await readClientTokens(paths.mcpClients))[client];
+  }
+
+  const project = readFlagValue(args, '--project');
+  if (project === undefined) throw new Error(`mcp ${CLAUDE_CODE_CLIENT}: copy the command from the project's menu`);
+
+  const connections = new ProjectConnections(paths.projectConnections);
+  return () => connections.token(project);
+}
+
+/** Started by a connected app. stdout carries MCP messages only. */
+async function runMcpCommand(context: CommandContext): Promise<void> {
   await runStdio({
-    port: config.port,
-    token: async () => (await readClientTokens(paths.mcpClients))[client],
+    port: context.config.port,
+    token: clientToken(context),
     input: process.stdin,
     output: process.stdout,
   });
@@ -147,10 +166,12 @@ export const COMMANDS: ReadonlyMap<string, Command> = new Map([
   ['check-claude', runCheckClaudeCommand],
   ['check-codex', runCheckCodexCommand],
   ['agent', runAgentCommand],
+  ['helper', runHelperCommand],
   ['connect', runConnectCommand],
   ['disconnect', runDisconnectCommand],
   ['mcp', runMcpCommand],
   ['tools', runToolsCommand],
   ['tool', runToolCommand],
   ['start', runStartCommand],
+  ['session', ({ config, paths }) => startSession(paths.logs, config.port)],
 ]);

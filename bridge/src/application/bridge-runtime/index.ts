@@ -1,23 +1,34 @@
 import { ChatSchedules } from '../../providers/claude-cli-provider/chat-schedules.ts';
+import { HELPER_ORIGIN } from '../../../../core/src/contracts/helper-app.ts';
 import { claudePrograms, claudeStatus } from '../../providers/claude-cli-provider/claude-source.ts';
 import { codexLogin } from '../../providers/codex-cli-provider/codex-process.ts';
 import { randomUUID } from 'node:crypto';
+import { ProjectImporter } from '../../projects/project-importer.ts';
+import { findingsOf } from '../../investigations/investigation-records.ts';
+import { InvestigationRunner, RUNNER_ERROR } from '../../investigations/investigation-runner.ts';
+import { NoteForgetter } from '../../memory/forget-note.ts';
 import { BRIDGE_EVENT } from '../../../../core/src/contracts/bridge-events.ts';
 import { MS_PER_MINUTE } from '../../../../core/src/shared/units.ts';
 import { INBOX_CHAT_ID, Worker } from '../../automation/graph-request-worker/index.ts';
 import type { ChatMeta } from '../../chats/chat-store/index.ts';
 import { saveChat } from '../../chats/save-chat.ts';
+import { reviewMemory } from '../../memory/review-memory.ts';
 import { TurnRunner } from '../../chats/turn-runner/index.ts';
 import { createBridgeServer, listen } from '../../http/bridge-http-server/index.ts';
 import { APPS_CHAT_ID } from '../../mcp/client-connections/index.ts';
 import { log } from '../../observability/bridge-logger/index.ts';
+import type { PinnedAnswers } from '../../pinned-answers/index.ts';
 import type { ApiProvider } from '../../providers/api-provider/index.ts';
 import type { CodexStatus } from '../../providers/codex-locator/index.ts';
+import type { Provider } from '../../providers/provider-types.ts';
 import { removeStaleRunArtifacts } from '../../runtime/turn-artifacts.ts';
 import { keychain } from '../../security/keychain-secrets/index.ts';
 import type { ToolContext } from '../../tools/tool-contracts/index.ts';
 import { createApiKeys } from './api-key-store.ts';
 import { AttachedContext } from './attached-context.ts';
+import { BackgroundWork } from './background-work.ts';
+import { createJobs, isGraphWritable } from './runtime-jobs.ts';
+import type { RuntimeJobs } from './runtime-jobs.ts';
 import {
   createApiProviders,
   createCodexFinder,
@@ -39,8 +50,13 @@ type ModelProviders = {
   turnRunner: TurnRunner;
   apiProviders: ApiProvider[];
   schedules: ChatSchedules;
+  investigator: InvestigationRunner | undefined;
   findCodex: () => Promise<CodexStatus>;
 };
+
+type ServerParts = ModelProviders & { jobs: RuntimeJobs; background: BackgroundWork };
+/** Where words of a forgotten note can be too. */
+type ForgetWork = { turnRunner: TurnRunner; pins: PinnedAnswers };
 
 /** The composition root: storage, then the graph, then the tools over it, then models, then HTTP. */
 export async function createRuntime(options: RuntimeOptions): Promise<Runtime> {
@@ -52,28 +68,75 @@ export async function createRuntime(options: RuntimeOptions): Promise<Runtime> {
   const graphServices = await connectGraph(options, storage, links);
   const tools = createToolServices(options, { ...storage, ...graphServices }, links);
   const services: RuntimeServices = { ...storage, ...graphServices, ...tools };
-  await services.store.ensure(APPS_CHAT_ID, 'Connected apps');
-  await services.store.ensure(INBOX_CHAT_ID, 'Inbox');
+  await ensureOwnChats(services);
 
   const models = createModels(options, services, links);
-  const { turnRunner } = models;
-  links.turnRunner = turnRunner;
+  const { turnRunner, investigator } = models;
+  const background = new BackgroundWork(options, services, () => turnRunner.providers());
+  links.complete({ approvals: tools.approvals, investigator, turnRunner, pins: background.pins });
   endTurnsWhenGraphMoves(services, turnRunner);
-  const server = createServer(options, services, models);
-  server.once('close', () => models.schedules.clear());
+  const jobs = createJobs(options, services, turnRunner);
+  const server = createServer(options, services, { ...models, jobs, background });
+  server.once('close', () => {
+    jobs.stop();
+    services.chatMemory?.stop();
+    models.schedules.clear();
+    void investigator?.stop();
+    void background.stop();
+    options.helperSupervisor?.dispose();
+  });
   return {
     server,
+    chatMemory: services.chatMemory,
+    busy: () =>
+      !!services.chatMemory?.busy ||
+      turnRunner.running().length > 0 ||
+      models.schedules.size > 0 ||
+      investigator?.isBusy === true ||
+      background.isBusy ||
+      services.mcp.sessions.size > 0,
     turns: turnRunner,
     store: services.store,
     mcp: services.mcp,
     approvals: services.approvals,
     listen: async (requestedPort: number) => {
       links.port = await listen(server, requestedPort);
+      services.chatMemory?.start();
+      jobs.start();
+      background.start();
       // Queued requests are durable. Only resume them once the bridge can receive tool calls.
       void turnRunner.resumeQueues().catch(() => log.error('could not resume queued turns'));
       return links.port;
     },
   };
+}
+
+/** The chats that belong to no tab. */
+async function ensureOwnChats({ store }: RuntimeServices): Promise<void> {
+  await store.ensure(APPS_CHAT_ID, 'Connected apps');
+  await store.ensure(INBOX_CHAT_ID, 'Inbox');
+}
+
+/** Prompts Claude scheduled in a chat run there as an ordinary message, without web search. */
+function createSchedules({ store }: RuntimeServices, links: RuntimeLinks): ChatSchedules {
+  return new ChatSchedules(async ({ chatId, sessionId, prompt, model, effort }) => {
+    if (links.turnRunner.running().includes(chatId)) return 'busy';
+
+    const chat = await store.get(chatId);
+    if (chat?.claudeSessionId !== sessionId) return false;
+
+    await links.turnRunner.start(chatId, {
+      text: prompt,
+      model,
+      effort,
+      providerId: 'claude',
+      web: false,
+      contextUuids: [],
+      options: chat.options?.instructions ? { instructions: chat.options.instructions } : {},
+      ...(chat.project ? { project: chat.project } : {}),
+    });
+    return true;
+  });
 }
 
 function createModels(options: RuntimeOptions, services: RuntimeServices, links: RuntimeLinks): ModelProviders {
@@ -90,23 +153,7 @@ function createModels(options: RuntimeOptions, services: RuntimeServices, links:
     audit,
   });
   const findCodex = createCodexFinder(config, settings);
-  const schedules = new ChatSchedules(async (chatId, sessionId, text, model, effort) => {
-    if (links.turnRunner.running().includes(chatId)) return 'busy';
-
-    const chat = await store.get(chatId);
-    if (chat?.claudeSessionId !== sessionId) return false;
-
-    await links.turnRunner.start(chatId, {
-      text,
-      model,
-      effort,
-      providerId: 'claude',
-      web: false,
-      contextUuids: [],
-      options: chat.options?.instructions ? { instructions: chat.options.instructions } : {},
-    });
-    return true;
-  });
+  const schedules = createSchedules(services, links);
   graph.guard.onMove(() => schedules.clear());
   const dependencies: ProviderDependencies = {
     approvals: services.approvals,
@@ -120,22 +167,50 @@ function createModels(options: RuntimeOptions, services: RuntimeServices, links:
     runner,
     bridgeUrl: () => `http://127.0.0.1:${links.port}`,
     findCodex,
-    systemPrompt: createSystemPrompt({ instructions, settings, audit, review, memory: graph.memory }),
+    systemPrompt: createSystemPrompt({
+      chatMemory: services.chatMemory,
+      instructions,
+      settings,
+      audit,
+      review,
+      memory: graph.memory,
+      goals: services.goals,
+    }),
     renderContext: (items, turn) => attachedContext.render(items, turn),
-    contextLost: (chatId, providerId) => attachedContext.forget(chatId, providerId),
+    contextLost: (...session) => [attachedContext, services.projects].forEach((sent) => sent.forget(...session)),
   };
   const apiProviders = createApiProviders(dependencies);
   const providers = [...createLocalProviders(dependencies), ...apiProviders, createEchoProvider()];
-  return { schedules, turnRunner: createTurnRunner(options, services, providers), apiProviders, findCodex };
+  return {
+    ...{ schedules, apiProviders, findCodex, investigator: createInvestigator(services, providers) },
+    turnRunner: createTurnRunner(options, services, { providers, links }),
+  };
+}
+
+function createInvestigator(
+  { graph, settings, review, audit }: RuntimeServices,
+  providers: readonly Provider[],
+): InvestigationRunner | undefined {
+  const { investigations, memoryDependencies: writes } = graph.actions ?? {};
+  if (!investigations || !writes) return undefined;
+
+  const investigator = new InvestigationRunner({
+    ...{ investigations, writes, review, audit, providers: () => providers, limits: () => settings.workLimits() },
+  });
+  graph.guard.onMove(() => void investigator.stop(RUNNER_ERROR.stopped));
+  return investigator;
 }
 
 function createTurnRunner(
   options: RuntimeOptions,
   services: RuntimeServices,
-  providers: ConstructorParameters<typeof TurnRunner>[0]['providers'],
+  { providers, links }: { providers: Provider[]; links: RuntimeLinks },
 ): TurnRunner {
-  const { store, settings, audit, traces, notes, review, approvals } = services;
+  const { store, settings, audit, traces, notes, skills, projects, review, approvals } = services;
   return new TurnRunner({
+    currentGraph: () => services.graph.guard.graph,
+    chatMemory: services.chatMemory,
+    reviewMemory: (turn, messages) => reviewMemory(services, turn, messages),
     approvals,
     store,
     providers,
@@ -146,9 +221,12 @@ function createTurnRunner(
     limits: () => settings.workLimits(),
     apiTimeoutMs: async () => (await settings.apiTimeoutMinutes()) * MS_PER_MINUTE,
     notes,
+    skills,
+    projects,
     review,
     // A cancelled or finished turn can't apply anything any more.
     onSettled: (chatId) => approvals.rejectAll(chatId, 'cancelled'),
+    onDeleted: async (chatId) => links.pins?.forgetChat(chatId),
   });
 }
 
@@ -168,10 +246,6 @@ function endTurnsWhenGraphMoves(services: RuntimeServices, turnRunner: TurnRunne
     turnRunner.cancelAll();
     approvals.rejectAll(APPS_CHAT_ID, 'cancelled');
   });
-}
-
-function isGraphWritable({ config }: RuntimeOptions, { graph }: RuntimeServices): boolean {
-  return graph.guard.graph !== null && config.writeGraphs.includes(graph.guard.graph);
 }
 
 function createWorker(options: RuntimeOptions, services: RuntimeServices, turnRunner: TurnRunner): Worker | undefined {
@@ -233,19 +307,60 @@ function createSaveChat(
 function systemControls({
   agentControl,
   microphoneLauncher,
+  helperApp,
+  helperSupervisor,
   pairing,
-}: RuntimeOptions): Pick<RuntimeOptions, 'agentControl' | 'microphoneLauncher' | 'pairing'> {
+}: RuntimeOptions): Pick<
+  RuntimeOptions,
+  'agentControl' | 'microphoneLauncher' | 'helperApp' | 'helperSupervisor' | 'pairing'
+> {
   return {
     ...(agentControl ? { agentControl } : {}),
     ...(microphoneLauncher ? { microphoneLauncher } : {}),
+    ...(helperApp ? { helperApp } : {}),
+    ...(helperSupervisor ? { helperSupervisor } : {}),
     ...(pairing ? { pairing } : {}),
   };
+}
+
+/** For the menus of the Logseq AI app. The panel in Logseq reads its own lists. */
+function userLists(
+  { skills, projects, projectConnections, mcpServers, ...services }: RuntimeServices,
+  work: ForgetWork,
+) {
+  return {
+    ...{ skills, projects, projectConnections, mcpServers },
+    forgetter: createForgetter(services, work),
+    importer: createImporter(services),
+  };
+}
+
+function createImporter({ graph }: Pick<RuntimeServices, 'graph'>): ProjectImporter | undefined {
+  const dependencies = graph.actions?.memoryDependencies;
+  return dependencies?.imports && new ProjectImporter(dependencies, dependencies.imports);
+}
+
+function createForgetter(
+  { chatMemory, store, graph }: Pick<RuntimeServices, 'chatMemory' | 'store' | 'graph'>,
+  { turnRunner, pins }: ForgetWork,
+): NoteForgetter | undefined {
+  if (!chatMemory) return undefined;
+
+  const { memoryDependencies: writes } = graph.actions ?? {};
+  return new NoteForgetter({
+    ...(writes?.investigations ? { findings: findingsOf(writes, writes.investigations) } : {}),
+    archive: () => chatMemory.archive(),
+    store,
+    deleteChat: (id) => turnRunner.deleteChat(id),
+    dropPinned: (uuids) => pins.forgetNotes(uuids),
+    onChange: () => chatMemory.notify(),
+  });
 }
 
 function createServer(
   options: RuntimeOptions,
   services: RuntimeServices,
-  { turnRunner, apiProviders, findCodex }: ModelProviders,
+  { turnRunner, apiProviders, findCodex, investigator, jobs, background }: ServerParts,
 ): ReturnType<typeof createBridgeServer> {
   const { config, paths, tokens } = options;
   const { store, mcp, approvals, instructions, settings, consult, noteSearch, privacy, graph, audit } = services;
@@ -255,8 +370,11 @@ function createServer(
     apiProviders.find((provider) => provider.id === providerId)?.forgetKeyCache();
 
   return createBridgeServer({
+    chatMemory: services.chatMemory,
+    ...(options.beginRequest ? { beginRequest: options.beginRequest } : {}),
     port: config.port,
-    allowedOrigins: config.allowedOrigins,
+    // The helper app's window, besides Logseq: only a Bridge that manages the helper lets it in.
+    allowedOrigins: options.helperApp ? [...config.allowedOrigins, HELPER_ORIGIN] : config.allowedOrigins,
     tokens,
     store,
     turns: turnRunner,
@@ -269,11 +387,12 @@ function createServer(
       claudeStatus(await claudePrograms(config.claudeBin), await settings.claudeSource(), paths.claudeCwd),
     codex: { status: findCodex, login: (path) => codexLogin(path, paths.codexCwd) },
     apiKeys: createApiKeys(options.secrets ?? keychain, forgetCachedKey),
+    ...userLists(services, { turnRunner, pins: background.pins }),
+    ...{ investigator, noteSearch, privacy, pins: background.pins, summaries: background.summaries },
     ...(worker ? { worker } : {}),
-    noteSearch,
+    ...{ jobs: jobs.scheduled, taskJobs: jobs.tagged, panelState: services.panelState },
     ...(saveChatAction ? { saveChat: saveChatAction } : {}),
     ...(graph.actions ? { undoChange: graph.actions.undoChange } : {}),
-    privacy,
     followGraph: (expectedGraph) =>
       expectedGraph === undefined ? graph.guard.refresh() : graph.guard.selectOpenGraph(expectedGraph),
     graphName: () => graph.guard.graph,

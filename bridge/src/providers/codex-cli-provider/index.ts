@@ -1,3 +1,6 @@
+import { randomUUID as memoryTurnId } from 'node:crypto';
+import { completeCodex } from './complete.ts';
+import type { ConsultRequest } from '../provider-types.ts';
 import { compose } from '../prompt-view.ts';
 import { pdfTools, pdfIndex } from '../../pdf/pdf-tools.ts';
 import { DELEGATION_RULES } from '../subagents.ts';
@@ -22,6 +25,7 @@ import { CodexSessions, removeUnusedCodexSessions, usageSince } from './codex-se
 import { removeTurnFiles, writeTurnFiles } from './turn-files.ts';
 import type { CodexCliOptions, CodexEvent, CodexArgsOptions } from './types.ts';
 import type { CodexTurnFiles } from './turn-files.ts';
+import { DEFAULT_COMPACT_SIZE } from '../../../../core/src/contracts/chat-records.ts';
 import { toMilliseconds } from '../../../../core/src/shared/units.ts';
 
 export { modelsFromCatalog } from './codex-catalog.ts';
@@ -34,15 +38,15 @@ const AVAILABILITY_TTL_MS = 30_000;
 const CATALOG_RETRY_MS = 10_000;
 const CATALOG_TTL_MS = toMilliseconds({ minutes: 5 });
 /** Codex ends at once with this when a session to resume can't be loaded, before sending anything. */
-const RESUME_FAILED_ERROR = /thread\/resume failed/i;
+const MISSING_SESSION = /thread\/resume failed:.*(?:no rollout found|thread not found)/i;
 
 /** Added to the system prompt. It never changes, so Codex isn't sent a new copy of the prompt because of it. */
-function codexToolRules(worker: boolean, subagents: boolean): string {
-  const imageRule = worker
+function codexToolRules(isLimited: boolean, subagents: boolean): string {
+  const imageRule = isLimited
     ? ''
     : ' native image generation when explicitly requested by the user (return the saved image path),';
   const delegation = !subagents ? '' : ' list_agent_models and native subagent tools for delegated tasks,';
-  const chat = worker
+  const chat = isLimited
     ? ''
     : ' You may use new_context when needed, clock.sleep for brief requested waits, request_user_input, request_user_input_async and send_message_to_user_async when available. Always include questions and important updates in the chat text. If input is unavailable, finish with the question and wait for the next user turn.';
   return `Use only the Logseq MCP tools configured for this turn, available native helpers (${CODEX_HELPERS.join(', ')}), tool_search for available tools,${imageRule}${delegation} and Codex's native web-search tool when the message says web search is on. Do not attempt to use shell, browser, computer or any other built-in tools.${chat}${!subagents ? '' : ` ${DELEGATION_RULES}`}`;
@@ -91,9 +95,9 @@ export class CodexCliProvider implements Provider {
     this.#sessions = new CodexSessions(dependencies.store);
   }
 
-  /** A resumed session only hears what came after its last reply, so what you shared needs a new one. */
-  async onShared(chatId: string): Promise<void> {
-    await this.#sessions.drop(chatId);
+  /** A resumed session only hears what came after its last reply. */
+  async renewSession(chatId: string): Promise<void> {
+    await this.#sessions.drop({ chatId });
   }
 
   /** See removeUnusedCodexSessions. */
@@ -116,6 +120,16 @@ export class CodexCliProvider implements Provider {
       return [];
     }
 
+    if (!(await this.#available(binaryPath))) return [];
+
+    const { models, error } = await this.#loadCatalog(binaryPath);
+    const automatic = defaultModelFor(models);
+    if (error) automatic.label += models.length ? ' (cached list)' : ' (model list unavailable)';
+
+    return [automatic, ...models];
+  }
+
+  async #available(binaryPath: string) {
     const stamp = await stat(binaryPath).then(
       (file) => file.mtimeMs,
       () => undefined,
@@ -138,13 +152,7 @@ export class CodexCliProvider implements Provider {
       if (previous?.version !== this.#availability.version || previous?.stamp !== stamp) this.#catalog = null;
     }
 
-    if (!this.#availability.version) return [];
-
-    const { models, error } = await this.#loadCatalog(binaryPath);
-    const automatic = defaultModelFor(models);
-    if (error) automatic.label += models.length ? ' (cached list)' : ' (model list unavailable)';
-
-    return [automatic, ...models];
+    return !!this.#availability.version;
   }
 
   async #loadCatalog(binaryPath: string) {
@@ -172,22 +180,38 @@ export class CodexCliProvider implements Provider {
     return cached;
   }
 
+  async complete(request: ConsultRequest): Promise<string> {
+    const bin = await this.#resolveBinary();
+    if (!bin) throw new Error(CODEX_MISSING);
+
+    const { runDir, cwd } = this.#dependencies;
+    const files = await writeTurnFiles(
+      { runDir, turnId: memoryTurnId() },
+      { systemPrompt: request.systemPrompt ?? '', images: [] },
+    );
+
+    try {
+      return await completeCodex(bin, cwd, { ...request, systemPromptFile: files.systemPromptFile });
+    } finally {
+      await removeTurnFiles(files);
+    }
+  }
   async runTurn(turnRequest: TurnRequest): Promise<TurnResult> {
-    const { chatId, model } = turnRequest;
+    const { chatId, separateSession } = turnRequest;
     const binaryPath = await this.#resolveBinary();
     if (binaryPath === null) return { stopReason: 'error', error: CODEX_MISSING };
 
-    const session = await this.#sessions.current(chatId, model);
+    const session = await this.#sessions.current(turnRequest);
     let outcome = await this.#attemptTurn(turnRequest, binaryPath, session);
 
     if (outcome.isResumeFailure) {
       // The saved session is gone, for example deleted in Codex. Nothing was sent yet.
-      await this.#sessions.drop(chatId);
+      await this.#sessions.drop(turnRequest);
       outcome = await this.#attemptTurn(turnRequest, binaryPath, null);
     }
 
     // A turn that broke off may have ended before Codex saved the pages it was sent.
-    if (outcome.result.stopReason !== 'end') this.#dependencies.contextLost?.(chatId);
+    if (outcome.result.stopReason !== 'end' && !separateSession) this.#dependencies.contextLost?.(chatId);
 
     return outcome.result;
   }
@@ -199,16 +223,8 @@ export class CodexCliProvider implements Provider {
   ): Promise<CodexOutcome> {
     const { runDir, sessions } = this.#dependencies;
     const { chatId, turnId, mode, options, messages } = turnRequest;
-    const {
-      system: systemPrompt,
-      prompt,
-      passages,
-      view,
-      documents,
-      available,
-      subagents,
-      unseenIndex,
-    } = await this.#prepare(turnRequest, session);
+    const prepared = await this.#prepare(turnRequest, session);
+    const { system: systemPrompt, prompt, passages, view, documents, available, subagents, unseenIndex } = prepared;
     let files: CodexTurnFiles;
 
     try {
@@ -228,6 +244,7 @@ export class CodexCliProvider implements Provider {
       chatId,
       turnId,
       locality: this.locality,
+      providerId: this.id,
       mode,
       auto: options?.auto,
     });
@@ -248,21 +265,21 @@ export class CodexCliProvider implements Provider {
   }
 
   async preview(request: TurnRequest) {
-    return (await this.#prepare(request, await this.#sessions.current(request.chatId, request.model))).view;
+    return (await this.#prepare(request, await this.#sessions.current(request))).view;
   }
 
   async #prepare(turnRequest: TurnRequest, session: CodexSession | null) {
     const { mode, messages } = turnRequest;
     // A resumed session already holds the earlier messages and their images.
-    const unseenIndex = session ? firstUnseenIndex(messages, this.id) : 0;
+    const unseenIndex = session ? firstUnseenIndex(messages, this.id, session.turnId) : 0;
     const turnInfo = {
       ...turnInfoFor(this, turnRequest),
-      ...cliBudget(turnRequest, this.id, session !== null),
+      ...cliBudget(turnRequest, unseenIndex),
       keepsContext: session !== null,
     };
-    const documents = mode === 'worker' ? [] : pdfTools(messages, turnRequest.signal);
-    const subagents = mode !== 'worker' && (await this.#dependencies.canDelegate());
-    const rules = codexToolRules(mode === 'worker', subagents);
+    const documents = mode ? [] : pdfTools(messages, turnRequest.signal);
+    const subagents = !mode && (await this.#dependencies.canDelegate());
+    const rules = codexToolRules(mode !== undefined, subagents);
     const available = [...this.#dependencies.toolNames(mode, subagents), ...documents.map((tool) => tool.name)];
     const direct = [
       'In code mode, call Logseq tools directly as tools.mcp__lsq__<name>(args).',
@@ -302,23 +319,20 @@ export class CodexCliProvider implements Provider {
     }
   }
 
-  async #readTurn(request: TurnRequest, run: CodexRun, process: CliTurnProcess): Promise<CodexOutcome> {
-    const { chatId, model, signal, emit } = request;
+  async #readEvents(request: TurnRequest, run: CodexRun, process: CliTurnProcess) {
+    const { model, emit } = request;
     const reporter = new ModelCallReporter(emit);
     const startedAt = Date.now();
     reporter.start({ provider: this.id, model });
-    let sessionRecord = Promise.resolve();
+    const tracking = this.#sessions.track(request, run.session, (reason) => process.stop(reason));
     const reader = new CodexEventReader({
       version: this.#availability?.path === run.binaryPath ? this.#availability.version : 'unknown',
       request,
       reporter,
       subagents: run.mcpSession.subagents === true,
       allowedToolNames: run.allowedTools,
-      sessionStarted: (sessionId) => {
-        sessionRecord = this.#sessions
-          .remember(chatId, sessionId)
-          .catch(() => process.stop('could not save the Codex session of this chat'));
-      },
+      sessionStarted: tracking.sessionStarted,
+      turnStarted: tracking.turnStarted,
       fail: (reason) => process.fail(reason),
       stop: (reason) => {
         if (process.failure !== null) return;
@@ -336,11 +350,16 @@ export class CodexCliProvider implements Provider {
       (event) => reader.receive(event as CodexEvent),
       () => reader.invalidJson(),
     );
-    await sessionRecord;
+    await tracking.saved();
+    return { reader, reporter, startedAt, exitCode };
+  }
+
+  async #readTurn(request: TurnRequest, run: CodexRun, process: CliTurnProcess): Promise<CodexOutcome> {
+    const { reader, reporter, startedAt, exitCode } = await this.#readEvents(request, run, process);
     const turnUsage = usageSince(reader.usage, run.session?.usage);
     const usage = turnUsage ? { usage: turnUsage } : {};
 
-    if (signal.aborted) {
+    if (request.signal.aborted) {
       reporter.end({ ok: false, ...usage, error: 'cancelled' });
       return { result: { stopReason: 'cancelled', ...usage } };
     }
@@ -354,7 +373,9 @@ export class CodexCliProvider implements Provider {
       reporter.end({ ok: false, ...usage, error: 'incomplete_stream' });
       const error = `codex exited (${String(exitCode)}) without completing${process.errorTail}`;
       const isResumeFailure =
-        run.session !== null && reader.sessionId === undefined && RESUME_FAILED_ERROR.test(process.errorTail);
+        run.session !== null &&
+        reader.sessionId === undefined &&
+        (process instanceof AppServerTurn ? process.resumeFailed : MISSING_SESSION.test(process.errorTail));
       return { result: { stopReason: 'error', error, ...usage }, isResumeFailure };
     }
 
@@ -364,7 +385,7 @@ export class CodexCliProvider implements Provider {
   }
 
   #createProcess(
-    { model, effort, web, mode, signal }: TurnRequest,
+    { model, effort, web, mode, signal, options: chatOptions }: TurnRequest,
     run: CodexRun,
     home: string | null,
   ): CliTurnProcess {
@@ -374,12 +395,14 @@ export class CodexCliProvider implements Provider {
       allowedTools: run.allowedTools,
       model,
       effort,
+      compact: chatOptions?.compact ?? DEFAULT_COMPACT_SIZE,
       web,
       subagents: run.mcpSession.subagents === true,
-      imageGeneration: mode !== 'worker',
+      imageGeneration: !mode,
       systemPromptFile: run.files.systemPromptFile,
       imagePaths: run.files.imagePaths,
       resumeSessionId: run.session?.id,
+      resetModel: !!run.session && run.session.model !== 'default' && model === 'default',
     };
     const environment = createCodexProcessEnvironment(run.mcpSession.token);
     const options = {
@@ -402,11 +425,14 @@ export class CodexCliProvider implements Provider {
   }
 
   /** The next message continues in this session. */
-  async #keepSession({ chatId, model }: TurnRequest, reader: CodexEventReader, startedAt: number): Promise<void> {
+  async #keepSession(turnRequest: TurnRequest, reader: CodexEventReader, startedAt: number): Promise<void> {
+    const { chatId, model, turnId, separateSession } = turnRequest;
     const { sessionId, usage } = reader;
     if (sessionId === undefined) return;
 
-    await this.#sessions.keep(chatId, { id: sessionId, model, ...(usage ? { usage } : {}) });
+    await this.#sessions.keep(turnRequest, { id: sessionId, model, turnId, ...(usage ? { usage } : {}) });
+
+    if (separateSession) return;
 
     if (reader.contextChanged || (await wasCompactedSince(sessionId, startedAt))) {
       this.#dependencies.contextLost?.(chatId);

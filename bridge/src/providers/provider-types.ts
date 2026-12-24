@@ -1,4 +1,6 @@
+import type { ToolTurnMode } from '../../../core/src/contracts/tool.ts';
 import type { NotePassages } from './note-passages.ts';
+import type { SeparateSession } from './separate-session.ts';
 import type { PromptView } from '../../../core/src/contracts/prompt-view.ts';
 import type { WarningCode } from '../../../core/src/contracts/warning-codes.ts';
 import type { AskLimit } from '../chats/limit-question.ts';
@@ -9,8 +11,8 @@ import type { Effort, ModelInfo, ProviderEvent } from '../../../core/src/contrac
 
 export type { Effort, ModelInfo, PlanUsage, ProviderEvent } from '../../../core/src/contracts/provider.ts';
 
-/** A read-only @ai note answer, rather than an interactive chat turn. */
-export type TurnMode = 'worker';
+/** An @ai note answer or a Kraken run, rather than an interactive chat turn. */
+export type TurnMode = ToolTurnMode;
 
 export type TurnRequest = {
   preview?: boolean;
@@ -30,6 +32,16 @@ export type TurnRequest = {
   options?: ChatOptions;
   /** Privacy-verified RAG context kept only in memory for this provider invocation. */
   retrievalContext?: string;
+  /** Text of the skills the user picked for this message, checked like the retrieved notes. */
+  skills?: string;
+  /** The project of the chat, checked the same way. What it sends depends on what the session still has. */
+  project?: { length: number; deliver: (turn: TurnInfo) => string };
+  /** What a Kraken agent found for this message. Kept only in memory, like the retrieved notes. */
+  krakenReport?: string;
+  /** What a stronger model planned for this message. Kept only in memory. */
+  plan?: string;
+  /** Run in this session instead of the chat's own, which stays as it is. */
+  separateSession?: SeparateSession;
   signal: AbortSignal;
   emit: (event: ProviderEvent) => void;
 };
@@ -66,6 +78,7 @@ export type TurnResult = {
 };
 
 export type ConsultRequest = {
+  systemPrompt?: string;
   limits?: WorkLimits;
   notice?: (message: string) => void;
   model: string;
@@ -92,9 +105,13 @@ export interface Provider {
   preview?(request: TurnRequest): Promise<PromptView>;
   steer?(chatId: string, turnId: string, text: string): Promise<boolean>;
   runTurn(turnRequest: TurnRequest): Promise<TurnResult>;
-  /** You agreed to share a chat's earlier text with this provider. */
-  onShared?(chatId: string): Promise<void>;
+  /**
+   * The chat's next turn starts a new session with the conversation as this provider may see it now. The
+   * old session lacks what you shared since, or still follows a project that the chat has left.
+   */
+  renewSession?(chatId: string): Promise<void>;
   /** One question and one answer: no chat, no notes, no tools. */
+  complete?(request: ConsultRequest): Promise<string>;
   consult?(consultRequest: ConsultRequest): Promise<string>;
   /** Removes what this provider keeps on disk, apart from what it still needs. */
   forget?(retainedChatMetadata: ChatMeta[]): Promise<void>;

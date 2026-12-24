@@ -136,7 +136,7 @@ function parseBoolean(key: string, value: unknown): boolean {
 
 function parseOllamaUrl(value: unknown): string {
   if (typeof value !== 'string' || !LOCAL_OLLAMA_URL.test(value)) {
-    throw configError('"ollamaUrl" must look like http://127.0.0.1:11434 (this Mac only)');
+    throw configError('"ollamaUrl" must look like http://127.0.0.1:11434 (this computer only)');
   }
 
   return value;

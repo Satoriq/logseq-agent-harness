@@ -1,38 +1,63 @@
 import type { PromptReceipts } from '../../../../core/src/prompts/prompt-receipts.ts';
+import type { PromptView } from '../../../../core/src/contracts/prompt-view.ts';
 import type { ToolApprovalPort } from '../../../../core/src/tools/tool-runner.ts';
 import { limitQuestion } from '../limit-question.ts';
 import { graphReadScope } from '../../tools/logseq-cli/retry.ts';
 import { BRIDGE_EVENT, providerEventBody } from '../../../../core/src/contracts/bridge-events.ts';
 import type { AuditLog } from '../../observability/audit-log/index.ts';
 import { log } from '../../observability/bridge-logger/index.ts';
-import type { ProviderEvent } from '../../providers/provider-types.ts';
+import type { ProviderEvent, TurnRequest, TurnResult } from '../../providers/provider-types.ts';
+import type { ContentReview } from '../../approvals/content-review/index.ts';
+import type { PdfTexts } from '../../pdf/pdf-texts.ts';
 import { transcriptFor } from '../chat-store/index.ts';
+import { answerWithKraken } from '../kraken/index.ts';
+import { KRAKEN_STEP } from '../kraken/kraken-constants.ts';
+import { answerWithPlan } from '../planner/index.ts';
+import { PLANNER_STEP } from '../planner/planner-constants.ts';
 import type { ChatStore, StoredMessage } from '../chat-store/index.ts';
 import type { ApiWatchdogs } from './api-watchdogs.ts';
-import type { RunningTurn } from './types.ts';
+import { reviewMessages, reviewOptions } from './message-review.ts';
+import { MEMORY_REVIEW_COMMAND } from '../../../../core/src/contracts/chat-records.ts';
+import type { TurnContext } from './turn-context.ts';
+import type { RunningTurn, TurnRunnerOptions } from './types.ts';
 
 /** `at()` index of the message before the one this turn answers. */
 const PRECEDING_MESSAGE_INDEX = -2;
 
+/** Work that is no call of a Bridge tool, so nothing else records it. */
+const AUDITED_STEPS: ReadonlySet<string> = new Set([
+  'web_search',
+  'image_generation',
+  'subagent',
+  KRAKEN_STEP,
+  PLANNER_STEP,
+]);
+
 export type TurnExecutionDependencies = {
+  reviewMemory?: TurnRunnerOptions['reviewMemory'];
   prompts: PromptReceipts;
   approvals?: ToolApprovalPort;
   store: ChatStore;
   audit: AuditLog;
   watchdogs: ApiWatchdogs;
+  /** The banned-words check on attachments and @ai notes. */
+  review: ContentReview | undefined;
+  pdfTexts: PdfTexts;
 };
 
 export type TurnOutcome = {
   stopReason: string;
   usage?: Record<string, number> | undefined;
   fast: boolean;
+  /** The stored reply; absent when there was no text or it could not be saved. */
+  messageId?: string | undefined;
 };
 
 /** Calls the provider and stores its reply, even a partial one. Never rejects: failures become the outcome. */
 export async function executeTurn(
   dependencies: TurnExecutionDependencies,
   turn: RunningTurn,
-  retrievalContext: string | undefined,
+  context: TurnContext,
 ): Promise<TurnOutcome> {
   const replyParts: string[] = [];
 
@@ -43,45 +68,62 @@ export async function executeTurn(
     reportProviderEvent(dependencies, turn, event);
   };
 
-  const outcome = await callProvider(dependencies, turn, { emit, retrievalContext }).catch((error: unknown) =>
+  const outcome = await callProvider(dependencies, turn, { emit, context }).catch((error: unknown) =>
     failedOutcome(dependencies, turn, error),
   );
-  await storeReply(dependencies, turn, { text: replyParts.join(''), outcome });
-  return outcome;
+  const messageId = await storeReply(dependencies, turn, { text: replyParts.join(''), outcome });
+  return { ...outcome, messageId };
 }
+
+function isReview({ mode, turnId }: RunningTurn, messages: StoredMessage[]) {
+  const latest = messages.at(-1);
+  const first = latest?.parts[0];
+  return (
+    !mode &&
+    latest?.role === 'user' &&
+    latest.meta?.turnId === turnId &&
+    latest.parts.length === 1 &&
+    first?.type === 'text' &&
+    first.text === MEMORY_REVIEW_COMMAND
+  );
+}
+
+type ProviderCall = { emit: (event: ProviderEvent) => void; context: TurnContext };
 
 async function callProvider(
   dependencies: TurnExecutionDependencies,
   turn: RunningTurn,
-  call: { emit: (event: ProviderEvent) => void; retrievalContext: string | undefined },
+  call: ProviderCall,
 ): Promise<TurnOutcome> {
-  const { chatId, turnId, provider, mode, active, events } = turn;
+  const { chatId, turnId, provider, active, events } = turn;
   const messages = await visibleMessages(dependencies.store, turn);
   const { signal } = active.controller;
   // Stopped before the model was called (e.g. Abort on a banned-words card): send nothing.
   if (signal.aborted) return { stopReason: 'cancelled', fast: false };
 
+  if (isReview(turn, messages)) {
+    if (!dependencies.reviewMemory) throw new Error('Memory review is unavailable.');
+
+    const text = await dependencies.reviewMemory(turn, messages.slice(0, -1));
+    call.emit({ type: 'text.delta', text });
+    return { stopReason: signal.aborted ? 'cancelled' : 'end', fast: false };
+  }
+
+  const checked = await checkedMessages(dependencies, turn, messages);
+  const options = await reviewOptions(dependencies.review, { chatId, turnId, recipient: provider.id }, turn.options);
+  // Abort on a banned-words card stops the turn before the model is called.
+  if (signal.aborted) return { stopReason: 'cancelled', fast: false };
+
   const notice = (message: string, code: 'graph.timeout' | 'graph.retry'): void =>
     call.emit({ type: 'notice', message, code });
   const askLimit = limitQuestion(dependencies.approvals, turn);
+  const request = {
+    ...turnRequest(turn, call, { messages: checked, options }),
+    capture: (view: PromptView) => dependencies.prompts.save(chatId, turnId, view),
+    askLimit,
+  };
   const result = await graphReadScope.run({ limits: turn.limits, signal, notice, askLimit }, () =>
-    provider.runTurn({
-      capture: (view) => dependencies.prompts.save(chatId, turnId, view),
-      askLimit,
-      limits: turn.limits,
-      contextWindowTokens: turn.contextWindowTokens,
-      chatId,
-      turnId,
-      messages,
-      model: turn.modelId,
-      effort: turn.effort,
-      web: turn.web,
-      ...(mode ? { mode } : {}),
-      options: turn.options,
-      ...(call.retrievalContext ? { retrievalContext: call.retrievalContext } : {}),
-      signal,
-      emit: call.emit,
-    }),
+    answer(turn, request),
   );
   const stopReason = dependencies.watchdogs.interruption(active) ?? result.stopReason;
 
@@ -90,6 +132,42 @@ async function callProvider(
   }
 
   return { stopReason, usage: result.usage, fast: result.fast === true };
+}
+
+/** The chat's model answers, after the planner and Kraken when the user sent them first. */
+function answer({ provider, kraken, planner }: RunningTurn, request: TurnRequest): Promise<TurnResult> {
+  const run = (own: TurnRequest): Promise<TurnResult> =>
+    kraken ? answerWithKraken(provider, own) : provider.runTurn(own);
+  return planner === undefined ? run(request) : answerWithPlan(provider, { ...request, planner }, run);
+}
+
+function turnRequest(
+  { chatId, turnId, limits, contextWindowTokens, modelId, effort, web, mode, active }: RunningTurn,
+  { emit, context: { foundNotes, project, skills } }: ProviderCall,
+  checked: Pick<TurnRequest, 'messages' | 'options'>,
+): TurnRequest {
+  return {
+    ...{ chatId, turnId, limits, contextWindowTokens, effort, web, emit },
+    ...checked,
+    model: modelId,
+    ...(mode ? { mode } : {}),
+    ...(foundNotes?.text ? { retrievalContext: foundNotes.text } : {}),
+    ...(skills?.text ? { skills: skills.text } : {}),
+    ...(project ? { project } : {}),
+    signal: active.controller.signal,
+  };
+}
+
+async function checkedMessages(
+  { review, pdfTexts }: TurnExecutionDependencies,
+  { chatId, turnId, provider, active, events }: RunningTurn,
+  messages: StoredMessage[],
+): Promise<StoredMessage[]> {
+  if (!review) return messages;
+
+  const place = { chatId, turnId, recipient: provider.id };
+  const notice = (message: string): void => void events.append(BRIDGE_EVENT.notice, { message }, turnId);
+  return reviewMessages({ review, pdfTexts, place, notice, signal: active.controller.signal }, messages);
 }
 
 /** The transcript as this provider may see it. The chat says so when that leaves out the message before. */
@@ -114,10 +192,7 @@ function reportProviderEvent(
   event: ProviderEvent,
 ): void {
   // Hosted tools are logged as having happened, never with the query.
-  if (
-    event.type === 'tool.start' &&
-    (event.name === 'web_search' || event.name === 'image_generation' || event.name === 'subagent')
-  ) {
+  if (event.type === 'tool.start' && AUDITED_STEPS.has(event.name)) {
     void audit.record({ kind: 'tool', chatId, turnId, tool: event.name, locality: provider.locality });
   }
 
@@ -144,16 +219,17 @@ async function storeReply(
   { store }: TurnExecutionDependencies,
   turn: RunningTurn,
   { text, outcome }: { text: string; outcome: TurnOutcome },
-): Promise<void> {
-  if (text === '') return;
+): Promise<string | undefined> {
+  if (text === '') return undefined;
 
   const { chatId, turnId, provider } = turn;
 
   try {
-    await store.append(chatId, {
+    const stored = await store.append(chatId, {
       role: 'assistant',
       parts: [{ type: 'text', text }],
       meta: {
+        ...(turn.graph ? { graph: turn.graph } : {}),
         turnId,
         provider: provider.id,
         model: turn.modelId,
@@ -163,6 +239,7 @@ async function storeReply(
         ...(outcome.fast ? { fast: true } : {}),
       },
     });
+    return stored.id;
   } catch {
     turn.events.append(
       BRIDGE_EVENT.error,
@@ -170,5 +247,6 @@ async function storeReply(
       turnId,
     );
     log.error('could not store assistant message', { provider: provider.id });
+    return undefined;
   }
 }

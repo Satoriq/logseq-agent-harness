@@ -7,7 +7,7 @@ import { modeAllows } from '../../tools/tool-runner/index.ts';
 import type { TurnMode } from '../../providers/provider-types.ts';
 import type { ToolRunner } from '../../tools/tool-runner/index.ts';
 import type { ToolCaller, ToolResult } from '../../tools/tool-runner/index.ts';
-import { APPS_CHAT_ID } from '../client-connections/index.ts';
+import { APPS_CHAT_ID, CLAUDE_CODE_CLIENT } from '../client-connections/index.ts';
 import type {
   AppTurn,
   JsonRpcRequest,
@@ -51,7 +51,44 @@ const APP_TURN_MAX_MS = toMilliseconds({ minutes: 10 });
 const WAITING_KEPT_MS = toMilliseconds({ minutes: 60 });
 /** Memory follows the user into every chat, so it stays with the panel. */
 const RAW_READS = new Set(['query_graph', 'show_graph_tree']);
-const APP_HIDDEN_TOOLS = new Set(['remember', 'forget', 'read_memory']);
+const APP_HIDDEN_TOOLS = new Set(['remember', 'forget', 'read_memory', 'list_past_chats', 'read_past_chats']);
+
+/**
+ * What a connection limited to one project gets. Each of these stays inside the project by itself. A new tool
+ * stays out until it is listed here, and so do the lists of the whole graph's tags and properties.
+ */
+const PROJECT_TOOLS: ReadonlySet<string> = new Set([
+  ...[
+    'open_project',
+    'get_page',
+    'get_pages',
+    'get_block',
+    'get_backlinks',
+    'search_blocks',
+    'search_pages',
+    'search_knowledge',
+    'read_project_chats',
+  ],
+  'argument_map',
+  ...['list_nodes', 'list_pages', 'list_tasks', 'list_yesterday_blocks', 'find_by_property'],
+  ...[
+    'insert_blocks',
+    'link_notes',
+    'create_task',
+    'start_plan',
+    'create_page',
+    'record_in_project',
+    'import_to_project',
+    'start_investigation',
+    'next_notes',
+    'save_findings',
+    'update_blocks',
+    'update_page',
+    'move_blocks',
+    'rename_page',
+  ],
+  ...['remove_blocks', 'remove_pages'],
+]);
 
 const CHECK_CHANGE = 'check_change';
 const CHECK_CHANGE_DEF = {
@@ -107,13 +144,40 @@ const CLIENT_INSTRUCTIONS =
   "waiting, tell the user to look there, and don't make the change again. " +
   'search_knowledge (search by meaning) and rename_page need Logseq open with the Logseq AI plugin.';
 
+const PROJECT_INSTRUCTIONS =
+  "This connection belongs to one of the user's projects. Call open_project first: it gives the project's goals, " +
+  "current state, decisions, open questions and the user's instructions for it.";
+const LIMITED_INSTRUCTIONS =
+  'You can read and change only the notes of this project. A link to another note keeps its title but does not open.';
+
 const TURN_INSTRUCTIONS =
   "Tools that read the user's Logseq graph. Results are already filtered by the user's privacy settings.";
+
+/** The chat's own action with this name (asking a question, planning), if this turn has it. */
+function chatActionNamed(
+  session: McpCaller,
+  name: unknown,
+): ((toolArguments: Record<string, unknown>) => Promise<unknown>) | null {
+  if ('client' in session || typeof name !== 'string') return null;
+
+  const { chatActions } = session;
+  if (!chatActions?.definitions.some((definition) => definition.name === name)) return null;
+
+  return async (toolArguments) => {
+    try {
+      const text = await chatActions.run(name, toolArguments);
+      return { content: [{ type: 'text', text }] };
+    } catch {
+      return toolError('Chat action unavailable. Check the arguments and planning state.');
+    }
+  };
+}
 
 export class McpEndpoint {
   readonly sessions = new McpSessions();
   #runner: ToolRunner;
   #clients: (() => Promise<Record<string, string>>) | undefined;
+  readonly #projects: McpEndpointOptions['projects'];
   #appWaitMs: number;
   #appTurnIdleMs: number;
   #appTurns = new Map<string, AppTurn>();
@@ -123,19 +187,24 @@ export class McpEndpoint {
   constructor(options: McpEndpointOptions) {
     this.#runner = options.runner;
     this.#clients = options.clients;
+    this.#projects = options.projects;
     this.#appWaitMs = options.appWaitMs ?? APP_WAIT_MS;
     this.#appTurnIdleMs = options.appTurnIdleMs ?? APP_TURN_IDLE_MS;
   }
 
   toolNames(mode?: TurnMode, subagents = false): string[] {
     return this.#runner.tools
-      .filter((tool) => modeAllows(mode, tool) && (!subagents || !RAW_READS.has(tool.name)))
+      .filter((tool) => !tool.appsOnly && modeAllows(mode, tool) && (!subagents || !RAW_READS.has(tool.name)))
       .map((tool) => tool.name);
   }
 
   /** The connected app this token belongs to, if any. Checks every app to keep timing uniform. */
   async client(token: string | null): Promise<McpClient | null> {
-    if (!token || !this.#clients) return null;
+    if (!token) return null;
+
+    const project = await this.#projects?.projectOf(token);
+    if (project) return { client: CLAUDE_CODE_CLIENT, locality: 'cloud', project };
+    if (!this.#clients) return null;
 
     let found: McpClient | null = null;
 
@@ -155,14 +224,20 @@ export class McpEndpoint {
     if ('client' in caller) {
       return tools.filter(
         (tool) =>
-          !APP_HIDDEN_TOOLS.has(tool.name) && tool.kind !== 'editor' && (tool.chatOnly !== true || tool.apps === true),
+          (!caller.project?.isLimited || PROJECT_TOOLS.has(tool.name)) &&
+          !APP_HIDDEN_TOOLS.has(tool.name) &&
+          tool.kind !== 'editor' &&
+          (tool.chatOnly !== true || tool.apps === true),
       );
     }
 
     // Check both tools/list and tools/call, even if the setting changes after launch.
-    if (caller.chatActions?.planning())
-      return tools.filter((tool) => tool.kind === 'read' && !RAW_READS.has(tool.name));
-    const filtered = caller.subagents ? tools.filter((tool) => !RAW_READS.has(tool.name)) : tools;
+    if (caller.chatActions?.planning()) {
+      return tools.filter((tool) => tool.kind === 'read' && !tool.appsOnly && !RAW_READS.has(tool.name));
+    }
+
+    const own = tools.filter((tool) => !tool.appsOnly);
+    const filtered = caller.subagents ? own.filter((tool) => !RAW_READS.has(tool.name)) : own;
     return caller.pdfTools ? [...filtered, ...caller.pdfTools] : filtered;
   }
 
@@ -203,38 +278,62 @@ export class McpEndpoint {
       inputSchema,
     }));
     if ('client' in session) return [...tools, CHECK_CHANGE_DEF];
+
     return [...tools, ...(session.chatActions?.definitions ?? [])].filter((tool) => withinLaunch(session, tool.name));
   }
 
   async #callTool(params: unknown, session: McpCaller): Promise<unknown> {
     const { name, arguments: toolArguments = {} } = (params ?? {}) as { name?: unknown; arguments?: unknown };
+
     if (!('client' in session) && !withinLaunch(session, name)) {
       log.warn('MCP call rejected · outside turn launch permissions');
       return toolError('Tool unavailable for this turn');
     }
+
     if (!isArguments(toolArguments)) return toolError('arguments must be an object');
 
-    if (
-      !('client' in session) &&
-      session.chatActions &&
-      typeof name === 'string' &&
-      session.chatActions.definitions.some((def) => def.name === name)
-    ) {
-      try {
-        const text = await session.chatActions.run(name, toolArguments);
-        return { content: [{ type: 'text', text }] };
-      } catch {
-        return toolError('Chat action unavailable. Check the arguments and planning state.');
-      }
-    }
-    const clientName = 'client' in session ? session.client : null;
+    const chatAction = chatActionNamed(session, name);
+    if (chatAction) return chatAction(toolArguments);
+
+    const clientName = clientKey(session);
     if (clientName && name === CHECK_CHANGE) return this.#checkChange(toolArguments, clientName);
 
+    return this.#callGraphTool(name, toolArguments, session);
+  }
+
+  async #callGraphTool(name: unknown, toolArguments: Record<string, unknown>, session: McpCaller): Promise<unknown> {
     const tool = (await this.#toolsFor(session)).find((candidateTool) => candidateTool.name === name);
     if (!tool) return toolError(`unknown tool: ${String(name)}`);
 
+    const otherGraph = 'client' in session ? await this.#otherGraph(session) : null;
+    if (otherGraph !== null) return toolError(otherGraph);
+
+    const clientName = clientKey(session);
     const toolWork = this.#runTool(tool, toolArguments, session);
     return clientName && tool.kind === 'write' ? this.#waitBriefly(toolWork, clientName) : toolWork;
+  }
+
+  /** A project is in one graph. In another one, its tools would search and change the wrong notes. */
+  async #otherGraph({ project }: McpClient): Promise<string | null> {
+    if (!project || !this.#projects) return null;
+
+    const graph = await this.#projects.openGraph();
+    return graph === project.graph
+      ? null
+      : `Logseq shows another graph now. This project is in "${project.graph}": ask the user to open it.`;
+  }
+
+  #appCaller(session: McpClient): ToolCaller {
+    const { client, locality, project } = session;
+    return {
+      locality,
+      chatId: APPS_CHAT_ID,
+      turnId: this.#appTurn(clientKey(session) ?? client),
+      client,
+      imageOutput: true,
+      ...(project ? { homeProject: project.uuid } : {}),
+      ...(project?.isLimited ? { project: this.#projects?.limitTo(project.uuid) } : {}),
+    };
   }
 
   /** A write from an app answers in time for the app's tool timeout, whatever the card is doing. */
@@ -281,19 +380,25 @@ export class McpEndpoint {
   }
 
   async #runTool(tool: ToolDef, toolArguments: Record<string, unknown>, session: McpCaller): Promise<unknown> {
-    const caller: ToolCaller =
-      'client' in session
-        ? {
-            locality: session.locality,
-            chatId: APPS_CHAT_ID,
-            turnId: this.#appTurn(session.client),
-            client: session.client,
-            imageOutput: true,
-          }
-        : { ...session, imageOutput: true };
+    const caller: ToolCaller = 'client' in session ? this.#appCaller(session) : { ...session, imageOutput: true };
     const toolResult = await this.#runner.run(tool, toolArguments, caller);
     return toolResult.isError ? toolError(toolResult.text) : toolContent(toolResult);
   }
+}
+
+/** Two repos can be connected at once, each with its own project, turns and waiting changes. */
+function clientKey(session: McpCaller): string | null {
+  if (!('client' in session)) return null;
+
+  return session.project ? `${session.client}:${session.project.uuid}` : session.client;
+}
+
+function instructionsFor(session: McpCaller): string {
+  if (!('client' in session)) return TURN_INSTRUCTIONS;
+  if (!session.project) return CLIENT_INSTRUCTIONS;
+
+  const limit = session.project.isLimited ? [LIMITED_INSTRUCTIONS] : [];
+  return [PROJECT_INSTRUCTIONS, ...limit, CLIENT_INSTRUCTIONS].join(' ');
 }
 
 /** MCP image blocks keep image bytes out of the text/context stream. */
@@ -342,7 +447,7 @@ function initializeResult(params: unknown, session: McpCaller): unknown {
     protocolVersion: typeof protocolVersion === 'string' ? protocolVersion : DEFAULT_PROTOCOL_VERSION,
     capabilities: { tools: { listChanged: false } },
     serverInfo: { name: MCP_SERVER_NAME, version: '0.1.0' },
-    instructions: 'client' in session ? CLIENT_INSTRUCTIONS : TURN_INSTRUCTIONS,
+    instructions: instructionsFor(session),
   };
 }
 

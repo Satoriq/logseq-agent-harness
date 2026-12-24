@@ -2,16 +2,27 @@ import { randomUUID } from 'node:crypto';
 import { transcriptFor } from '../chat-store/index.ts';
 import type { ChatMeta, ChatStore } from '../chat-store/index.ts';
 import type { PreparedTurn, StartTurnInput } from './types.ts';
+import type { PdfTexts } from '../../pdf/pdf-texts.ts';
+import { reviewMessages, reviewOptions } from './message-review.ts';
+import type { MessageReview } from './message-review.ts';
 import type { FoundNotesDependencies } from './found-notes.ts';
+import { searchLimitsOf } from './read-limits.ts';
+import { loadFollowedNotes } from './turn-context.ts';
+import type { FollowedDependencies } from './turn-context.ts';
+import { SKILL_PARTLY_HIDDEN } from '../../../../core/src/skills/skill-constants.ts';
 import type { Provider } from '../../providers/provider-types.ts';
+import { KRAKEN_TEXT } from '../kraken/kraken-constants.ts';
+import { PLANNER_TEXT } from '../planner/planner-constants.ts';
 
-type Preview = FoundNotesDependencies & {
-  chat: ChatMeta | null;
-  chatId: string;
-  store: ChatStore;
-  input: StartTurnInput;
-  prepared: PreparedTurn;
-};
+type Preview = FoundNotesDependencies &
+  FollowedDependencies & {
+    chat: ChatMeta | null;
+    chatId: string;
+    store: ChatStore;
+    input: StartTurnInput;
+    prepared: PreparedTurn;
+    pdfTexts: PdfTexts;
+  };
 const PREVIEW_TIMEOUT_MS = 60_000;
 
 async function previewMessages({ chat, chatId, input, store, prepared: { provider } }: Preview, turnId: string) {
@@ -30,18 +41,35 @@ async function previewMessages({ chat, chatId, input, store, prepared: { provide
   return messages;
 }
 
+async function checkedMessages(
+  options: Preview,
+  turnId: string,
+  { signal, notice }: Pick<MessageReview, 'signal' | 'notice'>,
+) {
+  const { chatId, review, pdfTexts, prepared } = options;
+  const messages = await previewMessages(options, turnId);
+  if (!review) return messages;
+
+  const place = { chatId, turnId, recipient: prepared.provider.id, preview: true };
+  return reviewMessages({ review, pdfTexts, place, signal, notice }, messages);
+}
+
 async function previewNotes(
-  { chatId, input, notes: source, review, prepared: { provider } }: Preview,
+  { chatId, input, notes: source, projects, review, prepared: { provider } }: Preview,
   turnId: string,
   signal: AbortSignal,
 ) {
-  const notes = input.retrieved?.length ? await source?.render(input.retrieved, provider.locality, signal) : undefined;
+  const { locality } = provider;
+  const notes = input.retrieved?.length
+    ? await source?.render(input.retrieved, { locality, signal, ...searchLimitsOf(input, locality, projects) })
+    : undefined;
   const reviewed =
     notes &&
     (await review?.reviewText(notes.text, {
       chatId,
       turnId,
       preview: true,
+      recipient: provider.id,
       what: 'retrieved notes',
       sourceUuids: notes.sentUuidsBySource,
     }));
@@ -51,9 +79,11 @@ async function previewNotes(
 export async function previewTurn(options: Preview, preview: NonNullable<Provider['preview']>) {
   const { prepared, chatId, input } = options;
   const turnId = randomUUID();
-  const messages = await previewMessages(options, turnId);
   const warnings: string[] = [];
   const signal = AbortSignal.timeout(PREVIEW_TIMEOUT_MS);
+  const messages = await checkedMessages(options, turnId, { signal, notice: (message) => warnings.push(message) });
+  const place = { chatId, turnId, recipient: prepared.provider.id, preview: true };
+  const { project, skills } = await loadFollowedNotes(options, input, { locality: prepared.provider.locality, place });
   const retrievalContext = await previewNotes(options, turnId, signal);
   const view = await preview({
     chatId,
@@ -66,13 +96,19 @@ export async function previewTurn(options: Preview, preview: NonNullable<Provide
     limits: prepared.limits,
     contextWindowTokens: prepared.contextWindowTokens,
     web: prepared.web,
-    options: prepared.options,
+    options: await reviewOptions(options.review, place, prepared.options),
     ...(retrievalContext ? { retrievalContext } : {}),
+    ...(skills?.text ? { skills: skills.text } : {}),
+    ...(project ? { project } : {}),
     emit: (event) => {
       if (event.type === 'notice') warnings.push(event.message);
     },
   });
   view.warnings.push(...warnings);
+  if (skills && skills.hiddenCount > 0) view.warnings.push(SKILL_PARTLY_HIDDEN);
+
+  if (prepared.planner) view.warnings.push(PLANNER_TEXT.preview);
+  if (prepared.kraken) view.warnings.push(KRAKEN_TEXT.preview);
 
   return view;
 }

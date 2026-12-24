@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
 import { readdir } from 'node:fs/promises';
-import { isAbsolute, join } from 'node:path';
+import { join } from 'node:path';
 import type {
   ExtraPrograms,
   ClaudeSource,
@@ -9,87 +9,95 @@ import type {
   ClaudeInstallation,
 } from '../../../../core/src/contracts/bridge-api.ts';
 import { additionalPrograms, compareVersionsDescending, isSafeProgram, isExtraSource } from '../installed-programs.ts';
+import { readBoolean, readRecord, readText } from '../../../../core/src/shared/field-readers.ts';
+import { toBytes } from '../../../../core/src/shared/units.ts';
+import { claudeDesktopFolders } from '../../runtime/claude-desktop-folders.ts';
+import type { ClaudeDesktopPlace } from '../../runtime/claude-desktop-folders.ts';
 import { createClaudeProcessEnvironment } from './toolless-claude.ts';
 
-type Place = { home: string; platform: NodeJS.Platform; env: NodeJS.ProcessEnv };
+const RELEASE_FOLDER = /^\d+\.\d+\.\d+$/u;
+const BUILD_FOLDER = /^[a-f0-9]{12}$/iu;
+const VERSION_LINE = /^(\d+\.\d+\.\d+[\w.-]*)/u;
+const PLAN_NAME = /^[a-z]{1,24}$/iu;
+const STATUS_TIMEOUT_MS = 5_000;
+const MAX_STATUS_BYTES = toBytes({ kibibytes: 64 });
+
 type Programs = ExtraPrograms & { cli: string; desktop: string | null };
 
-function runtimeFolders({ home, platform, env }: Place): string[] {
-  const root = (value: string | undefined, fallback: string) =>
-    value && isAbsolute(value) ? value : join(home, fallback);
-  if (platform === 'linux') return [join(root(env.XDG_CONFIG_HOME, '.config'), 'Claude')];
-  if (platform === 'darwin') return [join(home, 'Library/Application Support/Claude')];
-  if (platform === 'win32')
-    return [
-      join(root(env.APPDATA, 'AppData/Roaming'), 'Claude'),
-      join(root(env.LOCALAPPDATA, 'AppData/Local'), 'Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude'),
-    ];
-  return [];
+type VersionedProgram = { version: string; path: string };
+
+async function subfolders(directory: string, pattern: RegExp): Promise<string[]> {
+  const entries = await readdir(directory, { withFileTypes: true }).catch(() => []);
+  return entries.filter((entry) => entry.isDirectory() && pattern.test(entry.name)).map((entry) => entry.name);
 }
 
-async function versionedPrograms(folder: string, platform: NodeJS.Platform) {
-  const root = join(folder, 'claude-code');
-  const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
-  const candidates: { version: string; path: string }[] = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory() || !/^\d+\.\d+\.\d+$/u.test(entry.name)) continue;
-    const directory = join(root, entry.name);
-    if (platform === 'darwin') {
-      const builds = await readdir(directory, { withFileTypes: true }).catch(() => []);
-      for (const build of builds) {
-        if (build.isDirectory() && /^[a-f0-9]{12}$/iu.test(build.name)) {
-          candidates.push({
-            version: entry.name,
-            path: join(directory, build.name, 'claude.app/Contents/MacOS/claude'),
-          });
-        }
-      }
-    } else {
-      candidates.push({ version: entry.name, path: join(directory, platform === 'win32' ? 'claude.exe' : 'claude') });
-    }
+async function programsOfVersion(directory: string, version: string, platform: NodeJS.Platform) {
+  if (platform !== 'darwin') {
+    return [{ version, path: join(directory, platform === 'win32' ? 'claude.exe' : 'claude') }];
   }
-  return candidates;
+
+  const builds = await subfolders(directory, BUILD_FOLDER);
+  return builds.map((build) => ({ version, path: join(directory, build, 'claude.app/Contents/MacOS/claude') }));
+}
+
+async function versionedPrograms(folder: string, platform: NodeJS.Platform): Promise<VersionedProgram[]> {
+  const root = join(folder, 'claude-code');
+  const versions = await subfolders(root, RELEASE_FOLDER);
+  const programs = await Promise.all(
+    versions.map((version) => programsOfVersion(join(root, version), version, platform)),
+  );
+  return programs.flat();
 }
 
 export async function claudePrograms(
   cli: string,
-  place: Place = { home: homedir(), platform: process.platform, env: process.env },
+  place: ClaudeDesktopPlace = { home: homedir(), platform: process.platform, env: process.env },
 ): Promise<Programs> {
   const primary = await desktopProgram(cli, place);
   const extras = await additionalPrograms('claude', { ...place, arch: process.arch }, [primary.desktop, cli]);
   return { ...primary, ...extras };
 }
 
-async function desktopProgram(cli: string, place: Place) {
-  const folders = runtimeFolders(place);
-  if (place.platform === 'darwin' && folders[0]) {
+async function desktopProgram(cli: string, place: ClaudeDesktopPlace) {
+  const folders = claudeDesktopFolders(place);
+
+  if (place.platform === 'darwin') {
     const fixed = join(folders[0], 'claude-code-fixed/a/claude.app/Contents/MacOS/claude');
     if (await isSafeProgram(fixed)) return { cli, desktop: fixed };
   }
+
   const lists = await Promise.all(folders.map((folder) => versionedPrograms(folder, place.platform)));
+
   for (const candidate of lists.flat().sort((a, b) => compareVersionsDescending(a.version, b.version))) {
     if (await isSafeProgram(candidate.path)) return { cli, desktop: candidate.path };
   }
+
   return { cli, desktop: null };
 }
 
 export function chooseClaude(programs: Programs, picked: ClaudeSource | null, home = homedir()): ClaudeSource {
   if (picked) return picked;
+
   const standard = ['claude', 'claude.exe'].some((name) => programs.cli === join(home, '.local', 'bin', name));
   return programs.desktop && standard ? 'desktop' : 'cli';
 }
 
 export async function selectedClaude(cli: string, picked: ClaudeSource | null): Promise<string> {
   if (picked === 'cli') return cli;
+
   const programs = await claudePrograms(cli);
   const selected = chooseClaude(programs, picked);
   if (selected === 'cli') return cli;
+
   if (isExtraSource(selected)) {
     const option = programs[selected];
     if (!option) throw new Error('Selected Claude installation is unavailable. Choose another source in Engine.');
+
     return option.path;
   }
+
   if (!programs.desktop) throw new Error('Claude Desktop CLI unavailable. Select Standalone CLI in Engine.');
+
   return programs.desktop;
 }
 
@@ -99,7 +107,13 @@ function query(path: string, cwd: string, args: string[]): Promise<string> {
     execFile(
       path,
       args,
-      { cwd, env: createClaudeProcessEnvironment(), timeout: 5000, maxBuffer: 65536, windowsHide: true },
+      {
+        cwd,
+        env: createClaudeProcessEnvironment(),
+        timeout: STATUS_TIMEOUT_MS,
+        maxBuffer: MAX_STATUS_BYTES,
+        windowsHide: true,
+      },
       (_, stdout) => resolve(stdout.trim()),
     );
   });
@@ -107,7 +121,8 @@ function query(path: string, cwd: string, args: string[]): Promise<string> {
 
 async function installation(path: string | null, cwd: string): Promise<ClaudeInstallation | null> {
   if (!path || !(await isSafeProgram(path))) return null;
-  const version = (await query(path, cwd, ['--version'])).match(/^(\d+\.\d+\.\d+[\w.-]*)/u)?.[1];
+
+  const version = VERSION_LINE.exec(await query(path, cwd, ['--version']))?.[1];
   return version ? { path, version } : { path };
 }
 
@@ -119,25 +134,28 @@ export async function claudeStatus(
   const source = chooseClaude(programs, picked);
   const [desktop, cli] = await Promise.all([installation(programs.desktop, cwd), installation(programs.cli, cwd)]);
   const status: ClaudeStatus = { desktop, cli, source, signedIn: null };
+
   for (const key of Object.keys(programs).filter(isExtraSource)) {
     const option = programs[key];
     if (option) status[key] = option;
   }
+
   const active = status[source];
   if (!active) return status;
-  const output = await query(active.path, cwd, ['auth', 'status', '--json']);
+
+  return { ...status, ...(await signInStatus(active.path, cwd)) };
+}
+
+async function signInStatus(path: string, cwd: string): Promise<Pick<ClaudeStatus, 'signedIn' | 'plan'>> {
+  const output = await query(path, cwd, ['auth', 'status', '--json']);
+
   try {
-    const result = JSON.parse(output);
-    if (typeof result?.loggedIn === 'boolean') status.signedIn = result.loggedIn;
-    if (
-      status.signedIn &&
-      typeof result.subscriptionType === 'string' &&
-      /^[a-z]{1,24}$/iu.test(result.subscriptionType)
-    ) {
-      status.plan = result.subscriptionType;
-    }
+    const account = readRecord(JSON.parse(output));
+    const signedIn = readBoolean(account.loggedIn) ?? null;
+    const plan = readText(account.subscriptionType) ?? '';
+    return { signedIn, ...(signedIn && PLAN_NAME.test(plan) ? { plan } : {}) };
   } catch {
     // Older releases can lack the JSON command. Leave the status unknown.
+    return { signedIn: null };
   }
-  return status;
 }

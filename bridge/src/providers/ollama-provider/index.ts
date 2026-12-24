@@ -1,3 +1,6 @@
+import { toolsForContext } from '../../../../core/src/tools/tool-examples.ts';
+import { isRecord } from '../../../../core/src/shared/guards.ts';
+import type { ConsultRequest } from '../provider-types.ts';
 import { compose } from '../prompt-view.ts';
 import type { ModelInfo, Provider, TurnRequest, TurnResult } from '../provider-types.ts';
 import { renderAttachedNotes, turnInfoFor } from '../turn-prompt.ts';
@@ -68,7 +71,12 @@ export class OllamaProvider implements Provider {
 
         const { efforts, levels } = effortsFor(modelDetails);
         thinking.set(modelSummary.name, levels);
-        availableModels.push({ id: modelSummary.name, label: modelSummary.name, efforts });
+        availableModels.push({
+          id: modelSummary.name,
+          label: modelSummary.name,
+          efforts,
+          contextWindowTokens: this.#dependencies.contextTokens,
+        });
       }
     } catch {
       this.catalogError = 'Could not refresh the Ollama model list. Check Ollama or increase the discovery timeout.';
@@ -110,7 +118,7 @@ export class OllamaProvider implements Provider {
 
   async #prepare(request: TurnRequest) {
     const { runner, renderContext, systemPrompt, contextTokens } = this.#dependencies;
-    const tools = await runner.toolsFor(this.locality, request.mode);
+    const tools = toolsForContext(await runner.toolsFor(this.locality, request.mode), contextTokens);
     const info = turnInfoFor(this, request);
     const { system, prompt, view, passages } = compose(request, info, {
       attached: await renderAttachedNotes(request, info, renderContext),
@@ -136,12 +144,46 @@ export class OllamaProvider implements Provider {
     return { messages, tools, view, info: { ...info, passages } };
   }
 
+  async complete(request: ConsultRequest): Promise<string> {
+    if (isCloudModel(request.model) || !(await this.models()).some((candidate) => candidate.id === request.model)) {
+      throw new Error('Memory review requires an installed local Ollama model.');
+    }
+
+    const { model, systemPrompt, question, signal } = request;
+    const response = await this.#client.openChat(
+      {
+        model,
+        stream: false,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: question },
+        ],
+      },
+      signal ?? new AbortController().signal,
+    );
+    response.setEncoding('utf8');
+    let raw = '';
+    for await (const chunk of response) raw += String(chunk);
+    const result: unknown = JSON.parse(raw);
+
+    if (
+      !isRecord(result) ||
+      result.done !== true ||
+      !isRecord(result.message) ||
+      result.message.tool_calls !== undefined ||
+      typeof result.message.content !== 'string'
+    ) {
+      throw new Error('Ollama did not return a tool-free answer.');
+    }
+
+    return result.message.content;
+  }
   async runTurn(turnRequest: TurnRequest): Promise<TurnResult> {
     const { runner, contextTokens } = this.#dependencies;
     const { model, signal } = turnRequest;
 
     if (isCloudModel(model)) {
-      return { stopReason: 'error', error: 'Cloud models are refused: they would send your notes off this Mac.' };
+      return { stopReason: 'error', error: 'Cloud models are refused: they would send your notes off this computer.' };
     }
 
     const { messages, tools, view, info: turnInfo } = await this.#prepare(turnRequest);

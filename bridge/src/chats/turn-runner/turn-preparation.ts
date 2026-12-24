@@ -1,4 +1,5 @@
 import { WORK_DEFAULTS } from '../../../../core/src/contracts/work-limits.ts';
+import { omitUndefined } from '../../../../core/src/shared/objects.ts';
 import { HTTP_STATUS } from '../../../../core/src/contracts/http-status.ts';
 import type { ModelInfo, Provider } from '../../providers/provider-types.ts';
 import { TurnError } from './turn-error.ts';
@@ -25,6 +26,9 @@ export async function prepareTurn(
     throw modelError(provider, `unknown backup model "${options.fallback}" for provider "${provider.id}"`);
   }
 
+  const planner = plannerFor(input);
+  if (planner !== undefined) selectModel(provider, availableModels, planner);
+
   checkAttachments(provider, input);
 
   return {
@@ -33,8 +37,15 @@ export async function prepareTurn(
     provider,
     modelId: selectedModel.id,
     web,
+    kraken: input.kraken === true && !input.mode,
+    ...omitUndefined({ planner }),
     options,
   };
+}
+
+/** Only the user's own message is planned, never the run of a job or another agent. */
+function plannerFor({ planner, mode }: StartTurnInput): string | undefined {
+  return mode ? undefined : planner;
 }
 
 function selectModel(provider: Provider, models: readonly ModelInfo[], requested: string | undefined): ModelInfo {

@@ -7,7 +7,7 @@ import type { CliRequest, CliResult } from '../../src/tools/logseq-cli/index.ts'
  * Entities 194-203 mirror the real "AI Sandbox" sample (same ids, titles, idents).
  */
 
-type E = {
+export type E = {
   id: number;
   uuid: string;
   title: string;
@@ -23,6 +23,10 @@ type E = {
   props?: Record<string, number | number[] | boolean | string>;
   createdFromProperty?: number;
   status?: string;
+  /** logseq.property.asset/type of an image block. */
+  asset?: string;
+  /** logseq.property.comments/blocks of a comment area. */
+  commentedOn?: number[];
   /** Property entities: type, cardinality many, public flag (built-ins). */
   ptype?: string;
   many?: boolean;
@@ -41,6 +45,7 @@ export const AI_ACCESS = 'user.property/ai-access-bUO82pYS';
 export const P = {
   priority: 'logseq.property/priority',
   deadline: 'logseq.property/deadline',
+  scheduled: 'logseq.property/scheduled',
   status: 'logseq.property/status',
   createdBy: 'logseq.property/created-by-ref',
   rating: 'user.property/rating-Ab12cdEf',
@@ -52,6 +57,7 @@ export const P = {
 } as const;
 /** 2026-11-05 14:30 local time. */
 export const DEADLINE_MS = new Date(2026, 10, 5, 14, 30).getTime();
+const statusToken = (status: string): string => status.toLowerCase().replaceAll(' ', '-');
 const u = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 export function sampleEntities(): E[] {
@@ -136,6 +142,10 @@ export function sampleEntities(): E[] {
     { id: 222, uuid: u(222), title: 'Medium', ident: 'logseq.property/priority.medium', closedFor: 220, order: 'a1' },
     { id: 223, uuid: u(223), title: 'High', ident: 'logseq.property/priority.high', closedFor: 220, order: 'a2' },
     { id: 224, uuid: u(224), title: 'Deadline', ident: P.deadline, ptype: 'datetime', public: true },
+    { id: 325, uuid: u(325), title: 'Backlog', closedFor: 225, order: 'Zz' },
+    { id: 326, uuid: u(326), title: 'In Review', closedFor: 225, order: 'a1V' },
+    { id: 327, uuid: u(327), title: 'Canceled', closedFor: 225, order: 'a3' },
+    { id: 324, uuid: u(324), title: 'Scheduled', ident: P.scheduled, ptype: 'datetime', public: true },
     { id: 225, uuid: u(225), title: 'Status', ident: P.status, ptype: 'default', public: true },
     { id: 226, uuid: u(226), title: 'Todo', ident: 'logseq.property/status.todo', closedFor: 225, order: 'a0' },
     { id: 227, uuid: u(227), title: 'Doing', ident: 'logseq.property/status.doing', closedFor: 225, order: 'a1' },
@@ -297,7 +307,10 @@ export class FakeLogseq {
 
   #new(e: Omit<E, 'id' | 'uuid'>): E {
     const id = this.#nextId++;
-    const full: E = { id, uuid: u(id), ...e };
+    // A line that is only a link to a page, as Logseq keeps it.
+    const link = /^\[\[([^[\]]+)\]\]$/.exec(e.title)?.[1];
+    const page = link === undefined ? undefined : this.#pageByTitle(link);
+    const full: E = { id, uuid: u(id), ...(page ? { refs: [page.id] } : {}), ...e };
     this.byId.set(id, full);
     return full;
   }
@@ -316,6 +329,14 @@ export class FakeLogseq {
       });
       e.props = { ...(e.props ?? {}), [prop.ident as string]: vb.id };
     }
+  }
+
+  #schedule(e: E, o: Record<string, unknown>): void {
+    if (o.scheduled === undefined && o['no-scheduled'] === undefined) return;
+
+    e.props = { ...(e.props ?? {}) };
+    if (o.scheduled === undefined) delete e.props[P.scheduled];
+    else e.props[P.scheduled] = Date.parse(String(o.scheduled)) as never;
   }
 
   #pageByTitle(title: string): E | undefined {
@@ -362,6 +383,13 @@ export class FakeLogseq {
     if (e.page !== undefined) m['block/page'] = { 'db/id': e.page };
     if (e.createdFromProperty !== undefined) {
       m['logseq.property/created-from-property'] = { 'db/id': e.createdFromProperty };
+    }
+    if (e.asset) m['logseq.property.asset/type'] = e.asset;
+    if (e.commentedOn) {
+      m['logseq.property.comments/blocks'] = e.commentedOn.map((id) => ({
+        'db/id': id,
+        'block/uuid': this.byId.get(id)?.uuid,
+      }));
     }
     if (e.status) {
       const choice = [...this.byId.values()].find(
@@ -410,6 +438,17 @@ export class FakeLogseq {
     if (cmd === 'query') {
       const q = String(o.query);
       const inputs = String(o.inputs ?? '');
+      if (q.startsWith('[:find ?b ?text :in $ [?text ...]')) {
+        const words = (parseEdn(inputs) as string[][])[0] ?? [];
+        const names = (e: E): string[] =>
+          (e.refs ?? []).filter(() => e.title.includes('[[')).flatMap((ref) => this.byId.get(ref)?.name ?? []);
+        const texts = (e: E): string[] => (q.includes(':block/refs') ? names(e) : [e.title.toLowerCase()]);
+        return this.#ok({
+          result: all.flatMap((e) =>
+            words.filter((word) => texts(e).some((text) => text.includes(word))).map((word) => [e.id, word]),
+          ),
+        });
+      }
       if (q.includes('[?e :logseq.property/type _]')) {
         return this.#ok({
           result: all
@@ -438,6 +477,15 @@ export class FakeLogseq {
           result: [...new Set(all.flatMap((entity) => (entity.page === undefined ? [] : [entity.page])))].map(
             (pageId) => [pageId],
           ),
+        });
+      }
+      if (q.includes('[?b :block/created-at ?at]')) {
+        const [start, end] = inputs.slice(1, -1).split(' ').map(Number);
+        assert.ok(start && end);
+        return this.#ok({
+          result: all
+            .filter((e) => e.page !== undefined && e.created !== undefined && e.created >= start && e.created < end)
+            .map((e) => [e.id]),
         });
       }
       if (q === '[:find ?p :in $ ?since :where [?b :block/page ?p] [?b :block/updated-at ?at] [(>= ?at ?since)]]') {
@@ -469,24 +517,31 @@ export class FakeLogseq {
             .map((e) => [e.id]),
         });
       }
-      if (q.includes(':block/journal-day ?d]')) {
+      if (q.includes(':block/journal-day ?day]')) {
         const day = JSON.parse(inputs)[0] as number;
         return this.#rows(
           all.filter((e) => e.journalDay === day).map((e) => e.id),
-          false,
+          q.includes(':block/parent ...'),
         );
       }
       if (q.includes(':block/name ?name')) {
-        const name = JSON.parse(inputs)[0] as string;
+        const names = (parseEdn(inputs) as string[][])[0] ?? [];
         return this.#rows(
-          all.filter((e) => e.name === name).map((e) => e.id),
-          false,
+          all.filter((e) => e.name !== undefined && names.includes(e.name)).map((e) => e.id),
+          q.includes(':block/parent ...'),
         );
       }
-      if (q.includes(':block/page ?pid')) {
-        const pid = JSON.parse(inputs)[0] as number;
+      if (q.includes(':in $ [?parent ...]')) {
+        assert.match(inputs, /^\[\[[\d ]*\]\]$/);
+        const parents = new Set([...inputs.matchAll(/\d+/g)].map((m) => Number(m[0])));
+        const isKind = (e: E): boolean => (q.includes(' :block/name _]') ? e.name !== undefined : e.page !== undefined);
+        const children = all.filter((e) => parents.has(e.parent ?? -1) && isKind(e)).map((e) => e.id);
+        return q.includes('(pull') ? this.#rows(children, true) : this.#ok({ result: children.map((id) => [id]) });
+      }
+      if (q.includes(':block/page ?page')) {
+        const pages = (parseEdn(inputs) as number[][])[0] ?? [];
         return this.#rows(
-          all.filter((e) => e.page === pid).map((e) => e.id),
+          all.filter((e) => e.page !== undefined && pages.includes(e.page)).map((e) => e.id),
           q.includes(':block/parent ...'),
         );
       }
@@ -496,7 +551,7 @@ export class FakeLogseq {
         const ids = [...inputs.matchAll(/\d+/g)].map((m) => Number(m[0]));
         return this.#rows(ids, true);
       }
-      if (q.includes(':in $ [?u ...]')) {
+      if (q.includes(':in $ [?uuid ...]')) {
         const uuids = [...inputs.matchAll(/#uuid "([^"]+)"/g)].map((m) => m[1]);
         return this.#rows(
           all.filter((e) => uuids.includes(e.uuid)).map((e) => e.id),
@@ -509,9 +564,12 @@ export class FakeLogseq {
         const hits = all.filter((e) => e.title.includes(m[1] as string) && (e.updated ?? 0) >= Number(m[2]));
         return this.#ok({ result: hits.map((e) => [{ 'block/uuid': e.uuid }]) });
       }
-      if (q.includes(':find ?b :in $ ?p')) {
-        const p = JSON.parse(inputs)[0] as number;
-        return this.#ok({ result: all.filter((e) => e.refs?.includes(p)).map((e) => [e.id]) });
+      if (q.includes(':block/refs ?page')) {
+        const pages = (parseEdn(inputs) as number[][])[0] ?? [];
+        return this.#rows(
+          all.filter((e) => e.refs?.some((ref) => pages.includes(ref))).map((e) => e.id),
+          true,
+        );
       }
       throw new Error(`fake logseq: unexpected query ${q}`);
     }
@@ -539,7 +597,9 @@ export class FakeLogseq {
     }
     if (cmd === 'list task') {
       return this.#ok({
-        items: all.filter((e) => e.status).map((e) => ({ id: e.id, title: e.title, status: e.status })),
+        items: all
+          .filter((e) => e.status && (o.status === undefined || statusToken(e.status) === o.status))
+          .map((e) => ({ id: e.id, title: e.title, status: e.status })),
       });
     }
     if (cmd === 'list page') {
@@ -550,7 +610,11 @@ export class FakeLogseq {
         items: all.filter((e) => e.ident?.includes('.class/')).map((e) => ({ id: e.id, title: e.title })),
       });
     }
-    if (cmd === 'list node') return this.#ok({ items: all.map((e) => ({ id: e.id, title: e.title })) });
+    if (cmd === 'list node') {
+      const tag = o.tags === undefined ? undefined : all.find((e) => e.ident && e.title === o.tags);
+      const items = o.tags === undefined ? all : all.filter((e) => tag && e.tags?.includes(tag.id));
+      return this.#ok({ items: items.map((e) => ({ id: e.id, title: e.title })) });
+    }
     if (cmd === 'search tag') {
       return this.#ok({
         items: all
@@ -603,12 +667,22 @@ export class FakeLogseq {
         e.many = o.cardinality === 'many';
         return this.#ok({ result: [e.id] });
       }
+      if (cmd === 'upsert asset') {
+        assert.ok(readFileSync(String(o.path)).length > 0, 'the file is there while the command runs');
+        const target = all.find((e) => e.uuid === o['target-uuid']);
+        assert.ok(target, 'target not found');
+        const page = target.page ?? target.id;
+        const asset = String(o.path).split('.').at(-1) as string;
+        const e = this.#new({ title: String(o.content), page, parent: target.id, order: `z${this.#nextId}`, asset });
+        return this.#ok({ result: [e.id] });
+      }
       if (cmd === 'upsert block' && o['blocks-file']) {
         const md = readFileSync(String(o['blocks-file']), 'utf8');
         const lines = md.split('\n').filter((l) => /^\s*- /.test(l));
         const titles = [...md.matchAll(/\[\[([^\]]+)\]\]/g)]
           .map((m) => m[1] as string)
-          .filter((t) => !this.#pageByTitle(t));
+          // A link to a block by its id makes no page (checked on Logseq 2.0.2).
+          .filter((t) => !this.#pageByTitle(t) && !all.some((e) => e.uuid === t));
         if (o['dry-run']) return this.#ok({ 'dry-run': true, ops: [], 'would-create-pages': titles });
         const parentE = o['target-page']
           ? this.#pageByTitle(String(o['target-page']))
@@ -631,6 +705,8 @@ export class FakeLogseq {
           while (stack.length && (stack.at(-1) as { depth: number }).depth >= depth) stack.pop();
           const parent = stack.at(-1)?.id ?? (o.pos === 'sibling' ? (parentE.parent ?? pageId) : parentE.id);
           const e = this.#new({ title: l.replace(/^\s*- /, ''), page: pageId, parent, order: `z${ids.length}`, tags });
+          // As in Logseq: what is set on the insert goes to its top blocks.
+          if (depth === 0) this.#setNewProps(e, o['update-properties']);
           ids.push(e.id);
           stack.push({ depth, id: e.id });
         }
@@ -763,6 +839,7 @@ export class FakeLogseq {
           };
         }
         e.status = choice.title;
+        this.#schedule(e, o);
         return this.#ok({ result: [e.id] });
       }
       if (cmd === 'upsert task') {
@@ -777,6 +854,7 @@ export class FakeLogseq {
           order: 'zz',
           status: String(o.status),
         });
+        this.#schedule(e, o);
         return this.#ok({ result: [e.id] });
       }
       if (cmd === 'upsert page') {

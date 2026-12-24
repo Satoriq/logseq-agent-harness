@@ -1,5 +1,6 @@
 import { compose } from '../prompt-view.ts';
-import { chatActions, CHAT_ACTIONS } from './chat-actions.ts';
+import type { NotePassages } from '../note-passages.ts';
+import { ChatActions, CHAT_ACTIONS } from './chat-actions.ts';
 import { DELEGATION_RULES } from '../subagents.ts';
 import { cliBudget, claudeWindow } from '../cli-budget.ts';
 import { randomUUID } from 'node:crypto';
@@ -7,6 +8,7 @@ import { messageMedia } from '../../chats/chat-store/index.ts';
 import type { ChatMeta } from '../../chats/chat-store/index.ts';
 import { MCP_SERVER_NAME } from '../../mcp/mcp-endpoint/index.ts';
 import type { TurnFiles } from './turn-files.ts';
+import { DEFAULT_COMPACT_SIZE } from '../../../../core/src/contracts/chat-records.ts';
 import { readList, readRecord, readText } from '../../../../core/src/shared/field-readers.ts';
 import { CliTurnProcess } from '../cli-turn-process.ts';
 import { ModelCallReporter } from '../model-call-reporter.ts';
@@ -20,7 +22,7 @@ import type {
   TurnRequest,
   TurnResult,
 } from '../provider-types.ts';
-import { formatTodayLine, isSessionId, readNumericUsage } from '../provider-utils.ts';
+import { firstUnseenIndex, formatTodayLine, isSessionId, readNumericUsage } from '../provider-utils.ts';
 import { renderAttachedNotes, turnInfoFor } from '../turn-prompt.ts';
 import { claudeArgs, claudeInput, claudeHelpers, WEB_TOOL } from './claude-arguments.ts';
 import { ClaudeCatalog } from './claude-catalog.ts';
@@ -30,6 +32,8 @@ import { contextWindowOf } from './claude-usage.ts';
 import { compactClaudeSession, consultClaude, createClaudeProcessEnvironment } from './toolless-claude.ts';
 import { removeTurnFiles, turnFilesFor, writeTurnFiles } from './turn-files.ts';
 import type { ClaudeArgsOptions, ClaudeCliOptions, ClaudeEvent } from './types.ts';
+import { WEB_PAGE_PERMISSION, WEB_PAGE_TOOL } from './web-page-review-constants.ts';
+import { webPageActions, WebPageReview } from './web-page-review.ts';
 
 export { claudeArgs, claudeCompactArgs, claudeInput } from './claude-arguments.ts';
 export { CLAUDE_MODELS } from './claude-cli-provider-constants.ts';
@@ -37,11 +41,22 @@ export { formatHandoff } from './claude-sessions.ts';
 export { contextTokensOf, contextWindowOf, planUsage, retryNotice } from './claude-usage.ts';
 export type { ClaudeCliOptions } from './types.ts';
 
+/** A chat and its Kraken open pages: the user has the chat on screen and can answer the card. The others only search. */
+const OPENS_WEB_PAGES: ReadonlySet<TurnRequest['mode']> = new Set([undefined, 'kraken']);
 const MISSING_CONVERSATION_ERROR = /no conversation found/i;
 const MAX_STDERR_CHARS = 16_000;
+const MCP_TOOL_PREFIX = `mcp__${MCP_SERVER_NAME}__`;
 
 /** One turn's claude session: the chat's own, or a new one when there is none to resume. */
 type ClaudeSession = { sessionId: string; resume: boolean };
+
+/** What this turn's MCP session may reach, and the passages already sent with the prompt. */
+type McpAccess = {
+  sessionId: string;
+  allowedTools: readonly string[];
+  subagents: boolean;
+  passages: NotePassages;
+};
 
 type ClaudeRun = { session: ClaudeSession; arguments: ClaudeArgsOptions; input: string };
 
@@ -61,6 +76,7 @@ export class ClaudeCliProvider implements Provider {
   readonly imageInput = true;
   readonly pdfInput = true;
   #dependencies: ClaudeCliOptions;
+  readonly #webPages: WebPageReview;
   #catalog = new ClaudeCatalog();
   #catalogBin = '';
 
@@ -72,6 +88,7 @@ export class ClaudeCliProvider implements Provider {
 
   constructor(dependencies: ClaudeCliOptions) {
     this.#dependencies = dependencies;
+    this.#webPages = new WebPageReview(dependencies);
     this.webSearch = dependencies.webSearch === true;
   }
 
@@ -99,8 +116,8 @@ export class ClaudeCliProvider implements Provider {
     return this.#catalog.error;
   }
 
-  /** A resumed session only hears what came after its last reply, so what you shared needs a new one. */
-  async onShared(chatId: string): Promise<void> {
+  /** A resumed session only hears what came after its last reply. */
+  async renewSession(chatId: string): Promise<void> {
     this.#dependencies.schedules.retain((id) => id !== chatId);
     await this.#dependencies.store.update(chatId, { claudeSessionId: undefined });
   }
@@ -112,6 +129,9 @@ export class ClaudeCliProvider implements Provider {
     await removeUnusedSessions(this.#dependencies.cwd, retainedChatMetadata);
   }
 
+  complete(request: ConsultRequest) {
+    return this.consult(request);
+  }
   async consult(consultRequest: ConsultRequest): Promise<string> {
     return consultClaude(await this.#program(), consultRequest);
   }
@@ -132,34 +152,17 @@ export class ClaudeCliProvider implements Provider {
 
   async runTurn(turnRequest: TurnRequest): Promise<TurnResult> {
     const { sandbox, sessions, runDir } = this.#dependencies;
-    const { chatId, turnId, mode, options } = turnRequest;
-    const session = await this.#sessionFor(chatId);
+    const { turnId } = turnRequest;
+    const session = await this.#sessionFor(turnRequest);
     const sandboxChoice = await sandbox?.();
     const { launch, subagents, system, prompt, passages, view } = await this.#prepare(turnRequest, session.resume);
     const latest = turnRequest.messages.at(-1);
     const input = claudeInput(prompt, latest ? messageMedia(latest) : []);
-    const prefix = `mcp__${MCP_SERVER_NAME}__`;
-    const mcpSession = sessions.create({
-      ...(subagents ? {} : { passages }),
-      allowedTools: launch.allowedTools
-        .filter((name) => name.startsWith(prefix))
-        .map((name) => name.slice(prefix.length)),
-      ...(mode === 'worker'
-        ? {}
-        : {
-            chatActions: chatActions(
-              turnRequest,
-              session.sessionId,
-              this.#dependencies.approvals,
-              this.#dependencies.schedules,
-            ),
-          }),
+    const mcpSession = this.#openMcpSession(turnRequest, {
+      sessionId: session.sessionId,
+      allowedTools: launch.allowedTools,
       subagents,
-      chatId,
-      turnId,
-      locality: this.locality,
-      mode,
-      auto: options?.auto,
+      passages,
     });
     const files = turnFilesFor(runDir, turnId);
 
@@ -183,18 +186,51 @@ export class ClaudeCliProvider implements Provider {
     }
   }
 
-  /** The chat's session, remembered before claude runs so that deleting the chat finds its file. */
-  async #sessionFor(chatId: string): Promise<ClaudeSession> {
+  /** Access to the Bridge's MCP tools that only works for this turn. */
+  #openMcpSession(turnRequest: TurnRequest, access: McpAccess) {
+    const { sessions, approvals, schedules } = this.#dependencies;
+    const { chatId, turnId, mode, options } = turnRequest;
+    const { sessionId, allowedTools, subagents, passages } = access;
+    const webPages = allowedTools.includes(WEB_PAGE_TOOL) ? this.#webPages : undefined;
+    const chatActions = mode
+      ? webPages && webPageActions(turnRequest, webPages)
+      : new ChatActions(turnRequest, { sessionId, approvals, schedules, webPages });
+    const bridgeTools = allowedTools
+      .filter((name) => name.startsWith(MCP_TOOL_PREFIX))
+      .map((name) => name.slice(MCP_TOOL_PREFIX.length));
+    return sessions.create({
+      ...(subagents ? {} : { passages }),
+      allowedTools: webPages ? [...bridgeTools, WEB_PAGE_PERMISSION.name] : bridgeTools,
+      ...(chatActions ? { chatActions } : {}),
+      subagents,
+      chatId,
+      turnId,
+      locality: this.locality,
+      providerId: this.id,
+      mode,
+      auto: options?.auto,
+    });
+  }
+
+  /** The session to use, remembered before claude runs so that deleting the chat finds its file. */
+  async #sessionFor({ chatId, separateSession }: TurnRequest): Promise<ClaudeSession> {
     const { store } = this.#dependencies;
     const chat = await store.get(chatId);
-    const sessionId = chat?.claudeSessionId ?? randomUUID();
+    const savedSessionId = (separateSession ?? chat)?.claudeSessionId;
+    const sessionId = savedSessionId ?? randomUUID();
     const knownSessions = chat?.claudeSessions ?? [];
 
     if (!knownSessions.includes(sessionId)) {
       await store.update(chatId, { claudeSessions: [...knownSessions, sessionId] });
     }
 
-    return { sessionId, resume: chat?.claudeSessionId !== undefined };
+    return { sessionId, resume: savedSessionId !== undefined };
+  }
+
+  /** What the next request of this chat, or of the agent beside it, continues in. */
+  async #keepSession({ chatId, separateSession }: TurnRequest, sessionId: string | undefined): Promise<void> {
+    if (separateSession) separateSession.keepClaude(sessionId);
+    else await this.#dependencies.store.update(chatId, { claudeSessionId: sessionId });
   }
 
   #searchesWeb({ web }: TurnRequest): boolean {
@@ -211,10 +247,10 @@ export class ClaudeCliProvider implements Provider {
     // A resumed session still holds the pages sent before; a new one must get them all.
     const turnInfo = {
       ...turnInfoFor(this, turnRequest),
-      ...cliBudget(turnRequest, this.id, resume),
+      ...cliBudget(turnRequest, resume ? firstUnseenIndex(turnRequest.messages, this.id) : 0),
       keepsContext: resume,
     };
-    const subagents = this.#dependencies.restricted && mode !== 'worker' && (await this.#dependencies.canDelegate());
+    const subagents = this.#dependencies.restricted && !mode && (await this.#dependencies.canDelegate());
     const launch = this.#turnArguments(turnRequest, subagents);
     const delegation = subagents ? `\n\nUse only the logseq-assistant Agent for delegation. ${DELEGATION_RULES}` : '';
     const assembled = compose(turnRequest, turnInfo, {
@@ -232,46 +268,43 @@ export class ClaudeCliProvider implements Provider {
     turnRequest: TurnRequest,
     subagents: boolean,
   ): Omit<ClaudeArgsOptions, keyof TurnFiles | keyof ClaudeSession | 'sandbox'> {
-    const { toolNames, restricted } = this.#dependencies;
-    const { model, effort, mode, options, messages } = turnRequest;
+    const { restricted } = this.#dependencies;
+    const { model, effort, options, messages } = turnRequest;
     const web = this.#searchesWeb(turnRequest);
     const latestMessage = messages.at(-1);
     const hasMedia = latestMessage !== undefined && messageMedia(latestMessage).length > 0;
     return {
       subagents,
-      allowedTools: [
-        ...(subagents ? ['Agent'] : []),
-        ...claudeHelpers(mode === 'worker', subagents),
-        ...(mode === 'worker' ? [] : CHAT_ACTIONS.map((action) => `mcp__lsq__${action.name}`)),
-        ...(web && mode !== 'worker' ? ['WebFetch'] : []),
-        ...toolNames(mode, subagents).map((toolName) => `mcp__${MCP_SERVER_NAME}__${toolName}`),
-        ...(web ? [WEB_TOOL] : []),
-      ],
+      allowedTools: this.#allowedTools(turnRequest, subagents),
       model,
       effort,
       restricted,
       web,
       fallback: options?.fallback,
-      compact: options?.compact,
+      compact: options?.compact ?? DEFAULT_COMPACT_SIZE,
       fast: options?.fast,
       ...(hasMedia ? { inputFormat: 'stream-json' as const } : {}),
     };
   }
 
+  #allowedTools(turnRequest: TurnRequest, subagents: boolean): string[] {
+    const { mode } = turnRequest;
+    const isLimited = mode !== undefined;
+    const web = this.#searchesWeb(turnRequest);
+    return [
+      ...(subagents ? ['Agent'] : []),
+      ...claudeHelpers(isLimited, subagents),
+      ...(isLimited ? [] : CHAT_ACTIONS.map((action) => `${MCP_TOOL_PREFIX}${action.name}`)),
+      ...(web && OPENS_WEB_PAGES.has(mode) ? [WEB_PAGE_TOOL] : []),
+      ...this.#dependencies.toolNames(mode, subagents).map((toolName) => `${MCP_TOOL_PREFIX}${toolName}`),
+      ...(web ? [WEB_TOOL] : []),
+    ];
+  }
+
   async #runClaude(turnRequest: TurnRequest, run: ClaudeRun): Promise<TurnResult> {
-    const { bin, cwd } = await this.#program();
     const { contextLost } = this.#dependencies;
-    const { chatId, model, emit, signal } = turnRequest;
-    const process = new CliTurnProcess({
-      name: 'claude',
-      binaryPath: bin,
-      commandArguments: claudeArgs(run.arguments),
-      cwd,
-      environment: createClaudeProcessEnvironment(),
-      input: run.input,
-      signal,
-      maxStderrCharacters: MAX_STDERR_CHARS,
-    });
+    const { chatId, model, emit, signal, separateSession } = turnRequest;
+    const process = await this.#createProcess(run, signal);
     const reporter = new ModelCallReporter(emit);
     reporter.start({ provider: this.id, model });
     const reader = new ClaudeEventReader({
@@ -279,7 +312,7 @@ export class ClaudeCliProvider implements Provider {
       reporter,
       expectedTools: new Set(run.arguments.allowedTools),
       stop: (reason) => process.stop(reason),
-      contextLost: () => contextLost?.(chatId),
+      contextLost: () => (separateSession ? undefined : contextLost?.(chatId)),
     });
     const exitCode = await process.run(
       (event) => reader.receive(event as ClaudeEvent),
@@ -309,25 +342,40 @@ export class ClaudeCliProvider implements Provider {
 
     if (run.session.resume && MISSING_CONVERSATION_ERROR.test(failure)) {
       // The saved session is gone; the next turn starts a fresh one.
-      await this.#dependencies.store.update(chatId, { claudeSessionId: undefined });
+      await this.#keepSession(turnRequest, undefined);
     }
 
     reporter.end({ ok: false, error: 'provider_error' });
     return { stopReason: 'error', error: `claude: ${failure}` };
   }
 
+  async #createProcess(run: ClaudeRun, signal: AbortSignal): Promise<CliTurnProcess> {
+    const { bin, cwd } = await this.#program();
+    return new CliTurnProcess({
+      name: 'claude',
+      binaryPath: bin,
+      commandArguments: claudeArgs(run.arguments),
+      cwd,
+      environment: createClaudeProcessEnvironment(),
+      input: run.input,
+      signal,
+      maxStderrCharacters: MAX_STDERR_CHARS,
+    });
+  }
+
   async #finishTurn(
-    { chatId, emit, model }: TurnRequest,
+    turnRequest: TurnRequest,
     { sessionId, resume }: ClaudeSession,
     { reader, reporter }: { reader: ClaudeEventReader; reporter: ModelCallReporter },
   ): Promise<TurnResult> {
+    const { emit, model } = turnRequest;
     const { result, modelUsage, usage } = reader.result ?? {};
 
     if (!reader.receivedDeltas && typeof result === 'string' && result !== '') {
       emit({ type: 'text.delta', text: result });
     }
 
-    if (!resume) await this.#dependencies.store.update(chatId, { claudeSessionId: sessionId });
+    if (!resume) await this.#keepSession(turnRequest, sessionId);
 
     const window = contextWindowOf(modelUsage, reader.latestCall?.model);
     if (window) this.#windows.set(model, window);

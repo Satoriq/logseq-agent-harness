@@ -1,10 +1,13 @@
 import { copyFile, mkdir, readFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { newToken } from '../../security/token-authentication/index.ts';
 import { writeFileAtomic } from '../../configuration/bridge-configuration/index.ts';
+import { clientConfigFiles } from './client-config-files.ts';
 import { MCP_CLIENTS } from './types.ts';
+import type { ClientPlace } from './client-config-files.ts';
 import type { ConnectClientOptions, DisconnectClientOptions, McpClientName, ServerEntry } from './types.ts';
 
+export { clientConfigPath } from './client-config-files.ts';
 export { MCP_CLIENTS } from './types.ts';
 export type { McpClientName } from './types.ts';
 
@@ -30,31 +33,17 @@ export function isMcpClient(v: unknown): v is McpClientName {
   return typeof v === 'string' && (MCP_CLIENTS as readonly string[]).includes(v);
 }
 
+/** Not in MCP_CLIENTS: each connection belongs to a project (project-connections.ts) and is made with a command. */
+export const CLAUDE_CODE_CLIENT = 'claude-code';
+
 const CLIENT_LABELS: ReadonlyMap<string, string> = new Map([
   ['claude-desktop', 'Claude Desktop'],
   ['codex', 'Codex'],
+  [CLAUDE_CODE_CLIENT, 'Claude Code'],
 ]);
 
 export function clientLabel(client: string): string {
   return CLIENT_LABELS.get(client) ?? client;
-}
-
-/** Claude Desktop keeps its settings where each system keeps those of any app. */
-function claudeDesktopFolder(home: string, platform: NodeJS.Platform): string {
-  if (platform === 'darwin') return join(home, 'Library', 'Application Support', 'Claude');
-  if (platform === 'win32') return join(home, 'AppData', 'Roaming', 'Claude');
-
-  return join(home, '.config', 'Claude');
-}
-
-export function clientConfigPath(
-  client: McpClientName,
-  home: string,
-  platform: NodeJS.Platform = process.platform,
-): string {
-  return client === 'claude-desktop'
-    ? join(claudeDesktopFolder(home, platform), 'claude_desktop_config.json')
-    : join(home, '.codex', 'config.toml');
 }
 
 /** client → token. A missing or damaged file means no app is connected. */
@@ -85,7 +74,8 @@ function withClaudeEntry(text: string | null, entry: ServerEntry | null, file: s
   let config: Record<string, unknown>;
 
   try {
-    config = JSON.parse(text ?? '{}') as Record<string, unknown>;
+    // An app that was just installed can leave an empty file.
+    config = JSON.parse(text?.trim() ? text : '{}') as Record<string, unknown>;
   } catch {
     throw new Error(`${file} isn't valid JSON, so it was left alone. Fix it and run this again.`);
   }
@@ -126,25 +116,39 @@ function withCodexEntry(text: string | null, entry: ServerEntry | null): string 
   return kept === '' ? table : `${kept}\n\n${table}`;
 }
 
-async function editAppConfig(client: McpClientName, home: string, entry: ServerEntry | null): Promise<string> {
-  const file = clientConfigPath(client, home);
+type ConfigEdit = { file: string; before: string | null; after: string };
+
+async function planEdit(client: McpClientName, file: string, entry: ServerEntry | null): Promise<ConfigEdit | null> {
   const before = await readIfExists(file);
-  if (before === null && entry === null) return file;
+  if (before === null && entry === null) return null;
 
   const after = client === 'claude-desktop' ? withClaudeEntry(before, entry, file) : withCodexEntry(before, entry);
-  if (after === before) return file;
+  return after === before ? null : { file, before, after };
+}
 
+async function saveEdit({ file, before, after }: ConfigEdit): Promise<void> {
   await mkdir(dirname(file), { recursive: true });
   if (before !== null) await copyFile(file, `${file}.logseq-ai.bak`);
 
   await writeFileAtomic(file, after);
-  return file;
 }
 
-/** Gives the app a token and adds the entry that starts `<node> <script> mcp <client>`. Returns the file changed. */
-export async function connectClient(client: McpClientName, o: ConnectClientOptions): Promise<string> {
+/** Works out every edit before the first is saved, so a damaged file leaves all of them alone. */
+async function editAppConfig(client: McpClientName, place: ClientPlace, entry: ServerEntry | null): Promise<string[]> {
+  const files = await clientConfigFiles(client, place);
+  const edits = await Promise.all(files.map((file) => planEdit(client, file, entry)));
+
+  for (const edit of edits) {
+    if (edit) await saveEdit(edit);
+  }
+
+  return files;
+}
+
+/** Gives the app a token and adds the entry that starts `<node> <script> mcp <client>`. Returns the files with it. */
+export async function connectClient(client: McpClientName, o: ConnectClientOptions): Promise<string[]> {
   const environment = o.runtimeEnvironment ?? {};
-  const file = await editAppConfig(client, o.home, {
+  const files = await editAppConfig(client, o, {
     command: o.node,
     args: [o.script, 'mcp', client],
     ...(Object.keys(environment).length > 0 ? { env: environment } : {}),
@@ -152,13 +156,13 @@ export async function connectClient(client: McpClientName, o: ConnectClientOptio
   const tokens = await readClientTokens(o.tokensFile);
   tokens[client] ??= newToken();
   await writeFileAtomic(o.tokensFile, `${JSON.stringify(tokens, null, 2)}\n`);
-  return file;
+  return files;
 }
 
-/** Revokes the token first, so the app is cut off even if its config file can't be changed. Returns the file changed. */
-export async function disconnectClient(client: McpClientName, o: DisconnectClientOptions): Promise<string> {
+/** Revokes the token first, so the app is cut off even if its config can't be changed. Returns the files without it. */
+export async function disconnectClient(client: McpClientName, o: DisconnectClientOptions): Promise<string[]> {
   const tokens = await readClientTokens(o.tokensFile);
   delete tokens[client];
   await writeFileAtomic(o.tokensFile, `${JSON.stringify(tokens, null, 2)}\n`);
-  return editAppConfig(client, o.home, null);
+  return editAppConfig(client, o, null);
 }

@@ -1,3 +1,4 @@
+import { MAX_GRAPH_NAME_CHARS } from '../../../../core/src/shared/text-limits.ts';
 import { HTTP_STATUS } from '../../../../core/src/contracts/http-status.ts';
 import { INBOX_CHAT_ID } from '../../automation/graph-request-worker/index.ts';
 import { isChatId } from '../../chats/chat-store/index.ts';
@@ -11,6 +12,8 @@ import {
   parseChatOptions,
   parseClientRetrieved,
   parseImportedMessages,
+  parsePickedSkills,
+  parseProject,
 } from '../chat-request-parsers.ts';
 import { isUuid, MAX_HTTP_BODY_BYTES, optionalString, readJsonBody } from '../request-body.ts';
 import { badRequest, HttpError, notFound } from '../http-error.ts';
@@ -64,8 +67,10 @@ export const CHAT_ROUTES: Routes = {
   'POST chats/:id/messages': forChat(sendMessage),
   'GET chats/:id/share': forChat(showShareState),
   'POST chats/:id/share': forChat(answerShare),
+  'POST chats/:id/branch': forChat(branchChat),
   'POST chats/:id/save': forChat(saveChat),
   'POST chats/:id/delete': forChat(deleteChat),
+  'POST chats/:id/delete-keep-archive': forChat((context, chat) => deleteChat(context, chat, true)),
   'POST chats/:id/compact': forChat(compactChat),
   'POST chats/:id/cancel': forChat(({ dependencies, reply }, { id }) => {
     reply({ cancelled: dependencies.turns.cancel(id) });
@@ -96,7 +101,9 @@ function chatBody(request: RouteContext['request']) {
 async function createChat({ request, dependencies, reply }: RouteContext): Promise<void> {
   const body = await chatBody(request);
   const imported = parseImportedMessages(body.imported);
-  const chat = await dependencies.store.create(optionalString(body, 'title', MAX_CHAT_TITLE_CHARS));
+  const project = parseProject(body);
+  const created = await dependencies.store.create(optionalString(body, 'title', MAX_CHAT_TITLE_CHARS));
+  const chat = project ? await dependencies.store.update(created.id, { project }) : created;
 
   // A browser-local chat handed to a Bridge model: kept local until you share it.
   for (const message of imported) {
@@ -116,6 +123,24 @@ async function createChat({ request, dependencies, reply }: RouteContext): Promi
     });
   }
 
+  reply({ chat }, HTTP_STATUS.created);
+}
+
+/** The Bridge copies its own messages, so the panel can't relabel who they were for. */
+async function branchChat({ request, dependencies, reply }: RouteContext, source: ChatMeta): Promise<void> {
+  const replyId = optionalString(await readJsonBody(request), 'messageId', MAX_ID_CHARS);
+  if (!replyId || !isUuid(replyId)) throw badRequest('"messageId" must be a message id');
+
+  const branch = await dependencies.store.branch(source, replyId);
+  if (!branch) throw notFound('this chat has no such reply');
+
+  const { chat, messageCount } = branch;
+  void dependencies.audit?.record({
+    kind: 'settings',
+    chatId: chat.id,
+    tool: 'branch_chat',
+    outcome: `${messageCount} message(s) copied from another chat, with their privacy labels`,
+  });
   reply({ chat }, HTTP_STATUS.created);
 }
 
@@ -160,10 +185,10 @@ function turnInputFrom(body: Record<string, unknown>): StartTurnInput {
   };
 }
 
-/** Which model answers, how hard it thinks and whether it may search the web. */
+/** Which model answers, how hard it thinks, and whether it may search the web, send Kraken first or let another model plan. */
 function modelRequestFrom(
   body: Record<string, unknown>,
-): Pick<StartTurnInput, 'providerId' | 'effort' | 'model' | 'web'> {
+): Pick<StartTurnInput, 'providerId' | 'effort' | 'model' | 'web' | 'kraken' | 'planner'> {
   const providerId = optionalString(body, 'provider', MAX_ID_CHARS);
   if (!providerId) throw badRequest('"provider" is required');
 
@@ -171,21 +196,39 @@ function modelRequestFrom(
   if (!isEffort(effort)) throw badRequest('"effort" is not a known level');
 
   const model = optionalString(body, 'model', MAX_HTTP_BODY_BYTES);
-  if (body.web !== undefined && typeof body.web !== 'boolean') throw badRequest('"web" must be true or false');
-
-  return { providerId, effort, ...(model !== undefined ? { model } : {}), ...(body.web === true ? { web: true } : {}) };
+  const planner = optionalString(body, 'planner', MAX_HTTP_BODY_BYTES);
+  return {
+    providerId,
+    effort,
+    ...(model !== undefined ? { model } : {}),
+    ...(switchedOn(body, 'web') ? { web: true } : {}),
+    ...(planner ? { planner } : {}),
+    ...(switchedOn(body, 'kraken') ? { kraken: true } : {}),
+  };
 }
 
-/** The notes a message refers to, as ids only: those the user attached and those the panel's index found. */
+function switchedOn(body: Record<string, unknown>, name: string): boolean {
+  const value = body[name];
+  if (value === undefined) return false;
+  if (typeof value !== 'boolean') throw badRequest(`"${name}" must be true or false`);
+
+  return value;
+}
+
+/** The notes a message refers to, as ids only: those the user attached or picked and those the panel's index found. */
 function noteReferencesFrom(
   body: Record<string, unknown>,
-): Pick<StartTurnInput, 'contextUuids' | 'contextItems' | 'retrieved'> {
+): Pick<StartTurnInput, 'contextUuids' | 'contextItems' | 'retrieved' | 'skills' | 'project'> {
   const context = parseChatContext(body);
   const retrieved = parseClientRetrieved(body);
+  const skills = parsePickedSkills(body);
+  const project = parseProject(body);
   return {
     contextUuids: context.uuids,
     ...(context.items.length > 0 ? { contextItems: context.items } : {}),
     ...(retrieved !== undefined ? { retrieved } : {}),
+    ...(skills !== undefined ? { skills } : {}),
+    ...(project !== undefined ? { project } : {}),
   };
 }
 
@@ -202,21 +245,38 @@ async function answerShare({ request, dependencies, reply }: RouteContext, { id 
   reply(await dependencies.turns.shareState(id, providerId));
 }
 
-async function saveChat({ dependencies, reply }: RouteContext, chat: ChatMeta): Promise<void> {
+async function saveChat({ dependencies, reply, scope, request }: RouteContext, chat: ChatMeta): Promise<void> {
   if (!dependencies.saveChat) throw notFound();
 
   if (dependencies.turns.isBusy(chat.id)) {
     throw new HttpError(HTTP_STATUS.conflict, 'a reply is still running in this chat');
   }
 
+  const body = request.headers['content-type'] ? await readJsonBody(request) : {};
+  const expected = scope === 'plugin' ? optionalString(body, 'graph', MAX_GRAPH_NAME_CHARS) : undefined;
+
+  try {
+    await dependencies.followGraph?.(expected);
+  } catch {
+    throw new HttpError(HTTP_STATUS.conflict, 'Reopen the database in Logseq and check CLI access before saving.');
+  }
+
+  if (expected && dependencies.graphName?.() !== expected) {
+    throw new HttpError(HTTP_STATUS.conflict, 'The active graph changed. Reopen the chat and try again.');
+  }
+
   reply({ messages: await dependencies.saveChat(chat) }, HTTP_STATUS.accepted);
 }
 
-async function deleteChat({ dependencies, reply }: RouteContext, { id, saved }: ChatMeta): Promise<void> {
+async function deleteChat(
+  { dependencies, reply }: RouteContext,
+  { id, saved }: ChatMeta,
+  keepArchive = false,
+): Promise<void> {
   if (BUILT_IN_CHAT_IDS.has(id)) throw badRequest("this chat can't be deleted");
 
   dependencies.approvals?.rejectAll(id, 'cancelled');
-  await dependencies.turns.deleteChat(id);
+  await dependencies.turns.deleteChat(id, keepArchive);
   await forgetChatLogLines(dependencies.logsDir, id);
   await dependencies.worker?.forgetChat(id);
   await dependencies.audit?.forget(id);

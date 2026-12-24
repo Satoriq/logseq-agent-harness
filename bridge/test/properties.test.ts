@@ -168,7 +168,7 @@ test('find_by_property: by value and range, and it cannot be used to probe hidde
 test('list_properties: types, choices, what the AI may set', async () => {
   const out = await (await setup({ deny: ['property:website'] })).read('list_properties', {});
   assert.match(out, /- Priority — one of: Low, Medium, High\n/);
-  assert.match(out, /- Status — one of: Todo, Doing, Done$/m);
+  assert.match(out, /- Status — one of: Backlog, Todo, Doing, In Review, Done, Canceled$/m);
   assert.match(out, /- Deadline — date and time/);
   assert.match(out, /- rating — number\n/);
   assert.match(out, /- project — link to a page \(\[\[Title\]\]\) or block \(\(uuid\)\); several values\n/);

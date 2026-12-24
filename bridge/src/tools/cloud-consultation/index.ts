@@ -100,7 +100,7 @@ function recordConsultation({ audit, target, toolContext }: AuditedConsultation,
 
 function notSentMessage(note: string | undefined): string {
   const userNote = note ? ` Their note: ${JSON.stringify(note)}` : '';
-  return `The question was not sent, so nothing left this Mac.${userNote} Carry on without it, and don't ask again unless the user wants you to.`;
+  return `The question was not sent, so nothing left this computer.${userNote} Carry on without it, and don't ask again unless the user wants you to.`;
 }
 
 async function askConsultant({ target, toolContext, limits }: AuditedConsultation, question: string): Promise<string> {
@@ -135,7 +135,7 @@ async function consultAfterApproval(
   const { view, decision } = await approve({
     tool: CONSULT_TOOL,
     title: `Ask ${target.label}?`,
-    target: 'Only the question leaves your Mac: no chat, no notes, no tools.',
+    target: 'Only the question leaves your computer: no chat, no notes, no tools.',
     body: { kind: 'text', text: question },
     warnings: [],
     alwaysAsk: true,

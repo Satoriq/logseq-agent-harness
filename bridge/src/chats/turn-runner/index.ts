@@ -1,56 +1,42 @@
-import { toolBudget } from '../../providers/cli-budget.ts';
 import { BRIDGE_EVENT } from '../../../../core/src/contracts/bridge-events.ts';
 import { randomUUID } from 'node:crypto';
-import type { AuditLog } from '../../observability/audit-log/index.ts';
-import { EventLog } from '../chat-event-log/index.ts';
+import type { EventLog } from '../chat-event-log/index.ts';
 import { requestLabel } from '../turn-request-formatting/index.ts';
 import { log } from '../../observability/bridge-logger/index.ts';
-import { TurnTraceRecorder } from '../../observability/turn-traces/index.ts';
-import type { TraceLog } from '../../observability/turn-traces/index.ts';
 import type { CompactResult, Provider } from '../../providers/provider-types.ts';
 import { removeRunArtifactsForTurns } from '../../runtime/turn-artifacts.ts';
-import type { NoteContext, NoteSources } from '../../rag/note-sources.ts';
+import { PdfTexts } from '../../pdf/pdf-texts.ts';
 
+import { RunningTraces } from './running-traces.ts';
 import { ResourceWarnings } from './resource-warnings.ts';
 import { previewTurn } from './preview.ts';
 import { PromptReceipts } from '../../../../core/src/prompts/prompt-receipts.ts';
 import type { ChatMeta, ChatStore, QueuedTurn } from '../chat-store/index.ts';
 import type { ActiveTurn, PreparedTurn, RunningTurn, StartedTurn, StartTurnInput, TurnRunnerOptions } from './types.ts';
 
+import { omitUndefined } from '../../../../core/src/shared/objects.ts';
 import { HTTP_STATUS } from '../../../../core/src/contracts/http-status.ts';
 
 import { ApiWatchdogs } from './api-watchdogs.ts';
 import type { TimeoutWarning } from './api-watchdogs.ts';
 import { compactChat, requireCompaction } from './chat-compaction.ts';
-import { chatShareState } from './chat-sharing.ts';
+import { leaveProject } from './chat-project.ts';
+import { chatShareState, recordShare } from './chat-sharing.ts';
 import type { ShareState } from './chat-sharing.ts';
-import { loadFoundNotes } from './found-notes.ts';
+import { readLimitsFor, searchLimitsOf } from './read-limits.ts';
+import type { ReadLimits } from './read-limits.ts';
+import { loadTurnContext } from './turn-context.ts';
+import type { TurnContext } from './turn-context.ts';
 import { TurnError } from './turn-error.ts';
 import { executeTurn } from './turn-execution.ts';
 import { announceTurn, storeRequest } from './turn-records.ts';
 import { prepareTurn } from './turn-preparation.ts';
-import { ChatLocks, QueuedCompletions, queuedTurnFrom, turnInputFrom } from './turn-queue.ts';
+import { ChatEventLogs } from './chat-event-logs.ts';
+import { ChatLocks } from '../chat-locks.ts';
+import { checkRequestGraph, QueuedCompletions, queuedTurnFrom, turnInputFrom } from './turn-queue.ts';
 
 export type { StartedTurn, StartTurnInput } from './types.ts';
 export { TurnError } from './turn-error.ts';
-
-/** Events that make up the visible work receipt. Prose is already in the message transcript. */
-const DURABLE_ACTIVITY_TYPES = new Set([
-  'turn.start',
-  'turn.end',
-  'tool.start',
-  'tool.end',
-  'approval.request',
-  'approval.applying',
-  'approval.progress',
-  'approval.resolved',
-  'turn.timeout.warning',
-  'turn.timeout.continued',
-  'rag.context',
-  'turn.trace',
-  'notice',
-  'error',
-]);
 
 /**
  * Runs one turn at a time per chat: stores the user message, calls the provider,
@@ -69,53 +55,48 @@ export class TurnRunner {
     const provider = this.#requireProvider(input.providerId);
     if (!provider.preview) throw new TurnError(HTTP_STATUS.badRequest, 'Preview unavailable for this provider.');
 
-    const prepared = await prepareTurn(provider, input, await this.#limits?.());
+    const prepared = await prepareTurn(provider, input, await this.#options.limits?.());
     return previewTurn(
-      { chat, chatId, input, prepared, store: this.#store, notes: this.#notes, review: this.#review },
+      { ...this.#options, chat, chatId, input, prepared, pdfTexts: this.#pdfTexts },
       provider.preview.bind(provider),
     );
   }
 
-  #store: ChatStore;
-  #providers: Map<string, Provider>;
-  #audit: AuditLog;
-  #logs = new Map<string, EventLog>();
+  readonly #options: TurnRunnerOptions;
+  readonly #store: ChatStore;
+  readonly #providers: Map<string, Provider>;
+  readonly #logs: ChatEventLogs;
   #active = new Map<string, ActiveTurn>();
 
   readonly #locks = new ChatLocks();
   readonly #queuedCompletions = new QueuedCompletions();
   readonly #watchdogs: ApiWatchdogs;
   readonly #resources = new ResourceWarnings();
-  readonly #approvals: TurnRunnerOptions['approvals'];
-  readonly #limits: TurnRunnerOptions['limits'];
 
   #deleting = new Set<string>();
 
   #onSettled: ((chatId: string) => void) | undefined;
-  #runDir: string | undefined;
-
-  #notes: Pick<NoteSources, 'render'> | undefined;
-  #review: TurnRunnerOptions['review'];
-  #traces: TraceLog | undefined;
-  /** Active traces receive events from the shared per-chat event log. */
-  #traceRecorders = new Map<string, TurnTraceRecorder>();
+  readonly #chatMemory: TurnRunnerOptions['chatMemory'];
+  readonly #pdfTexts = new PdfTexts();
+  readonly #traces: RunningTraces;
 
   constructor(options: TurnRunnerOptions) {
+    this.#options = options;
     this.#store = options.store;
-    this.#limits = options.limits;
-    this.#approvals = options.approvals;
+    this.#traces = new RunningTraces(options.traces);
     this.#providers = new Map(options.providers.map((provider) => [provider.id, provider]));
-    this.#audit = options.audit;
     this.epoch = options.epoch;
+    this.#logs = new ChatEventLogs({
+      epoch: options.epoch,
+      store: options.store,
+      recorderOf: (turnId) => this.#traces.recorderOf(turnId),
+    });
     this.#onSettled = options.onSettled;
-    this.#runDir = options.runDir;
     this.#watchdogs = new ApiWatchdogs({
       timeoutMs: options.apiTimeoutMs,
       isActive: (chatId, active) => this.#active.get(chatId) === active,
     });
-    this.#notes = options.notes;
-    this.#review = options.review;
-    this.#traces = options.traces;
+    this.#chatMemory = options.chatMemory;
   }
 
   /** Called when a turn is cancelled or ends (e.g. to reject approvals still waiting). */
@@ -128,25 +109,7 @@ export class TurnRunner {
   }
 
   eventLog(chatId: string): EventLog {
-    let eventLog = this.#logs.get(chatId);
-
-    if (!eventLog) {
-      eventLog = new EventLog(this.epoch);
-      // EventLog is intentionally in-memory for low-latency reconnects. Keep only the visible
-      // receipt alongside the chat too, so closing Logseq does not erase what the agent did.
-      eventLog.subscribe((event) => {
-        if (event.turnId) this.#traceRecorders.get(event.turnId)?.observe(event);
-        if (!DURABLE_ACTIVITY_TYPES.has(event.type)) return;
-
-        void this.#store.appendActivity(chatId, event).catch(() => {
-          // A failed receipt must not interrupt a reply or make a provider retry its tool call.
-          log.error('could not store chat activity');
-        });
-      });
-      this.#logs.set(chatId, eventLog);
-    }
-
-    return eventLog;
+    return this.#logs.get(chatId);
   }
 
   isBusy(chatId: string): boolean {
@@ -172,27 +135,29 @@ export class TurnRunner {
     const chat = await this.#store.get(chatId);
     if (!chat) throw new TurnError(HTTP_STATUS.notFound, 'chat not found');
 
-    const messageCount = (await this.#store.messages(chatId)).length;
-    const upTo = shareApproved ? messageCount : (chat.shares?.[provider.id]?.upTo ?? 0);
-    await this.#store.update(chatId, { shares: { ...chat.shares, [provider.id]: { asked: messageCount, upTo } } });
-    await this.#audit.record({
+    const messageCount = await recordShare(this.#store, chat, { providerId: provider.id, shareApproved });
+    await this.#options.audit.record({
       kind: 'consent',
       chatId,
       provider: provider.id,
       outcome: shareApproved ? `shared ${messageCount} messages` : 'not shared',
     });
-    if (shareApproved) await provider.onShared?.(chatId);
+    if (shareApproved) await provider.renewSession?.(chatId);
+    // A "no" also takes the chat off the memory page, which every cloud model can read.
+    else this.#chatMemory?.schedule();
   }
 
   async start(chatId: string, input: StartTurnInput): Promise<StartedTurn> {
-    return this.#locks.run(chatId, () => this.#startOrQueue(chatId, input));
+    const graph = this.#options.currentGraph?.();
+    return this.#locks.run(chatId, () => this.#startOrQueue(chatId, input, graph));
   }
 
-  async #startOrQueue(chatId: string, input: StartTurnInput): Promise<StartedTurn> {
+  async #startOrQueue(chatId: string, input: StartTurnInput, graph: string | null | undefined): Promise<StartedTurn> {
     const chat = await this.#store.get(chatId);
     if (!chat) throw new TurnError(HTTP_STATUS.notFound, 'chat not found');
 
-    const prepared = await prepareTurn(this.#requireProvider(input.providerId), input, await this.#limits?.());
+    const prepared = await prepareTurn(this.#requireProvider(input.providerId), input, await this.#options.limits?.());
+    checkRequestGraph(this.#options.currentGraph?.(), graph);
     const queue = chat.queue ?? [];
     // A persisted item still goes first in the tiny gap after a turn settles and before the
     // drain starts it. This also covers a bridge that has just resumed a durable queue.
@@ -225,7 +190,7 @@ export class TurnRunner {
       );
     }
 
-    const queuedTurn = queuedTurnFrom(input);
+    const queuedTurn = { ...queuedTurnFrom(input), graph: this.#options.currentGraph?.() };
     const position = queue.length + 1;
     await this.#store.update(chat.id, { queue: [...queue, queuedTurn] });
     const done = this.#queuedCompletions.waitFor(queuedTurn.id);
@@ -254,55 +219,52 @@ export class TurnRunner {
     if (this.#active.has(chatId)) throw new TurnError(HTTP_STATUS.conflict, 'a turn is already running in this chat');
 
     const turn = this.#openTurn({ ...prepared, chatId, turnId, effort: input.effort, mode: input.mode });
-    let foundNotes: NoteContext | undefined;
+    const { projects } = this.#options;
+    Object.assign(turn.active.readLimits ?? {}, searchLimitsOf(input, prepared.provider.locality, projects));
+
+    let context: TurnContext;
 
     try {
-      foundNotes = await loadFoundNotes({ notes: this.#notes, review: this.#review }, turn, input.retrieved);
-      await storeRequest(this.#store, turn, { input, foundNotes });
+      context = await loadTurnContext(this.#options, turn, input);
+      turn.graph = await this.#chatMemory?.openGraph();
+      await leaveProject(this.#options, chatId, input.project);
+      await storeRequest(this.#store, turn, { input, context });
     } catch (error) {
       this.#active.delete(chatId);
-      await this.#traces?.record(turn.trace.finish('error'));
-      this.#traceRecorders.delete(turnId);
+      await this.#traces.finish(turn, 'error');
       throw error;
     }
 
-    await announceTurn(this.#audit, turn, foundNotes);
+    await this.#chatMemory?.turnStarted(turn).catch(() => log.warn('Could not record a chat for memory'));
+    await announceTurn(this.#options.audit, turn, context);
     if (turn.provider.api === true) void this.#watchdogs.arm(turn);
 
     const stopMonitoring = this.#resources.watch(this.#store.dir, turn);
-    const done = this.#runTurn(turn, foundNotes?.text).finally(stopMonitoring);
+    const done = this.#runTurn(turn, context).finally(stopMonitoring);
     turn.active.done = done;
     return { turnId, done, queued: false, queuePosition: 0 };
   }
 
   /** Takes the chat's one active slot and starts its trace. */
   #openTurn(request: Omit<RunningTurn, 'active' | 'events' | 'trace'>): RunningTurn {
-    const { chatId, turnId, provider } = request;
+    const { chatId, turnId } = request;
     const active: ActiveTurn = {
-      toolChars: toolBudget(request),
+      readLimits: readLimitsFor(request),
       turnId,
       controller: new AbortController(),
       startedAt: Date.now(),
     };
-    const trace = new TurnTraceRecorder({
-      chatId,
-      turnId,
-      provider: provider.id,
-      model: request.modelId,
-      locality: provider.locality,
-      effort: request.effort,
-      startedAt: active.startedAt,
-    });
+    const trace = this.#traces.start(request, active.startedAt);
     active.controller.signal.addEventListener('abort', () => this.#onSettled?.(chatId), { once: true });
     this.#active.set(chatId, active);
-    this.#traceRecorders.set(turnId, trace);
     return { ...request, active, trace, events: this.eventLog(chatId) };
   }
 
-  toolChars(chatId: string, turnId: string): number | undefined {
+  readLimits(chatId: string, turnId: string): ReadLimits | undefined {
     const turn = this.#active.get(chatId);
-    return turn?.turnId === turnId ? turn.toolChars : undefined;
+    return turn?.turnId === turnId ? turn.readLimits : undefined;
   }
+
   /** Current warning state for a reconnecting panel. The event log alone cannot cover a late join. */
   timeoutWarning(chatId: string): TimeoutWarning | undefined {
     const active = this.#active.get(chatId);
@@ -330,7 +292,12 @@ export class TurnRunner {
 
     try {
       const input = turnInputFrom(queuedTurn);
-      const prepared = await prepareTurn(this.#requireProvider(input.providerId), input, await this.#limits?.());
+      const prepared = await prepareTurn(
+        this.#requireProvider(input.providerId),
+        input,
+        await this.#options.limits?.(),
+      );
+      checkRequestGraph(this.#options.currentGraph?.(), queuedTurn.graph);
       await this.#startNow(chatId, input, { prepared, turnId: id });
     } catch (error) {
       // A saved request can become invalid after an upgrade or model removal. Drop only that
@@ -363,7 +330,7 @@ export class TurnRunner {
     try {
       return await compactChat(
         { chatId, provider, model, signal: controller.signal },
-        { events: this.eventLog(chatId), audit: this.#audit },
+        { events: this.eventLog(chatId), audit: this.#options.audit },
       );
     } finally {
       this.#active.delete(chatId);
@@ -416,30 +383,41 @@ export class TurnRunner {
   }
 
   /** Stops any reply first and waits for it, because a stopping reply still stores what it had. */
-  async deleteChat(chatId: string): Promise<void> {
+  async deleteChat(chatId: string, keepArchive = false): Promise<void> {
     await this.#locks.run(chatId, async () => {
       this.#deleting.add(chatId);
 
       try {
         const chat = await this.#store.get(chatId);
-        if (chat) await this.#deleteStoredChat(chat);
+        if (chat) await this.#deleteStoredChat(chat, keepArchive);
       } finally {
         this.#deleting.delete(chatId);
       }
     });
   }
 
-  async #deleteStoredChat(chat: ChatMeta): Promise<void> {
+  async #deleteStoredChat(chat: ChatMeta, keepArchive: boolean): Promise<void> {
     const turnIds = await this.#stopAllTurns(chat);
     const remainingChats = (await this.#store.list()).filter((candidateChat) => candidateChat.id !== chat.id);
     // Providers first: if that fails, the chat stays, so you can try again.
     for (const provider of this.#providers.values()) await provider.forget?.(remainingChats);
-    if (this.#runDir) await removeRunArtifactsForTurns(this.#runDir, turnIds);
+    if (this.#options.runDir) await removeRunArtifactsForTurns(this.#options.runDir, turnIds);
 
-    await this.#traces?.forget(chat.id);
-    await this.#store.remove(chat.id);
+    await this.#traces.forget(chat.id);
+    await this.#chatMemory?.retainArchive(chat.id, keepArchive);
+
+    try {
+      await this.#store.remove(chat.id);
+    } catch (error) {
+      if (keepArchive) await this.#chatMemory?.retainArchive(chat.id, false);
+
+      throw error;
+    }
+
+    await this.#options.onDeleted?.(chat.id);
+    this.#chatMemory?.schedule();
     this.prompts.forget(chat.id);
-    this.#logs.delete(chat.id);
+    this.#logs.forget(chat.id);
   }
 
   /** Empties the queue, waits for a running reply to stop, and returns every turn id this chat had. */
@@ -455,34 +433,33 @@ export class TurnRunner {
       await active.done;
     }
 
-    for (const message of await this.#store.messages(chat.id)) {
-      if (message.meta?.turnId) turnIds.add(message.meta.turnId);
-    }
-
-    return [...turnIds];
+    const messages = await this.#store.messages(chat.id);
+    return [...turnIds, ...messages.flatMap(({ meta }) => meta?.turnId ?? [])];
   }
 
-  async #runTurn(turn: RunningTurn, retrievalContext: string | undefined): Promise<void> {
+  async #runTurn(turn: RunningTurn, context: TurnContext): Promise<void> {
     const { chatId, turnId, provider, active, events } = turn;
+    const { approvals, store, audit, reviewMemory, review } = this.#options;
     const dependencies = {
-      approvals: this.#approvals,
-      store: this.#store,
-      audit: this.#audit,
-      prompts: this.prompts,
-      watchdogs: this.#watchdogs,
+      ...{ approvals, store, audit, reviewMemory, review },
+      ...{ prompts: this.prompts, watchdogs: this.#watchdogs, pdfTexts: this.#pdfTexts },
     };
-    const { stopReason, usage, fast } = await executeTurn(dependencies, turn, retrievalContext);
+    const { stopReason, usage, fast, messageId } = await executeTurn(dependencies, turn, context);
+    if (stopReason !== 'end') this.#options.projects?.forget(chatId, provider.id);
+
     this.#watchdogs.clear(active);
     this.#active.delete(chatId);
     this.#onSettled?.(chatId);
-    await this.#finishTrace(turn, stopReason);
+    void this.#chatMemory?.afterTurn(chatId).catch(() => log.warn('Could not check ended chats'));
+    // The panel gets only this content-free snapshot, never a prompt, note fragment or reply.
+    await this.#traces.finish(turn, stopReason, (trace) => events.append(BRIDGE_EVENT.turnTrace, { trace }, turnId));
     const elapsedMs = Math.max(0, Date.now() - active.startedAt);
     events.append(
       BRIDGE_EVENT.turnEnd,
-      { stopReason, elapsedMs, ...(usage ? { usage } : {}), ...(fast ? { fast: true } : {}) },
+      { stopReason, elapsedMs, ...omitUndefined({ usage, messageId }), ...(fast ? { fast: true } : {}) },
       turnId,
     );
-    await this.#audit.record({
+    await this.#options.audit.record({
       kind: 'turn.end',
       chatId,
       turnId,
@@ -492,13 +469,5 @@ export class TurnRunner {
     });
     this.#queuedCompletions.finish(turnId);
     void this.#drainQueue(chatId);
-  }
-
-  /** The panel gets only this content-free snapshot, never a prompt, note fragment or reply. */
-  async #finishTrace({ turnId, trace, events }: RunningTurn, stopReason: string): Promise<void> {
-    const finishedTrace = trace.finish(stopReason);
-    await this.#traces?.record(finishedTrace);
-    events.append(BRIDGE_EVENT.turnTrace, { trace: finishedTrace }, turnId);
-    this.#traceRecorders.delete(turnId);
   }
 }

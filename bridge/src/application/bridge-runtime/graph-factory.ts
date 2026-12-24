@@ -1,13 +1,16 @@
 import { log } from '../../observability/bridge-logger/index.ts';
 import { measurements } from '../../tools/logseq-cli/diagnostics.ts';
+import { argumentMapTool } from '../../../../core/src/arguments/argument-map-tool.ts';
+import { PANEL_ONLY_PAGES } from '../../../../core/src/contracts/chat-memory.ts';
+import { journalSummariesTool } from '../../../../core/src/journal/journal-summaries-tool.ts';
+import { omitUndefined } from '../../../../core/src/shared/objects.ts';
 import type { WorkLimits } from '../../../../core/src/contracts/work-limits.ts';
-import type { GraphPort } from '../../../../core/src/contracts/graph-port.ts';
-import type { GNode, PropertyInfo } from '../../../../core/src/graph/graph-entities.ts';
 import type { AutoApplyMode, BridgeConfig, DataPaths } from '../../configuration/bridge-configuration/index.ts';
 import type { AdvancedGraphTools, AutoApprove } from '../../configuration/bridge-settings/index.ts';
 import { GraphAssets } from '../../graph/graph-assets/index.ts';
 import { graphNamesFromList } from '../../graph/graph-list-utils.ts';
 import { GraphReader } from '../../graph/graph-reader/index.ts';
+import { InvestigationStore } from '../../investigations/investigation-store.ts';
 import { MemoryPage } from '../../memory/memory-page/index.ts';
 import { readMemoryTool } from '../../memory/read-memory-tool.ts';
 import { AuditLog } from '../../observability/audit-log/index.ts';
@@ -19,6 +22,7 @@ import type { EditorActions } from '../../tools/editor-actions.ts';
 import { editorTools } from '../../tools/editor-tools/index.ts';
 import { GraphGuard, readTools } from '../../tools/graph-read-tools.ts';
 import type { GraphGuardPort } from '../../tools/graph-read-tools.ts';
+import { ImportLedger } from '../../tools/graph-write-tools/import-ledger.ts';
 import { graphWrites } from '../../tools/graph-write-tools/index.ts';
 import type { OwnBlocks, WriteToolDeps } from '../../tools/graph-write-tools/index.ts';
 import { LogseqCli } from '../../tools/logseq-cli/index.ts';
@@ -34,28 +38,29 @@ export type GraphOptions = {
   aiTagEnabled?: () => Promise<boolean>;
   ownBlocks?: OwnBlocks;
   autoApprove?: () => Promise<AutoApprove | null>;
+  appAccess?: WriteToolDeps['appAccess'];
+  onApplied?: () => void;
   advancedSettings?: () => Promise<AdvancedGraphTools>;
   editorActions?: EditorActions;
+  chatImages?: WriteToolDeps['chatImages'];
+  chatFiles?: WriteToolDeps['chatFiles'];
+  isInvestigating?: WriteToolDeps['isInvestigating'];
   savesMemorySilently?: NonNullable<WriteToolDeps['memory']>['savesSilently'];
 };
 
-type ReadServices = Pick<Graph, 'cli' | 'reader' | 'policy' | 'guard' | 'memory'> & {
+type ReadServices = Pick<Graph, 'cli' | 'policy' | 'guard' | 'memory'> & {
+  reader: GraphReader;
   assets: GraphAssets;
   ensureGraph: () => Promise<void>;
 };
 
 const ADVANCED_TOOLS_OFF: AdvancedGraphTools = { enabled: false, localOnly: false };
 
-export function privacyRules(
-  config: BridgeConfig,
-  paths: DataPaths,
-  { policy, memory }: Pick<Graph, 'policy' | 'memory'>,
-): PrivacyRules {
+export function privacyRules(config: BridgeConfig, paths: DataPaths, { policy }: Pick<Graph, 'policy'>): PrivacyRules {
   return new PrivacyRules({
     file: paths.privacy,
     policy,
     fixed: config.policy.deny.length + config.policy.allow.length,
-    changed: () => memory?.invalidate(),
     writeGraphs: config.writeGraphs,
   });
 }
@@ -71,11 +76,18 @@ export function followPrivacy(guard: GraphGuardPort, privacy: PrivacyRules): Pri
 export async function enableKnownGraphsByDefault(graph: Graph, privacy: PrivacyRules): Promise<void> {
   if (privacy.hasWriteGraphChoice) return;
 
-  const listed = await graph.cli.runDiagnostic(['graph', 'list']);
-  if (!listed.ok) return;
+  // Fresh Windows installs may lack logseq.cmd. The CLI records the launch error.
+  // Leave the write list empty and let the Bridge serve setup and diagnostics.
+  const listed = await graph.cli.runDiagnostic(['graph', 'list']).catch(() => null);
+  if (!listed?.ok) return;
 
   const names = graphNamesFromList(listed.stdout);
   if (names.length > 0) await privacy.setWriteGraphs(names);
+}
+
+/** Connected apps keep their own memory and chats; the panel's stay out of their reads. */
+export function panelOnlyPages({ memoryPage: title }: BridgeConfig): readonly string[] {
+  return title ? [...PANEL_ONLY_PAGES, title] : PANEL_ONLY_PAGES;
 }
 
 export function autoApplyMode(config: BridgeConfig, graph: string | null): AutoApplyMode {
@@ -90,9 +102,11 @@ function readServices(config: BridgeConfig, options: GraphOptions): ReadServices
     limits: options.limits,
     concurrency: config.cliConcurrency,
   });
-  const reader: GraphPort<GNode, PropertyInfo> = new GraphReader({
-    run: (request) => cli.run(request),
+  const investigations = options.paths && new InvestigationStore(options.paths.investigations);
+  const reader = new GraphReader({
+    run: (request) => cli.run({ ...request, viaServer: true }),
     graph: config.graph,
+    ...(investigations ? { writtenFrom: (uuid) => investigations.writtenFrom(uuid) } : {}),
   });
   const guard: GraphGuardPort = new GraphGuard({
     graph: config.graph,
@@ -119,8 +133,11 @@ function graphReadTools(config: BridgeConfig, services: ReadServices, options: G
       policy,
       ensureGraph,
       propertyMode: config.readProperties,
+      panelOnlyPages: panelOnlyPages(config),
       assetImages: (nodes) => assets.imagesFor(guard.graph, nodes),
     }),
+    argumentMapTool({ reader, policy, ensureGraph, panelOnlyPages: panelOnlyPages(config) }),
+    journalSummariesTool({ reader, policy, ensureGraph, panelOnlyPages: panelOnlyPages(config) }),
     ...editorTools({ reader, policy, ensureGraph }),
     ...advancedGraphTools({
       run: (request) => cli.run(request),
@@ -151,6 +168,7 @@ function writeServices(
   const { paths, autoApprove, ownBlocks, editorActions, savesMemorySilently } = options;
   return graphWrites({
     run: (request) => cli.run(request),
+    applyBatch: (batch) => cli.applyBatch(batch),
     reader,
     policy,
     ensureGraph,
@@ -166,12 +184,19 @@ function writeServices(
     aiTag: config.aiTag,
     ...(options.aiTagEnabled ? { aiTagEnabled: options.aiTagEnabled } : {}),
     ...(autoApprove ? { autoApprove } : {}),
+    ...(options.onApplied ? { onApplied: options.onApplied } : {}),
+    ...(options.appAccess ? { appAccess: options.appAccess } : {}),
     ...(ownBlocks ? { own: ownBlocks } : {}),
+    jobTasks: new Map(),
+    imports: new ImportLedger(paths.imports),
+    investigations: new InvestigationStore(paths.investigations),
+    ...omitUndefined({
+      ...{ chatImages: options.chatImages, chatFiles: options.chatFiles, isInvestigating: options.isInvestigating },
+    }),
     ...(memory
       ? {
           memory: {
             title: memory.title,
-            invalidate: () => memory.invalidate(),
             ...(savesMemorySilently ? { savesSilently: savesMemorySilently } : {}),
           },
         }
@@ -190,7 +215,6 @@ export function buildGraph(config: BridgeConfig, options: GraphOptions = {}): Gr
   guard.onMove((graphName) => {
     reader.useGraph(graphName);
     assets.clear();
-    memory?.invalidate();
   });
   const graph: Graph = { cli, reader, policy, guard, tools, assets, ...(memory ? { memory } : {}) };
   const { paths } = options;

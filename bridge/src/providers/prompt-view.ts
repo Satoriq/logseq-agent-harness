@@ -3,7 +3,9 @@ import { messageText } from '../chats/chat-store/index.ts';
 import type { TurnRequest, TurnInfo } from './provider-types.ts';
 import { withChatInstructions } from '../../../core/src/prompts/chat-instructions.ts';
 import type { PromptView } from '../../../core/src/contracts/prompt-view.ts';
-import { formatNotes } from './turn-prompt.ts';
+import { formatSkills } from '../../../core/src/skills/skill-prompt.ts';
+import { formatPlan } from '../chats/planner/planner-prompts.ts';
+import { formatKrakenReport, formatNotes } from './turn-prompt.ts';
 
 import { systemSections } from '../../../core/src/prompts/system-sections.ts';
 const RETRIEVED_SECTION = /\n\n(?=\[\d+\] )/u;
@@ -51,12 +53,19 @@ export function compose(request: TurnRequest, info: TurnInfo, parts: Inputs) {
     .join('\n\n');
   const notes =
     add('Selected pages and blocks', formatNotes({ attached, retrieved: undefined }, !parts.local)) +
-    add('Retrieved notes', formatNotes({ attached: '', retrieved }));
-  const preface = date + notes;
+    add('Retrieved notes', formatNotes({ attached: '', retrieved })) +
+    add('Kraken report', formatKrakenReport(request.krakenReport)) +
+    add('Plan', formatPlan(request.plan));
+  // Next to the user's own words, after everything that is only data.
+  const project = add('Project', request.project?.deliver(info) ?? '');
+  const skills = add('Skills', formatSkills(request.skills));
+  const preface = date + notes + project + skills;
   const prompt =
     date +
     history +
     notes +
+    project +
+    skills +
     add('Message and attachments', latest ? messageText(latest) : '') +
     add('PDF index', parts.suffix ?? '');
   add('Tools', parts.tools);

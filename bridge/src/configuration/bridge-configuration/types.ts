@@ -51,6 +51,9 @@ export type DataPaths = {
   secrets: string;
   tokens: string;
   mcpClients: string;
+  projectConnections: string;
+  /** MCP servers whose tools chats can use. Their tokens are in the password store. */
+  mcpServers: string;
   chats: string;
   audit: string;
   /** Content-free per-turn timing and usage records. */
@@ -67,7 +70,24 @@ export type DataPaths = {
   rules: string;
   /** The Local, Cloud and None lists from the plugin settings. */
   privacy: string;
+  chatMemory: string;
+  memorySuggestions: string;
+  memoryBackup: string;
   settings: string;
   /** @ai requests and their drafts. */
   jobs: string;
+  /** What the user set up to run by itself: instructions, times and past runs. */
+  scheduledJobs: string;
+  /** Runs of the user's own tasks with the tag #job. Ids, statuses and times. */
+  taskJobs: string;
+  /** Which blocks came from an imported file: ids and fingerprints. */
+  imports: string;
+  /** How far each investigation is: ids and fingerprints. */
+  investigations: string;
+  /** Answers the user pinned, one file each. */
+  pinnedAnswers: string;
+  /** Which weeks and months of the journal are summarized: ids and fingerprints. */
+  journalSummaries: string;
+  /** The tabs and preferences shared between the panel in Logseq and the Logseq AI app. */
+  panelState: string;
 };

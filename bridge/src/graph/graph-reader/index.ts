@@ -1,9 +1,11 @@
-import { ednString } from '../edn-serialization.ts';
+import { ednString, ednUuids } from '../edn-serialization.ts';
 import { resultItems, resultRows, toNode } from '../graph-entities/index.ts';
 import type { GNode, PropertyInfo } from '../graph-entities/index.ts';
 import type { CliResult } from '../../tools/logseq-cli/index.ts';
-import type { GraphPort } from '../../../../core/src/contracts/graph-port.ts';
+import type { ChildKind, GraphPort, PageBatchPort, WordPlace } from '../../../../core/src/contracts/graph-port.ts';
 import {
+  CHILD_QUERIES,
+  CREATED_BLOCKS_QUERY,
   GraphError,
   PROPERTIES_QUERY,
   isUuid,
@@ -12,7 +14,10 @@ import {
 } from '../../../../core/src/graph/graph-query.ts';
 import type { CliRunner, GraphPullPattern, GraphReaderOptions } from './types.ts';
 import { isJournalDayInRange } from '../../../../core/src/shared/journal-day.ts';
-import { uuidLiteral } from '../../../../core/src/graph/sdk-graph-queries.ts';
+import { withSources } from '../../../../core/src/graph/quoted-sources.ts';
+import type { SourceReads } from '../../../../core/src/graph/quoted-sources.ts';
+import { BLOCKS_WITH_WORDS_QUERIES } from '../../../../core/src/graph/sdk-graph-queries.ts';
+import { sdkResultIdsByText } from '../../../../core/src/graph/sdk-result-normalizer.ts';
 
 export type { CliRunner } from './types.ts';
 export { GraphError, PROPERTIES_QUERY, isUuid, propertyInfo } from '../../../../core/src/graph/graph-query.ts';
@@ -31,26 +36,40 @@ export { GraphError, PROPERTIES_QUERY, isUuid, propertyInfo } from '../../../../
 
 const DEFAULT_PROPERTIES_TTL_MS = 60_000;
 
+/** What each command costs is starting it, so these take a list: one page or ten is one command. */
+const BLOCKS_ON_PAGES = '[?page ...] :where [?e :block/page ?page]';
+const LINKS_TO_PAGES = '[?page ...] :where [?e :block/refs ?page]';
+const WITH_UUIDS = '[?uuid ...] :where [?e :block/uuid ?uuid]';
+const CHILDREN_OF_BLOCKS = '[?parent ...] :where [?e :block/parent ?parent] [?e :block/page _]';
+const NO_INPUTS = '[[]]';
+
 function ednIds(ids: readonly number[]): string {
   for (const id of ids) if (!Number.isSafeInteger(id) || id < 0) throw new GraphError('bad-id', 'invalid entity id');
   return `[${ids.join(' ')}]`;
 }
 
-function ednUuids(uuids: readonly string[]): string {
-  return `[${uuids.map(uuidLiteral).join(' ')}]`;
+function isSameList(first: ReadonlyMap<string, PropertyInfo>, second: ReadonlyMap<string, PropertyInfo>): boolean {
+  return JSON.stringify([...first.values()]) === JSON.stringify([...second.values()]);
 }
 
-export class GraphReader implements GraphPort<GNode, PropertyInfo> {
+export class GraphReader implements GraphPort<GNode, PropertyInfo>, PageBatchPort<GNode> {
   graph: string | null;
+  graphRevision = 0;
   #run: CliRunner;
   #props: Map<string, PropertyInfo> | null = null;
   #propsAt = 0;
   readonly propsTtlMs: number;
+  readonly #sourceReads: SourceReads;
 
   constructor(options: GraphReaderOptions) {
     this.#run = options.run;
     this.graph = options.graph;
     this.propsTtlMs = options.propsTtlMs ?? DEFAULT_PROPERTIES_TTL_MS;
+    this.#sourceReads = {
+      blocksOnPages: (pageIds) => this.#rawNodes(BLOCKS_ON_PAGES, `[${ednIds(pageIds)}]`, { withChains: false }),
+      byUuids: (uuids) => this.#rawNodes(WITH_UUIDS, `[${ednUuids(uuids)}]`),
+      writtenFrom: options.writtenFrom,
+    };
   }
 
   async #query(query: string, inputs?: string): Promise<Record<string, unknown>[]> {
@@ -68,21 +87,25 @@ export class GraphReader implements GraphPort<GNode, PropertyInfo> {
   async properties(): Promise<Map<string, PropertyInfo>> {
     if (this.#props && Date.now() - this.#propsAt < this.propsTtlMs) return this.#props;
 
+    return this.refreshProperties();
+  }
+
+  async refreshProperties(): Promise<Map<string, PropertyInfo>> {
+    const revision = this.graphRevision;
     const rows = await this.#query(PROPERTIES_QUERY);
-    const propertyInfoByIdent = new Map<string, PropertyInfo>();
+    if (revision !== this.graphRevision) throw new GraphError('graph-changed', 'Graph changed during property lookup.');
 
-    for (const row of rows) {
-      const info = propertyInfo(row);
-      if (info) propertyInfoByIdent.set(info.ident, info);
-    }
-
-    this.#props = propertyInfoByIdent;
+    const infos = rows.map(propertyInfo).filter((info): info is PropertyInfo => info !== null);
+    const loaded = new Map(infos.map((info) => [info.ident, info]));
+    this.#props = this.#props && isSameList(this.#props, loaded) ? this.#props : loaded;
     this.#propsAt = Date.now();
-    return propertyInfoByIdent;
+    return this.#props;
   }
 
   /** Each graph has its own property idents, and ai-access is read through them, so the list can't carry over. */
   useGraph(graph: string): void {
+    if (graph !== this.graph) this.graphRevision += 1;
+
     this.graph = graph;
     this.dropPropertyCache();
   }
@@ -97,30 +120,36 @@ export class GraphReader implements GraphPort<GNode, PropertyInfo> {
     return { pattern: nodePullPattern(propertyInfoByIdent, recursiveParent), props: propertyInfoByIdent };
   }
 
-  #toNodes(rows: Record<string, unknown>[], propertyInfoByIdent: Map<string, PropertyInfo>): GNode[] {
-    return rows.map((row) => toNode(row, propertyInfoByIdent)).filter((node): node is GNode => node !== null);
+  /** The nodes `?e` that a fixed query finds from one list of ids, names or uuids. */
+  async #nodesFor(source: string, inputs: string, options?: { withChains: boolean }): Promise<GNode[]> {
+    return withSources(await this.#rawNodes(source, inputs, options), this.#sourceReads, source === BLOCKS_ON_PAGES);
+  }
+
+  async #rawNodes(source: string, inputs: string, { withChains = true } = {}): Promise<GNode[]> {
+    if (inputs === NO_INPUTS) return [];
+
+    const { pattern, props } = await this.#pullPattern(withChains);
+    const rows = await this.#query(`[:find (pull ?e ${pattern}) :in $ ${source}]`, inputs);
+    return rows.map((row) => toNode(row, props)).filter((node): node is GNode => node !== null);
   }
 
   /** A page by title (case-insensitive). */
   async pageByTitle(title: string): Promise<GNode | null> {
-    const { pattern, props } = await this.#pullPattern(false);
-    const rows = await this.#query(
-      `[:find (pull ?p ${pattern}) :in $ ?name :where [?p :block/name ?name]]`,
-      `[${ednString(title.toLowerCase())}]`,
-    );
-    return this.#toNodes(rows, props)[0] ?? null;
+    return (await this.pagesByTitles([title]))[0] ?? null;
+  }
+
+  async pagesByTitles(titles: readonly string[]): Promise<GNode[]> {
+    const names = titles.map((title) => ednString(title.toLowerCase())).join(' ');
+    return this.#nodesFor('[?name ...] :where [?e :block/name ?name]', `[[${names}]]`);
   }
 
   /** All blocks on a page (flat; the caller builds the tree). */
   async pageBlocks(pageId: number): Promise<GNode[]> {
-    if (!Number.isSafeInteger(pageId) || pageId < 0) throw new GraphError('bad-id', 'invalid entity id');
+    return this.blocksOnPages([pageId]);
+  }
 
-    const { pattern, props } = await this.#pullPattern(false);
-    const rows = await this.#query(
-      `[:find (pull ?b ${pattern}) :in $ ?pid :where [?b :block/page ?pid]]`,
-      `[${pageId}]`,
-    );
-    return this.#toNodes(rows, props);
+  async blocksOnPages(pageIds: readonly number[]): Promise<GNode[]> {
+    return this.#nodesFor(BLOCKS_ON_PAGES, `[${ednIds(pageIds)}]`, { withChains: false });
   }
 
   /**
@@ -128,14 +157,7 @@ export class GraphReader implements GraphPort<GNode, PropertyInfo> {
    * lighter pageBlocks() form so a privacy mark on an ancestor can never be missed.
    */
   async pageBlocksWithChains(pageId: number): Promise<GNode[]> {
-    if (!Number.isSafeInteger(pageId) || pageId < 0) throw new GraphError('bad-id', 'invalid entity id');
-
-    const { pattern, props } = await this.#pullPattern(true);
-    const rows = await this.#query(
-      `[:find (pull ?b ${pattern}) :in $ ?pid :where [?b :block/page ?pid]]`,
-      `[${pageId}]`,
-    );
-    return this.#toNodes(rows, props);
+    return this.#nodesFor(BLOCKS_ON_PAGES, `[${ednIds([pageId])}]`);
   }
 
   /** Page ids that currently own at least one block. Kept as a fixed query for the indexer. */
@@ -182,41 +204,42 @@ export class GraphReader implements GraphPort<GNode, PropertyInfo> {
 
   /** Entities by id with their full parent chain (for policy checks), in the order of `ids`. */
   async byIds(ids: readonly number[]): Promise<GNode[]> {
-    if (ids.length === 0) return [];
-
-    const { pattern, props } = await this.#pullPattern(true);
-    const rows = await this.#query(`[:find (pull ?e ${pattern}) :in $ [?e ...]]`, `[${ednIds(ids)}]`);
     const rankById = new Map(ids.map((id, index) => [id, index]));
-    return this.#toNodes(rows, props).sort(
+    const nodes = await this.#nodesFor('[?e ...]', `[${ednIds(ids)}]`);
+    return nodes.sort(
       (firstNode, secondNode) => (rankById.get(firstNode.id) ?? 0) - (rankById.get(secondNode.id) ?? 0),
     );
   }
 
   /** Entities by UUID with their full parent chain. */
   async byUuids(uuids: readonly string[]): Promise<GNode[]> {
-    if (uuids.length === 0) return [];
-
-    const { pattern, props } = await this.#pullPattern(true);
-    const rows = await this.#query(
-      `[:find (pull ?e ${pattern}) :in $ [?u ...] :where [?e :block/uuid ?u]]`,
-      `[${ednUuids(uuids)}]`,
-    );
-    return this.#toNodes(rows, props);
+    return this.#nodesFor(WITH_UUIDS, `[${ednUuids(uuids)}]`);
   }
 
-  /** Blocks that reference a page (backlinks), with parent chains. */
-  async backlinks(pageId: number, limit: number): Promise<GNode[]> {
-    if (!Number.isSafeInteger(pageId) || pageId < 0) throw new GraphError('bad-id', 'invalid entity id');
+  async childIds(parentIds: readonly number[], kind: ChildKind): Promise<number[]> {
+    if (parentIds.length === 0) return [];
 
     const commandResult = await this.#run({
       command: ['query'],
       graph: this.graph,
-      options: { query: '[:find ?b :in $ ?p :where [?b :block/refs ?p]]', inputs: `[${pageId}]` },
+      options: { query: CHILD_QUERIES[kind], inputs: `[${ednIds(parentIds)}]` },
     });
     if (!commandResult.ok) throw cliError(commandResult);
 
-    const ids = idsFromTuples(commandResult.json).slice(0, limit);
-    return this.byIds(ids);
+    return idsFromTuples(commandResult.json);
+  }
+
+  async childBlocks(parentIds: readonly number[]): Promise<GNode[]> {
+    return this.#nodesFor(CHILDREN_OF_BLOCKS, `[${ednIds(parentIds)}]`);
+  }
+
+  /** Blocks that reference a page (backlinks), with parent chains. */
+  async backlinks(pageId: number, limit: number): Promise<GNode[]> {
+    return (await this.linksToPages([pageId])).slice(0, limit);
+  }
+
+  async linksToPages(pageIds: readonly number[]): Promise<GNode[]> {
+    return this.#nodesFor(LINKS_TO_PAGES, `[${ednIds(pageIds)}]`);
   }
 
   /** Ids of everything (blocks and pages) that has a value for this property. */
@@ -241,12 +264,7 @@ export class GraphReader implements GraphPort<GNode, PropertyInfo> {
       throw new GraphError('bad-day', 'invalid journal day');
     }
 
-    const { pattern, props } = await this.#pullPattern(false);
-    const rows = await this.#query(
-      `[:find (pull ?e ${pattern}) :in $ ?d :where [?e :block/journal-day ?d]]`,
-      `[${day}]`,
-    );
-    return this.#toNodes(rows, props)[0] ?? null;
+    return (await this.#nodesFor('?day :where [?e :block/journal-day ?day]', `[${day}]`))[0] ?? null;
   }
 
   /** Blocks with this text in them, changed since then. For a scan, so it asks for no more than ids. */
@@ -267,8 +285,35 @@ export class GraphReader implements GraphPort<GNode, PropertyInfo> {
       .filter(isUuid);
   }
 
+  async blockIdsCreatedBetween(start: number, end: number): Promise<number[]> {
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) throw new GraphError('bad-time', 'Invalid dates');
+
+    const result = await this.#run({
+      command: ['query'],
+      graph: this.graph,
+      options: { query: CREATED_BLOCKS_QUERY, inputs: `[${start} ${end}]` },
+    });
+    if (!result.ok) throw cliError(result);
+
+    return idsFromTuples(result.json);
+  }
+
   async searchBlocks(text: string): Promise<number[]> {
     return this.#itemIds(['search', 'block'], { content: text });
+  }
+
+  async blocksWithWords(words: readonly string[], place: WordPlace = 'text'): Promise<Map<string, number[]>> {
+    const commandResult = await this.#run({
+      command: ['query'],
+      graph: this.graph,
+      options: {
+        query: BLOCKS_WITH_WORDS_QUERIES[place].source,
+        inputs: `[[${words.map(ednString).join(' ')}]]`,
+      },
+    });
+    if (!commandResult.ok) throw cliError(commandResult);
+
+    return sdkResultIdsByText(queryResult(commandResult.json));
   }
 
   async searchPages(text: string): Promise<number[]> {
@@ -285,10 +330,13 @@ export class GraphReader implements GraphPort<GNode, PropertyInfo> {
     return this.#itemIds(['search', 'property'], { content: text });
   }
 
-  async listTags(options: { limit: number }): Promise<number[]> {
+  readonly supportsListOffsets = true;
+
+  async listTags(options: { offset?: number; limit: number }): Promise<number[]> {
     return this.#itemIds(['list', 'tag'], {
       fields: 'id,title,ident,properties',
       limit: options.limit,
+      ...(options.offset === undefined ? {} : { offset: options.offset }),
       sort: 'title',
       order: 'asc',
       'with-properties': true,
@@ -296,10 +344,11 @@ export class GraphReader implements GraphPort<GNode, PropertyInfo> {
   }
 
   /** Broad, still-filtered discovery for when pages/blocks alone are not enough. */
-  async listNodes(options: { limit: number; tags?: string; properties?: string }): Promise<number[]> {
+  async listNodes(options: { offset?: number; limit: number; tags?: string; properties?: string }): Promise<number[]> {
     return this.#itemIds(['list', 'node'], {
       fields: 'id,title,type,page-id,page-title,updated-at',
       limit: options.limit,
+      ...(options.offset === undefined ? {} : { offset: options.offset }),
       sort: 'updated-at',
       order: 'desc',
       ...(options.tags ? { tags: options.tags } : {}),
@@ -315,10 +364,11 @@ export class GraphReader implements GraphPort<GNode, PropertyInfo> {
     });
   }
 
-  async listPages(options: { journalOnly: boolean; limit: number }): Promise<number[]> {
+  async listPages(options: { journalOnly: boolean; offset?: number; limit: number }): Promise<number[]> {
     return this.#itemIds(['list', 'page'], {
       fields: 'id,title',
       limit: options.limit,
+      ...(options.offset === undefined ? {} : { offset: options.offset }),
       sort: 'updated-at',
       order: 'desc',
       ...(options.journalOnly ? { 'journal-only': true } : {}),
@@ -340,8 +390,12 @@ export class GraphReader implements GraphPort<GNode, PropertyInfo> {
   }
 }
 
+function queryResult(responseJson: unknown): unknown {
+  return (responseJson as { data?: { result?: unknown } } | null)?.data?.result;
+}
+
 function idsFromTuples(responseJson: unknown): number[] {
-  const result = (responseJson as { data?: { result?: unknown } } | null)?.data?.result;
+  const result = queryResult(responseJson);
   if (!Array.isArray(result)) return [];
 
   const ids: number[] = [];

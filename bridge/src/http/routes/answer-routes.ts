@@ -9,12 +9,15 @@ import type { RouteContext, Routes } from './route-context.ts';
 const MAX_APPROVAL_NOTE_CHARS = 2_000;
 const MAX_ACCEPTED_ITEMS = 200;
 const MAX_ITEM_ID_CHARS = 64;
-const UNDO_GONE = 'Undo is no longer available for this one. You can change it on the AI Memory page.';
+const MAX_NOTE_QUERY_CHARS = 2_000;
+const UNDO_GONE =
+  'Undo is no longer available for this change: the Bridge was restarted, or it was taken back already.';
 
 /** The panel's answers to what a running turn is waiting for. */
 export const ANSWER_ROUTES: Routes = {
   'POST approvals/:id': answerApproval,
   'POST approvals/:id/undo': undoApproval,
+  'POST note-search': findNotesInLogseq,
   'POST note-search/:id': answerNoteSearch,
   'POST editor-actions/:id': answerEditorAction,
 };
@@ -38,7 +41,7 @@ async function answerApproval(context: RouteContext): Promise<void> {
   context.reply({ ok: true });
 }
 
-/** Takes back a change that was made without asking. */
+/** Takes back an applied change. */
 async function undoApproval(context: RouteContext): Promise<void> {
   const approvalId = requireUuid(context, UNDO_GONE);
   const { undoChange } = context.dependencies;
@@ -79,6 +82,31 @@ async function answerNoteSearch(context: RouteContext): Promise<void> {
   if (!noteSearch.complete(searchId, result)) throw notFound('note search not found or already finished');
 
   context.reply({ ok: true });
+}
+
+/**
+ * The close matches for a message from the Logseq AI app, which has no note index: the Bridge
+ * asks the plugin in Logseq. Block refs only; the turn re-reads them in the model's privacy view.
+ */
+async function findNotesInLogseq(context: RouteContext): Promise<void> {
+  const { noteSearch } = context.dependencies;
+  if (!noteSearch) throw notFound('note search not found');
+
+  const body = await readJsonBody(context.request);
+  const query = optionalString(body, 'query', MAX_NOTE_QUERY_CHARS)?.trim() ?? '';
+  if (query === '') throw badRequest('"query" is required');
+
+  const providerId = optionalString(body, 'provider', MAX_ITEM_ID_CHARS);
+  const provider = context.dependencies.turns.providers().find((candidate) => candidate.id === providerId);
+  if (!provider) throw badRequest('"provider" is not a known provider');
+
+  // The provider's own locality, never the client's word: a cloud model gets the stricter view.
+  const refs = await noteSearch
+    .searchInLogseq({ query, locality: provider.locality, purpose: 'automatic' })
+    .catch((error: unknown) => {
+      throw new HttpError(HTTP_STATUS.conflict, (error as Error).message);
+    });
+  context.reply({ refs });
 }
 
 async function answerEditorAction(context: RouteContext): Promise<void> {

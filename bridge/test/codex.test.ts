@@ -6,7 +6,7 @@ import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { zstdCompressSync } from 'node:zlib';
 import { after, before, test } from 'node:test';
 import { createRuntime } from '../src/application/bridge-runtime/index.ts';
@@ -109,7 +109,7 @@ test('Codex runs as a filtered cloud turn with only the bridge MCP tools', async
   const events = await turn(chat.id, 'hello FAKE:tool FAKE:thinking');
   const text = textOf(events);
   assert.match(text, /Hello from fake Codex/);
-  assert.match(text, /tools=14/);
+  assert.match(text, /tools=17/);
   assert.match(text, /Apples are red/);
   assert.ok(!text.includes('secret'), 'private notes never reach a cloud Codex turn');
   assert.ok(events.some((event) => event.type === 'thinking.delta' && String(event.data.text).includes('inspect')));
@@ -137,6 +137,7 @@ test('Codex runs as a filtered cloud turn with only the bridge MCP tools', async
   assert.ok(!argv.includes('--model'), "the default model stays the user's current Codex CLI model");
   assert.match(String(configValue(argv, 'mcp_servers.lsq.url=')), /127\.0\.0\.1.*\/mcp/);
   assert.match(String(configValue(argv, 'mcp_servers.lsq.enabled_tools=')), /get_page/);
+  assert.match(String(configValue(argv, 'mcp_servers.lsq.enabled_tools=')), /list_yesterday_blocks/);
   assert.match(String(configValue(argv, 'web_search=')), /disabled/);
   assert.match(String(configValue(argv, 'model_reasoning_effort=')), /medium/);
   const mcp = JSON.parse(await fakeFile('fake-codex-mcp.json')) as { token: string };
@@ -292,7 +293,7 @@ test('Codex rejects an unexpected built-in tool before it can become a bridge ca
   assert.equal(events.filter(isEventType('turn.end')).at(-1)?.data.stopReason, 'error');
 });
 
-test('cancelling a Codex turn stops its local CLI process', async () => {
+test('stopping the first Codex turn preserves the accepted message and thread', async () => {
   const chat = await rt.store.create('cancel');
   const events: BridgeEvent[] = [];
   rt.turns.eventLog(chat.id).subscribe((event) => events.push(event));
@@ -303,10 +304,35 @@ test('cancelling a Codex turn stops its local CLI process', async () => {
     effort: 'auto',
     contextUuids: [],
   });
-  await new Promise((resolve) => setTimeout(resolve, 150));
+  const deadline = Date.now() + 5000;
+  while (!(await sessionOf(chat.id))?.turnId && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  const session = await sessionOf(chat.id);
+  assert.ok(session?.turnId);
   assert.equal(rt.turns.cancel(chat.id), true);
   await done;
   assert.equal(events.filter(isEventType('turn.end')).at(-1)?.data.stopReason, 'cancelled');
+  assert.match(textOf(await turn(chat.id, 'continue')), /Hello from fake Codex/);
+  assert.deepEqual((await lastArgv()).slice(-3), ['resume', session.id, '-']);
+  assert.doesNotMatch(await lastPrompt(), /FAKE:hang/);
+});
+
+test('Codex compacts at 500k without a choice, and Auto leaves it to the model', async () => {
+  const chat = await rt.store.create('codex-compact-default');
+  const limit = async () => configValue(await lastArgv(), 'model_auto_compact_token_limit=');
+  await turn(chat.id, 'hello');
+  assert.equal(await limit(), 'model_auto_compact_token_limit=500000');
+  const { done } = await rt.turns.start(chat.id, {
+    text: 'hello again',
+    providerId: 'codex',
+    model: 'default',
+    effort: 'auto',
+    contextUuids: [],
+    options: { compact: 'auto' },
+  });
+  await done;
+  assert.equal(await limit(), undefined);
 });
 
 test('Codex arguments constrain MCP and avoid unsupported model aliases', () => {
@@ -315,9 +341,11 @@ test('Codex arguments constrain MCP and avoid unsupported model aliases', () => 
     allowedTools: ['get_page'],
     model: 'default',
     effort: 'auto',
+    compact: '500k',
     web: true,
     systemPromptFile: '/private/tmp/system.md',
   });
+  assert.ok(args.includes('model_auto_compact_token_limit=500000'));
   assert.ok(args.includes('--disable') && args.includes('shell_tool'));
   assert.equal(configValue(args, 'approval_policy='), 'approval_policy="never"');
   assert.ok(!args.includes('--approve-for-me'));
@@ -458,9 +486,11 @@ test('a resumed Codex session gets what you wrote to another model only after yo
   assert.match(await lastPrompt(), /User: for codex[\s\S]*User: for claude[\s\S]*Assistant: claude answered/);
 });
 
-test('another model starts a new Codex session with the whole chat', async () => {
+test('switching Codex models and returning to Automatic continues the same thread', async () => {
   const chat = await rt.store.create('codex-new');
   await turn(chat.id, 'first question', [APPLES]);
+  const session = await sessionOf(chat.id);
+  assert.ok(session);
   const { done } = await rt.turns.start(chat.id, {
     text: 'second question',
     providerId: 'codex',
@@ -469,10 +499,34 @@ test('another model starts a new Codex session with the whole chat', async () =>
     contextUuids: [APPLES],
   });
   await done;
-  assert.ok(!(await lastArgv()).includes('resume'));
-  assert.match(await lastPrompt(), /User: first question/);
-  assert.match(await lastPrompt(), APPLES_CONTEXT);
-  assert.equal((await rt.store.get(chat.id))?.codexSessions?.length, 2, 'all of them go with the chat');
+  assert.deepEqual((await lastArgv()).slice(-5), ['--model', 'gpt-5.5', 'resume', session.id, '-']);
+  assert.doesNotMatch(await lastPrompt(), /User: first question/);
+  assert.equal((await sessionOf(chat.id))?.model, 'gpt-5.5');
+  await turn(chat.id, 'back to Automatic');
+  assert.deepEqual((await lastArgv()).slice(-3), ['resume', session.id, '-']);
+  assert.equal((await sessionOf(chat.id))?.model, 'default');
+  assert.deepEqual((await rt.store.get(chat.id))?.codexSessions, [session.id]);
+});
+
+test('a temporary resume error preserves the thread and the undelivered question', async () => {
+  const chat = await rt.store.create('codex-busy');
+  await turn(chat.id, 'already delivered');
+  const session = await sessionOf(chat.id);
+  assert.ok(session);
+  const busy = join(codexHome, 'resume-busy');
+  await writeFile(busy, '');
+  try {
+    const events = await turn(chat.id, 'pending question');
+    assert.equal(events.filter(isEventType('turn.end')).at(-1)?.data.stopReason, 'error');
+    assert.deepEqual(await sessionOf(chat.id), session);
+  } finally {
+    await rm(busy);
+  }
+
+  await turn(chat.id, 'try again');
+  assert.deepEqual((await lastArgv()).slice(-3), ['resume', session.id, '-']);
+  assert.match(await lastPrompt(), /pending question/);
+  assert.doesNotMatch(await lastPrompt(), /already delivered/);
 });
 
 test('a Codex session that is gone is replaced without losing the message', async () => {
@@ -515,9 +569,12 @@ test("deleting a chat deletes its Codex sessions, and never the user's own", asy
   const last = (await sessionOf(chat.id))?.id as string;
   const failedChat = await rt.store.create('codex-failed');
   await turn(failedChat.id, 'FAKE:error');
-  assert.equal(await sessionOf(failedChat.id), undefined, 'a failed first turn leaves no session to resume');
   const failed = (await rt.store.get(failedChat.id))?.codexSessions?.[0] as string;
-  assert.ok(await hasSessionFile(failed), 'but its file is still known');
+  assert.ok(await hasSessionFile(failed));
+  assert.equal((await sessionOf(failedChat.id))?.id, failed);
+  assert.match(textOf(await turn(failedChat.id, 'recover')), /Hello from fake Codex/);
+  assert.deepEqual((await lastArgv()).slice(-3), ['resume', failed, '-']);
+  assert.doesNotMatch(await lastPrompt(), /FAKE:error/);
 
   const reviewer = randomUUID();
   await writeSession({ id: reviewer, session_id: last, cwd: paths.codexCwd });
@@ -542,6 +599,10 @@ test('an archived, compressed Codex session goes too', async () => {
   const line = JSON.stringify({ type: 'session_meta', payload: { id, session_id: id, cwd: paths.codexCwd } });
   const file = join(folder, `rollout-2026-01-01T00-00-00-${id}.jsonl.zst`);
   await writeFile(file, zstdCompressSync(`${line}\n${'x'.repeat(100_000)}`));
+  // Bigger than one read, so the reader stops while the file is still open. That used to end the Bridge.
+  const other = JSON.stringify({ type: 'session_meta', payload: { id: randomUUID(), cwd: '/elsewhere' } });
+  const noise = randomBytes(2_000_000).toString('base64');
+  await writeFile(join(folder, 'rollout-2026-01-02T00-00-00-other.jsonl.zst'), zstdCompressSync(`${other}\n${noise}`));
   const chat = await rt.store.create('codex-archived');
   await rt.turns.deleteChat(chat.id);
   await assert.rejects(access(file));
@@ -630,6 +691,7 @@ test('subagent steps are paired and private child messages stay out of chat', as
   const chat = await rt.store.create('delegation');
   const events = await turn(chat.id, 'FAKE:agents');
   const steps = events.filter(isEventType('tool.start')).filter((e) => e.data.name === 'subagent');
+  assert.match(await fakeFile('fake-codex-system.md'), /You have subagents/);
   assert.equal(steps.length, 2);
   assert.deepEqual(
     events.filter(isEventType('tool.end')).map((e) => e.data.callId),
@@ -661,6 +723,11 @@ test('cloud raw access disables delegation and rejects unexpected child events',
     assert.doesNotMatch(JSON.stringify(events), /PRIVATE/);
     const argv = JSON.parse(await fakeFile('fake-codex-argv.json')) as string[];
     assert.ok(argv.includes('features.multi_agent_v2=false') && argv.includes('features.multi_agent=false'));
+    assert.doesNotMatch(
+      await fakeFile('fake-codex-system.md'),
+      /subagents/,
+      'never offer agents the turn does not have',
+    );
   } finally {
     await settings.setAdvancedGraphTools(original);
   }
@@ -742,6 +809,7 @@ test('Codex preview does not consume incremental context and receipt matches the
   const selected = repeated.sections.find((section) => section.label === 'Selected pages and blocks')?.text ?? '';
   assert.match(selected, /\[Current\]/);
   assert.match(selected, /Apples are red/);
+  assert.ok(input.contextItems[0]);
   const metadata = await rt.turns.preview(await rt.store.get(chat.id), {
     ...input,
     contextItems: [{ ...input.contextItems[0], text: false }],
@@ -749,4 +817,50 @@ test('Codex preview does not consume incremental context and receipt matches the
   const header = metadata.sections.find((section) => section.label === 'Selected pages and blocks')?.text ?? '';
   assert.match(header, /\[Current\]/);
   assert.doesNotMatch(header, /Apples are red/);
+});
+
+test("Kraken's Codex searches the web only while the globe is on", async () => {
+  for (const web of [true, false]) {
+    const chat = await rt.store.create('kraken web');
+    const input = {
+      text: 'FAKE:web',
+      providerId: 'codex',
+      model: 'default',
+      effort: 'auto' as const,
+      contextUuids: [],
+    };
+    const events: BridgeEvent[] = [];
+    const off = rt.turns.eventLog(chat.id).subscribe((event) => events.push(event));
+    await (
+      await rt.turns.start(chat.id, { ...input, web, kraken: true })
+    ).done;
+    off();
+    const steps = events.filter(isEventType('tool.start')).filter(({ data }) => data.name === 'web_search');
+    assert.equal(
+      steps.some(({ data }) => data.callId.startsWith('kraken-')),
+      web,
+    );
+  }
+});
+
+test("Kraken runs in its own Codex session, which the chat's next message does not continue", async () => {
+  const chat = await rt.store.create('kraken');
+  const { done } = await rt.turns.start(chat.id, {
+    text: 'Go deep',
+    providerId: 'codex',
+    model: 'default',
+    effort: 'auto',
+    contextUuids: [],
+    kraken: true,
+  });
+  await done;
+  assert.match(await fakeFile('fake-codex-prompt.txt'), /<kraken_report>\n[\s\S]+<\/kraken_report>/);
+
+  const meta = await rt.store.get(chat.id);
+  assert.equal(meta?.codexSessions?.length, 2);
+  assert.equal(meta?.codexSession?.id, meta?.codexSessions?.at(-1));
+  await turn(chat.id, 'next');
+  const argv = JSON.parse(await fakeFile('fake-codex-argv.json')) as string[];
+  assert.ok(argv.includes(meta?.codexSession?.id ?? 'missing'));
+  assert.ok(!(await fakeFile('fake-codex-prompt.txt')).includes('kraken_report'));
 });

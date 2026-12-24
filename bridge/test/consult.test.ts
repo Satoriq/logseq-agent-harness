@@ -170,7 +170,7 @@ test('rejecting sends nothing, and the model is told', async () => {
   const before_ = await stat(consultFile()).catch(() => null);
   ollama.script = [ask('Something private'), { content: 'OK.' }];
   const { toolResults } = await turn(['reject']);
-  assert.match(toolResults[0] as string, /not sent, so nothing left this Mac/);
+  assert.match(toolResults[0] as string, /not sent, so nothing left this computer/);
   const after_ = await stat(consultFile()).catch(() => null);
   assert.equal(after_?.mtimeMs, before_?.mtimeMs, 'claude was never started');
 });

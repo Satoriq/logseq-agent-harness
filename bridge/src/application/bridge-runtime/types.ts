@@ -1,9 +1,10 @@
+import type { ChatMemory } from '../../memory/chat-memory/index.ts';
 import type { Server } from 'node:http';
 import type { Approvals } from '../../approvals/approval-queue/index.ts';
 import type { ChatStore } from '../../chats/chat-store/index.ts';
 import type { TurnRunner } from '../../chats/turn-runner/index.ts';
 import type { BridgeConfig, DataPaths } from '../../configuration/bridge-configuration/index.ts';
-import type { GraphPort } from '../../../../core/src/contracts/graph-port.ts';
+import type { GraphPort, PageBatchPort } from '../../../../core/src/contracts/graph-port.ts';
 import type { GNode, PropertyInfo } from '../../../../core/src/graph/graph-entities.ts';
 import type { McpEndpoint } from '../../mcp/mcp-endpoint/index.ts';
 import type { PrivacyRules } from '../../policy/privacy-levels/index.ts';
@@ -18,6 +19,8 @@ import type { ToolDef } from '../../tools/tool-contracts/index.ts';
 import type { MemoryPage } from '../../memory/memory-page/index.ts';
 import type { LogseqCli } from '../../tools/logseq-cli/index.ts';
 import type { AgentController } from '../../automation/login-agent/index.ts';
+import type { HelperAppControl } from '../../automation/helper-app/index.ts';
+import type { HelperSupervisorControl } from '../../automation/helper-app/helper-supervisor.ts';
 import type { MicrophoneLauncherControl } from '../../automation/microphone-launcher/index.ts';
 import type { GraphAssets } from '../../graph/graph-assets/index.ts';
 
@@ -25,7 +28,7 @@ import type { GraphAssets } from '../../graph/graph-assets/index.ts';
 export type Graph = {
   /** The local CLI adapter used for graph operations. */
   cli: LogseqCli;
-  reader: GraphPort<GNode, PropertyInfo>;
+  reader: GraphPort<GNode, PropertyInfo> & PageBatchPort<GNode>;
   policy: Policy;
   guard: GraphGuardPort;
   tools: ToolDef[];
@@ -42,7 +45,9 @@ export type Graph = {
 };
 
 export type Runtime = {
+  chatMemory?: ChatMemory;
   server: Server;
+  busy: () => boolean;
   turns: TurnRunner;
   store: ChatStore;
   mcp: McpEndpoint;
@@ -59,6 +64,9 @@ export type RuntimeOptions = {
   secrets?: Secrets;
   /** Present only for the normal bridge CLI: tests and embedded runtimes expose no OS controls. */
   agentControl?: AgentController;
+  beginRequest?: () => () => void;
   microphoneLauncher?: MicrophoneLauncherControl;
+  helperApp?: HelperAppControl;
+  helperSupervisor?: HelperSupervisorControl;
   pairing?: PanelPairing;
 };

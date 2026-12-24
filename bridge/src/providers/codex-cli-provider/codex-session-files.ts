@@ -1,7 +1,8 @@
 import { createReadStream } from 'node:fs';
 import { readdir, readFile, realpath, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, win32 } from 'node:path';
+import { pipeline } from 'node:stream';
 import { createZstdDecompress } from 'node:zlib';
 import { isRecord } from '../../../../core/src/shared/guards.ts';
 import { readRecord, readText } from '../../../../core/src/shared/field-readers.ts';
@@ -17,6 +18,8 @@ const COMPACTED_TYPE = 'compacted';
 const COMPACTED_MARKER = `"type":"${COMPACTED_TYPE}"`;
 /** The first line holds Codex's own instructions too, about 23,000 bytes in 0.177. */
 const MAX_FIRST_LINE_BYTES = 1_000_000;
+/** Windows programs may put this in front of a full path. */
+const WINDOWS_PATH_PREFIX = /^\\\\\?\\/u;
 
 /** One file in Codex's session folders, as its first line describes it. */
 export type CodexSessionFile = {
@@ -46,11 +49,17 @@ async function listSessionPaths(): Promise<string[]> {
   return paths;
 }
 
-async function readFirstLine(path: string): Promise<string> {
+function sessionContent(path: string): AsyncIterable<unknown> {
   const file = createReadStream(path);
-  const isCompressed = path.endsWith(COMPRESSED_EXTENSION);
-  // `compose` passes a read error on, so the loop below throws instead of waiting.
-  const content: AsyncIterable<unknown> = isCompressed ? file.compose(createZstdDecompress()) : file;
+  if (!path.endsWith(COMPRESSED_EXTENSION)) return file;
+
+  // `pipeline` closes both streams when the reader stops early, and passes a read error on to the
+  // reader. Its own callback hears about both too; with `compose` that became an uncaught error.
+  return pipeline(file, createZstdDecompress(), () => undefined);
+}
+
+async function readFirstLine(path: string): Promise<string> {
+  const content = sessionContent(path);
   const chunks: Buffer[] = [];
   let byteCount = 0;
 
@@ -83,17 +92,22 @@ async function readSessionMeta(path: string): Promise<(CodexSessionFile & { cwd:
   }
 }
 
+/** One name for a folder. Windows has several: any case, either slash, with or without its prefix. */
+export function folderKey(path: string, platform: NodeJS.Platform = process.platform): string {
+  return platform === 'win32' ? win32.normalize(path.replace(WINDOWS_PATH_PREFIX, '')).toLowerCase() : path;
+}
+
 /**
  * The sessions of this bridge. Codex keeps them among the user's own, so the folder they ran in
  * tells them apart: only the bridge runs Codex in its private `codex-cwd`.
  */
 export async function listBridgeSessions(cwd: string): Promise<CodexSessionFile[]> {
-  const bridgeFolders = new Set([cwd, await realpath(cwd).catch(() => cwd)]);
+  const bridgeFolders = new Set([folderKey(cwd), folderKey(await realpath(cwd).catch(() => cwd))]);
   const sessions: CodexSessionFile[] = [];
 
   for (const path of await listSessionPaths()) {
     const session = await readSessionMeta(path);
-    if (session && bridgeFolders.has(session.cwd)) sessions.push(session);
+    if (session && bridgeFolders.has(folderKey(session.cwd))) sessions.push(session);
   }
 
   return sessions;
