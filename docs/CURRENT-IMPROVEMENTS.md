@@ -42,4 +42,4 @@ For example, ask “Which battery tests did we revise in February?” The agent 
 - Follow **Next offset** for further visible results. If a response was cut short, repeat the same offset with a smaller batch before continuing. Ranked note search gives examples and cannot establish exact totals.
 - A property match after holder 500 is reachable. Task results can continue past the first 50. Only pages of selected block hits need child lookups. Multiple found notes on one page reuse its read within the same Bridge render.
 - A reply can cite an automatically supplied note as `[N1]`. The panel resolves that marker against the sources of that reply. Missing markers stay plain text. Tool evidence can use `((uuid))` or `[[Page]]`. Web links open on click. A link lets you check the claim yourself. It does not prove the interpretation.
-- For future aggregation, graph extraction, and deeper search, see the [backlog](FUTUTE-IMPROVEMENTS.MD).
+- For future aggregation, graph extraction, and deeper search, see the [backlog](FUTURE-IMPROVEMENTS.md).

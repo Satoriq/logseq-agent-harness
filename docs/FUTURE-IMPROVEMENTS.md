@@ -1,6 +1,6 @@
 # Future improvements
 
-These proposals build on the [current improvements](CURRENT-IMRPOVEMENTS.MD). They are backlog items.
+These proposals build on the [current improvements](CURRENT-IMPROVEMENTS.md). They are backlog items.
 
 ## Privacy-filtered database queries
 
