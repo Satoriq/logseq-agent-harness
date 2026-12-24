@@ -1,3 +1,9 @@
+import { openForgetDialog } from '../../src/chat/forget-dialog/index.ts';
+import { watchHelperAppSettings } from '../../src/settings/helper-app-card/index.ts';
+import type { InvestigationSummary } from '../../../core/src/contracts/investigations.ts';
+import type { ProjectAppState } from '../../../core/src/contracts/project-access.ts';
+import { DEFAULT_HELPER_SETTINGS } from '../../../core/src/contracts/helper-app.ts';
+import { Suggestions } from '../../src/chat/memory-suggestions/index.ts';
 import { convertPdfs } from '../../src/chat/pdf-attachment.ts';
 import { onChatNotification, onContentLimit } from '../../src/chat/chat-view/limit-popup.ts';
 import { limitReport } from '../../src/app/plugin-entry-constants.ts';
@@ -8,12 +14,20 @@ import { mountPanel } from '../../src/app/panel-mount/index.ts';
 import { PANEL_MOUNT_CLASS, PANEL_MOUNT_STYLE } from '../../src/app/panel-mount/panel-mount-constants.ts';
 import { Panel } from '../../src/panel/panel-shell/index';
 import type { BridgeClient, CardAnswer, ChatSubscriber, ConnState } from '../../src/transport/bridge-client/index';
+import type { KrakenSettingsPort } from '../../src/chat/kraken-settings-dialog/types';
+import type { ProjectsPort } from '../../src/chat/project-picker/types';
+import type { McpServersPort } from '../../src/chat/mcp-picker/types';
+import type { SkillsPort } from '../../src/chat/skill-picker/types';
 import type { BridgeSetupCommands } from '../../src/app/bridge-setup';
 import type { DictationPort } from '../../src/chat/dictation-button/types';
 import type { BridgeServiceAction, BridgeServiceSnapshot } from '../../src/app/bridge-service/types';
 import { BridgeServiceCard } from '../../src/settings/bridge-service-card/index';
 import { createBridgeServiceFixture } from './bridge-service-fixture';
+import { fakeJobs } from './jobs-fixture';
+import { fakePins, fakeSummaries } from './watched-notes-fixture';
 import { ApiKeyCard } from '../../src/settings/api-key-settings/index';
+import type { McpServerStatus } from '../../../core/src/contracts/mcp-servers';
+import { McpServerCard } from '../../src/settings/mcp-server-settings/index';
 import { NativeModelSettings } from '../../src/settings/native-model-settings/index';
 import { NativePrivacySettings } from '../../src/settings/native-privacy-settings/index';
 import type { PluginPrivacySnapshot } from '../../src/engine/privacy-store/index';
@@ -80,8 +94,9 @@ let shareFailures = query.has('shareFails') ? 1 : 0;
 const shareAnswers: string[] = [];
 /** What each Send asked the Bridge for; each one is accepted as queued behind the fixture's turn. */
 const sentTurns: unknown[] = [];
+const branches: string[] = [];
 const theme = query.get('theme') === 'light' ? 'light' : 'dark';
-const wide = query.get('width') === 'wide';
+
 /** `mic=blocked` adds the mic button, with a microphone of exact zeros: what macOS gives Logseq opened from the Dock. */
 const blockedMicrophone = query.get('mic') === 'blocked';
 /** `launcher=bridge` lets the fake Bridge build Logseq + Mic, `launcher=failing` makes it fail; else it predates it. */
@@ -90,19 +105,31 @@ const launcherSetUps: string[] = [];
 /** `chatAuto=all` opens a chat saved with auto-approval on for every kind of change. */
 const savedOptions: ChatOptions | undefined =
   query.get('chatAuto') === 'all' ? { auto: { writes: true, edits: true, deletes: true } } : undefined;
-const root = document.querySelector<HTMLElement>('#lsai-panel');
-if (!root) throw new Error('Missing visual fixture root');
+const mount = mountPanel(document, {
+  side: 'right',
+  size: 420,
+  onResize: () => undefined,
+  activityDefaults: () => ({
+    collapseFullActivity: query.has('foldFull'),
+    collapseFloatingActivity: !query.has('expandFloat'),
+  }),
+  savedFloat: sessionStorage.getItem('float') ?? undefined,
+  saveFloat: (value) => sessionStorage.setItem('float', value),
+});
+const { root } = mount;
 
 document.documentElement.dataset.theme = theme;
 document.body.style.margin = '0';
 document.body.style.minHeight = '100vh';
 document.body.style.background = theme === 'dark' ? '#17181c' : '#f7f7fb';
-root.style.setProperty('--lsai-size', wide ? '100vw' : '100vw');
+if (!query.has('mounted')) root.style.setProperty('--lsai-size', '100vw');
 
 const style = document.createElement('style');
 style.textContent = `${css}\nhtml, body { overflow: hidden; } #lsai-panel { position: relative !important; inset: auto !important; min-height: 100vh; border: 0 !important; border-radius: 0 !important; }`;
+if (query.has('mounted')) style.textContent = css;
 document.head.appendChild(style);
 
+const projectId = (index: number) => `00000000-0000-4000-8000-0000000006${String(index).padStart(2, '0')}`;
 const epoch = 'fixture-epoch';
 const now = 1_794_000_000_000;
 const chat: ChatMeta = {
@@ -112,6 +139,7 @@ const chat: ChatMeta = {
   updatedAt: now,
   // A chat's settings come back with the model it last used.
   ...(savedOptions ? { provider: 'claude', model: 'opus', options: savedOptions } : {}),
+  ...(query.has('chatProject') ? { project: projectId(Number(query.get('chatProject'))) } : {}),
 };
 let providerReads = 0;
 const providers: ProviderInfo[] = [
@@ -122,7 +150,13 @@ const providers: ProviderInfo[] = [
     imageInput: true,
     locality: 'cloud',
     webSearch: true,
-    models: [{ id: 'opus', label: 'Opus', efforts: ['auto', 'low', 'medium', 'high'] }],
+    models: [
+      {
+        id: 'opus',
+        label: query.has('versionedOpus') ? 'Opus 5.6' : 'Opus',
+        efforts: ['auto', 'low', 'medium', 'high'],
+      },
+    ],
   },
   {
     id: 'ollama',
@@ -209,6 +243,8 @@ const answer = {
   meta: { provider: 'claude', model: 'opus', effort: 'high' as const },
 };
 
+const branchChat = { ...chat, id: 'branch-chat', title: `Branch: ${chat.title}` };
+
 function stateFor(which: FixtureState): ChatState {
   if (which === 'empty') return { chat, messages: [], busy: false, queue: [], lastSeq: 0, epoch };
   if (which === 'starting') return { chat, messages: [user], busy: true, queue: [], lastSeq: 0, epoch };
@@ -262,7 +298,11 @@ function fixtureEvents(which: FixtureState): BridgeEvent[] {
   if (query.has('receipt'))
     return [
       event(1, 'text.delta', { text: 'Ready' }),
-      event(2, 'turn.end', { stopReason: 'end', usage: { inputTokens: 8745, outputTokens: 115, cacheWriteTokens: 0 } }),
+      event(2, 'turn.end', {
+        stopReason: 'end',
+        messageId: 'live-reply',
+        usage: { inputTokens: 8745, outputTokens: 115, cacheWriteTokens: 0 },
+      }),
     ];
   if (query.get('limitError') === 'lines') {
     return [
@@ -279,7 +319,7 @@ function fixtureEvents(which: FixtureState): BridgeEvent[] {
           : 'The page could not be refreshed. Try again.',
       }),
       event(4, 'turn.end', { stopReason: 'error' }),
-    ];
+    ].slice(query.has('earlyFailure') ? 2 : 0);
   }
   if (which === 'working' || which === 'detailed' || which === 'queued') {
     return [
@@ -318,7 +358,11 @@ const settingsState = (): SettingsState => ({
   codex: codexStatus,
 });
 let claudeSource: 'desktop' | 'cli' | 'extra-12345678901234567890' = 'desktop';
+const jobCalls: string[] = [];
 const fakeBridge = {
+  jobs: fakeJobs(query.get('jobs'), jobCalls),
+  pins: fakePins(query.get('pins')),
+  journalSummaries: fakeSummaries(),
   codexStatus: async () => ({ ...codexStatus, login: 'chatgpt' }),
   claudeStatus: async () => ({
     source: claudeSource,
@@ -363,7 +407,13 @@ const fakeBridge = {
   },
   chats: async () => (fixture === 'empty' ? [] : [chat]),
   createChat: async () => chat,
-  chat: async () => stateFor(fixture),
+  branchChat: async (_id: string, messageId: string) => {
+    if (query.has('failBranch')) throw new Error('not found');
+    branches.push(messageId);
+    return branchChat;
+  },
+  chat: async (id: string) =>
+    id === branchChat.id ? { ...stateFor('complete'), chat: branchChat } : stateFor(fixture),
   settings: async () => settingsState(),
   saveCodexSource: async (source: CodexSource) => {
     const found = source === 'extension' ? codexStatus.extension : codexStatus.cli;
@@ -420,6 +470,7 @@ const fakeBridge = {
       await new Promise((resolve) => window.setTimeout(resolve, 5000));
       return { turnId: 'slow', queued: false, queuePosition: 0 };
     }
+    if (projectsMode) return { turnId: `sent-${sentTurns.length}`, queued: false, queuePosition: 0 };
     return { turnId: `sent-${sentTurns.length}`, queued: true, queuePosition: sentTurns.length };
   },
   shareState: async () => ({ ask: shareUnseen > 0, unseen: shareUnseen, local: query.has('shareLocal') }),
@@ -462,8 +513,10 @@ let context: ContextPreferences = {
   rightText: false,
   rightCollapsed: false,
 };
+let jobsSeenAt = 0;
 const prefs = {
   get: (): Prefs => ({
+    jobsSeenAt,
     provider: 'claude',
     model: 'opus',
     includePage: true,
@@ -475,6 +528,7 @@ const prefs = {
   }),
   set: (patch: Partial<Prefs>) => {
     if (patch.context) context = patch.context;
+    jobsSeenAt = patch.jobsSeenAt ?? jobsSeenAt;
   },
 };
 /** What rendered chips asked the editor to open, as "kind target". */
@@ -486,7 +540,8 @@ const editor: EditorPort = {
   renamePage: async () => undefined,
   openExternal: (url) => editorCalls.push(`external ${url}`),
   openPluginSettings: () => undefined,
-  currentPage: async () => ({ uuid: 'fixture-page', title: 'Thursday, Nov 5th, 2026', kind: 'page' }),
+  openGoals: async () => void editorCalls.push('goals'),
+  currentPage: async () => ({ uuid: 'fixture-page', title: 'Thursday, Nov 5th, 2026', kind: 'page', isJournal: true }),
   rightSidebarPages: async () => [
     { uuid: '00000000-0000-4000-8000-000000000101', title: 'Open side page', collapsed: false },
     { uuid: '00000000-0000-4000-8000-000000000102', title: 'Collapsed side page', collapsed: true },
@@ -516,19 +571,242 @@ if (blockedMicrophone) {
   navigator.mediaDevices.getUserMedia = async () => new AudioContext().createMediaStreamDestination().stream;
 }
 
-const panel = new Panel(root, {
+const skillId = (index: number) => `00000000-0000-4000-8000-0000000005${String(index).padStart(2, '0')}`;
+const skillPage: [name: string, description: string][] = [
+  ['Meeting notes to tasks', 'Turns rough meeting notes into decisions and tasks'],
+  ['Plain words', 'Rewrites a text so it is short and easy to read'],
+  ['Weekly review', 'What got done this week, what is stuck and what is next, with links to the pages'],
+  ['Haiku', ''],
+  ['Devil’s advocate', 'Argues against my plan and names the weakest point'],
+];
+/** `skills=none` starts without the page, `skills=app` can't make it either, `skills=failing` can't be read. */
+const skillsMode = query.get('skills');
+let skillsExist = skillsMode === 'full';
+const skills: SkillsPort = {
+  list: async () => {
+    if (skillsMode === 'failing') throw new Error('Open a graph in Logseq first.');
+    return skillsExist
+      ? skillPage.map(([name, description], index) => ({ uuid: skillId(index), name, description }))
+      : null;
+  },
+  openPage: () => editorCalls.push('skills page'),
+  ...(skillsMode === 'app'
+    ? {}
+    : {
+        add: async ({ name, description }) => {
+          if (name === 'Broken') throw new Error('Open a graph in Logseq first.');
+          skillsExist = true;
+          skillPage.unshift([name, description]);
+          editorCalls.push(`add skill ${name}`);
+        },
+      }),
+};
+
+/**
+ * MCP servers in memory. A server named "Broken" fails as the Bridge would say it, and one named "Linear" wants
+ * a sign-in, which ends at the second question about it. `mcp=ended` starts with a sign-in that is over.
+ */
+let signInChecks = 0;
+let mcpServerList: McpServerStatus[] = [
+  { id: '1', name: 'Tracker', url: 'https://example.com/mcp', enabled: true, hasToken: true, tools: ['find', 'add'] },
+  ...(query.get('mcp') === 'ended'
+    ? [
+        {
+          ...{ id: '3', name: 'Notes', url: 'https://notes.example/mcp', enabled: true, hasToken: true },
+          ...{ hasSignIn: true, needsSignIn: true },
+        },
+      ]
+    : []),
+];
+const signInStep = { id: 's1', url: 'https://sign-in.example/authorize?state=x' };
+const mcpServers: McpServersPort = {
+  list: async () => mcpServerList,
+  add: async ({ name, url, token }) => {
+    if (name === 'Broken') throw new Error('The server refused access.');
+    if (name === 'Linear') return { servers: mcpServerList, signIn: signInStep };
+    mcpServerList = [
+      ...mcpServerList,
+      { id: '2', name, url, enabled: true, hasToken: Boolean(token), tools: ['echo'] },
+    ];
+    return { servers: mcpServerList };
+  },
+  change: async (id, action) => {
+    decisions.push({ id, decision: action });
+    if (action === 'sign-in') return { servers: mcpServerList, signIn: signInStep };
+    if (action === 'remove') mcpServerList = mcpServerList.filter((server) => server.id !== id);
+    if (action === 'disable' || action === 'enable') {
+      mcpServerList = mcpServerList.map((server) =>
+        server.id === id ? { ...server, enabled: action === 'enable' } : server,
+      );
+    }
+    return { servers: mcpServerList };
+  },
+  signInProgress: async () => {
+    signInChecks += 1;
+    if (signInChecks < 2) return { state: 'waiting', servers: mcpServerList };
+    mcpServerList = [
+      ...mcpServerList.map((server) => ({ ...server, needsSignIn: false })),
+      { id: '4', name: 'Linear', url: 'https://mcp.linear.app/mcp', enabled: true, hasToken: true, hasSignIn: true },
+    ];
+    return { state: 'done', servers: mcpServerList };
+  },
+  cancelSignIn: async (id) => void editorCalls.push(`cancel sign-in ${id}`),
+  openLink: (url) => editorCalls.push(`browser ${url}`),
+  openSettings: () => editorCalls.push('settings'),
+};
+
+/**
+ * `projects=none` starts without the page, `projects=app` can't make a project, `projects=failing` can't be read.
+ * `chatProject=0` opens a chat that belongs to the first one; the list has no 7.
+ */
+const projectsMode = query.get('projects');
+let projectList =
+  projectsMode === 'none'
+    ? null
+    : ['Garden 2027', 'Logseq AI', 'Move to Lviv'].map((name, index) => ({ uuid: projectId(index), name }));
+const listProject = (project: { uuid: string; name: string }, call: string) => {
+  projectList = [...(projectList ?? []), project];
+  editorCalls.push(`${call} ${project.name}`);
+  return project;
+};
+let appState: ProjectAppState = {
+  ...{ isLimited: true, readsChats: true, isConnected: false },
+  command: 'claude mcp add logseq-ai --scope local -- node "/Users/me/logseq ai/bridge.ts" mcp claude-code --project 1',
+};
+const projectReview: NonNullable<ProjectsPort['review']> = {
+  overview: async () => ({
+    decisions: [
+      {
+        ...{ uuid: projectId(20), text: 'No peat in the beds', since: '2026-11-03' },
+        ...{ why: 'Peat bogs do not grow back', assumes: 'Compost is enough' },
+      },
+    ],
+    question: { uuid: projectId(21), text: 'Which compost for the tomatoes?' },
+    unmarkedPages: query.get('review') === 'private' ? ['Garden 2027 meetings'] : [],
+  }),
+  markPrivate: async (uuid) => editorCalls.push(`private ${uuid}`),
+  newerNotes: async () => [{ uuid: projectId(22), text: 'Compost ran out in one bed', day: '2026-12-02' }],
+};
+let investigations: InvestigationSummary[] = [
+  {
+    ...{ uuid: projectId(40), question: 'Why do seedlings die in May?', state: 'stopped' },
+    ...{ read: 120, total: 180, findings: 14, model: 'Sonnet 5' },
+    problem: 'The model did not keep to the answer format. A larger one usually does.',
+  },
+];
+const changeInvestigation = async (uuid: string, state: InvestigationSummary['state']): Promise<void> => {
+  investigations = investigations.map(({ problem: _problem, ...entry }) =>
+    entry.uuid === uuid ? { ...entry, state } : entry,
+  );
+};
+const projects: ProjectsPort = {
+  ...(query.has('review') ? { review: projectReview } : {}),
+  apps: {
+    state: async () => appState,
+    change: async (_uuid, { action, ...change }) => {
+      const isConnected = action === 'save' ? appState.isConnected : action === 'connect';
+      appState = { ...appState, ...change, isConnected };
+      return appState;
+    },
+  },
+  investigations: {
+    list: async () => investigations,
+    estimate: async () => ({ notes: 312, tokens: 184_000 }),
+    start: async (_project, { question }) => {
+      investigations = [
+        { ...{ uuid: projectId(41), question, state: 'running', read: 24, total: 312, findings: 3 }, model: 'Opus 5' },
+        ...investigations,
+      ];
+    },
+    stop: async (uuid) => changeInvestigation(uuid, 'stopped'),
+    goOn: async (uuid) => changeInvestigation(uuid, 'running'),
+  },
+  files: {
+    markPrivate: async () => undefined,
+    importFile: async (_uuid, { name, text = '' }, apply) => ({
+      ...{ name, title: name.replace(/\.\w+$/, ''), page: 'Garden 2027 meetings', removed: 0 },
+      ...{ uuid: apply ? projectId(30) : null, added: text.split('\n').length, state: text ? 'new' : 'failed' },
+      ...(text
+        ? { sample: `- ${name}\n  - ${text}` }
+        : { sample: '', error: `“${name}” has no text that can be imported.` }),
+    }),
+  },
+  list: async () => {
+    if (projectsMode === 'failing') throw new Error('Open a graph in Logseq first.');
+    return projectList;
+  },
+  openProject: (uuid) => editorCalls.push(`project ${uuid}`),
+  ...(projectsMode === 'app'
+    ? {}
+    : {
+        edit: {
+          create: async (name) => {
+            if (name.includes('/')) throw new Error('The name can’t have / # [ or ] in it.');
+            return listProject({ uuid: projectId(9), name }, 'create project');
+          },
+          candidate: async () => ({ uuid: projectId(8), name: 'Shed notes', hasInstructions: true }),
+          remove: async ({ name }) => {
+            projectList = (projectList ?? []).filter((project) => project.name !== name);
+            editorCalls.push(`remove project ${name}`);
+          },
+          adopt: async ({ uuid, name }) => listProject({ uuid, name }, 'adopt project'),
+        },
+      }),
+};
+
+/** What the Kraken settings window saved last, as JSON. */
+const krakenSettings: KrakenSettingsPort = {
+  read: () => ({ krakenLevelsUp: '2', krakenLevelsDown: '2', krakenReportTokens: 100_000, krakenWeb: true }),
+  save: (settings) => (document.documentElement.dataset.krakenSettings = JSON.stringify(settings)),
+};
+
+const panel = new Panel(mount, {
   doc: document,
   bridge: fakeBridge,
   bridgeSetup,
   bridgeControls: serviceState ? bridgeService.controls : undefined,
   bridgeProbe: async () => ({ state: 'online', url: 'http://127.0.0.1:47615' }),
+  prepareSearch: () => (document.documentElement.dataset.searchPrepared = 'yes'),
   editor,
   prefs,
   pluginEngine: fakePluginEngine as unknown as PluginEngineChatClient,
   ...(blockedMicrophone ? { dictation } : {}),
+  krakenSettings,
+  ...(skillsMode ? { skills } : {}),
+  ...(query.has('mcp') ? { mcpServers } : {}),
+  ...(projectsMode ? { projects } : {}),
   onClose: () => undefined,
 });
-panel.setCurrentPage({ uuid: 'fixture-page', title: 'Thursday, Nov 5th, 2026', kind: 'page' });
+if (new URLSearchParams(location.search).has('memoryReview')) {
+  let pending = true;
+  const popup = new Suggestions({
+    doc: document,
+    client: () => ({
+      memorySuggestions: async () =>
+        pending
+          ? [
+              {
+                graph: 'AI Sandbox',
+                kind: 'update',
+                id: 'm',
+                before: 'Tea',
+                after: 'Green tea',
+                local: true,
+                topic: 'Drinks',
+              },
+            ]
+          : [],
+      decideMemory: async (_id, decision) => {
+        document.documentElement.dataset.memoryDecision = decision;
+        pending = false;
+      },
+    }),
+    showsGraph: async () => true,
+    badge: (count, open) => panel.memoryBadge(count, open),
+  });
+  void popup.refresh();
+}
+panel.setCurrentPage({ uuid: 'fixture-page', title: 'Thursday, Nov 5th, 2026', kind: 'page', isJournal: true });
 void panel.start().then(async () => {
   // A new tab intentionally loads asynchronously. Do not let a screenshot race the empty-state
   // render just because Panel.start() itself has completed.
@@ -564,6 +842,8 @@ declare global {
       shareAnswers: typeof shareAnswers;
       convertPdfs: typeof convertPdfs;
       sentTurns: typeof sentTurns;
+      jobCalls: typeof jobCalls;
+      branches: typeof branches;
       launcherSetUps: typeof launcherSetUps;
       inspectPanelMount: () => {
         initial: { parent: string; className: string; role: string | null; label: string | null; size: string };
@@ -575,12 +855,13 @@ declare global {
       finishService: (change: Partial<BridgeServiceSnapshot>) => void;
       openBridgeServiceCard: () => void;
       openApiKeyCard: (scenario: ApiKeyCardScenario) => void;
+      openMcpServerCard: (hasBridge: boolean) => void;
       openNativeModelCard: () => void;
       showNativeModelState: (state: NativeModelCardState) => void;
       openPrivacyCard: (scenario: PrivacyCardScenario) => void;
       privacySaves: unknown[];
       inspectSettingsSection: () => Promise<SettingsSectionInspection>;
-      showMarkdown: (markdown: string) => void;
+      showMarkdown: (markdown: string, sources?: { uuid: string; label: string }[]) => void;
       showGraphics: () => void;
       editorCalls: string[];
       openInbox: () => Promise<void>;
@@ -682,6 +963,17 @@ function openApiKeyCard(scenario: ApiKeyCardScenario): void {
   });
   card.root.dataset.fixture = 'api-key-card';
   document.querySelector('[data-fixture="api-key-card"]')?.remove();
+  document.body.append(card.root);
+}
+
+/** The MCP servers card over an in-memory list. */
+function openMcpServerCard(hasBridge: boolean): void {
+  const card = new McpServerCard(document, {
+    list: hasBridge ? mcpServers.list : null,
+    change: async (id, action) => (await mcpServers.change(id, action)).servers,
+  });
+  card.root.dataset.fixture = 'mcp-server-card';
+  document.querySelector('[data-fixture="mcp-server-card"]')?.remove();
   document.body.append(card.root);
 }
 
@@ -854,8 +1146,8 @@ function showFixture(name: string, children: Node[]): void {
 }
 
 /** Model output rendered the way chat messages render it. */
-function showMarkdown(markdown: string): void {
-  showFixture('markdown', [renderMarkdown({ doc: document, editor }, markdown)]);
+function showMarkdown(markdown: string, sources?: { uuid: string; label: string }[]): void {
+  showFixture('markdown', [renderMarkdown({ doc: document, editor, sources }, markdown)]);
 }
 
 /** The shared SVG graphics: two icons and the context ring at empty, filling and full. */
@@ -1069,11 +1361,14 @@ window.__lsaiFixture = {
   shareAnswers,
   convertPdfs,
   sentTurns,
+  jobCalls,
+  branches,
   inspectPanelMount,
   serviceActions: bridgeService.actions,
   finishService: (change) => bridgeService.show({ running: null, ...change }),
   openBridgeServiceCard,
   openApiKeyCard,
+  openMcpServerCard,
   openNativeModelCard,
   showNativeModelState,
   openPrivacyCard,
@@ -1090,3 +1385,39 @@ window.__lsaiFixture = {
   approvalCardCalls,
   approvalCardLog,
 };
+
+if (query.has('appShortcut')) {
+  const host = document.createElement('section');
+  host.dataset.fixture = 'app-shortcut';
+  host.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:white';
+  host.className = 'cp__plugins-settings-inner';
+  for (const key of ['headingHelperApp', 'headingKeys', 'keyNewChat']) {
+    const heading = document.createElement('div');
+    heading.dataset.key = key;
+    host.append(heading);
+  }
+  document.body.append(host);
+  let settings = DEFAULT_HELPER_SETTINGS;
+  const client = {
+    helperStatus: async () => ({ supported: true, installed: true, progress: null, run: { running: true }, settings }),
+    saveHelperSettings: async (change: typeof settings) => {
+      host.dataset.saved = change.shortcut;
+      settings = change;
+      return settings;
+    },
+  } as unknown as BridgeClient;
+  watchHelperAppSettings({ doc: document, bridge: () => client });
+}
+
+if (query.has('forget')) {
+  const host = document.querySelector<HTMLElement>('#lsai-panel');
+  const preview = {
+    ...{ text: 'Use red for every draft', children: 1, suggestions: 1, findings: 0 },
+    copies: [
+      { id: 'chat:1', kind: 'chat' as const, title: 'Colors' },
+      { id: 'refused', kind: 'refused' as const },
+    ],
+  };
+  const forget = async (uuid: string, copies: readonly string[]) => editorCalls.push(`forget ${uuid} ${copies.join()}`);
+  if (host) openForgetDialog({ doc: document, host, uuid: 'n1', port: { preview: async () => preview, forget } });
+}
