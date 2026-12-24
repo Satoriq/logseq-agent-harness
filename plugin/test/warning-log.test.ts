@@ -66,7 +66,7 @@ test('Open Error logs uses the fixed local Bridge path on each desktop platform'
   );
   assert.equal(
     errorDocumentPath(host('C:\\Users\\Test User\\.logseq'), 'windows'),
-    'C:/Users/Test User/.local/share/logseq-ai/logs/Errors.md',
+    'C:\\Users\\Test User\\.local\\share\\logseq-ai\\logs\\Errors.md',
   );
   assert.equal(errorDocumentPath({}, 'linux'), null);
 });

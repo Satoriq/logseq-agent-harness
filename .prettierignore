@@ -6,6 +6,7 @@ plugin/core/
 plugin/release/
 plugin/test-results/
 plugin/playwright-report/
+plugin/evals/baselines/
 voice/.build/
 voice/build/
 *.log

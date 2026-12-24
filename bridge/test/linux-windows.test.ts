@@ -3,10 +3,12 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { clientConfigPath } from '../src/mcp/client-connections/index.ts';
+import { clientConfigPath, connectClient, disconnectClient } from '../src/mcp/client-connections/index.ts';
+import { folderKey } from '../src/providers/codex-cli-provider/codex-session-files.ts';
 import { locateCodex } from '../src/providers/codex-locator/index.ts';
 import { createLimitedProcessEnvironment } from '../src/runtime/process-environment.ts';
 import { defaultProgram, findProgram } from '../src/runtime/program-lookup.ts';
+import { replaceFile } from '../src/runtime/replace-file.ts';
 import { withCheckedInput } from '../src/security/keychain-secrets/index.ts';
 import { withPlainFallback } from '../src/security/keychain-secrets/plain-files.ts';
 import { createSecretServiceStore } from '../src/security/keychain-secrets/secret-service.ts';
@@ -194,9 +196,82 @@ test('Codex: the extension’s copy for this system, and on Windows the program 
 });
 
 test('Claude Desktop’s settings file is looked for where each system keeps it', () => {
-  assert.match(clientConfigPath('claude-desktop', '/h', 'darwin'), /Library/);
-  assert.match(clientConfigPath('claude-desktop', '/h', 'win32'), /AppData.Roaming.Claude/);
-  assert.equal(clientConfigPath('claude-desktop', '/h', 'linux'), '/h/.config/Claude/claude_desktop_config.json');
+  const file = (platform: NodeJS.Platform, env: NodeJS.ProcessEnv = {}) =>
+    clientConfigPath('claude-desktop', { home: '/h', platform, env }).replaceAll('\\', '/');
+  assert.equal(file('darwin'), '/h/Library/Application Support/Claude/claude_desktop_config.json');
+  assert.equal(file('win32'), '/h/AppData/Roaming/Claude/claude_desktop_config.json');
+  assert.equal(file('win32', { APPDATA: '/moved' }), '/moved/Claude/claude_desktop_config.json');
+  assert.equal(file('linux'), '/h/.config/Claude/claude_desktop_config.json');
+  assert.equal(file('linux', { XDG_CONFIG_HOME: '/x' }), '/x/Claude/claude_desktop_config.json');
+  assert.equal(file('linux', { XDG_CONFIG_HOME: 'relative' }), '/h/.config/Claude/claude_desktop_config.json');
+});
+
+test('Windows: Claude Desktop is connected in every folder its versions made, and in no other', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'lsai-claude-windows-'));
+  const place = { home, platform: 'win32', env: {} } as const;
+  const options = { ...place, tokensFile: join(home, 'tokens.json'), node: 'C:\\Logseq.exe', script: 'C:\\bridge.ts' };
+  const store = join(home, 'AppData/Local/Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude');
+  const newer = join(home, 'AppData/Local/Claude-Data/Claude_pzs8sxrjxfjjc');
+  const usual = clientConfigPath('claude-desktop', place);
+  const configIn = (folder: string) => join(folder, 'claude_desktop_config.json');
+  const servers = async (file: string) =>
+    Object.keys((JSON.parse(await readFile(file, 'utf8')) as { mcpServers?: object }).mcpServers ?? {});
+
+  try {
+    await mkdir(store, { recursive: true });
+    await mkdir(newer, { recursive: true });
+    await writeFile(configIn(store), '');
+    await writeFile(configIn(newer), JSON.stringify({ mcpServers: { other: { command: 'x' } } }));
+    assert.deepEqual(await connectClient('claude-desktop', options), [configIn(store), configIn(newer)]);
+    assert.deepEqual(await servers(configIn(store)), ['logseq-ai'], 'an empty file counts as no settings');
+    assert.deepEqual(await servers(configIn(newer)), ['other', 'logseq-ai']);
+    await assert.rejects(stat(usual), 'a folder the app never made is not made for it');
+
+    await disconnectClient('claude-desktop', options);
+    assert.deepEqual(await servers(configIn(store)), []);
+    assert.deepEqual(await servers(configIn(newer)), ['other']);
+
+    await writeFile(configIn(newer), '{ not json');
+    const before = await readFile(configIn(store), 'utf8');
+    await assert.rejects(connectClient('claude-desktop', options), /isn't valid JSON/);
+    assert.equal(await readFile(configIn(store), 'utf8'), before, 'one damaged file leaves all of them alone');
+
+    await rm(join(home, 'AppData'), { recursive: true });
+    assert.deepEqual(await connectClient('claude-desktop', options), [usual]);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test('Windows: a file that another program has open for a moment is still replaced', async () => {
+  const failing = (codes: string[]) => {
+    const calls = { count: 0 };
+    const rename = async (): Promise<void> => {
+      calls.count += 1;
+      const code = codes.shift();
+      if (code) throw Object.assign(new Error(code), { code });
+    };
+    return { calls, rename };
+  };
+  const scanned = failing(['EPERM', 'EBUSY', 'EACCES']);
+  await replaceFile('a', 'b', { platform: 'win32', rename: scanned.rename });
+  assert.equal(scanned.calls.count, 4);
+
+  const missing = failing(['ENOENT']);
+  await assert.rejects(replaceFile('a', 'b', { platform: 'win32', rename: missing.rename }), /ENOENT/);
+  assert.equal(missing.calls.count, 1, 'waiting does not bring a missing file back');
+
+  const refused = failing(['EPERM']);
+  await assert.rejects(replaceFile('a', 'b', { platform: 'linux', rename: refused.rename }), /EPERM/);
+  assert.equal(refused.calls.count, 1, 'elsewhere the first answer is final');
+});
+
+test('Windows: a Codex session is the Bridge’s however Codex wrote the folder', () => {
+  const folder = 'C:\\Users\\Alice\\.local\\share\\logseq-ai\\codex-cwd';
+  assert.equal(folderKey(`\\\\?\\${folder}`, 'win32'), folderKey(folder, 'win32'));
+  assert.equal(folderKey(folder.toLowerCase().replaceAll('\\', '/'), 'win32'), folderKey(folder, 'win32'));
+  assert.notEqual(folderKey(`${folder}-2`, 'win32'), folderKey(folder, 'win32'));
+  assert.notEqual(folderKey('/A', 'linux'), folderKey('/a', 'linux'), 'elsewhere the case matters');
 });
 
 test('Windows skips the Claude Desktop GUI alias on PATH', () => {

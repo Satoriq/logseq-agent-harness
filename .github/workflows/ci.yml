@@ -51,22 +51,36 @@ jobs:
 
   # The setup a user runs, on a real system: install over nothing, install again, uninstall.
   desktop-setup:
-    name: Bridge setup on ${{ matrix.os }}
+    name: Bridge setup on ${{ matrix.os }} (Node ${{ matrix.node }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        node: [24, 26]
+        include:
+          - os: macos-latest
+            node: 24
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 26
+          node-version: ${{ matrix.node }}
       - run: npm --prefix plugin ci --ignore-scripts
       - run: node plugin/scripts/stage-bridge.mjs
       - name: Claude and Codex discovery
         run: node --test bridge/test/claude-source.test.ts bridge/test/installed-programs.test.ts
+      # Not the whole suites: most Bridge tests start stand-in programs that Windows can't run (`#!` scripts).
+      - name: What differs between the systems
+        run: >-
+          node --test bridge/test/linux-windows.test.ts plugin/test/bridge-setup.test.ts
+          plugin/test/dictation-decisions.test.ts plugin/test/system-labels.test.ts
+      - name: On-demand session without the Logseq CLI
+        run: node --test --test-name-pattern="session starts without" bridge/test/background-service.test.ts
+      - name: macOS launchers and login handover
+        if: runner.os == 'macOS'
+        run: node --test bridge/test/agent.test.ts plugin/test/macos-setup-script.test.ts
       - name: Linux
         if: runner.os == 'Linux'
         shell: bash
@@ -86,13 +100,16 @@ jobs:
         env:
           SHELL: /bin/false
         run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends libglib2.0-bin xdg-utils
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends libglib2.0-bin xdg-utils xvfb xauth xterm
           log="$HOME/.local/share/logseq-ai/logs/setup.log"
           for opener in gio xdg-open; do
-            node plugin/test/ci/open-setup-link.ts "$opener" || { cat "$log"; exit 1; }
+            xvfb-run -a node plugin/test/ci/open-setup-link.ts "$opener" || { cat "$log"; exit 1; }
             curl --fail --silent --max-time 5 http://127.0.0.1:47615/v1/health
             bash plugin/scripts/uninstall-linux.sh
           done
+          xvfb-run -a node plugin/test/ci/open-setup-link.ts gio terminal || { cat "$log"; exit 1; }
+          curl --fail --silent --max-time 5 http://127.0.0.1:47615/v1/health
+          bash plugin/scripts/uninstall-linux.sh
       # Windows PowerShell 5.1, as the panel's buttons and most users have it.
       - name: Windows
         if: runner.os == 'Windows'
@@ -108,9 +125,27 @@ jobs:
           & plugin\scripts\uninstall-windows.ps1
           if (Test-Bridge) { throw 'The Bridge still runs.' }
           if (Test-Path -LiteralPath $startup) { throw 'The startup file is still there.' }
-          # The button's way, and what Windows runs at sign-in.
-          cmd /c plugin\scripts\logseq-ai-setup.cmd
-          $result = Get-Content plugin\bridge\setup-result.txt
-          if ($result -notmatch 'ok') { Get-Content "$env:LOCALAPPDATA\LogseqAI\setup.log"; throw "Button setup: $result" }
-          & plugin\scripts\bridge.ps1 agent status
-          & plugin\scripts\uninstall-windows.ps1
+          foreach ($mode in @('pending', 'pending-terminal')) {
+            Set-Content -LiteralPath plugin\bridge\setup-result.txt -Encoding ASCII -Value $mode
+            if ($mode -eq 'pending') { cmd /c plugin\scripts\logseq-ai-setup.cmd }
+            else { cmd /c plugin\scripts\logseq-ai-setup-terminal.cmd }
+            $result = Get-Content plugin\bridge\setup-result.txt
+            if ($result -ne 'ok' -or -not (Test-Bridge)) { throw "Button setup: $result" }
+            if (-not (Test-Path -LiteralPath $startup)) { throw 'No startup file.' }
+            & plugin\scripts\bridge.ps1 agent status
+            & plugin\scripts\uninstall-windows.ps1
+            if (Test-Bridge) { throw 'The Bridge still runs.' }
+          }
+      - name: Bridge startup diagnostics
+        if: failure()
+        shell: pwsh
+        run: |
+          $logs = Join-Path $HOME '.local/share/logseq-ai/logs'
+          $files = @("$logs/bridge.log", "$logs/bridge-start.err.log", "$logs/setup.log", "$logs/Errors.md")
+          if ($env:LOCALAPPDATA) { $files += "$env:LOCALAPPDATA/LogseqAI/setup.log" }
+          foreach ($file in $files) {
+            if (Test-Path -LiteralPath $file) {
+              Write-Host $file
+              Get-Content -LiteralPath $file -Tail 30 | ForEach-Object { $_ -replace '[A-Za-z0-9_-]{32,}', '[redacted]' }
+            }
+          }
