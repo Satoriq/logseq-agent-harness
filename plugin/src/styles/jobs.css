@@ -1,0 +1,156 @@
+/* The suitcase in the top bar and the window it opens. */
+#lsai-panel .lsai-head-jobs {
+  position: relative;
+}
+#lsai-panel .lsai-jobs-count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 var(--lsai-space-3);
+  color: var(--lsai-on-accent);
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 15px;
+  text-align: center;
+  background: var(--lsai-mark);
+  border-radius: var(--lsai-radius-8);
+}
+#lsai-panel .lsai-jobs-count[hidden] {
+  display: none;
+}
+#lsai-panel .lsai-jobs {
+  max-width: 520px;
+}
+#lsai-panel .lsai-jobs-list {
+  display: grid;
+  gap: var(--lsai-space-8);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+#lsai-panel .lsai-job {
+  display: grid;
+  gap: var(--lsai-space-5);
+  padding: var(--lsai-space-10) var(--lsai-space-12);
+  border: 1px solid var(--lsai-border);
+  border-radius: var(--lsai-radius-8);
+}
+#lsai-panel .lsai-job-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--lsai-space-2) var(--lsai-space-10);
+}
+#lsai-panel .lsai-job-name {
+  overflow-wrap: anywhere;
+}
+#lsai-panel .lsai-job-state {
+  color: var(--lsai-fg2);
+  font-size: var(--lsai-font-12);
+}
+#lsai-panel .lsai-job-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lsai-space-6);
+  margin-top: var(--lsai-space-4);
+}
+#lsai-panel .lsai-job-buttons .lsai-hint {
+  flex: 1 1 100%;
+}
+#lsai-panel .lsai-job-runs summary {
+  color: var(--lsai-fg2);
+  font-size: var(--lsai-font-12);
+  cursor: pointer;
+}
+#lsai-panel .lsai-job-run {
+  display: flex;
+  align-items: baseline;
+  gap: var(--lsai-space-8);
+}
+#lsai-panel .lsai-job-run-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#lsai-panel .lsai-job-idea {
+  display: grid;
+  gap: var(--lsai-space-2);
+  padding: var(--lsai-space-8) var(--lsai-space-12);
+  color: var(--lsai-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--lsai-border);
+  border-radius: var(--lsai-radius-8);
+}
+#lsai-panel .lsai-job-idea:hover,
+#lsai-panel .lsai-job-idea:focus-visible {
+  background: var(--lsai-bg3);
+}
+#lsai-panel .lsai-job-section {
+  display: grid;
+  gap: var(--lsai-space-10);
+  padding-top: var(--lsai-space-10);
+  border-top: 1px solid var(--lsai-border);
+}
+#lsai-panel .lsai-job-section-title {
+  margin: 0;
+  color: var(--lsai-fg2);
+  font-size: var(--lsai-font-12);
+  font-weight: 650;
+}
+#lsai-panel .lsai-job-inline {
+  display: grid;
+  gap: var(--lsai-space-6);
+  justify-items: start;
+}
+#lsai-panel .lsai-modal-body .lsai-job-inline .lsai-chat-instructions {
+  min-height: 0;
+}
+#lsai-panel .lsai-job-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lsai-space-4);
+  justify-content: flex-end;
+}
+#lsai-panel .lsai-job-day {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  color: var(--lsai-fg2);
+  font: inherit;
+  font-size: var(--lsai-font-12);
+  cursor: pointer;
+  background: var(--lsai-bg2);
+  border: 1px solid var(--lsai-border);
+  border-radius: var(--lsai-radius-8);
+}
+#lsai-panel .lsai-job-day[aria-pressed='true'] {
+  color: var(--lsai-on-accent);
+  background: var(--lsai-mark);
+  border-color: var(--lsai-mark);
+}
+#lsai-panel .lsai-job-day:focus-visible {
+  border-color: var(--lsai-fg);
+}
+#lsai-panel .lsai-job-short {
+  flex: 0 0 auto;
+  width: 140px;
+}
+#lsai-panel .lsai-job-start-line {
+  padding: var(--lsai-space-8) var(--lsai-space-10);
+  background: var(--lsai-bg2);
+  border-radius: var(--lsai-radius-8);
+}
+#lsai-panel .lsai-modal-body .lsai-job-code {
+  width: 100%;
+  font-family: var(--ls-font-mono, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  resize: vertical;
+}
