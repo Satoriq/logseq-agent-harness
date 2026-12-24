@@ -3,6 +3,7 @@ import { LIMIT_ACTION, UNDONE_DETAIL } from '../../../../core/src/contracts/appr
 import type { ApprovalBannedReviewItem, ApprovalOutcome } from '../../../../core/src/contracts/approval.ts';
 import { createButton } from '../../shared/dom/buttons.ts';
 import { createElement, DOM_ATTRIBUTE, setAttributes } from '../../shared/dom/element.ts';
+import { shortcutLabel } from '../../shared/dom/system.ts';
 import { icon } from '../../shared/icon-library/index';
 import type { BridgeClient, CardAnswer } from '../../transport/bridge-client/index';
 import type { ApprovalView, BridgeEvent } from '../../contracts/plugin-contracts';
@@ -28,6 +29,7 @@ type BannedChoices = { isSingle: boolean; accepted: Map<string, boolean>; onChoi
  *   you spoke offers "Apply all": each answer covers only itself.
  * - Auto (autoApply, or after "Apply all"): progress ("Applying in 2s…", "7/25") and Abort.
  * - Memory saved without asking: one line, "Remembered: …", with Undo. It stays out of groups, so it is always seen.
+ * - An applied change that Logseq can take back exactly gets Undo on its line; two or more also get "Undo all".
  * - A finished card collapses to one line after 1 s; click the line to open or close it.
  * - Two or more cards in one answer sit in a group (see approval-group.ts).
  */
@@ -84,6 +86,9 @@ export class ChangeCards {
       case BRIDGE_EVENT.approvalResolved:
         this.#onResolved(event.data);
         break;
+      case BRIDGE_EVENT.approvalUndoable:
+        this.#offerUndo(event.data.id);
+        break;
     }
 
     return true;
@@ -138,7 +143,7 @@ export class ChangeCards {
     const existing = this.#groups.get(container);
     if (existing?.root.isConnected && undoable !== true) return existing;
 
-    const group = new ApprovalGroup(this.#doc);
+    const group: ApprovalGroup = new ApprovalGroup(this.#doc, () => this.#undoAll(group));
     container.append(group.root);
     if (undoable !== true) this.#groups.set(container, group);
 
@@ -157,6 +162,7 @@ export class ChangeCards {
     else if (view.body.kind === 'banned') this.#addBannedAnswers(card, view.body.items);
     else if (card.kind === 'limit') this.#addLimitAnswers(card);
     else if (card.kind === 'consult') this.#addConsultAnswers(card);
+    else if (card.kind === 'outside') this.#addOutsideAnswers(card);
     else this.#addChangeAnswers(card);
   }
 
@@ -196,21 +202,25 @@ export class ChangeCards {
     );
   }
 
+  /** No keyboard shortcut: what a tool of another service does can't be undone here. */
+  #addOutsideAnswers(card: ApprovalCard): void {
+    const { action } = APPROVAL_TEXT;
+    card.addActions([
+      this.#answerButton(APPROVAL_CLASS.reject, action.keepHere, () => this.#submitAnswer(card, 'reject')),
+      this.#answerButton(APPROVAL_CLASS.apply, action.sendOut, () => this.#submitAnswer(card, 'apply')),
+    ]);
+  }
+
   #addChangeAnswers(card: ApprovalCard): void {
     if (card.view.tool.startsWith('claude_')) {
-      const ask = card.view.tool === 'claude_AskUserQuestion';
+      const answers = card.view.tool === 'claude_AskUserQuestion' ? APPROVAL_TEXT.question : APPROVAL_TEXT.request;
       card.addActions([
-        this.#answerButton(
-          APPROVAL_CLASS.reject,
-          { label: ask ? 'No' : 'Decline', title: 'Decline this request' },
-          () => this.#submitAnswer(card, 'reject'),
-        ),
-        this.#answerButton(APPROVAL_CLASS.apply, { label: ask ? 'Yes' : 'Approve', title: 'Accept this request' }, () =>
-          this.#submitAnswer(card, 'apply'),
-        ),
+        this.#answerButton(APPROVAL_CLASS.reject, answers.decline, () => this.#submitAnswer(card, 'reject')),
+        this.#answerButton(APPROVAL_CLASS.apply, answers.accept, () => this.#submitAnswer(card, 'apply')),
       ]);
       return;
     }
+
     const { action } = APPROVAL_TEXT;
     const note = createElement(this.#doc, 'input', {
       className: APPROVAL_CLASS.note,
@@ -226,7 +236,7 @@ export class ChangeCards {
         );
     const apply = this.#answerButton(
       APPROVAL_CLASS.apply,
-      { label: applyLabel(card.view.tool), title: action.applyTitle },
+      { label: applyLabel(card.view.tool), title: action.applyTitle(shortcutLabel(this.#doc, 'Enter')) },
       () => this.#submitAnswer(card, 'apply'),
     );
     card.addActions([note, reject, applyAll, apply], apply);
@@ -329,6 +339,15 @@ export class ChangeCards {
     }
   }
 
+  #offerUndo(id: string): void {
+    const card = this.#cards.get(id);
+    if (!card || card.isUndoable || card.outcome !== 'applied') return;
+
+    card.moveActionsToTop();
+    this.#addUndo(card);
+    card.group.refreshSummary();
+  }
+
   #addUndo(card: ApprovalCard): void {
     const undo = this.#answerButton(APPROVAL_CLASS.reject, APPROVAL_TEXT.action.undo, () => {
       undo.disabled = true;
@@ -336,7 +355,17 @@ export class ChangeCards {
         undo.disabled = false;
       });
     });
-    card.addActions([undo]);
+    card.addUndo(undo);
+  }
+
+  /** Newest first, as a later change can build on an earlier one. The first that can't be taken back ends it. */
+  async #undoAll(group: ApprovalGroup): Promise<void> {
+    const cards = [...this.#cards.values()].filter((card) => card.group === group && card.isUndoable);
+
+    for (const card of cards.reverse()) {
+      await this.#undo(card);
+      if (card.isUndoable) return;
+    }
   }
 
   async #undo(card: ApprovalCard): Promise<void> {

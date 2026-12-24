@@ -1,9 +1,13 @@
+import { CHAT_OPTIONS_COMPACT, CHAT_OPTIONS_TEXT } from './chat-options-dialog-constants.ts';
+import { DEFAULT_COMPACT_SIZE } from '../../../core/src/contracts/chat-records.ts';
+import type { ChatOptions } from '../contracts/plugin-contracts.ts';
+import { searchScopePicker, type ScopePicker } from './search-scope-picker.ts';
 import { classNames } from '../shared/dom/class-names.ts';
 import { Component } from '../shared/dom/component.ts';
 import { anchoredOverlayPosition } from '../shared/dom/anchored-overlay.ts';
 import { setChildren, createElement, DOM_ATTRIBUTE, isNode, setAttributes } from '../shared/dom/element.ts';
 import { icon } from '../shared/icon-library/index';
-import type { ContextPreferences, SidebarPage } from '../contracts/plugin-contracts';
+import type { ContextPreferences, OpenPage, SidebarPage } from '../contracts/plugin-contracts';
 import {
   CONTEXT_POPOVER_CLASS,
   CONTEXT_POPOVER_KEY,
@@ -14,13 +18,14 @@ import {
 import { PERCENT } from '../../../core/src/shared/units.ts';
 import { formatThousands } from '../../../core/src/shared/text-format.ts';
 
-export type CurrentContextPage = { uuid: string; title: string; kind: 'page' | 'block' } | null;
+export type CurrentContextPage = OpenPage | null;
 
 export type ContextPopoverOptions = {
   document: Document;
   host: HTMLElement;
   anchor: HTMLButtonElement;
   currentPage: CurrentContextPage;
+  scopePicker?: ScopePicker;
   preferences: ContextPreferences;
   rightSidebarPages: () => Promise<SidebarPage[]>;
   onChange: (preferences: ContextPreferences) => void;
@@ -32,6 +37,7 @@ export type ContextPopoverOptions = {
 export type CompressResult = { preTokens?: number; postTokens?: number };
 
 export type ConversationContext = {
+  threshold?: { value: ChatOptions['compact']; change: (value: ChatOptions['compact']) => void };
   modelLabel: string;
   /** The latest reply's context use, or null before one reports it. */
   used: { used: number; window: number } | null;
@@ -65,6 +71,7 @@ class ContextPopover extends Component {
   readonly #document: Document;
   readonly #host: HTMLElement;
   readonly #anchor: HTMLButtonElement;
+  readonly #scope?: HTMLElement;
   #preferences: ContextPreferences;
   #rightPages: SidebarPage[] | null = null;
   #closed = false;
@@ -74,6 +81,12 @@ class ContextPopover extends Component {
     super(createContextPopoverRoot(options.document));
     this.#options = options;
     this.#document = options.document;
+
+    if (options.scopePicker) {
+      this.#scope = searchScopePicker(this.#document, options.scopePicker, this.signal);
+      this.#scope.addEventListener('toggle', () => this.#position(), { signal: this.signal });
+    }
+
     this.#host = options.host;
     this.#anchor = options.anchor;
     this.#preferences = { ...options.preferences };
@@ -181,7 +194,12 @@ class ContextPopover extends Component {
 
   #render(): void {
     const conversation = this.#conversationSection();
-    setChildren(this.root, [this.#createHeading(), this.#sourceSections(), conversation]);
+    setChildren(this.root, [
+      this.#createHeading(),
+      this.#sourceSections(),
+      ...(this.#scope ? [this.#scope] : []),
+      conversation,
+    ]);
     this.#position();
   }
 
@@ -291,6 +309,10 @@ class ContextPopover extends Component {
           : CONTEXT_POPOVER_TEXT.noReportedContext,
       ),
     );
+    const threshold = conversation.threshold;
+
+    if (threshold) this.#appendThreshold(section, threshold);
+
     const compress = conversation.compress;
     if (!compress) return section;
 
@@ -317,6 +339,33 @@ class ContextPopover extends Component {
       }),
     );
     return section;
+  }
+
+  #appendThreshold(section: HTMLElement, threshold: NonNullable<ConversationContext['threshold']>): void {
+    const select = createElement(this.#document, 'select', {
+      attributes: { [DOM_ATTRIBUTE.ariaLabel]: CHAT_OPTIONS_TEXT.compactAt },
+      children: CHAT_OPTIONS_COMPACT.map(({ value, label }) =>
+        createElement(this.#document, 'option', { text: label, attributes: { value } }),
+      ),
+    });
+    select.value = threshold.value ?? DEFAULT_COMPACT_SIZE;
+    select.addEventListener(
+      'change',
+      () => {
+        const option = CHAT_OPTIONS_COMPACT.find(({ value }) => value === select.value);
+        threshold.change(option?.value);
+      },
+      { signal: this.signal },
+    );
+    section.append(
+      createElement(this.#document, 'label', {
+        children: [
+          createElement(this.#document, 'strong', { text: CHAT_OPTIONS_TEXT.compactAt }),
+          select,
+          this.#text(CONTEXT_POPOVER_CLASS.toggleHint, CHAT_OPTIONS_TEXT.compactAtHint),
+        ],
+      }),
+    );
   }
 
   #startCompression(compress: () => Promise<CompressResult>): void {

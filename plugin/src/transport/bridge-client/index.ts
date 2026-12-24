@@ -1,5 +1,15 @@
+import type { AppAccess } from '../../../../core/src/contracts/bridge-settings.ts';
+import type { MemoryCard, MemoryOptions } from '../../../../core/src/contracts/chat-memory.ts';
 import type { CodexStatus, ClaudeStatus, ClaudeSource } from '../../../../core/src/contracts/bridge-api.ts';
+import type {
+  HelperOverview,
+  HelperSettings,
+  HelperWindowSettings,
+} from '../../../../core/src/contracts/helper-app.ts';
+import type { SkillSummary } from '../../../../core/src/contracts/skills.ts';
 import type { PromptView } from '../../../../core/src/contracts/prompt-view.ts';
+import { parsePanelState } from '../../../../core/src/contracts/panel-state.ts';
+import type { PageRefs, PanelState, SharedPreferences } from '../../../../core/src/contracts/panel-state.ts';
 import { PAIRING_PATH } from '../../../../core/src/contracts/bridge-pairing.ts';
 import { isRecord } from '../../../../core/src/shared/guards.ts';
 import type { WorkLimits } from '../../../../core/src/contracts/work-limits.ts';
@@ -13,33 +23,48 @@ import type {
   ChatState,
   CodexSource,
   InstructionsState,
-  PrivacyLists,
   ProviderInfo,
   SettingsState,
   ShareState,
   Job,
 } from '../../contracts/plugin-contracts';
 
+import { McpServerClient } from './mcp-server-client.ts';
 import { readApprovalView } from '../../../../core/src/contracts/approval-view-reader.ts';
 import { BridgeTransport } from './bridge-transport.ts';
+import { JobClient } from './job-client.ts';
+import { JournalSummaryClient } from './journal-summary-client.ts';
+import { PinClient } from './pin-client.ts';
+import { ProjectClient } from './project-client.ts';
 import { ChatEventStream } from './chat-event-stream.ts';
 import { checkedJobs, checkedList } from './response-checks.ts';
+import type { BridgePrivacySync } from '../../../../core/src/policy/privacy-levels.ts';
 import { parseBridgeEvent } from '../../../../core/src/contracts/bridge-event-parser.ts';
 import type { ApprovalUserDecision } from '../../../../core/src/contracts/approval.ts';
 import type { BridgeClientOptions, CardAnswer, ChatSubscriber, ConnState, SendInput } from './types';
 import { COMPACT_TIMEOUT_MS } from './bridge-client-constants.ts';
 
 export type { CardAnswer, ChatSubscriber, ConnState, HttpResult, ProxyRequest, SendInput } from './types';
-export { BridgeError } from './bridge-error.ts';
+import { BridgeError, BRIDGE_HTTP_STATUS } from './bridge-error.ts';
+export { BridgeError };
 
 /** The local bridge's routes, as the panel uses them. `BridgeTransport` carries the requests. */
 export class BridgeClient {
+  readonly projects: ProjectClient = new ProjectClient((request) => this.#transport.request(request));
+  readonly jobs: JobClient = new JobClient((request) => this.#transport.request(request));
+  readonly pins: PinClient = new PinClient((request) => this.#transport.request(request));
+  readonly journalSummaries: JournalSummaryClient = new JournalSummaryClient((request) =>
+    this.#transport.request(request),
+  );
+  readonly mcpServers: McpServerClient = new McpServerClient((request) => this.#transport.request(request));
   readonly #transport: BridgeTransport;
+  readonly #prepareSave: BridgeClientOptions['prepareSave'];
   readonly #prepareSend: BridgeClientOptions['prepareSend'];
 
   constructor(options: BridgeClientOptions) {
     this.#transport = new BridgeTransport(options);
     this.#prepareSend = options.prepareSend;
+    this.#prepareSave = options.prepareSave;
   }
 
   get mode(): ConnState['mode'] {
@@ -54,7 +79,7 @@ export class BridgeClient {
     return this.#transport.request<T>({ method, path, body });
   }
 
-  health(timeoutMs?: number): Promise<{ ok: boolean; version?: string; scope?: string }> {
+  health(timeoutMs?: number): Promise<{ ok: boolean; version?: string; epoch?: string; scope?: string }> {
     return this.#transport.request({ method: 'GET', path: '/v1/health', timeoutMs });
   }
 
@@ -73,6 +98,11 @@ export class BridgeClient {
     return (await this.#call<{ chats: ChatMeta[] }>('GET', '/v1/chats')).chats;
   }
 
+  /** The user's skills; null when the graph has no page for them. */
+  async skills(): Promise<SkillSummary[] | null> {
+    return (await this.#call<{ skills: SkillSummary[] | null }>('GET', '/v1/skills')).skills;
+  }
+
   async createChat(title: string): Promise<ChatMeta> {
     return (await this.#call<{ chat: ChatMeta }>('POST', '/v1/chats', { title })).chat;
   }
@@ -81,8 +111,15 @@ export class BridgeClient {
   async importChat(
     title: string,
     imported: readonly { role: 'user' | 'assistant'; text: string }[],
+    project?: string,
   ): Promise<ChatMeta> {
-    return (await this.#call<{ chat: ChatMeta }>('POST', '/v1/chats', { title, imported })).chat;
+    return (await this.#call<{ chat: ChatMeta }>('POST', '/v1/chats', { title, imported, project })).chat;
+  }
+
+  /** The Bridge copies the messages itself, with the labels of who each was for. */
+  async branchChat(id: string, messageId: string): Promise<ChatMeta> {
+    const path = `/v1/chats/${encodeURIComponent(id)}/branch`;
+    return (await this.#call<{ chat: ChatMeta }>('POST', path, { messageId })).chat;
   }
 
   /** A chat with its stored activity and open cards checked like live events; a malformed one is left out. */
@@ -133,6 +170,28 @@ export class BridgeClient {
   /** Null goes back to the rules that came with the bridge. */
   saveRules(rules: string | null): Promise<InstructionsState> {
     return this.#call('POST', '/v1/instructions', { rules });
+  }
+
+  pageContext(): Promise<PageRefs> {
+    return this.#call('GET', '/v1/page-context');
+  }
+
+  publishPages(graph: string, refs: PageRefs): Promise<void> {
+    return this.#call('POST', '/v1/page-context', { graph, ...refs });
+  }
+
+  async selectGraph(graph: string): Promise<void> {
+    try {
+      await this.#call('POST', '/v1/active-graph', { graph });
+    } catch (error) {
+      if (!(
+        error instanceof BridgeError &&
+        error.status === BRIDGE_HTTP_STATUS.notFound &&
+        (await this.settings()).graph === graph
+      )) {
+        throw error;
+      }
+    }
   }
 
   settings(): Promise<SettingsState> {
@@ -192,8 +251,21 @@ export class BridgeClient {
     return this.#call('POST', '/v1/settings', { aiTagEnabled: on });
   }
 
+  saveChatMemory(chatMemory: MemoryOptions): Promise<SettingsState> {
+    return this.#call('POST', '/v1/settings', { chatMemory });
+  }
+  async memorySuggestions() {
+    return (await this.#call<{ cards: MemoryCard[] }>('GET', '/v1/memory-suggestions')).cards;
+  }
+  decideMemory(id: string, decision: 'apply' | 'deny') {
+    return this.#call('POST', `/v1/memory-suggestions/${encodeURIComponent(id)}`, { decision });
+  }
   saveMemoryAuto(on: boolean): Promise<SettingsState> {
     return this.#call('POST', '/v1/settings', { memoryAuto: on });
+  }
+
+  saveAppAccess(appAccess: AppAccess): Promise<SettingsState> {
+    return this.#call('POST', '/v1/settings', { appAccess });
   }
 
   saveWorkLimits(workLimits: WorkLimits): Promise<unknown> {
@@ -223,6 +295,13 @@ export class BridgeClient {
   }
 
   /** The answer to a search_knowledge request: block refs from the note index, or why not. */
+  /** A message's close matches from Logseq's note index, asked through the Bridge (the app has no index). */
+  async notesInLogseq(query: string, provider: string): Promise<{ uuid: string; ordinal: number }[]> {
+    return (
+      await this.#call<{ refs: { uuid: string; ordinal: number }[] }>('POST', '/v1/note-search', { query, provider })
+    ).refs;
+  }
+
   completeNoteSearch(
     id: string,
     result: { refs: readonly { uuid: string; ordinal: number }[] } | { error: string },
@@ -235,7 +314,7 @@ export class BridgeClient {
   }
 
   /** One graph's privacy lists and banned words, which the Bridge then enforces for that graph. */
-  syncPrivacy(privacySync: { graph: string; rules: PrivacyLists; bannedWords: string[] }): Promise<SettingsState> {
+  syncPrivacy(privacySync: BridgePrivacySync): Promise<SettingsState> {
     return this.#call('POST', '/v1/settings', { privacySync });
   }
 
@@ -245,7 +324,7 @@ export class BridgeClient {
   }
 
   /** The Bridge accepts only these fixed actions, and the ones that change its start at login only confirmed. */
-  agentAction(action: 'install' | 'restart' | 'uninstall', confirm = false): Promise<BridgeAgentAction> {
+  agentAction(action: 'stop' | 'install' | 'restart' | 'uninstall', confirm = false): Promise<BridgeAgentAction> {
     return this.#call<{ agent: BridgeAgentAction }>('POST', '/v1/agent', {
       action,
       ...(action === 'restart' ? {} : { confirm }),
@@ -253,6 +332,55 @@ export class BridgeClient {
   }
 
   /** Whether this Bridge can build the macOS "Logseq + Mic" launcher (an older Bridge answers 404). */
+  /** The Logseq AI helper app: installed or not, running or not, and its settings. */
+  helperStatus(): Promise<HelperOverview> {
+    return this.#call<{ helper: HelperOverview }>('GET', '/v1/helper').then((result) => result.helper);
+  }
+
+  /** Downloads and builds, or removes, the helper app: only from the visible settings button, after asking. */
+  helperAction(action: 'install' | 'remove'): Promise<HelperOverview> {
+    return this.#call<{ helper: HelperOverview }>('POST', '/v1/helper', { action, confirm: true }).then(
+      (result) => result.helper,
+    );
+  }
+
+  /** Shows or hides the helper's chat window, starting the app when it is not running. */
+  toggleHelper(): Promise<'sent' | 'launched'> {
+    return this.#call<{ result: 'sent' | 'launched' }>('POST', '/v1/helper/toggle', {}).then((result) => result.result);
+  }
+
+  /** The tabs and chat preferences shared by the panel in Logseq and the one in the Logseq AI app. */
+  panelState(): Promise<PanelState> {
+    return this.#call<unknown>('GET', '/v1/panel-state').then(parsePanelState);
+  }
+
+  /** `preferences` only from the plugin: the Bridge refuses them from the app. */
+  savePanelState(change: { layout?: string; preferences?: SharedPreferences }): Promise<PanelState> {
+    return this.#call<unknown>('POST', '/v1/panel-state', change).then(parsePanelState);
+  }
+
+  /** The Logseq AI app's own window menu (its token only): always on top and idle opacity. */
+  helperWindowSettings(): Promise<HelperSettings> {
+    return this.#call<{ settings: HelperSettings }>('GET', '/v1/helper/window').then((result) => result.settings);
+  }
+
+  saveHelperWindowSettings(change: Partial<HelperWindowSettings>): Promise<HelperSettings> {
+    return this.#call<{ settings: HelperSettings }>('POST', '/v1/helper/window', change).then(
+      (result) => result.settings,
+    );
+  }
+
+  saveHelperSettings(settings: HelperSettings): Promise<HelperSettings> {
+    return this.#call<{ settings: HelperSettings }>('POST', '/v1/helper/settings', { settings }).then(
+      (result) => result.settings,
+    );
+  }
+
+  /** A new token for the helper; the old one stops working at once. */
+  renewHelperToken(): Promise<void> {
+    return this.#call<unknown>('POST', '/v1/helper/renew-token', {}).then(() => undefined);
+  }
+
   microphoneLauncherStatus(): Promise<BridgeMicrophoneLauncherStatus> {
     return this.#call<{ launcher: BridgeMicrophoneLauncherStatus }>('GET', '/v1/microphone-launcher').then(
       (result) => result.launcher,
@@ -272,8 +400,12 @@ export class BridgeClient {
   }
 
   /** For good: the chat, its Claude sessions, its @ai request and its lines in the audit log. */
-  deleteChat(id: string): Promise<{ deleted: boolean; savedPage?: string }> {
-    return this.#call('POST', `/v1/chats/${encodeURIComponent(id)}/delete`, {});
+  deleteChat(id: string, removeArchive = true): Promise<{ deleted: boolean; savedPage?: string }> {
+    return this.#call(
+      'POST',
+      `/v1/chats/${encodeURIComponent(id)}/${removeArchive ? 'delete' : 'delete-keep-archive'}`,
+      {},
+    );
   }
 
   shareState(id: string, provider: string): Promise<ShareState> {
@@ -285,8 +417,9 @@ export class BridgeClient {
   }
 
   /** Starts saving a chat to a page: a card asks first. Zero means nothing is new. */
-  saveChat(id: string): Promise<{ messages: number }> {
-    return this.#call('POST', `/v1/chats/${id}/save`, {});
+  async saveChat(id: string): Promise<{ messages: number }> {
+    const graph = await this.#prepareSave?.();
+    return this.#call('POST', `/v1/chats/${id}/save`, graph ? { graph } : {});
   }
 
   /** Keeps the active graph root only in bridge memory, for bounded local asset images in MCP reads. */

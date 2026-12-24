@@ -1,3 +1,6 @@
+import { toolsForContext } from '../../../../core/src/tools/tool-examples.ts';
+import type { ProjectAccess } from '../../../../core/src/contracts/tool.ts';
+import { splitQuestion } from '../../../../core/src/tools/search-scope.ts';
 import { pluginEnginePromptCharacterBudget } from '../turn-runner/transcript.ts';
 import type {
   PluginOllamaMessage,
@@ -240,6 +243,7 @@ export class PluginEngineToolLoop {
   readonly #tools: PluginEngineToolRunnerPort;
   readonly #beforeRun: (() => Promise<void>) | undefined;
   readonly #allowWrites: boolean;
+  readonly #projectAccess: PluginEngineToolLoopOptions['projectAccess'];
   readonly #maxRounds: number;
   readonly #maxCalls: number;
 
@@ -263,6 +267,7 @@ export class PluginEngineToolLoop {
     }
 
     this.#beforeRun = options.beforeRun;
+    this.#projectAccess = options.projectAccess;
     this.#allowWrites = options.allowWrites === true;
     this.#maxRounds = validLimit(options.maxRounds);
     this.#maxCalls = validLimit(options.maxCalls);
@@ -280,7 +285,7 @@ export class PluginEngineToolLoop {
       (tool) => tool.kind !== 'write' || this.#allowWrites,
     );
     throwIfAborted(input.signal);
-    const schemas = toolSchemas(offeredTools);
+    const schemas = toolSchemas(toolsForContext(offeredTools, input.contextTokens));
 
     for (let round = 1; round <= this.#maxRounds; round += 1) {
       const completion = await this.#completeRound(input, progress, schemas);
@@ -310,7 +315,7 @@ export class PluginEngineToolLoop {
       messages: progress.snapshot(),
       tools,
       contextTokens: input.contextTokens,
-      ...omitUndefined({ effort: input.effort }),
+      ...omitUndefined({ effort: input.effort, project: input.project }),
       signal: input.signal,
     });
     throwIfAborted(input.signal);
@@ -341,6 +346,10 @@ export class PluginEngineToolLoop {
     }
   }
 
+  #accessOf({ project, locality }: PluginEngineToolLoopInput): ProjectAccess | undefined {
+    return project ? this.#projectAccess?.({ uuid: project, locality }) : undefined;
+  }
+
   async #runCall(
     input: PluginEngineToolLoopInput,
     progress: LoopProgress,
@@ -349,6 +358,11 @@ export class PluginEngineToolLoop {
     throwIfAborted(input.signal);
     const { name, arguments: callArguments } = toolCall.function;
     const toolResult = await this.#tools.call(name, callArguments, {
+      ...omitUndefined({
+        searchScope: splitQuestion(input.messages.filter((message) => message.role === 'user').at(-1)?.content ?? '')
+          .scope,
+        project: this.#accessOf(input),
+      }),
       locality: input.locality,
       chatId: input.chatId,
       turnId: input.turnId,

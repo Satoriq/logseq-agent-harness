@@ -1,9 +1,11 @@
+import { PANEL_ROOT_ID } from '../../shared/dom/panel-root-constants.ts';
+import { setActivityOpen } from './activity-disclosure.ts';
 import type { BRIDGE_EVENT, BridgeEventPayloads } from '../../../../core/src/contracts/bridge-events.ts';
 import { MS_PER_SECOND } from '../../../../core/src/shared/units.ts';
 import type { ApiTimeoutWarning, EditorPort, TurnTrace } from '../../contracts/plugin-contracts.ts';
 import type { ContextUse } from '../../shared/context-ring/index.ts';
 import { createButton } from '../../shared/dom/buttons.ts';
-import { createElement, DOM_ATTRIBUTE, setAttributes, updateElement } from '../../shared/dom/element.ts';
+import { createElement, DOM_ATTRIBUTE, updateElement } from '../../shared/dom/element.ts';
 import { icon } from '../../shared/icon-library/index.ts';
 import { formatElapsedTime } from '../chat-view-utils.ts';
 import { traceUsage } from '../../../../core/src/observability/turn-traces.ts';
@@ -18,6 +20,8 @@ import {
   RUN_PHASE_LABEL,
   RUN_TEXT,
 } from './chat-view-constants.ts';
+import { pinAction } from './pin-reply.ts';
+import type { PinReply } from './pin-reply.ts';
 import { RunContext } from './run-context.ts';
 import { RunSteps } from './run-steps.ts';
 import { RunThinking } from './run-thinking.ts';
@@ -43,6 +47,9 @@ export type RunViewOptions = {
   onContextOpen: (run: RunView) => void;
   inspect?: (root: HTMLElement, id: string, usage: string) => void;
   onContextUse: (context: ContextUse) => void;
+  /** Start a new chat from this reply, once it is stored. Never rejects. */
+  onBranch: (replyId: string) => Promise<void>;
+  onPin: PinReply | undefined;
 };
 
 function finishedPhase(reason: string): RunPhase {
@@ -181,6 +188,8 @@ export class RunView {
     this.steps.fold();
 
     if (isFailure) {
+      // An error can be the only detail when the provider fails before the first step.
+      this.#head.disabled = false;
       this.#setPhase('failed');
       this.paintStatus();
     }
@@ -219,13 +228,13 @@ export class RunView {
   }
 
   /** The turn ended. `endedAt` is the event's own time, for a turn drawn again later. */
-  finish({ elapsedMs, stopReason = 'end', fast, usage }: TurnEnd, endedAt: number): void {
+  finish({ elapsedMs, stopReason = 'end', fast, usage, messageId }: TurnEnd, endedAt: number): void {
     if (elapsedMs !== undefined && elapsedMs >= 0) this.#startedAt = Date.now() - elapsedMs;
     else if (Number.isFinite(endedAt) && endedAt >= this.#startedAt) {
       this.#startedAt = Date.now() - (endedAt - this.#startedAt);
     }
 
-    this.answer.showMarkdown(this.#text);
+    this.answer.showMarkdown(this.#text, this.#sources);
     this.#end(finishedPhase(stopReason));
     this.#showUsage(usage, stopReason);
     this.steps.settle(this.#elapsedMs());
@@ -234,6 +243,8 @@ export class RunView {
       text: this.#text,
       isFast: fast === true,
       sources: this.#sources,
+      onBranch: messageId === undefined ? undefined : () => this.#options.onBranch(messageId),
+      onPin: pinAction(this.#options.onPin, messageId),
     });
   }
 
@@ -310,6 +321,8 @@ export class RunView {
   #end(phase: RunPhase): void {
     this.detach();
     this.root.classList.remove(RUN_CLASS.streaming);
+    if (this.slot.childElementCount) this.#head.disabled = false;
+
     this.#setPhase(phase);
     this.paintStatus();
   }
@@ -345,14 +358,13 @@ export class RunView {
       ],
       onClick: () => this.#toggle(),
     });
-    setAttributes(head, { [DOM_ATTRIBUTE.ariaExpanded]: 'true' });
     return head;
   }
 
   #toggle(): void {
     this.steps.markTouched();
-    const isOpen = this.root.classList.toggle(RUN_CLASS.open);
-    setAttributes(this.#head, { [DOM_ATTRIBUTE.ariaExpanded]: String(isOpen) });
+    const isOpen = !this.root.classList.contains(RUN_CLASS.open);
+    setActivityOpen(this.root, this.#head, isOpen);
     // Opening the outer activity card is an explicit request to inspect it, so summary mode
     // must not leave a second, apparently empty, actions expander behind.
     if (isOpen) this.steps.expand();
@@ -369,7 +381,7 @@ export class RunView {
       attributes: { [DOM_ATTRIBUTE.ariaLabel]: RUN_TEXT.activity },
       children: [header, this.#trace, this.slot, this.#status],
     });
-    root.classList.add(RUN_CLASS.open);
+    setActivityOpen(root, this.#head, doc.getElementById(PANEL_ROOT_ID)?.dataset.activityCollapsed !== 'true');
     root.addEventListener(
       'animationend',
       (event) => {

@@ -2,6 +2,16 @@
 #lsai-panel .lsai-changes {
   gap: var(--lsai-space-7);
 }
+#lsai-panel .lsai-changes-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lsai-space-8);
+}
+#lsai-panel .lsai-undo-all[hidden],
+#lsai-panel .lsai-changes-top:not(:has(> :not([hidden]))) {
+  display: none;
+}
 #lsai-panel .lsai-changes-head {
   min-height: 28px;
   color: var(--lsai-fg2);

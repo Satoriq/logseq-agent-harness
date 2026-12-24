@@ -9,6 +9,7 @@ import type {
   StoredMessage,
 } from '../../../core/src/contracts/chat-records.ts';
 import type {
+  AppAccess,
   AutoApprove,
   ModelChoice,
   SandboxChoice,
@@ -42,7 +43,7 @@ export type { Locality } from '../../../core/src/policy/privacy-policy.ts';
 /** The chat fields the panel reads; the Bridge's record also keeps its sessions and shares. */
 export type ChatMeta = Pick<
   StoredChatMeta,
-  'id' | 'title' | 'createdAt' | 'updatedAt' | 'provider' | 'model' | 'effort' | 'options' | 'saved'
+  'id' | 'title' | 'createdAt' | 'updatedAt' | 'provider' | 'model' | 'effort' | 'options' | 'saved' | 'project'
 >;
 
 export type { BridgeEvent, BridgeEventOf, RagSource } from '../../../core/src/contracts/bridge-events.ts';
@@ -56,6 +57,9 @@ export type {
 export type Effort = SharedEffort;
 /** Safe facts about the fixed local bridge launcher; it never exposes commands or paths. */
 export type BridgeAgentStatus = {
+  managed?: boolean;
+  session?: boolean;
+  busy?: boolean;
   supported: boolean;
   installed: boolean;
   loaded: boolean;
@@ -121,7 +125,13 @@ export type PrivacyLists = Record<PrivacyLevel, string[]>;
 
 export type SettingsState = {
   /** `rules`: the Bridge's older single list; `syncedGraphs`: graphs whose lists came from the panel. */
-  privacy?: { rules: PrivacyLists; fixed: number; writeGraphs: string[]; syncedGraphs?: string[] };
+  privacy?: {
+    rules: PrivacyLists;
+    fixed: number;
+    writeGraphs: string[];
+    syncedGraphs?: string[];
+    acceptsStaticRules?: boolean;
+  };
   sandbox?: SandboxChoice;
   graph: string | null;
   writable: boolean;
@@ -134,6 +144,8 @@ export type SettingsState = {
   consult?: ModelChoice | null;
   worker?: ModelChoice | null;
   workerAuto?: AutoApprove;
+  /** What connected apps may change without a card. Absent from older Bridges. */
+  appAccess?: AppAccess;
   aiTagEnabled?: boolean;
   workerWeb?: boolean;
   /** Words of the AI Memory page sent with each message; 0 sends none. Absent from older Bridges. */
@@ -171,6 +183,8 @@ export type Prefs = {
   layout?: string;
   keys?: Partial<Record<KeyAction, string>>;
   inboxClosed?: boolean;
+  /** When the user last had the list of jobs open. */
+  jobsSeenAt?: number;
 };
 
 /** Your own instructions for the AI, kept by the bridge. `rules` are the built-in ones in force, which you can edit. */
@@ -201,17 +215,27 @@ export type ChatState = {
   timeoutWarning?: ApiTimeoutWarning;
 };
 
+/** `openUuid` is the block above a nested one, and the block itself at the top of its page. */
+export type CitedBlockPlace = { openUuid: string; label: string };
+
+/** What the main view shows. `isJournal`: it is the page of one day. */
+export type OpenPage = { uuid: string; title: string; kind: 'page' | 'block'; isJournal?: boolean };
+
 /** What the panel needs from Logseq (real implementation in app/logseq-editor-port.ts, a fake in tests). */
 export type EditorPort = {
   openPage: (title: string) => void;
   openBlock: (uuid: string) => void;
+  /** What a cited block says and where to open it. Null when it is gone. Only Logseq's own panel can look it up. */
+  citedBlock?: (uuid: string) => Promise<CitedBlockPlace | null>;
+  /** Opens the user's page "AI Goals", made on this click when there is none. Absent outside Logseq. */
+  openGoals?: () => Promise<void>;
   /** SDK-only operation used after a bridge-side reviewed rename card. */
   renamePage: (oldTitle: string, newTitle: string, expectedPageUuid: string) => Promise<void>;
   openExternal: (url: string) => void;
   /** Logseq's settings page for this plugin. */
   openPluginSettings: () => void;
   /** What the main view shows: a page, or a block you zoomed into. */
-  currentPage: () => Promise<{ uuid: string; title: string; kind: 'page' | 'block' } | null>;
+  currentPage: () => Promise<OpenPage | null>;
   /** Pages currently open in Logseq's native right sidebar. */
   rightSidebarPages: () => Promise<SidebarPage[]>;
 };

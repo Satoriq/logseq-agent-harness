@@ -7,7 +7,9 @@ import {
   findDesktopApi,
   homeFolder,
   loginServiceFiles,
+  readSetupResult,
 } from './bridge-service/desktop-api.ts';
+import { BRIDGE_SERVICE_LIMIT } from './bridge-service/bridge-service-constants.ts';
 import { BridgeService } from './bridge-service/index.ts';
 import { openWithSetupLink } from './bridge-service/linux-setup-link.ts';
 import type { BridgeReport, BridgeSelfAction } from './bridge-service/types.ts';
@@ -18,7 +20,7 @@ import { readPluginSettings } from './plugin-shell-settings/index.ts';
 import type { PluginSettings } from './plugin-shell-settings/index.ts';
 import { ensurePluginPrivacySnapshotForGraph } from '../engine/privacy-store/index.ts';
 import type { PluginPrivacySnapshot } from '../engine/privacy-store/index.ts';
-import { copyText } from '../shared/dom/clipboard.ts';
+import { copyTextFromFocused } from '../shared/dom/clipboard.ts';
 import { wait } from '../shared/wait.ts';
 import { isTokenRefused } from '../transport/bridge-client/bridge-error.ts';
 import type { BridgeClient } from '../transport/bridge-client/index.ts';
@@ -50,6 +52,7 @@ export function currentBridgeSetup(): BridgeSetupCommands {
 export async function openErrorLogs(): Promise<void> {
   const api = findDesktopApi(globalThis.parent);
   const path = errorDocumentPath(globalThis.parent, currentBridgeSetup().platform);
+
   try {
     if (api && path && (await fileExists(api, path))) {
       const result: unknown = await api.openPath(path);
@@ -58,22 +61,24 @@ export async function openErrorLogs(): Promise<void> {
   } catch {
     // The file may be unavailable or have no associated editor.
   }
+
   void logseq.UI.showMsg(
     path
-      ? 'Could not open Errors.md. Check that the updated Bridge has started and a Markdown editor is installed. File location · ' +
+      ? `Could not open Errors.md. Check that the updated Bridge has started and a Markdown editor is installed. File location · ${
           path
+        }`
       : 'Open Errors.md in the logs folder of your Bridge data directory.',
     'warning',
   );
 }
 
-async function bridgeReport(): Promise<BridgeReport> {
-  const bridge = currentBridgeClient();
+async function bridgeReport(bridgeToken?: string): Promise<BridgeReport> {
+  const bridge = bridgeToken ? createLogseqBridgeClient({ ...currentSettings(), bridgeToken }) : currentBridgeClient();
   if (!bridge) return 'refused';
 
   try {
     const [health, agent] = await Promise.all([bridge.health(), bridge.agentStatus()]);
-    return { version: health.version ?? null, agent };
+    return { version: health.version ?? null, agent, ...(health.epoch ? { epoch: health.epoch } : {}) };
   } catch (error) {
     // An older Bridge runs fine without this answer.
     return isTokenRefused(error) ? 'refused' : { version: null, agent: null };
@@ -85,14 +90,20 @@ async function controlBridge(action: BridgeSelfAction): Promise<void> {
   await currentBridgeClient()?.agentAction(action, isConfirmed);
 }
 
-async function readSetupResult(): Promise<string> {
+async function readSetupResource(): Promise<string> {
   const response = await fetch(logseq.resolveResourceFullUrl(SETUP_RESULT_FILE), { cache: 'no-store' });
-  return (await response.text()).trim();
+  return response.text();
 }
 
-/** The one-click buttons, where Logseq and this system can do them. Logseq's desktop API is on the parent page. */
-export function createBridgeService(onChanged: () => void): BridgeService | undefined {
-  const { serviceFiles, install, platform, terminal } = currentBridgeSetup();
+/**
+ * The one-click buttons, where Logseq and this system can do them. Logseq's desktop API is on the parent page.
+ * `documents` are the pages the panel can be on, for copying from the one in front.
+ */
+export function createBridgeService(
+  onChanged: () => void,
+  documents: () => readonly Document[],
+): BridgeService | undefined {
+  const { serviceFiles, start, install, uninstall, platform, terminal } = currentBridgeSetup();
   const desktopApi = findDesktopApi(globalThis.parent);
   if (!desktopApi || !serviceFiles || install === null) return undefined;
 
@@ -106,11 +117,17 @@ export function createBridgeService(onChanged: () => void): BridgeService | unde
   };
   return new BridgeService({
     files: serviceFiles,
-    setupCommand: { platform, terminal, text: install },
-    copyCommand: () => copyText(globalThis.parent.document, install),
-    openApp: (path) => (platform === 'linux' ? openWithSetupLink(path, linuxLink) : desktopApi.openPath(path)),
+    setupCommand: { platform, terminal, text: install + (platform === 'windows' ? ' -NoToken' : ' --no-token') },
+    commands: { ...(start ? { start } : {}), ...(uninstall ? { uninstall } : {}) },
+    copyCommand: (text) => copyTextFromFocused(documents(), text),
+    openApp: async (path, visible) => {
+      if (platform === 'linux') return openWithSetupLink(path, linuxLink, visible);
+
+      const error: unknown = await desktopApi.openPath(path);
+      if (typeof error === 'string' && error) throw new Error(error);
+    },
     writeFile: (path, text) => desktopApi.writeFileBytes(path, new TextEncoder().encode(text)),
-    readResult: readSetupResult,
+    readResult: () => readSetupResult(desktopApi, serviceFiles.apps.resultFile, readSetupResource),
     isInstalled: () => anyFileExists(desktopApi, loginServices),
     probe: currentBridgeProbe,
     report: bridgeReport,
@@ -144,9 +161,13 @@ export function watchBridgeUpdate(service: BridgeService | undefined): () => voi
   }
 
   const unsubscribe = service.subscribe(({ version }) => notice.update(version));
-  void service.refresh();
+  // Each open Logseq window keeps a session alive, even when its panel is closed.
+  const tick = () => void service.maintain().catch(() => undefined);
+  tick();
+  const heartbeat = setInterval(tick, BRIDGE_SERVICE_LIMIT.heartbeatMs);
 
   return () => {
+    clearInterval(heartbeat);
     unsubscribe();
     notice.close();
   };
@@ -161,6 +182,12 @@ export async function activeGraphName(): Promise<string | null> {
 export async function editingState(): Promise<string | boolean> {
   const editing = await logseq.Editor.checkEditing();
   return typeof editing === 'string' ? editing : editing === true;
+}
+
+/** The block being typed in, when Logseq says which one it is. */
+export async function editedBlock(): Promise<string | null> {
+  const editing = await editingState();
+  return typeof editing === 'string' ? editing : null;
 }
 
 /** The graph's privacy lists; a graph opened for the first time gets the default ones. */

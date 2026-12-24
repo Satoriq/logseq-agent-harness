@@ -4,6 +4,8 @@ export const PANEL_CLASS = {
   main: 'lsai-main',
   head: 'lsai-head',
   newChatButton: 'lsai-icon lsai-head-new',
+  jobsButton: 'lsai-icon lsai-head-jobs',
+  jobsCount: 'lsai-jobs-count',
   sidebarToggle: 'lsai-icon lsai-side-toggle',
   closeButton: 'lsai-icon lsai-close',
   iconButton: 'lsai-icon',
@@ -60,6 +62,13 @@ export function tabHoverElementId(hoverId: string): string {
 const readyStatus = (engines: string): string => `Ready · panel ${PANEL_VERSION} · ${engines}`;
 
 export const PANEL_TEXT = {
+  memorySuggestions: (count: number) => `Memory (${count})`,
+  pinnedAnswers: (count: number) => `Pinned (${count})`,
+  pinnedAnswersTitle: 'Pinned answers whose evidence has changed',
+  stopSummaries: 'Stop journal summaries',
+  stopSummariesAt: (done: number, total: number) => `Stop journal summaries (${done}/${total})`,
+  stopSummariesTitle:
+    'A model is reading your journal to sum it up. This stops it at once and turns the daily run off. What was sent already can’t be taken back.',
   newChat: 'New chat',
   untitledChat: 'Chat',
   toggleSidebar: 'Show or hide your chats',
@@ -90,6 +99,10 @@ export const SIDEBAR_TEXT = {
   confirmDeleteTitle: 'Delete this chat and its history',
   deleteQuestion: 'Delete for good?',
   deleteSavedQuestion: (page: string) => `Delete? The page "${page}" stays.`,
+  alsoDeleteArchive: ' Also delete the archive',
+  archiveRemembered: 'Remembered in Memory settings.',
+  archiveDeleted: ' Archive deleted too.',
+  archiveKept: ' Archive kept.',
   deleteFailed: (message: string) => `This chat wasn't deleted: ${message}`,
 } as const;
 
@@ -113,8 +126,7 @@ export const SETUP_TEXT = {
   repairEngine: 'Open Engine controls to repair or reconnect an engine.',
   addToken: 'Open Engine to install or connect the Bridge, for Claude Code, Codex, and Ollama.',
   tokenRejected: 'The bridge rejected the token',
-  findToken:
-    'Open Engine and press Connect to get the token again.',
+  findToken: 'Open Engine and press Connect to get the token again.',
   pasteToken: 'You can also paste the token into the plugin settings.',
   connectionRefused: 'The bridge refused this connection',
   origin: (origin: string) => `This plugin's origin is: ${origin}`,

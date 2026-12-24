@@ -15,18 +15,27 @@ const event = (type: string, data: Record<string, unknown>, ago = 0, seq = 1): B
   data,
 });
 
+type ConnectionState = { state: 'live' };
+type ChannelSubscriber = {
+  onEvent: (event: BridgeEvent) => void;
+  onState: (state: ConnectionState) => void;
+};
+
 function fakeBridge() {
   const streams = new Map<string, (event: BridgeEvent) => void>();
+  const states = new Map<string, (state: ConnectionState) => void>();
   const searches: unknown[] = [];
   const actions: unknown[] = [];
   let stopped = 0;
   return {
     streams,
+    states,
     searches,
     actions,
     stopped: () => stopped,
-    subscribe(chatId: string, _after: number, { onEvent }: { onEvent: (event: BridgeEvent) => void }) {
+    subscribe(chatId: string, _after: number, { onEvent, onState }: ChannelSubscriber) {
       streams.set(chatId, onEvent);
+      states.set(chatId, onState);
       return () => void stopped++;
     },
     async completeNoteSearch(id: string, result: unknown) {
@@ -45,13 +54,21 @@ test('Connected apps and the Inbox are followed: cards reach the panel, fresh on
   const shown: string[] = [];
   let inbox = 0;
   let opened = 0;
+  let connected = 0;
   const channels = new BridgeChannels({
     bridge: () => bridge as never,
-    panel: () => ({ appEvent: (e) => void shown.push(e.type), inboxChanged: async () => void inbox++ }),
+    panel: () => ({
+      appEvent: (e) => void shown.push(e.type),
+      inboxChanged: async () => void inbox++,
+      jobsChanged: async () => undefined,
+    }),
     open: () => void opened++,
+    connected: () => void connected++,
     requests: {},
   });
   channels.start();
+  bridge.states.get(INBOX_CHAT_ID)?.({ state: 'live' });
+  assert.equal(connected, 1, 'a Bridge that just started gets the privacy lists at once');
   assert.deepEqual(
     [...bridge.streams.keys()].sort(),
     [APPS_CHAT_ID, INBOX_CHAT_ID].sort(),
@@ -135,4 +152,72 @@ test('a request is answered with the reason when this window cannot do it', asyn
   assert.deepEqual(bridge.actions, [
     { id: ID, ok: false, message: 'The page changed while its rename card was open.' },
   ]);
+});
+
+test('an automatic search keeps its purpose, and a panel with no note index (the app) leaves it to Logseq', async () => {
+  const bridge = fakeBridge();
+  const purposes: (string | undefined)[] = [];
+  const deps = {
+    bridge,
+    showsGraph: async () => true,
+    searchNotes: async ({ purpose }: { purpose?: string }) => {
+      purposes.push(purpose);
+      return [{ uuid: PAGE, ordinal: 0 }];
+    },
+  };
+  answerPanelRequest(event('notes.search', { id: ID, query: 'x', graph: 'G', purpose: 'automatic' }), deps);
+  answerPanelRequest(event('notes.search', { id: ID, query: 'x', graph: 'G' }), deps);
+  await settle();
+  assert.deepEqual(
+    purposes,
+    ['automatic', undefined],
+    "a model's call has no purpose: the index treats it as requested",
+  );
+
+  const app = fakeBridge();
+  answerPanelRequest(event('notes.search', { id: ID, query: 'x', graph: 'G' }), {
+    bridge: app,
+    showsGraph: deps.showsGraph,
+  });
+  await settle();
+  assert.deepEqual(app.searches, [], 'no "cannot search" answer to race the plugin in Logseq');
+});
+
+test('the Bridge learns which block has the cursor, only from the window with its graph', async () => {
+  const ask = async (editing: string | boolean, showsGraph = true): Promise<unknown[]> => {
+    const bridge = fakeBridge();
+    const request = event('editor.editing', { id: ID, graph: 'mine' });
+    const isRequest = answerPanelRequest(request, {
+      bridge,
+      showsGraph: async () => showsGraph,
+      editingBlock: async () => editing,
+    });
+    assert.equal(isRequest, true);
+    await settle();
+    return bridge.actions;
+  };
+
+  assert.deepEqual(await ask(PAGE), [{ id: ID, ok: true, message: PAGE }]);
+  assert.deepEqual(await ask(false), [{ id: ID, ok: true }]);
+  assert.deepEqual(await ask(PAGE, false), [], 'another graph says nothing');
+});
+
+test('a change to a job reaches the open panel and the part that reports notes', () => {
+  const bridge = fakeBridge();
+  const heard: string[] = [];
+  const channels = new BridgeChannels({
+    bridge: () => bridge as never,
+    panel: () => ({
+      appEvent: () => undefined,
+      inboxChanged: async () => void heard.push('inbox'),
+      jobsChanged: async () => void heard.push('panel'),
+    }),
+    open: () => void heard.push('open'),
+    jobs: () => void heard.push('notes'),
+    requests: {},
+  });
+  channels.start();
+  bridge.streams.get(INBOX_CHAT_ID)?.(event('jobs.changed', { id: ID }));
+  assert.deepEqual(heard, ['notes', 'panel'], 'and it opens nothing by itself');
+  channels.stop();
 });

@@ -2,6 +2,8 @@ import type { BlockEntity } from '@logseq/libs/dist/LSPlugin';
 import { displayText } from '../../../core/src/shared/text-format.ts';
 import type { EditorPort, SidebarPage } from '../contracts/plugin-contracts.ts';
 import { blockTitle } from './logseq-entity-utils.ts';
+import { citedBlock } from './cited-block.ts';
+import { openGoalsPage } from './logseq-goals.ts';
 import { rightSidebarPageCandidates } from './right-sidebar-pages.ts';
 
 type LogseqPage = Record<string, unknown> & { uuid?: string };
@@ -33,9 +35,12 @@ async function currentPage(): ReturnType<EditorPort['currentPage']> {
   if (!page?.uuid) return null;
 
   // getCurrentPage returns a block when you've zoomed into one.
-  return page.page
-    ? { uuid: String(page.uuid), title: blockTitle(page as unknown as BlockEntity), kind: 'block' }
-    : { uuid: String(page.uuid), title: displayText(page.title ?? page.originalName ?? page.name), kind: 'page' };
+  if (page.page) return { uuid: String(page.uuid), title: blockTitle(page as unknown as BlockEntity), kind: 'block' };
+
+  return {
+    ...{ uuid: String(page.uuid), title: displayText(page.title ?? page.originalName ?? page.name), kind: 'page' },
+    isJournal: typeof page.journalDay === 'number',
+  };
 }
 
 async function sidebarPage(candidate: { title: string; collapsed: boolean }): Promise<SidebarPage | null> {
@@ -71,6 +76,8 @@ async function rightSidebarPages(): Promise<SidebarPage[]> {
 export const logseqEditor: EditorPort = {
   openPage: (title) => logseq.App.pushState('page', { name: title }),
   openBlock: (uuid) => logseq.App.pushState('page', { name: uuid }),
+  citedBlock,
+  openGoals: openGoalsPage,
   renamePage,
   openExternal: (url) => void logseq.App.openExternalLink(url),
   openPluginSettings: () => logseq.showSettingsUI(),

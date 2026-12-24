@@ -1,3 +1,4 @@
+import { toolsForContext } from '../../../core/src/tools/tool-examples.ts';
 import { PromptReceipts } from '../../../core/src/prompts/prompt-receipts.ts';
 import { toolSchemas } from '../engine/tool-loop/index.ts';
 import type {
@@ -11,9 +12,11 @@ import type {
 import type { BridgeClient, CardAnswer, ChatSubscriber, SendInput } from '../transport/bridge-client/index.ts';
 import { BRIDGE_EVENT, eventBody, type BridgeEventBody } from '../../../core/src/contracts/bridge-events.ts';
 import { isEngineChatId } from '../engine/chat-store/index.ts';
+import type { EngineChatMetadata } from '../engine/chat-store/index.ts';
 import type { PluginEngineNativeReadOnlyRuntime } from '../engine/native-read-only-runtime/index.ts';
 
-import { pluginEnginePromptCharacterBudget } from '../engine/turn-runner/index.ts';
+import { pluginEnginePromptCharacterBudget, searchedProject } from '../engine/turn-runner/index.ts';
+import { omitUndefined } from '../../../core/src/shared/objects.ts';
 import type { ApprovalUserDecision } from '../../../core/src/contracts/approval.ts';
 import { MAX_USER_INSTRUCTION_CHARS } from '../../../core/src/prompts/user-instructions.ts';
 import { MAX_SYSTEM_RULES_CHARS } from '../../../core/src/prompts/rule-overrides.ts';
@@ -22,13 +25,15 @@ import { PLUGIN_ENGINE_CHAT_PROVIDER, PLUGIN_ENGINE_CHAT_TEXT } from './plugin-e
 import { EngineChatEvents } from './plugin-engine-chat/chat-events.ts';
 import { EngineChatReviews } from './plugin-engine-chat/chat-reviews.ts';
 import { runLocalTurn } from './plugin-engine-chat/local-turn.ts';
+import { followedNotes, previewFollowedNotes } from './plugin-engine-chat/followed-notes.ts';
 import { checkedQuestionImages } from './plugin-engine-chat/send-checks.ts';
 import type { ActiveTurn, NativeReviewHooks, PluginEngineChatClientOptions } from './plugin-engine-chat/types.ts';
+import type { HandOffMessage } from '../panel/chat-handoff.ts';
 
 export { PLUGIN_ENGINE_CHAT_PROVIDER } from './plugin-engine-chat-client-constants.ts';
 export type { PluginEngineChatClientOptions } from './plugin-engine-chat/types.ts';
 
-type EngineChatMeta = { instructions?: string; id: string; title: string; createdAt: number; updatedAt: number };
+type EngineChatMeta = Omit<EngineChatMetadata, 'version' | 'messageCount'>;
 
 // A coarse character budget for the turn runner and tool loop (4,096 tokens are
 // reserved, the rest is ~3 characters per token, about 49k characters). The
@@ -137,15 +142,22 @@ export class PluginEngineChatClient {
     return this.#toChatMeta(await runtime.chats.create(title));
   }
 
-  /** A Bridge chat continued with a local model, which may read all of it. Text only. */
-  async importChat(
-    title: string,
-    imported: readonly { role: 'user' | 'assistant'; text: string }[],
-  ): Promise<ChatMeta> {
+  /** A Bridge chat continued with a local model, which may read all of it. Text only, and its project's id. */
+  async importChat(title: string, imported: readonly HandOffMessage[], project?: string): Promise<ChatMeta> {
     const runtime = await this.#runtimeFor();
     const created = await runtime.chats.create(title);
-    for (const message of imported) await runtime.chats.append(created.id, message.role, message.text);
+    for (const { role, text } of imported) await runtime.chats.append(created.id, role, { text, project });
     return this.#toChatMeta((await runtime.chats.read(created.id))?.meta ?? created);
+  }
+
+  /** A new chat with this one's messages up to that reply, on the model it last used. */
+  async branchChat(id: string, messageId: string): Promise<ChatMeta> {
+    const runtime = await this.#runtimeFor();
+    const branch = await runtime.chats.branch(id, messageId);
+    const selected = this.#modelByChat.get(id);
+    if (selected) this.#modelByChat.set(branch.id, selected);
+
+    return this.#toChatMeta(branch);
   }
 
   async chat(id: string): Promise<ChatState> {
@@ -185,17 +197,21 @@ export class PluginEngineChatClient {
 
     const runtime = await this.#runtimeFor();
     const images = checkedQuestionImages(input, nativeQwen);
+    const notes = await previewFollowedNotes(runtime, id, input);
+    const project = searchedProject({ project: notes.project, text: input.text });
     const messages = await runtime.turnRunner.preview(id, {
       text: input.text,
       contextTokens,
       instructions: input.options?.instructions,
+      ...notes,
     });
-    const tools = toolSchemas(await runtime.toolRunner.toolsFor('local'));
+    const tools = toolSchemas(toolsForContext(await runtime.toolRunner.toolsFor('local'), contextTokens));
     const signal = new AbortController().signal;
     const detach = images.length ? nativeQwen.attachImages?.(signal, images) : undefined;
 
     try {
-      return await nativeQwen.preview({ model: input.model, messages, contextTokens, signal, tools });
+      const request = { model: input.model, messages, contextTokens, signal, tools };
+      return await nativeQwen.preview({ ...request, ...omitUndefined({ project }) });
     } finally {
       detach?.();
     }
@@ -215,12 +231,15 @@ export class PluginEngineChatClient {
     const model = (await this.#options.models()).find((candidate) => candidate.id === input.model);
     if (!model) throw new Error('The selected browser-local Hugging Face model is unavailable.');
 
+    // Read before anything is saved, so a skill or a project that can't be used gives the message back.
+    const notes = await followedNotes(runtime, input);
     const turnId = this.#options.createTurnId();
     if (!isEngineChatId(turnId)) throw new Error('Plugin engine turn id must be a UUID');
 
     const { text, effort } = input;
     this.#startTurn(runtime, {
       ...(input.options?.instructions ? { instructions: input.options.instructions } : {}),
+      ...notes,
       chatId: id,
       turnId,
       text,
@@ -347,16 +366,21 @@ export class PluginEngineChatClient {
     }
   }
 
+  /** Another graph is open: stops every reply, and the next one reads that graph with its own privacy rules. */
+  graphChanged(): void {
+    for (const chatId of [...this.#active.keys()]) void this.cancel(chatId);
+
+    this.#discardRuntime();
+  }
+
   subscribe(chatId: string, _after: number, subscriber: ChatSubscriber): () => void {
     return this.#events.subscribe(chatId, subscriber);
   }
 
-  #toChatMeta({ id, title, createdAt, updatedAt, instructions }: EngineChatMeta): ChatMeta {
+  #toChatMeta({ id, title, createdAt, updatedAt, instructions, project }: EngineChatMeta): ChatMeta {
     return {
-      id,
-      title,
-      createdAt,
-      updatedAt,
+      ...{ id, title, createdAt, updatedAt },
+      ...(project ? { project } : {}),
       ...(instructions ? { options: { instructions } } : {}),
       ...this.#selection(id),
     };

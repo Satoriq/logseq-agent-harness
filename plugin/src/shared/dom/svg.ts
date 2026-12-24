@@ -37,7 +37,9 @@ export const SVG_ATTRIBUTE = {
   refY: 'refY',
   markerWidth: 'markerWidth',
   markerHeight: 'markerHeight',
+  markerStart: 'marker-start',
   markerEnd: 'marker-end',
+  fontSize: 'font-size',
   orient: 'orient',
 } as const;
 

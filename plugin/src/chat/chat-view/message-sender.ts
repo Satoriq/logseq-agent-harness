@@ -1,3 +1,4 @@
+import { MEMORY_REVIEW_COMMAND } from '../../../../core/src/contracts/chat-records.ts';
 import type { ChatMeta } from '../../contracts/plugin-contracts.ts';
 import type { BridgeClient } from '../../transport/bridge-client/index.ts';
 import type { ContextChips } from '../context-chips/index.ts';
@@ -8,6 +9,7 @@ import type { ChatStream } from './chat-stream.ts';
 import { CHAT_VIEW_TEXT } from './chat-view-constants.ts';
 import type { Composer, Draft } from './composer.ts';
 import { hasImage, newChatTitle, queuedTurn, sendInput } from './outgoing-message.ts';
+import { previewDraft } from './prompt-dialog.ts';
 
 const STEERING = /^\/steer(?:\s+|$)/u;
 export type MessageSenderOptions = {
@@ -32,9 +34,36 @@ export class MessageSender {
     this.#options = options;
   }
 
+  async reviewMemory(): Promise<void> {
+    const { bridge, controls, feed, isBusy, setBusy, stream, chatId } = this.#options;
+    if (!bridge || !controls.modelId || isBusy() || !chatId()) return;
+
+    setBusy(true);
+
+    try {
+      await stream.duringSend(() => this.#deliver(bridge, { text: MEMORY_REVIEW_COMMAND, attachments: [] }, 'review'));
+    } catch (error) {
+      setBusy(false);
+      feed.transcript.addError(CHAT_VIEW_TEXT.sendFailed((error as Error).message));
+    }
+  }
+  /** Shows what the message in the box would give the model, in a window over `root`. */
+  async preview(root: HTMLElement): Promise<void> {
+    const { bridge, composer, contextChips, controls, chatId, isBrowserLocal, isBusy } = this.#options;
+    if (!bridge || isBusy() || !composer.isReady) return;
+
+    await previewDraft(root, composer, async (draft) => {
+      const items = isBrowserLocal ? [] : await contextChips.items();
+      return bridge.preview(chatId(), sendInput({ ...draft, scope: contextChips.scope }, controls, items));
+    });
+  }
+
+  #ready() {
+    return this.#options.controls.modelId && this.#options.composer.isReady;
+  }
   async send(): Promise<void> {
-    const { bridge, composer, controls, feed, isBusy, setBusy } = this.#options;
-    if (!bridge || !controls.modelId || !composer.isReady) return;
+    const { bridge, composer, feed, isBusy, setBusy } = this.#options;
+    if (!bridge || !this.#ready()) return;
 
     const { draft } = composer;
     if (!this.#acceptsFiles(draft)) return;
@@ -75,13 +104,17 @@ export class MessageSender {
     return false;
   }
 
+  #isSteering(draft: Draft) {
+    const { isBrowserLocal, controls } = this.#options;
+    return !isBrowserLocal && controls.providerId === 'codex' && STEERING.test(draft.text);
+  }
   async #steer(bridge: BridgeClient, draft: Draft, isQueued: boolean) {
     const { feed, composer } = this.#options;
     const id = this.#options.chatId(),
       turnId = feed.currentTurnId;
     const text = draft.text.replace(STEERING, '').trim();
 
-    if (!isQueued || !id || !turnId || !text || draft.attachments.length) {
+    if (!isQueued || !id || !turnId || !text || draft.attachments.length || draft.skills?.length) {
       throw new Error('Use /steer followed by text only during a running Codex reply.');
     }
 
@@ -90,19 +123,28 @@ export class MessageSender {
     feed.transcript.addUser({ ...draft, text, ts: Date.now(), isFresh: true });
     feed.transcript.scrollToEnd();
   }
-  async #deliver(bridge: BridgeClient, draft: Draft, isQueued: boolean): Promise<void> {
-    const { composer, contextChips, controls, feed, isBrowserLocal, stream } = this.#options;
+  #takeContext(review: boolean) {
+    const { contextChips } = this.#options;
+    if (review || this.#options.isBrowserLocal) return { items: [], restoreText: undefined };
 
-    if (!isBrowserLocal && controls.providerId === 'codex' && STEERING.test(draft.text)) {
+    return { items: contextChips.items(), restoreText: contextChips.takeText() };
+  }
+  async #deliver(bridge: BridgeClient, draft: Draft, delivery: boolean | 'review'): Promise<void> {
+    const isQueued = delivery === true;
+    const review = delivery === 'review';
+    const { composer, controls, feed, stream } = this.#options;
+
+    if (this.#isSteering(draft)) {
       return this.#steer(bridge, draft, isQueued);
     }
 
-    const message = sendInput(draft, controls, []);
+    const message = sendInput({ ...draft, scope: review ? undefined : this.#options.contextChips.scope }, controls, []);
     const chatId = this.#options.chatId() ?? (await this.#createChat(bridge, draft));
     // Resolved at send time, so a page opened or closed after the popover was shown is accurate.
     // The browser engine's tools make their own policy-checked reads, so it gets no implicit context.
-    const pendingItems = isBrowserLocal ? [] : contextChips.items();
-    const restoreText = isBrowserLocal ? undefined : contextChips.takeText();
+    if (review) Object.assign(message, { retrieved: [], kraken: false, planner: undefined });
+
+    const { items: pendingItems, restoreText } = this.#takeContext(review);
     const contextItems = await pendingItems;
 
     // A queued request is not in the transcript until it starts, so don't draw it as if the
@@ -111,12 +153,13 @@ export class MessageSender {
 
     if (!isQueued) {
       const { transcript } = feed;
-      const user = transcript.addUser({ ...draft, ts: Date.now(), isFresh: true });
+      const user = transcript.addUser({ ...draft, text: message.text, ts: Date.now(), isFresh: true });
       rollback = feed.startRun(user);
       transcript.scrollToEnd();
     }
 
-    composer.clear();
+    if (!review) composer.clear();
+
     controls.saveChoicesToTab();
     message.context = { items: contextItems };
     const started = await bridge.send(chatId, message).catch((error: unknown) => {
@@ -124,10 +167,17 @@ export class MessageSender {
       rollback?.();
       throw error;
     });
-    if (started.queued) feed.queue.add(queuedTurn(started.turnId, message), started.queuePosition);
+    if (!review) controls.clearOneTimeChoices();
+
+    if (started.queued) {
+      feed.queue.add(queuedTurn(started.turnId, message), started.queuePosition);
+      return;
+    }
+
+    composer.project.markSent(message.project);
     // The prior reply happened to finish while this request was on its way. Reloading puts the
     // now-started user message before the stream instead of leaving the transcript out of order.
-    else if (isQueued) void stream.load();
+    if (isQueued) void stream.load();
   }
 
   async #createChat(bridge: BridgeClient, draft: Draft): Promise<string> {

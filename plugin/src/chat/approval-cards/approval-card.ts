@@ -51,6 +51,7 @@ export class ApprovalCard implements GroupedCard {
   #pending: PendingApproval['state'];
   #countdown: ReturnType<typeof setInterval> | undefined;
   #isDismissible = false;
+  #undo: HTMLButtonElement | null = null;
 
   constructor(doc: Document, view: ApprovalView, group: ApprovalGroup) {
     this.#doc = doc;
@@ -87,6 +88,16 @@ export class ApprovalCard implements GroupedCard {
 
   get outcome(): ApprovalOutcome | null {
     return this.#outcome;
+  }
+
+  /** Applied, and it can still be taken back. */
+  get isUndoable(): boolean {
+    return this.#undo !== null && this.#actions.contains(this.#undo);
+  }
+
+  addUndo(undo: HTMLButtonElement): void {
+    this.#undo = undo;
+    this.addActions([undo]);
   }
 
   /** A snapshot of an unfinished card, or null once it has an outcome. */

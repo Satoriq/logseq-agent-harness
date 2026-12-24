@@ -1,7 +1,7 @@
 import { createButton } from '../../shared/dom/buttons.ts';
-import { setChildren, updateElement, createElement, DOM_ATTRIBUTE, setAttributes } from '../../shared/dom/element.ts';
+import { createElement, updateElement, DOM_ATTRIBUTE, setAttributes } from '../../shared/dom/element.ts';
 import { icon } from '../../shared/icon-library/index.ts';
-import { EFFORT_LABEL, effortRows, modelRows, picker } from '../../shared/popup-menu/index.ts';
+import { EFFORT_LABEL, effortRows, modelRows, openMenu, picker } from '../../shared/popup-menu/index.ts';
 import type { MenuRow, Picker } from '../../shared/popup-menu/index.ts';
 import type {
   AutoApprove,
@@ -14,26 +14,28 @@ import type {
 } from '../../contracts/plugin-contracts';
 import type { Tab } from '../../workspace/tab-layout/types';
 import {
-  AUTO_APPROVE_NEW_BLOCKS,
   ENGINE_CHEVRON_SIZE,
   MODEL_CONTROLS_CLASS,
   MODEL_CONTROLS_TEXT,
   REVIEW_EVERY_CHANGE,
 } from './model-controls-constants.ts';
 import {
+  approvalSummary,
   engineLabel,
   findModel,
   findProvider,
   hasFastMode,
   initialChoice,
   offeredEffort,
-  permissionPill,
-  reviewMode,
   webSearchButton,
 } from './model-controls-view.ts';
+import { permissionRows } from './permission-rows.ts';
+import { KrakenButton } from './kraken-button.ts';
+import { PlannerButton } from './planner-button.ts';
 
 const CLASS = MODEL_CONTROLS_CLASS;
 const TEXT = MODEL_CONTROLS_TEXT;
+const VERSIONED_OPUS = /^(?:Claude )?(Opus) \d+(?:\.\d+)*$/iu;
 
 export type ModelControlsOptions = {
   doc: Document;
@@ -51,42 +53,49 @@ export type ModelControlsOptions = {
   openPluginSettings: () => void;
   openEngineControls: () => void;
   openChatSettings: () => void;
+  openKrakenSettings: () => void;
+  settingsMenu: () => MenuRow[];
 };
 
 /**
- * Which model answers this chat, and how: the model, effort and engine, web search, fast mode, and how changes
- * are approved. The composer places the controls in two rows, so each one is exposed instead of a single root.
+ * Which model answers this chat, and how: the model, effort and engine, web search, Kraken mode, fast mode, and how changes
+ * are approved. The composer places these controls alongside its other actions.
  */
 export class ModelControls {
   readonly web: HTMLButtonElement;
   readonly fast: HTMLButtonElement;
+  readonly #kraken: KrakenButton;
+  readonly #planner: PlannerButton;
   readonly engine: HTMLButtonElement;
+  readonly settings: HTMLButtonElement;
   readonly #model: Picker;
   readonly #effortPicker: Picker;
-  readonly #permission: Picker;
   readonly #options: ModelControlsOptions;
   readonly #listeners = new AbortController();
   #choice: ModelChoice | null = null;
   #effort: Effort = 'auto';
   /** The provider last shown, to tell when a pick changed it. */
   #shownProviderId = '';
-  /** The Bridge's setting, in force while this chat has none of its own. */
 
   constructor(options: ModelControlsOptions) {
     this.#options = options;
     this.#model = this.#createModelPicker();
     this.#effortPicker = this.#createEffortPicker();
-    this.#permission = picker(options.doc, {
-      className: CLASS.permission,
-      title: TEXT.permission.title,
-      rows: () => this.#permissionRows(),
+    this.settings = createButton(options.doc, {
+      className: CLASS.settings,
+      title: TEXT.settings,
+      icon: icon(options.doc, 'settings'),
+      signal: this.#listeners.signal,
+      onClick: () => openMenu(this.settings, this.#settingsRows()),
     });
     this.engine = this.#createEngineButton();
     this.web = this.#createWebButton();
     this.fast = this.#createFastButton();
+    const agent = { doc: options.doc, signal: this.#listeners.signal, isBrowserLocal: options.isBrowserLocal };
+    this.#kraken = new KrakenButton({ ...agent, openSettings: options.openKrakenSettings });
+    this.#planner = new PlannerButton(agent);
     // The browser engine has no web search, and each of its changes is always reviewed.
     updateElement(this.web, { hidden: options.isBrowserLocal });
-    updateElement(this.permission, { hidden: options.isBrowserLocal });
     this.#paintControls();
   }
 
@@ -96,10 +105,6 @@ export class ModelControls {
 
   get effort(): HTMLButtonElement {
     return this.#effortPicker.root;
-  }
-
-  get permission(): HTMLButtonElement {
-    return this.#permission.root;
   }
 
   get choice(): ModelChoice | null {
@@ -134,6 +139,30 @@ export class ModelControls {
   /** True when the next message may search the web. */
   get searchesWeb(): boolean {
     return this.#webButton().isOn;
+  }
+
+  /** True when Kraken goes through the linked notes, and the web, before the next message is answered. */
+  get sendsKraken(): boolean {
+    return this.#kraken.isOn;
+  }
+
+  get kraken(): HTMLButtonElement {
+    return this.#kraken.root;
+  }
+
+  get plan(): HTMLButtonElement {
+    return this.#planner.root;
+  }
+
+  /** True when a separate agent plans the next message before it is worked on. */
+  get plansFirst(): boolean {
+    return this.#planner.isOn;
+  }
+
+  /** Kraken and the planner were for the message that was just sent. */
+  clearOneTimeChoices(): void {
+    this.#kraken.set(false);
+    this.#planner.set(false);
   }
 
   /** Shows this tab's model, or the default until it has one. */
@@ -174,8 +203,10 @@ export class ModelControls {
     this.#options.onChange();
   }
 
+  /** The Bridge's setting, in force while this chat has none of its own. */
   get globalAuto(): AutoApprove {
     if (this.#options.isBrowserLocal) return REVIEW_EVERY_CHANGE;
+
     return this.#options.preferences().chatApprovalDefaults ?? REVIEW_EVERY_CHANGE;
   }
 
@@ -211,17 +242,21 @@ export class ModelControls {
       className: CLASS.effort,
       title: TEXT.effort,
       rows,
-      prefix: TEXT.effortPrefix,
     });
   }
 
   #createEngineButton(): HTMLButtonElement {
-    return createButton(this.#options.doc, {
+    const { doc, openEngineControls } = this.#options;
+    return createButton(doc, {
       className: CLASS.engine,
       title: TEXT.engineTitle,
       signal: this.#listeners.signal,
-      content: [],
-      onClick: this.#options.openEngineControls,
+      content: [
+        icon(doc, 'engine'),
+        createElement(doc, 'span', { text: TEXT.engineButton }),
+        icon(doc, 'chevron', ENGINE_CHEVRON_SIZE),
+      ],
+      onClick: openEngineControls,
     });
   }
 
@@ -259,45 +294,38 @@ export class ModelControls {
     this.saveChoicesToTab();
   }
 
-  #permissionRows(): MenuRow[] {
-    const { value } = reviewMode(this.chatOptions.auto ?? this.globalAuto);
-    const text = TEXT.permissionMenu;
-    const setAuto = (auto: AutoApprove): void => this.setChatOptions({ ...this.chatOptions, auto });
-    return [
-      { kind: 'group', label: text.heading },
-      {
+  /** Approval always lives in Settings. In narrow panes, Engine moves here too. */
+  #settingsRows(): MenuRow[] {
+    const { isBrowserLocal, openEngineControls, settingsMenu } = this.#options;
+    const rows: MenuRow[] = [];
+
+    if (!this.engine.getClientRects().length) {
+      rows.push({
         kind: 'item',
-        label: text.review,
-        value: 'review',
-        on: value === 'review',
-        title: text.reviewTitle,
-        pick: () => setAuto(REVIEW_EVERY_CHANGE),
-      },
-      {
-        kind: 'item',
-        label: text.additions,
-        value: 'additions',
-        on: value === 'additions',
-        title: text.additionsTitle,
-        pick: () => setAuto(AUTO_APPROVE_NEW_BLOCKS),
-      },
-      { kind: 'group', label: text.moreHeading },
-      {
-        kind: 'item',
-        label: text.settings,
-        value: 'settings',
-        name: 'settings',
-        title: text.settingsTitle,
-        pick: this.#options.openChatSettings,
-      },
-    ];
+        label: engineLabel(isBrowserLocal, this.providerId),
+        name: 'engine',
+        pick: openEngineControls,
+      });
+    }
+
+    if (!isBrowserLocal) {
+      rows.push(
+        ...permissionRows({
+          ...{ own: this.chatOptions.auto, global: this.globalAuto, openChatSettings: this.#options.openChatSettings },
+          choose: (auto) => this.setChatOptions({ ...this.chatOptions, auto }),
+        }),
+      );
+    }
+
+    return [...rows, ...settingsMenu()];
   }
 
   #paintControls(): void {
     const { tab, preferences } = this.#options;
     const model = this.modelInfo;
     const choice = this.#choice;
-    this.#model.set(model?.label ?? TEXT.noModel, choice ? `${choice.provider}/${choice.model}` : '');
+    const label = model?.label ?? TEXT.noModel;
+    this.#model.set(label, choice ? `${choice.provider}/${choice.model}` : '', VERSIONED_OPUS.exec(label)?.[1]);
     // A chat you never set an effort for starts at the settings page's Default effort.
     this.#effort = offeredEffort(model, tab.effort ?? preferences().effort);
     this.#effortPicker.set(EFFORT_LABEL[this.#effort], this.#effort);
@@ -306,16 +334,16 @@ export class ModelControls {
   }
 
   #paintEngine(): void {
-    const { doc, isBrowserLocal } = this.#options;
-    setChildren(this.engine, [
-      createElement(doc, 'span', { text: engineLabel(isBrowserLocal, this.providerId) }),
-      icon(doc, 'chevron', ENGINE_CHEVRON_SIZE),
-    ]);
+    const label = engineLabel(this.#options.isBrowserLocal, this.providerId);
+    updateElement(this.engine, { title: `${label} · ${TEXT.engineTitle}` });
+    setAttributes(this.engine, { [DOM_ATTRIBUTE.ariaLabel]: label });
   }
 
   #paintPermission(): void {
-    const { label, value } = permissionPill(this.chatOptions.auto, this.globalAuto);
-    this.#permission.set(label, value);
+    if (this.#options.isBrowserLocal) return;
+
+    const { label, value } = approvalSummary(this.chatOptions.auto, this.globalAuto);
+    updateElement(this.settings, { title: `${TEXT.settings} · ${label}`, dataset: { approval: value } });
   }
 
   /** Search is opt-out: a chat without a saved choice searches when its model can. */

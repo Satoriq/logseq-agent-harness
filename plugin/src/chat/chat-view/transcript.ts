@@ -1,21 +1,27 @@
+import type { SkillRef } from '../../../../core/src/contracts/skills.ts';
 import type { ChatAttachment, EditorPort, StoredMessage } from '../../contracts/plugin-contracts.ts';
 import { createButton } from '../../shared/dom/buttons.ts';
 import { classNames } from '../../shared/dom/class-names.ts';
 import { setChildren, createElement, DOM_ATTRIBUTE, updateElement } from '../../shared/dom/element.ts';
 import { messageAttachments } from '../attachment-tray/index.ts';
+import { usedSkills } from '../skill-picker/index.ts';
 import { formatElapsedTime } from '../chat-view-utils.ts';
 import { AnswerView } from './answer-view.ts';
 import {
   CHAT_VIEW_CLASS,
   CHAT_VIEW_TEXT,
   EMPTY_CHAT_CLASS,
-  EMPTY_CHAT_SUGGESTIONS,
   EMPTY_CHAT_TEXT,
   MESSAGE_CLASS,
   MESSAGE_TEXT,
   SCROLL_END_TOLERANCE_PX,
 } from './chat-view-constants.ts';
+import { pinAction } from './pin-reply.ts';
+import type { PinReply } from './pin-reply.ts';
+import { EMPTY_CHAT_SUGGESTIONS } from './chat-suggestions-constants.ts';
+import type { SwitchSuggestion } from './chat-suggestions-constants.ts';
 import type { RunView } from './run-view.ts';
+import { suggestionButton, switchSuggestion } from './suggestion-button.ts';
 
 /** A long message overflows its box by more than rounding. */
 const OVERFLOW_TOLERANCE_PX = 2;
@@ -24,6 +30,8 @@ export type UserMessage = {
   text: string;
   ts: number;
   attachments: readonly ChatAttachment[];
+  /** Skills it was sent with. */
+  skills?: readonly SkillRef[] | undefined;
   /** Just sent: it rises in once. */
   isFresh?: boolean;
 };
@@ -34,6 +42,9 @@ export type TranscriptOptions = {
   modelLabel: (provider: string | undefined, model: string | undefined) => string;
   /** A suggestion of the empty chat was picked. */
   onSuggestion: (prompt: string) => void;
+  /** Start a new chat from this stored reply. Never rejects. */
+  onBranch: (replyId: string) => Promise<void>;
+  onPin: PinReply | undefined;
 };
 
 function messageText({ parts }: StoredMessage): string {
@@ -172,13 +183,15 @@ export class Transcript {
       const attachments = message.parts.filter(
         (part) => part.type === 'file' || part.type === 'image' || part.type === 'pdf',
       );
-      this.addUser({ text: message.meta?.display ?? text, ts: message.ts, attachments });
+      const { display = text, skills } = message.meta ?? {};
+      this.addUser({ text: display, ts: message.ts, attachments, skills });
       return;
     }
 
     const { provider, model, stopReason, fast } = message.meta ?? {};
     const answer = new AnswerView(this.#options.doc, this.#options.editor);
-    answer.showMarkdown(text);
+    const sources = previous?.meta?.ragSources;
+    answer.showMarkdown(text, sources);
     answer.showFooter({
       details: [
         this.#options.modelLabel(provider, model),
@@ -187,25 +200,23 @@ export class Transcript {
       ],
       text,
       isFast: fast === true,
-      sources: previous?.meta?.ragSources,
+      sources,
+      onBranch: () => this.#options.onBranch(message.id),
+      onPin: pinAction(this.#options.onPin, message.id),
     });
     this.log.append(answer.root);
   }
 
   /** Avoid the terminal-like dead canvas before a chat has started. Suggestions only fill the box. */
-  showSuggestions(pageTitle: string | undefined): void {
+  showSuggestions(pageTitle: string | undefined, forPage: SwitchSuggestion | null): void {
     const { doc, onSuggestion } = this.#options;
     const heading = pageTitle === undefined ? EMPTY_CHAT_TEXT.title : EMPTY_CHAT_TEXT.pageTitle(pageTitle);
     const copy = pageTitle === undefined ? EMPTY_CHAT_TEXT.copy : EMPTY_CHAT_TEXT.pageCopy;
-    const suggestions = EMPTY_CHAT_SUGGESTIONS.map(({ label, prompt }) =>
-      createButton(doc, {
-        className: EMPTY_CHAT_CLASS.suggestion,
-        label,
-        title: label,
-        onClick: () => onSuggestion(prompt),
-        signal: this.#listeners.signal,
-      }),
-    );
+    const options = { doc, onSuggestion, signal: this.#listeners.signal };
+    const suggestions = [
+      ...(forPage ? [switchSuggestion(options, forPage)] : []),
+      ...EMPTY_CHAT_SUGGESTIONS.map((suggestion) => suggestionButton(options, suggestion)),
+    ];
     this.#empty = createElement(doc, 'section', {
       className: EMPTY_CHAT_CLASS.root,
       children: [
@@ -229,11 +240,12 @@ export class Transcript {
     });
   }
 
-  #userBox({ text, attachments }: UserMessage): HTMLElement {
+  #userBox({ text, attachments, skills }: UserMessage): HTMLElement {
     const { doc } = this.#options;
     const box = createElement(doc, 'div', {
       className: MESSAGE_CLASS.userMessage,
       children: [
+        usedSkills(doc, skills),
         text !== '' && createElement(doc, 'div', { className: MESSAGE_CLASS.userText, text }),
         messageAttachments(doc, attachments),
       ],

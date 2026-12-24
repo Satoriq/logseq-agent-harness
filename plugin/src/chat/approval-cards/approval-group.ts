@@ -6,21 +6,26 @@ import { APPROVAL_CLASS, APPROVAL_TEXT, CARD_ICON_SIZE, COLLAPSE_MS } from './ap
 import { groupSummary } from './approval-card-view.ts';
 
 /** What the group needs of each card in it. */
-export type GroupedCard = { readonly root: HTMLElement; readonly outcome: ApprovalOutcome | null };
+export type GroupedCard = {
+  readonly root: HTMLElement;
+  readonly outcome: ApprovalOutcome | null;
+  readonly isUndoable: boolean;
+};
 
 /**
  * The cards of one answer. Two or more get a summary line, "5 changes · 4 applied · 1 not applied",
- * that opens and closes them; the group folds 1 s after its last card finishes.
+ * that opens and closes them, and "Undo all" when more than one can be taken back; the group folds 1 s after its last card finishes.
  */
 export class ApprovalGroup {
   readonly root: HTMLElement;
   readonly body: HTMLElement;
   readonly #doc: Document;
   readonly #head: HTMLButtonElement;
+  readonly #undoAll: HTMLButtonElement;
   #cards: GroupedCard[] = [];
   #foldTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(doc: Document) {
+  constructor(doc: Document, onUndoAll: () => Promise<void>) {
     this.#doc = doc;
     this.root = createElement(doc, 'div', { className: APPROVAL_CLASS.group });
     this.#head = createButton(doc, {
@@ -30,9 +35,25 @@ export class ApprovalGroup {
       stopsPropagation: true,
       onClick: () => this.#toggle(),
     });
+    this.#undoAll = createButton(doc, {
+      className: APPROVAL_CLASS.undoAll,
+      ...APPROVAL_TEXT.action.undoAll,
+      stopsPropagation: true,
+      onClick: () => {
+        this.#undoAll.disabled = true;
+        void onUndoAll().finally(() => {
+          this.#undoAll.disabled = false;
+          this.refreshSummary();
+        });
+      },
+    });
     updateElement(this.#head, { hidden: true });
+    updateElement(this.#undoAll, { hidden: true });
     this.body = createElement(doc, 'div', { className: APPROVAL_CLASS.groupBody });
-    this.root.append(this.#head, this.body);
+    this.root.append(
+      createElement(doc, 'div', { className: APPROVAL_CLASS.groupTop, children: [this.#head, this.#undoAll] }),
+      this.body,
+    );
   }
 
   add(card: GroupedCard): void {
@@ -51,6 +72,7 @@ export class ApprovalGroup {
   refreshSummary(): void {
     const count = this.#cards.length;
     updateElement(this.#head, { hidden: count < 2 });
+    updateElement(this.#undoAll, { hidden: this.#cards.filter((card) => card.isUndoable).length < 2 });
     if (count < 2) return;
 
     const summary = groupSummary(this.#cards.map((card) => card.outcome));

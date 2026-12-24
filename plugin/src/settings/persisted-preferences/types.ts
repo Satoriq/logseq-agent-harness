@@ -26,6 +26,7 @@ export type StoredPrefs = ChatApprovalSettings & {
   prefOptions?: string;
   prefLayout?: string;
   prefInboxClosed?: boolean;
+  prefJobsSeenAt?: number;
   /** As written on the plugin's settings page. */
   keyMicrophone?: string;
   keyPrevTab?: string;

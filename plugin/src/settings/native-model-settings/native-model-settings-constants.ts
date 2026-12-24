@@ -44,15 +44,15 @@ export const BYTES_PER_MB = 1e6;
 export const PERCENT = 100;
 
 export const NATIVE_MODEL_TEXT = {
-  checklistTitle: 'Chat models on this Mac',
+  checklistTitle: 'Chat models on this computer',
   checklistHint:
     'Tick the models you want in the chat Model menu. Each downloads once from Hugging Face, is checked against its pinned fingerprint, and then works offline. Untick one to delete its files.',
-  speechTitle: 'Voice input on this Mac',
+  speechTitle: 'Voice input on this computer',
   speechHint:
-    'Tick a model to use the mic in the chat composer, and pick which one it uses under Voice input below. Speech is transcribed on this Mac, and the text waits in the draft until you press Send. A model loads into memory when you press the mic, so most of the wait passes while you speak; the first load after installing takes longest, so the first transcript may take a few extra seconds. Parakeet Ultra: by Moondream, from NVIDIA Parakeet TDT 0.6B v3; ONNX conversion by maaaaat and ryusei.io; CC BY 4.0. Cohere Transcribe 2 Nano: by Cohere; ONNX conversion by onnx-community; Apache 2.0.',
-  noteSearchTitle: 'Note search · Qwen3-Embedding-0.6B',
+    'Tick a model to use the mic in the chat composer, and pick which one it uses under Voice input below. Speech is transcribed on this computer, and the text waits in the draft until you press Send. A model loads into memory when you press the mic, so most of the wait passes while you speak; the first load after installing takes longest, so the first transcript may take a few extra seconds. Parakeet Ultra: by Moondream, from NVIDIA Parakeet TDT 0.6B v3; ONNX conversion by maaaaat and ryusei.io; CC BY 4.0. Cohere Transcribe 2 Nano: by Cohere; ONNX conversion by onnx-community; Apache 2.0.',
+  noteSearchTitle: 'Note search',
   noteSearchAbout:
-    'Search by meaning (RAG). A small embedding model runs on this Mac and turns each block into a vector: a list of numbers where similar meanings sit close together, so "burnout" also finds "exhausted at work". The vectors form a vector database that Logseq keeps in its plugin storage on this Mac (~/.logseq/storages/logseq-ai-panel), one per graph. It is not in your notes and holds no note text: each hit is re-read from the graph and checked against your privacy rules before a model sees it. Every chat model, Claude and Codex included, searches it with search_knowledge.',
+    'Search by meaning (RAG). A small embedding model runs on this computer and turns each block into a vector: a list of numbers where similar meanings sit close together, so "burnout" also finds "exhausted at work". The vectors form a vector database that Logseq keeps in its plugin storage on this computer (~/.logseq/storages/logseq-ai-panel), one per graph. It is not in your notes and holds no note text: each hit is re-read from the graph and checked against your privacy rules before a model sees it. Every chat model, Claude and Codex included, searches it with search_knowledge.',
   step: (position: number, phase: NoteSearchStep) => `${position}. ${NOTE_SEARCH_STEP_NAME[phase]}`,
   working: {
     download: 'Loading embedding…',

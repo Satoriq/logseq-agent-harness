@@ -1,4 +1,5 @@
 import { DICTATION_CLASS, DICTATION_TEXT } from './dictation-button-constants.ts';
+import type { SoundSettings } from './dictation-button-constants.ts';
 import type { DictationPhase } from './types.ts';
 import { classNames } from '../../shared/dom/class-names.ts';
 
@@ -40,17 +41,15 @@ export function isSilentRecording(samples: Float32Array): boolean {
 }
 
 /** DOMException names getUserMedia rejects with. */
-const MICROPHONE_ERROR_TEXT: ReadonlyMap<string, string> = new Map([
-  ['NotAllowedError', DICTATION_TEXT.microphoneRefused],
-  ['SecurityError', DICTATION_TEXT.microphoneRefused],
-  ['NotFoundError', DICTATION_TEXT.noMicrophone],
-  ['OverconstrainedError', DICTATION_TEXT.noMicrophone],
-]);
+const REFUSED_ERRORS: ReadonlySet<unknown> = new Set(['NotAllowedError', 'SecurityError']);
+const MISSING_ERRORS: ReadonlySet<unknown> = new Set(['NotFoundError', 'OverconstrainedError']);
 
 /** getUserMedia rejects with a DOMException whose name says why (possibly from Logseq's window, so no instanceof). */
-export function microphoneErrorText(error: unknown): string {
+export function microphoneErrorText(error: unknown, settings: SoundSettings): string {
   const name = typeof error === 'object' && error !== null ? (error as { name?: unknown }).name : undefined;
-  return (typeof name === 'string' ? MICROPHONE_ERROR_TEXT.get(name) : undefined) ?? DICTATION_TEXT.microphoneFailed;
+  if (REFUSED_ERRORS.has(name)) return DICTATION_TEXT.microphoneRefused(settings);
+
+  return MISSING_ERRORS.has(name) ? DICTATION_TEXT.noMicrophone : DICTATION_TEXT.microphoneFailed;
 }
 
 export function dictationButtonClassName(phase: DictationPhase): string {

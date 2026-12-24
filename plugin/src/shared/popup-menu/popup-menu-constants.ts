@@ -6,8 +6,25 @@ export const POPUP_MENU_CLASS = {
   switch: 'lsai-switch',
   switchOn: 'lsai-on',
   check: 'lsai-pop-check',
-  pickerKey: 'lsai-pick-key',
+  fullLabel: 'lsai-pick-full',
+  shortLabel: 'lsai-pick-short',
   anchorOpen: 'lsai-open',
+  /** A section with a content of its own, such as the skills. */
+  section: 'lsai-menu-section',
+  textBox: 'lsai-menu-text-box',
+  list: 'lsai-menu-list',
+  /** The rows under a list that do something other than pick from it. */
+  actions: 'lsai-menu-actions',
+  hint: 'lsai-menu-hint',
+  /** A part that opens and closes. */
+  fold: 'lsai-menu-fold',
+  foldHead: 'lsai-pop-item',
+  foldNote: 'lsai-menu-fold-note',
+  foldArrow: 'lsai-menu-fold-arrow',
+  /** Two lines in one row: a name, and a line about it. */
+  rowWords: 'lsai-menu-row-words',
+  rowName: 'lsai-menu-row-name',
+  rowDetail: 'lsai-menu-row-detail',
 } as const;
 
 export const POPUP_MENU_ATTRIBUTE = {
@@ -37,7 +54,7 @@ export const POPUP_MENU_TEXT = {
   effort: 'Effort',
   check: '✓',
   installLocal: 'Install your first local model in Settings…',
-  installLocalTitle: 'Opens plugin settings → Chat models on this Mac',
+  installLocalTitle: 'Opens plugin settings → Chat models on this computer',
   browserLocalSource: 'Browser-local · Hugging Face',
   ollamaSource: 'Bridge · Ollama',
   cliSource: (provider: string) => `Bridge CLI · ${provider}`,

@@ -1,4 +1,5 @@
 import { isRecord } from '../../../../core/src/shared/guards.ts';
+import { parseJson } from '../../shared/json-utils.ts';
 import type { BridgeSetupPlatform } from '../bridge-setup.ts';
 
 const LOGSEQ_FOLDER = /^((?:[A-Za-z]:)?\/.+)\/\.logseq\/?$/u;
@@ -11,6 +12,7 @@ const LOGIN_SERVICE_FILES: Readonly<Record<BridgeSetupPlatform, readonly string[
   unknown: [],
 };
 const FUNCTIONS = ['openPath', 'writeFileBytes', 'doAction'] as const;
+const TRANSIT_QUOTE = "~#'";
 
 /**
  * Parts of the desktop API of Logseq's own page (2.0.4: `resources/js/preload.js`). They are not in the
@@ -57,12 +59,36 @@ export async function fileExists(api: DesktopApi, file: string): Promise<boolean
   return details !== null && details !== undefined;
 }
 
+/** Logseq Desktop 2.0.4 wraps readFile text and missing files in a Transit JSON scalar. */
+export async function readDesktopFile(api: Pick<DesktopApi, 'doAction'>, file: string): Promise<string | null> {
+  const result = await api.doAction(['readFile', file]);
+  if (typeof result !== 'string') return null;
+  if (!result.startsWith('[')) return result;
+
+  const parsed = parseJson(result);
+  if (!Array.isArray(parsed) || parsed.length !== 2 || parsed[0] !== TRANSIT_QUOTE) return result;
+
+  return typeof parsed[1] === 'string' ? parsed[1] : null;
+}
+
+export async function readSetupResult(
+  api: Pick<DesktopApi, 'doAction'>,
+  file: string,
+  readResource: () => Promise<string>,
+): Promise<string> {
+  const text = await readDesktopFile(api, file).catch(() => null);
+  return (text ?? (await readResource())).trim();
+}
+
 // Resolve locally so even a stopped bridge's log can be opened. Never open a provider-supplied path.
 export function errorDocumentPath(host: unknown, platform: BridgeSetupPlatform): string | null {
   const home = homeFolder(host, platform);
   if (!home || platform === 'unknown') return null;
+
   const folder = platform === 'macos' ? 'Library/Application Support' : '.local/share';
-  return home + '/' + folder + '/logseq-ai/logs/Errors.md';
+  const file = `${home}/${folder}/logseq-ai/logs/Errors.md`;
+  // As Windows writes a path: it is opened with a Windows program and shown to the user.
+  return platform === 'windows' ? file.replaceAll('/', '\\') : file;
 }
 
 export async function anyFileExists(api: DesktopApi, files: readonly string[]): Promise<boolean> {

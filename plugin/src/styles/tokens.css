@@ -65,6 +65,8 @@
   --lsai-radius-18: 18px;
   --lsai-radius-pill: 999px;
 
+  --lsai-font-mono:
+    ui-monospace, SFMono-Regular, Menlo, 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace;
   --lsai-font-9: 9px;
   --lsai-font-10: 10px;
   --lsai-font-11: 11px;

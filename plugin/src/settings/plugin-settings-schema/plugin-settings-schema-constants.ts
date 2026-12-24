@@ -1,15 +1,6 @@
-import type { Effort, PrivacyLevel } from '../../contracts/plugin-contracts';
+import type { PrivacyLevel } from '../../contracts/plugin-contracts';
 
-/** The effort a new chat starts at. A model that doesn't offer it starts at Auto. */
-export const DEFAULT_EFFORT_CHOICES: { label: string; effort: Effort }[] = [
-  { label: 'Auto', effort: 'auto' },
-  { label: 'Off', effort: 'off' },
-  { label: 'Low', effort: 'low' },
-  { label: 'Medium', effort: 'medium' },
-  { label: 'High', effort: 'high' },
-  { label: 'Extra high', effort: 'xhigh' },
-  { label: 'Max', effort: 'max' },
-];
+export { DEFAULT_EFFORT_CHOICES } from '../../../../core/src/contracts/default-model-constants.ts';
 
 /** "Memory sent with each message": words of the AI Memory page; Off sends none. 1,000 is the Bridge's default. */
 export const MEMORY_WORD_SETTINGS: { label: string; words: number }[] = [

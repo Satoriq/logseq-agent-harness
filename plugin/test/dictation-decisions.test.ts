@@ -9,7 +9,11 @@ import {
   microphoneErrorText,
   peakDecibels,
 } from '../src/chat/dictation-button/dictation-decisions.ts';
-import { DICTATION_TEXT, formatDictationElapsed } from '../src/chat/dictation-button/dictation-button-constants.ts';
+import {
+  DICTATION_TEXT,
+  formatDictationElapsed,
+  SOUND_SETTINGS,
+} from '../src/chat/dictation-button/dictation-button-constants.ts';
 import { mixToMono } from '../src/chat/dictation-button/recording-audio.ts';
 
 test('dictated text goes in at the caret with single spaces around it', () => {
@@ -33,10 +37,12 @@ test('dictated text replaces a selection', () => {
 });
 
 test('microphone failures get a plain explanation', () => {
-  assert.equal(microphoneErrorText({ name: 'NotAllowedError' }), DICTATION_TEXT.microphoneRefused);
-  assert.equal(microphoneErrorText({ name: 'NotFoundError' }), DICTATION_TEXT.noMicrophone);
-  assert.equal(microphoneErrorText(new Error('weird')), DICTATION_TEXT.microphoneFailed);
-  assert.equal(microphoneErrorText(null), DICTATION_TEXT.microphoneFailed);
+  const { windows } = SOUND_SETTINGS;
+  assert.equal(microphoneErrorText({ name: 'NotAllowedError' }, windows), DICTATION_TEXT.microphoneRefused(windows));
+  assert.match(microphoneErrorText({ name: 'SecurityError' }, windows), /Let desktop apps access your microphone/u);
+  assert.equal(microphoneErrorText({ name: 'NotFoundError' }, windows), DICTATION_TEXT.noMicrophone);
+  assert.equal(microphoneErrorText(new Error('weird'), windows), DICTATION_TEXT.microphoneFailed);
+  assert.equal(microphoneErrorText(null, windows), DICTATION_TEXT.microphoneFailed);
 });
 
 test('the button shows its phase and takes clicks only to start or stop', () => {
@@ -83,8 +89,11 @@ test('a recording is measured by its loudest sample, and microphone noise alone 
 });
 
 test('the silence and nothing-heard notices name the microphone and its level', () => {
-  assert.match(DICTATION_TEXT.silent('Default - AirPods', -52), /AirPods.*-52 dB/u);
-  assert.match(DICTATION_TEXT.nothingHeard('MacBook Air Microphone', -18), /MacBook Air Microphone.*-18 dB/u);
+  const { macos, linux } = SOUND_SETTINGS;
+  assert.match(DICTATION_TEXT.silent({ device: 'AirPods', decibels: -52 }, macos), /AirPods.*-52 dB.*System Settings/u);
+  const heard = DICTATION_TEXT.nothingHeard({ device: 'USB Microphone', decibels: -18 }, linux);
+  assert.match(heard, /USB Microphone.*-18 dB/u);
+  assert.doesNotMatch(heard, /System Settings/u, 'only a Mac has those');
 });
 
 test('exact zeros mean macOS blocked the microphone; real microphone noise never is', () => {

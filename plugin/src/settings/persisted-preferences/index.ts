@@ -1,4 +1,5 @@
 import { chatApprovalDefaults } from '../approval-preferences.ts';
+import { DEFAULT_MODEL } from '../../../../core/src/contracts/default-model-constants.ts';
 import { omitUndefined } from '../../../../core/src/shared/objects.ts';
 import type { Appearance, ChatOptions, ContextPreferences, Prefs } from '../../contracts/plugin-contracts';
 import { cleanAppearance } from '../appearance-settings/index.ts';
@@ -6,6 +7,7 @@ import { parseJsonObject } from '../../shared/json-utils.ts';
 import { effortForSetting } from '../plugin-settings-schema/index.ts';
 import type { PrefStore, StoredPrefs } from './types';
 
+export { DEFAULT_MODEL };
 export type { StoredPrefs } from './types';
 
 /**
@@ -14,9 +16,6 @@ export type { StoredPrefs } from './types';
  * logseq.updateSettings only posts a message, so logseq.settings is behind for a moment. What you
  * just chose has to count at once, or a toggle shows the old state.
  */
-
-/** What a new chat starts on, until you pick another in Settings. */
-export const DEFAULT_MODEL = { provider: 'claude', model: 'opus' };
 
 /** Metadata is inexpensive and useful; page text remains an explicit choice. */
 export const DEFAULT_CONTEXT: ContextPreferences = {
@@ -81,6 +80,7 @@ function readPreferences(stored: StoredPrefs): Prefs {
     chatApprovalDefaults: chatApprovalDefaults(stored),
     ...(stored.prefLayout ? { layout: stored.prefLayout } : {}),
     inboxClosed: stored.prefInboxClosed === true,
+    jobsSeenAt: stored.prefJobsSeenAt ?? 0,
     keys: storedShortcuts(stored),
   };
 }
@@ -116,6 +116,7 @@ function storedPatch(preferences: Partial<Prefs>): StoredPrefs {
       prefOptions: options && JSON.stringify(options),
       prefLayout: layout,
       prefInboxClosed: inboxClosed,
+      prefJobsSeenAt: preferences.jobsSeenAt,
     }),
   };
 }

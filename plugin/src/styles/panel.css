@@ -11,7 +11,7 @@
   container: lsai-panel / inline-size;
   background: var(--lsai-bg);
   color: var(--lsai-fg);
-  font-family: var(--lsai-user-font, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
+  font-family: var(--lsai-user-font, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif);
   font-size: var(--lsai-user-size, var(--lsai-font-14));
   line-height: 1.5;
   position: relative;
@@ -113,4 +113,143 @@ html.is-mac #lsai-panel.lsai-side-left .lsai-side {
   right: 0;
   height: 6px;
   cursor: row-resize;
+}
+
+#lsai-panel .lsai-float-handle,
+#lsai-panel:not(.lsai-floating):not(.lsai-popout) .lsai-float-menu,
+#lsai-panel.lsai-floating .lsai-resize {
+  display: none;
+}
+#lsai-panel.lsai-floating {
+  --lsai-z-pinned: 2147483645;
+  position: fixed;
+  left: var(--lsai-float-x);
+  top: var(--lsai-float-y);
+  width: var(--lsai-float-width);
+  height: var(--lsai-float-height);
+  border: 1px solid var(--lsai-border);
+  border-radius: 14px;
+  box-shadow: var(--lsai-shadow-float);
+  opacity: var(--lsai-float-opacity);
+  transition: opacity 140ms ease;
+  -webkit-app-region: no-drag;
+}
+#lsai-panel.lsai-floating.lsai-pinned {
+  z-index: var(--lsai-z-pinned);
+}
+#lsai-panel.lsai-floating:hover,
+#lsai-panel.lsai-floating:active {
+  opacity: 1;
+}
+#lsai-panel.lsai-floating .lsai-main,
+#lsai-panel.lsai-floating .lsai-side {
+  border-radius: inherit;
+  overflow: hidden;
+}
+#lsai-panel.lsai-floating .lsai-head {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+#lsai-panel.lsai-floating .lsai-head:active {
+  cursor: grabbing;
+}
+#lsai-panel.lsai-floating .lsai-alert:empty::before {
+  content: '';
+  display: block;
+  width: min(36px, 80%);
+  height: 4px;
+  border-radius: 4px;
+  margin: auto;
+  background: var(--lsai-border);
+}
+#lsai-panel .lsai-float-settings {
+  position: absolute;
+  top: 43px;
+  right: 12px;
+  z-index: var(--lsai-z-popover);
+  width: min(235px, 92%);
+  padding: 14px;
+  color: var(--lsai-fg);
+  font-size: 13px;
+  background: var(--lsai-box);
+  border: 1px solid var(--lsai-border);
+  border-radius: 12px;
+  box-shadow: var(--lsai-shadow-float);
+  cursor: default;
+}
+#lsai-panel .lsai-float-settings label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+#lsai-panel .lsai-float-settings input {
+  cursor: pointer;
+  accent-color: var(--lsai-mark);
+  margin: 0;
+}
+#lsai-panel .lsai-float-settings input[type='range'] {
+  width: 100%;
+}
+#lsai-panel .lsai-float-settings small {
+  display: block;
+  margin-bottom: 10px;
+  color: var(--lsai-fg2);
+  font-size: 12px;
+}
+#lsai-panel .lsai-float-settings small:last-child {
+  margin-bottom: 0;
+}
+#lsai-panel.lsai-floating .lsai-float-handle {
+  display: block;
+  position: absolute;
+  z-index: var(--lsai-z-drag);
+  touch-action: none;
+  width: 24px;
+  height: 24px;
+}
+#lsai-panel .lsai-float-handle[data-edge^='n'] {
+  top: -10px;
+}
+#lsai-panel .lsai-float-handle[data-edge^='s'] {
+  bottom: -10px;
+}
+#lsai-panel .lsai-float-handle[data-edge$='e'] {
+  right: -10px;
+}
+#lsai-panel .lsai-float-handle[data-edge$='w'] {
+  left: -10px;
+}
+#lsai-panel .lsai-float-handle:is([data-edge='nw'], [data-edge='se']) {
+  cursor: nwse-resize;
+}
+#lsai-panel .lsai-float-handle:is([data-edge='ne'], [data-edge='sw']) {
+  cursor: nesw-resize;
+}
+#lsai-panel.lsai-floating .lsai-float-handle:is([data-edge='n'], [data-edge='s']) {
+  left: 14px;
+  width: calc(100% - 28px);
+  height: 14px;
+  cursor: ns-resize;
+}
+#lsai-panel.lsai-floating .lsai-float-handle:is([data-edge='e'], [data-edge='w']) {
+  top: 14px;
+  height: calc(100% - 28px);
+  width: 14px;
+  cursor: ew-resize;
+}
+
+/* The pop-out: the panel fills Logseq's about:blank window, whose title bar and edges resize it. */
+html.lsai-popout-window,
+html.lsai-popout-window body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+#lsai-panel.lsai-popout {
+  width: 100vw;
+  height: 100vh;
 }

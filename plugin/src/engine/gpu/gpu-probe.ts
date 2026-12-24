@@ -96,6 +96,9 @@ function numericLimits(limits: Record<string, unknown> | undefined): Record<stri
   return result;
 }
 
+const NO_ADAPTER =
+  'WebGPU did not provide an adapter. Update the graphics driver. On Linux, Vulkan must work too: see the README.';
+
 function unavailableProbe(detail: string): GpuProbe {
   return {
     status: 'unavailable',
@@ -137,7 +140,7 @@ export async function probeWebGpu(source: GpuNavigatorLike | undefined = runtime
 
   try {
     const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' });
-    return adapter ? availableProbe(adapter) : unavailableProbe('WebGPU did not provide an adapter.');
+    return adapter ? availableProbe(adapter) : unavailableProbe(NO_ADAPTER);
   } catch (error) {
     const message = errorMessage(error, '').trim();
     return {

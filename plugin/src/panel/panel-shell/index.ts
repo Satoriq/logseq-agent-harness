@@ -1,11 +1,13 @@
+import type { FloatingPanel } from '../floating-panel/index.ts';
 import { omitUndefined } from '../../../../core/src/shared/objects.ts';
+import { chatServices } from './chat-services.ts';
 import { ChatView } from '../../chat/chat-view/index.ts';
 import type { ViewDeps } from '../../chat/chat-view/index.ts';
 import type { CurrentContextPage } from '../../chat/context-chips/index.ts';
 import { Inbox } from '../../chat/inbox-view/index.ts';
-import type { ActivityDetail, Appearance, BridgeEvent, KeyAction } from '../../contracts/plugin-contracts.ts';
+import type { ActivityDetail, Appearance, BridgeEvent } from '../../contracts/plugin-contracts.ts';
 import { applyAppearance } from '../../settings/appearance-settings/index.ts';
-import { updateElement, createElement } from '../../shared/dom/element.ts';
+import { createElement } from '../../shared/dom/element.ts';
 import type { ModelChoice } from '../../shared/popup-menu/index.ts';
 import { routeTab } from '../../workspace/tab-layout/index.ts';
 import type { Tab } from '../../workspace/tab-layout/index.ts';
@@ -13,14 +15,18 @@ import { linkTabPanel } from '../tab-strip/index.ts';
 import { AppCards } from './app-cards.ts';
 import { ConnectionStatus } from './connection-status.ts';
 import { engineOf, Engines, showsChat } from './engines.ts';
-import type { EngineChat } from './engines.ts';
-import { InstructionsEditor } from './instructions-editor.ts';
-import { catchPanelKeys } from './panel-keys.ts';
+import type { Engine, EngineChat } from './engines.ts';
+import { InstructionsPage } from './instructions-page.ts';
+import { createJobsButton, type JobsButton } from './jobs-button.ts';
+import { HeadBadges } from './head-badges.ts';
+import { catchPanelKeys, runPanelShortcut } from './panel-keys.ts';
 import { createPanelHead } from './panel-head.ts';
 import { PANEL_CLASS, PANEL_TEXT, SIDEBAR_TEXT } from './panel-shell-constants.ts';
 import { restoreLayout, upgradeSavedProvider } from './saved-layout.ts';
 import { Sidebar } from './sidebar.ts';
 import { createTab, TabWorkspace } from './tab-workspace.ts';
+import { CarriedDrafts, collectDrafts } from './carried-drafts.ts';
+import type { Draft } from '../../chat/chat-view/composer.ts';
 import type { PanelDeps } from './types.ts';
 import { UsageWarning } from './usage-warning.ts';
 
@@ -41,16 +47,19 @@ export class Panel {
   readonly #inbox: Inbox;
   readonly #usage: UsageWarning;
   readonly #appCards: AppCards;
+  readonly #badges: HeadBadges;
+  readonly #jobs: JobsButton;
   readonly #listeners = new AbortController();
+  readonly #carriedDrafts: CarriedDrafts;
   #started: Promise<void> = Promise.resolve();
   #page: CurrentContextPage = null;
-  /** The Global prompt page, while it's open. */
-  #instructions: InstructionsEditor | null = null;
+  readonly #instructions: InstructionsPage;
 
-  constructor(root: HTMLElement, dependencies: PanelDeps) {
+  constructor({ root, floating }: { root: HTMLElement; floating: FloatingPanel | null }, dependencies: PanelDeps) {
     const { doc, prefs } = dependencies;
     this.root = root;
     this.#dependencies = dependencies;
+    this.#carriedDrafts = new CarriedDrafts(dependencies.drafts);
     applyAppearance(root, prefs.get().appearance);
     this.#engines = new Engines(dependencies, () => prefs.get().provider);
     this.#connection = new ConnectionStatus(doc, this.#engines);
@@ -59,15 +68,28 @@ export class Panel {
     this.#usage = new UsageWarning(() => this.#workspace.views);
     this.#inbox = this.#createInbox();
     this.#appCards = new AppCards(doc, dependencies.bridge);
+    this.#badges = new HeadBadges(dependencies, {
+      signal: this.#listeners.signal,
+      openPinned: () => this.#workspace.focusedView?.openPinnedAnswers(),
+    });
+    this.#jobs = createJobsButton(dependencies, {
+      ...{ host: root, engines: this.#engines, signal: this.#listeners.signal, page: () => this.#page },
+      openChat: (id) => void this.showChat(id),
+    });
+    this.#instructions = new InstructionsPage(dependencies, {
+      workspaceRoot: this.#workspace.root,
+      markOpen: (isOpen) => this.#sidebar.markInstructions(isOpen),
+      onClosed: () => this.focus(),
+    });
     catchPanelKeys({
       panelRoot: root,
       signal: this.#listeners.signal,
       savedKeys: () => prefs.get().keys,
-      canRun: () => this.#workspace.isOpen && !this.#instructions,
-      run: (action) => this.#runShortcut(action),
+      canRun: () => this.#workspace.isOpen && !this.#instructions.isOpen,
+      run: (action) => runPanelShortcut(action, { workspace: this.#workspace, sidebar: this.#sidebar }),
       applyCard: () => this.#workspace.focusedView?.applyCard() === true,
     });
-    this.#build();
+    this.#build(floating);
   }
 
   // ---------- lifecycle ----------
@@ -79,14 +101,21 @@ export class Panel {
 
   destroy(): void {
     this.#listeners.abort();
-    this.#instructions?.destroy();
+    this.#instructions.destroy();
     this.#inbox.destroy();
     this.#workspace.destroy();
     this.#appCards.clear();
+    // The root is the host's and outlives this panel (pop-out and back); the next panel builds its own parts.
+    for (const part of this.#parts) part.remove();
   }
 
   focus(): void {
     this.#workspace.focusedView?.focus();
+  }
+
+  /** Unsent messages by tab id, for the panel that replaces this one. */
+  drafts(): ReadonlyMap<string, Draft> {
+    return collectDrafts(this.#workspace.viewsByTab);
   }
 
   // ---------- what the plugin tells the panel ----------
@@ -120,6 +149,12 @@ export class Panel {
     await this.#inbox.refresh();
     await this.#engines.refreshChats('bridge');
     this.#sidebar.refresh();
+  }
+
+  /** A job was made, changed, or ran. Its run is a chat for the list. */
+  async jobsChanged(): Promise<void> {
+    await this.#started;
+    await this.#jobs.refresh();
   }
 
   /** An approval event from a connected app (app/bridge-channels.ts follows those, even with the panel closed). */
@@ -179,6 +214,7 @@ export class Panel {
   setCurrentPage(page: CurrentContextPage): void {
     this.#page = page;
     for (const view of this.#workspace.views) view.setPage(page);
+    this.#badges.refresh();
   }
 
   /** Pins blocks (e.g. from the block menu) as context for the next messages, in the tab you're in. */
@@ -201,6 +237,8 @@ export class Panel {
     this.#connection.showReady(failures);
     this.#workspace.open(restoreLayout(this.#dependencies.prefs.get().layout, this.#engines));
     void this.#inbox.refresh();
+    void this.#jobs.refresh();
+    this.#badges.refresh();
   }
 
   async #reloadBridge(): Promise<void> {
@@ -229,6 +267,21 @@ export class Panel {
     this.#workspace.rebuild(tab);
   }
 
+  /** Tries another direction from one reply: the original chat and its tab stay as they are. */
+  async #branch({ chatId }: Tab, engine: Engine, replyId: string): Promise<void> {
+    if (!chatId) return;
+
+    const chat = await this.#engines.branchChat(chatId, engine, replyId);
+    if (this.#listeners.signal.aborted) return;
+
+    this.#workspace.newTab({ chatId: chat.id, engine });
+  }
+
+  /** A new chat for another project, with the same model. This chat's own settings stay with it. */
+  #openForProject({ provider, model, effort }: Tab, engine: Engine, project: string): void {
+    this.#workspace.newTab({ engine, choices: { ...omitUndefined({ provider, model, effort }), project } });
+  }
+
   /** An empty tab can become the model's route without making the user choose an engine first. */
   #chooseRoute(tab: Tab, choice: ModelChoice): void {
     const engine = this.#engines.engineFor(choice.provider);
@@ -238,9 +291,10 @@ export class Panel {
     this.#workspace.rebuild(tab);
   }
 
-  async #deleteChat({ chat, engine }: EngineChat): Promise<void> {
+  async #deleteChat({ chat, engine }: EngineChat, removeArchive: boolean, remember: boolean): Promise<void> {
     try {
-      await this.#engines.deleteChat(chat.id, engine);
+      await this.#engines.deleteChat(chat.id, engine, removeArchive);
+      if (remember) this.#dependencies.archivePreference?.save(removeArchive);
     } catch (error) {
       this.#connection.warn(SIDEBAR_TEXT.deleteFailed((error as Error).message));
       this.#sidebar.refresh();
@@ -258,36 +312,16 @@ export class Panel {
 
   #createView(tab: Tab): ChatView {
     const title = this.#engines.findChat(tab.chatId, engineOf(tab))?.title ?? PANEL_TEXT.newChat;
-    const view = new ChatView(tab, title, { services: this.#chatServices(tab), callbacks: this.#chatCallbacks(tab) });
+    const credits = (): boolean => this.#usage.hasCredits;
+    const services = chatServices(this.#dependencies, { engine: engineOf(tab), engines: this.#engines, credits });
+    const view = new ChatView(tab, title, { services, callbacks: this.#chatCallbacks(tab) });
     linkTabPanel(view.root, tab.id);
     view.setPage(this.#page);
     view.fillProviders();
     this.#usage.paint(view);
     this.#paintDraft(view);
+    this.#carriedDrafts.restoreInto(tab.id, view);
     return view;
-  }
-
-  /** What every chat gets, whatever its engine. */
-  #chatServices(tab: Tab): ViewDeps['services'] {
-    const { doc, bridge, bridgeSetup, bridgeProbe, editor, prefs } = this.#dependencies;
-    const { bridgeControls, pluginEngine, searchNotes, showsGraph, dictation } = this.#dependencies;
-    const engine = engineOf(tab);
-    const isLocal = engine === 'plugin';
-    return {
-      ...(isLocal ? { engine } : {}),
-      bridge: (isLocal ? pluginEngine?.asBridgeClient() : undefined) ?? bridge,
-      credits: () => this.#usage.hasCredits,
-      doc,
-      bridgeService: bridge,
-      bridgeSetup,
-      bridgeProbe,
-      editor,
-      prefs,
-      ...omitUndefined({ bridgeControls, pluginEngine, searchNotes, showsGraph, dictation }),
-      providers: () => this.#engines.providers,
-      refreshModels: () => this.#engines.refreshModels(),
-      routeForProvider: (provider) => this.#engines.engineFor(provider),
-    };
   }
 
   #chatCallbacks(tab: Tab): ViewDeps['callbacks'] {
@@ -295,14 +329,16 @@ export class Panel {
     const isLocal = engine === 'plugin';
     return {
       onChange: () => this.#workspace.refresh(),
-      onPrefs: () => {
-        for (const view of this.#workspace.views) view.refreshPrefs();
-      },
+      onPrefs: () => this.refreshApprovals(),
       onBridgeRestart: () => void this.#reloadBridge(),
+      onPins: (pins) => this.#badges.pinned.show(pins),
+      onSummaries: (state) => this.#badges.summaries.show(state),
       onUsage: (usage) => this.#usage.note(usage),
-      openRules: () => void this.#openRules(),
+      openRules: () => void this.#instructions.openRules(),
       onRouteChoice: (choice) => this.#chooseRoute(tab, choice),
       onHandOff: (choice) => this.#handOff(tab, choice),
+      onBranch: (replyId) => this.#branch(tab, engine, replyId),
+      onOtherProject: (project) => this.#openForProject(tab, engine, project),
       onProviderChange: () => {
         const view = this.#workspace.viewOf(tab);
         if (view) this.#usage.paint(view);
@@ -316,10 +352,7 @@ export class Panel {
         // The header's connection state is the Bridge's; the browser engine has no connection to lose.
         if (!isLocal) this.#connection.showConnection(connection);
       },
-      onError: (error) => {
-        if (isLocal) this.#connection.showLocalError(error);
-        else this.#connection.showBridgeError(error);
-      },
+      onError: (error) => this.#connection.showEngineError(engine, error),
     };
   }
 
@@ -374,10 +407,11 @@ export class Panel {
         };
       },
       onNewChat: () => this.#workspace.newTab(),
-      onInstructions: () => void this.#toggleInstructions(),
+      onInstructions: () => void this.#instructions.toggle(),
       onSettings: () => editor.openPluginSettings(),
       onOpenChat: ({ chat, engine }) => void this.#workspace.openChat(chat.id, engine, chat.title),
-      onDeleteChat: (item) => void this.#deleteChat(item),
+      archiveChoice: () => this.#dependencies.archivePreference?.read(),
+      onDeleteChat: (item, remove, remember) => void this.#deleteChat(item, remove, remember),
     });
   }
 
@@ -395,73 +429,31 @@ export class Panel {
     });
   }
 
-  #build(): void {
-    const { doc, onClose } = this.#dependencies;
+  /** What this panel put into its root. */
+  #parts: HTMLElement[] = [];
+
+  memoryBadge(count: number, open: () => void): void {
+    this.#badges.memory.show(count, open);
+  }
+
+  #build(floating: FloatingPanel | null): void {
+    const { doc, onClose, windowMove, appMove, headControls } = this.#dependencies;
     const head = createPanelHead(doc, {
+      floating,
+      ...omitUndefined({ windowMove, appMove, headControls }),
+      signal: this.#listeners.signal,
+      jobs: this.#jobs.root,
       alert: this.#connection.alert,
       onToggleSidebar: () => this.#sidebar.toggle(),
       onNewChat: () => this.#workspace.newTab(),
       onClose,
     });
+    head.prepend(...this.#badges.roots);
     const main = createElement(doc, 'div', {
       className: PANEL_CLASS.main,
       children: [head, this.#connection.setup, this.#workspace.root, this.#inbox.root, this.#appCards.root],
     });
-    this.root.append(this.#sidebar.root, this.#sidebar.scrim, main);
-  }
-
-  #runShortcut(action: KeyAction): void {
-    switch (action) {
-      case 'newChat':
-        this.#workspace.newTab();
-        this.#sidebar.closeIfNarrow();
-        break;
-      case 'microphone':
-        this.#workspace.focusedView?.toggleMicrophone();
-        break;
-      case 'closeTab':
-        this.#workspace.closeFocused();
-        break;
-      case 'nextTab':
-        this.#workspace.cycle(1);
-        break;
-      case 'prevTab':
-        this.#workspace.cycle(-1);
-        break;
-    }
-  }
-
-  // ---------- your instructions ----------
-
-  async #openRules(): Promise<void> {
-    if (!this.#instructions) await this.#toggleInstructions();
-
-    this.#instructions?.showRules();
-  }
-
-  /** Opens the editor in place of the chat, or closes it. */
-  async #toggleInstructions(): Promise<void> {
-    if (this.#instructions) {
-      this.#instructions.close();
-      return;
-    }
-
-    const { doc, bridge, editor } = this.#dependencies;
-    const page = new InstructionsEditor({
-      doc,
-      bridge,
-      editor,
-      onClosed: () => {
-        this.#instructions = null;
-        this.#sidebar.markInstructions(false);
-        updateElement(this.#workspace.root, { hidden: false });
-        this.focus();
-      },
-    });
-    this.#instructions = page;
-    this.#sidebar.markInstructions(true);
-    updateElement(this.#workspace.root, { hidden: true });
-    this.#workspace.root.after(page.root);
-    await page.load();
+    this.#parts = [this.#sidebar.root, this.#sidebar.scrim, main];
+    this.root.append(...this.#parts);
   }
 }

@@ -1,11 +1,16 @@
 import { BRIDGE_EVENT, type BridgeEventBody } from '../../../../core/src/contracts/bridge-events.ts';
+import { PROJECT_PARTLY_HIDDEN } from '../../../../core/src/projects/project-constants.ts';
+import { SKILL_PARTLY_HIDDEN } from '../../../../core/src/skills/skill-constants.ts';
+import { omitUndefined } from '../../../../core/src/shared/objects.ts';
 import type { PluginEngineNativeReadOnlyRuntime } from '../../engine/native-read-only-runtime/index.ts';
-import type { PluginEngineTurnResult } from '../../engine/turn-runner/index.ts';
+import type { PluginEngineTurnInput, PluginEngineTurnResult } from '../../engine/turn-runner/index.ts';
 import { LENGTH_NOTICE, PLUGIN_ENGINE_CHAT_TEXT, TURN_FAILURE } from '../plugin-engine-chat-client-constants.ts';
+import { goalsText } from './followed-notes.ts';
 import type { ActiveTurn, NativeQwenControls } from './types.ts';
 
 const GPU_OUT_OF_MEMORY_ERROR = /WebGPU ran out of memory/iu;
 const GPU_LIMIT_ERROR = /native WebGPU supports at most/iu;
+const PROMPT_LIMIT_ERROR = /browser-local models? accepts? at most|fitted into the browser-local model/iu;
 
 type LocalTurnPorts = {
   runtime: PluginEngineNativeReadOnlyRuntime;
@@ -19,9 +24,14 @@ function wasStopped({ controller }: ActiveTurn, error: unknown): boolean {
   return controller.signal.aborted || (error instanceof Error && error.name === 'AbortError');
 }
 
-function safeFailure(error: unknown): string {
+function safeFailure(error: unknown, { skills, project }: ActiveTurn): string {
   const message = error instanceof Error ? error.message : '';
   if (GPU_OUT_OF_MEMORY_ERROR.test(message)) return TURN_FAILURE.outOfMemory;
+
+  if (PROMPT_LIMIT_ERROR.test(message)) {
+    if (skills) return TURN_FAILURE.skillTooLong;
+    if (project) return TURN_FAILURE.projectTooLong;
+  }
 
   // Model, host, and graph errors can include implementation detail. The
   // durable journal/audit record retains the safe boundary; the panel gets a
@@ -42,7 +52,11 @@ async function prepareModel({ model, controller }: ActiveTurn, { nativeQwen, emi
   emit({ type: BRIDGE_EVENT.status, data: { text: PLUGIN_ENGINE_CHAT_TEXT.generating } });
 }
 
-function emitReply({ completion }: PluginEngineTurnResult, wasStreamed: boolean, emit: LocalTurnPorts['emit']): void {
+function emitReply(
+  { assistant, completion }: PluginEngineTurnResult,
+  wasStreamed: boolean,
+  emit: LocalTurnPorts['emit'],
+): void {
   const { text, thinking, doneReason, usage } = completion;
   const isCutOff = doneReason === 'length';
   if (thinking) emit({ type: BRIDGE_EVENT.thinkingDelta, data: { text: thinking } });
@@ -51,8 +65,27 @@ function emitReply({ completion }: PluginEngineTurnResult, wasStreamed: boolean,
 
   emit({
     type: BRIDGE_EVENT.turnEnd,
-    data: { stopReason: isCutOff ? 'length' : 'end', ...(usage ? { usage } : {}) },
+    data: { stopReason: isCutOff ? 'length' : 'end', messageId: assistant.id, ...(usage ? { usage } : {}) },
   });
+}
+
+/** The goals, the project's and the skills' text after the banned-words check, with a notice when privacy hid a part of it. */
+async function checkedNotes(
+  { skills, project, chatId, turnId, controller }: ActiveTurn,
+  { runtime, emit }: LocalTurnPorts,
+): Promise<Pick<PluginEngineTurnInput, 'goals' | 'skills' | 'project'>> {
+  const place = { chatId, turnId };
+  const tell = (message: string): void => emit({ type: BRIDGE_EVENT.notice, data: { message } });
+  if (project?.hiddenCount) tell(PROJECT_PARTLY_HIDDEN);
+  if (skills?.hiddenCount) tell(SKILL_PARTLY_HIDDEN);
+
+  const goals = await goalsText(runtime, place);
+  controller.signal.throwIfAborted();
+  const projectText = project && { uuid: project.uuid, text: await runtime.project.review(project, place) };
+  controller.signal.throwIfAborted();
+  const skillText = skills && (await runtime.skills.review(skills, place));
+  controller.signal.throwIfAborted();
+  return omitUndefined({ goals, project: projectText, skills: skillText });
 }
 
 /** Ties the question's images and the live reply text to this turn's signal. Returns what undoes both. */
@@ -83,11 +116,13 @@ export async function runLocalTurn(turn: ActiveTurn, ports: LocalTurnPorts): Pro
   });
 
   try {
+    const notes = await checkedNotes(turn, ports);
     await prepareModel(turn, ports);
     const { chatId, turnId, text, model, effort, controller } = turn;
     const { signal } = controller;
     const result = await runtime.turnRunner.run({
       ...(turn.instructions ? { instructions: turn.instructions } : {}),
+      ...notes,
       chatId,
       turnId,
       text,
@@ -99,7 +134,7 @@ export async function runLocalTurn(turn: ActiveTurn, ports: LocalTurnPorts): Pro
     emitReply(result, wasStreamed, emit);
   } catch (error) {
     const isStopped = wasStopped(turn, error);
-    const message = isStopped ? TURN_FAILURE.stopped : safeFailure(error);
+    const message = isStopped ? TURN_FAILURE.stopped : safeFailure(error, turn);
     emit({ type: BRIDGE_EVENT.error, data: { message } });
     emit({ type: BRIDGE_EVENT.turnEnd, data: { stopReason: isStopped ? 'cancelled' : 'error' } });
   } finally {

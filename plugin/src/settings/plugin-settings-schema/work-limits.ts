@@ -1,7 +1,12 @@
 import type { SettingSchemaDesc } from '@logseq/libs/dist/LSPlugin';
-import { WORK_DEFAULTS } from '../../../../core/src/contracts/work-limits.ts';
+import {
+  isKrakenLevel,
+  isLimitSwitch,
+  KRAKEN_LEVEL_CHOICES,
+  WORK_DEFAULTS,
+} from '../../../../core/src/contracts/work-limits.ts';
 import type { LimitKey } from '../../../../core/src/contracts/work-limits.ts';
-import { settingHeading } from './settings-sections.ts';
+import { enumSetting, settingHeading } from './settings-sections.ts';
 
 const fields: Record<LimitKey, [string, string]> = {
   apiToolRounds: [
@@ -64,20 +69,43 @@ const fields: Record<LimitKey, [string, string]> = {
     'Pending messages per chat',
     '0 removes the queue count limit. Queued attachments use memory and disk space.',
   ],
+  krakenLevelsUp: [
+    'Levels up (backlinks)',
+    'How many levels of backlinks Kraken follows from the starting pages: 1 is what links to them, 2 is also what links to those pages. 0 skips backlinks. Infinite goes on until no unread page is left, which can use a very large number of tokens.',
+  ],
+  krakenLevelsDown: [
+    'Levels down (links on the page)',
+    'How many levels of outgoing links Kraken follows: 1 is the pages linked from the starting pages, 2 is also the links on those pages. 0 skips them. Infinite goes on until no unread page is left, which can use a very large number of tokens.',
+  ],
+  krakenReportTokens: [
+    'Longest report in tokens',
+    'A longer report goes back to the same Kraken agent to be shortened before your chat gets it. Use 0 for no limit of your own. It never takes more than half of the model’s context window.',
+  ],
+  krakenWeb: [
+    'Search the web',
+    'After the notes, Kraken also searches the web and opens pages, but only in chats where web search (the globe) is on. For Claude and Codex.',
+  ],
   resourceWarningGB: [
     'Bridge resource warning in GB',
     'Warn when the Bridge process or its chat files reach this size. Use 0 to disable warnings. No conversations are deleted.',
   ],
 };
 
+/** The name of a setting, for a window in the panel that shows it too. */
+export function limitTitle(key: LimitKey): string {
+  return fields[key][0];
+}
+
 function controls(...keys: LimitKey[]): SettingSchemaDesc[] {
-  return keys.map((key) => ({
-    key,
-    title: fields[key][0],
-    description: fields[key][1],
-    type: key === 'stopAtApiTimeout' ? 'boolean' : 'number',
-    default: WORK_DEFAULTS[key],
-  }));
+  return keys.map((key) => {
+    if (isKrakenLevel(key)) {
+      return { ...enumSetting(key, fields[key], KRAKEN_LEVEL_CHOICES), default: String(WORK_DEFAULTS[key]) };
+    }
+
+    const [title, description] = fields[key];
+    const type = isLimitSwitch(key) ? 'boolean' : 'number';
+    return { key, title, description, type, default: WORK_DEFAULTS[key] };
+  });
 }
 
 export function workLimitSettings(): SettingSchemaDesc[] {
@@ -92,6 +120,11 @@ export function workLimitSettings(): SettingSchemaDesc[] {
       'Choose how much space notes, graph results and memory can use.',
     ]),
     ...controls('cliWindowTokens', 'attachedPercent', 'toolPercent', 'cliMemoryWords', 'memoryPercent'),
+    settingHeading('headingKraken', [
+      'Kraken mode',
+      'The Kraken button under the prompt sends a separate agent on the same model through linked notes before the next message is answered. Each level can multiply the pages it reads, and so the tokens it uses. A right click on the button opens these settings too.',
+    ]),
+    ...controls('krakenWeb', 'krakenLevelsUp', 'krakenLevelsDown', 'krakenReportTokens'),
     settingHeading('headingApiLimits', [
       'Paid API calls',
       'Continuing a reply or retrying a request can incur additional charges.',

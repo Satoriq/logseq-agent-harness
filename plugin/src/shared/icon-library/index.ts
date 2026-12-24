@@ -9,6 +9,12 @@ export type { IconName } from './types';
 
 /** Line icons on a 24×24 grid. Fixed strings: nothing from a note or a model ever gets here. */
 const PATHS = {
+  float: 'M14 4h6v6M20 4L4 20M4 14v6h6',
+  dock: 'M20 4l-6 6m0-6v6h6M4 20l6-6m0 6v-6H4',
+  popOut: 'M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4',
+  popIn: 'M20 4l-9 9M11 8v5h5M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4',
+  toApp: 'M3 5h18v12H3zM8 21h8M12 17v4M9 11h6M13 9l2 2-2 2',
+  menu: 'M4 6h16M4 12h16M4 18h16',
   sidebar: 'M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 4v16',
   plus: 'M12 5v14M5 12h14',
   search: 'M21 21l-4.3-4.3M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14z',
@@ -21,12 +27,22 @@ const PATHS = {
   up: 'M12 19V5M6 11l6-6 6 6',
   stop: 'M7 7h10v10H7z',
   page: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5',
+  folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  suitcase:
+    'M4 8h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM8 8V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h7M14 13h7M10 11.5h4v3h-4z',
   globe:
     'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.7-3.8-9s1.3-6.4 3.8-9z',
+  engine: 'M8 4h8m-4 0v3M2 10v6m0-3h3M5 9h3l2-2h6l2 3v2h2l2-2v8l-2-2h-2v3h-8l-3-3H5z',
+  kraken:
+    'M7 13V9a5 5 0 0 1 10 0v4M10 9.5h.01M14 9.5h.01M7 13c0 2.5-1 3.5-4 3.5M17 13c0 2.5 1 3.5 4 3.5M9.5 14c0 3.5-.5 5.5-3.5 6.5M14.5 14c0 3.5.5 5.5 3.5 6.5M12 14v7',
+  plan: 'M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2',
+  pin: 'M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v6',
   save: 'M12 4v11M7 11l5 5 5-5M5 20h14',
   bolt: 'M13 3 5 13.5h6L10 21l8-10.5h-6z',
   gauge: 'M12 14l3.5-3.5M4.5 18a9 9 0 1 1 15 0',
   copy: 'M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1zM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1',
+  branch:
+    'M6 8v8M6 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 8v1a4 4 0 0 1-4 4H6',
   check: 'M5 12.5l4.5 4.5L19 7.5',
   link: 'M10 13a5 5 0 0 0 7.1.1l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1M14 11a5 5 0 0 0-7.1-.1l-2 2A5 5 0 0 0 12 20l1.1-1.1M8 12h8',
   list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',

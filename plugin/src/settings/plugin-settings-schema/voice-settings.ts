@@ -1,4 +1,5 @@
 import type { SettingSchemaDesc } from '@logseq/libs/dist/LSPlugin';
+import { DEFAULT_SPEECH_RELEASE_DELAY_MS } from '../../engine/speech/speech-model-session.ts';
 import { DEFAULT_SPEECH_MODEL_ID, NATIVE_SPEECH_MODELS } from '../../engine/speech/speech-models.ts';
 
 /**
@@ -11,19 +12,19 @@ import { DEFAULT_SPEECH_MODEL_ID, NATIVE_SPEECH_MODELS } from '../../engine/spee
 export const VOICE_SETTING_KEY = {
   heading: 'headingVoiceInput',
   model: 'voiceInputModel',
-  release: 'voiceInputRelease',
+  release: 'voiceInputKeepFor',
 } as const;
 
 const VOICE_SETTINGS_TEXT = {
   heading: 'Voice input',
   headingAbout:
-    'The mic in the chat composer turns speech into text on this Mac; nothing is sent until you press Send. Install a voice model above, under Voice input on this Mac, then pick it here.',
+    'The mic in the chat composer turns speech into text on this computer; nothing is sent until you press Send. Install a voice model above, under Voice input on this computer, then pick it here.',
   model: 'Voice model',
   modelAbout:
     'Which installed model the mic uses. Parakeet Ultra: 25 European languages, Ukrainian, Russian and English among them; 0.5 GB download, about 0.9 GB of memory while loaded. Cohere Transcribe 2 Nano: 14 languages (English, German, French, Spanish, Italian, Portuguese, Dutch, Polish, Greek, Arabic, Chinese, Japanese, Korean and Vietnamese; no Ukrainian or Russian), finds the language by itself; 0.37 GB download, about 0.6 GB of memory while loaded.',
   release: "Free the voice model's memory",
   releaseAbout:
-    'How long the voice model stays in memory after you dictate. Freeing it gives that memory back (about 0.9 GB for Parakeet Ultra, 0.6 GB for Nano), but the next dictation has to load it again: about 3 seconds for Parakeet Ultra, 5–15 for Nano (longer right after other models used the GPU). Loading starts when you press the mic, so most of it happens while you speak; a short dictation waits for the rest. Keep it loaded holds the memory until a local chat model or note search needs the GPU, or Logseq closes.',
+    'How long the voice model stays in memory after you dictate. Freeing it gives that memory back (about 0.9 GB for Parakeet Ultra, 0.6 GB for Nano), but the next dictation has to load it again: about 3–4 seconds (up to 20 the first time after a restart). Loading starts when you press the mic, so most of it happens while you speak; a short dictation waits for the rest. Keep it loaded holds the memory until Logseq closes.',
 } as const;
 
 export const VOICE_RELEASE_SETTINGS: readonly { choice: string; delayMs: number | null }[] = [
@@ -33,8 +34,11 @@ export const VOICE_RELEASE_SETTINGS: readonly { choice: string; delayMs: number 
   { choice: 'After 15 minutes', delayMs: 900_000 },
   { choice: 'Keep it loaded', delayMs: null },
 ];
-const DEFAULT_VOICE_RELEASE_CHOICE = 'After 1 minute';
-const DEFAULT_VOICE_RELEASE_DELAY_MS = 60_000;
+const DEFAULT_VOICE_RELEASE_CHOICE = 'After 5 minutes';
+/** Loading the model again takes 3-4 s, too long to wait for a short dictation. */
+const DEFAULT_VOICE_RELEASE_DELAY_MS = DEFAULT_SPEECH_RELEASE_DELAY_MS;
+/** Logseq saves a default as if it had been picked, so this older one can't be told from a choice. */
+const OLD_DEFAULT_RELEASE_CHOICE = 'After 1 minute';
 
 /** The setting shows model names; the worker wants the model's id. An unknown name means the default model. */
 export function speechModelIdForSetting(choice: string | undefined): string {
@@ -45,6 +49,18 @@ export function speechModelIdForSetting(choice: string | undefined): string {
 export function speechReleaseDelayForSetting(choice: string | undefined): number | null {
   const setting = VOICE_RELEASE_SETTINGS.find((option) => option.choice === choice);
   return setting ? setting.delayMs : DEFAULT_VOICE_RELEASE_DELAY_MS;
+}
+
+/** The older setting's choice under its new key, once; its old default becomes the new one. */
+export function movedVoiceRelease({
+  voiceInputRelease: old,
+}: {
+  voiceInputRelease?: string | null;
+}): { voiceInputKeepFor: string; voiceInputRelease: null } | null {
+  if (typeof old !== 'string') return null;
+
+  const voiceInputKeepFor = old === OLD_DEFAULT_RELEASE_CHOICE ? DEFAULT_VOICE_RELEASE_CHOICE : old;
+  return { voiceInputKeepFor, voiceInputRelease: null };
 }
 
 export function voiceSettingsSchema(): SettingSchemaDesc[] {

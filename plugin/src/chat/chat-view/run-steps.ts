@@ -11,6 +11,8 @@ import { CHAT_ICON_SIZE_PX, CHAT_VIEW_CLASS, RUN_CLASS, RUN_TEXT, STEPS_CLASS } 
 /** Fixed bridge tool names get a quiet, recognisable symbol; note/model text never chooses SVG. */
 const ACTION_ICONS: readonly (readonly [RegExp, IconName])[] = [
   [/^subagent /u, 'chat'],
+  [/^kraken /u, 'kraken'],
+  [/^planner /u, 'plan'],
   [/backlink|link|reference/u, 'link'],
   [/search|find|query|lookup|retrieve/u, 'search'],
   [/read|get|open|page|block/u, 'page'],

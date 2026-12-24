@@ -17,6 +17,7 @@ type ChannelBridge = Pick<BridgeClient, 'subscribe' | 'completeNoteSearch' | 'co
 export type BridgeChannelPanel = {
   appEvent(event: BridgeEvent): void;
   inboxChanged(): Promise<void>;
+  jobsChanged(): Promise<void>;
 };
 
 export type BridgeChannelsDeps = {
@@ -25,6 +26,11 @@ export type BridgeChannelsDeps = {
   /** Opens the panel (it may not exist yet). */
   open: () => void;
   requests: Omit<PanelRequestDeps, 'bridge'>;
+  suggestions?: () => void;
+  /** A job was made, changed, or ran. */
+  jobs?: () => void;
+  /** The Bridge answered, for the first time or again. */
+  connected?: () => void;
   now?: () => number;
 };
 
@@ -56,7 +62,12 @@ export class BridgeChannels {
       }),
       bridge.subscribe(INBOX_CHAT_ID, 0, {
         onEvent: (event) => this.#onInbox(event),
-        onState: () => undefined,
+        onState: (state) => {
+          if (state.state !== 'live') return;
+
+          this.#dependencies.connected?.();
+          this.#dependencies.suggestions?.();
+        },
       }),
     ];
   }
@@ -92,6 +103,8 @@ export class BridgeChannels {
   }
 
   #onInbox(event: BridgeEvent): void {
+    if (event.type === BRIDGE_EVENT.memorySuggestions) this.#dependencies.suggestions?.();
+    if (event.type === BRIDGE_EVENT.jobsChanged) this.#jobsChanged();
     if (event.type !== BRIDGE_EVENT.inboxChanged) return;
 
     void this.#dependencies.panel()?.inboxChanged();
@@ -99,5 +112,10 @@ export class BridgeChannels {
     if ((event.data.state === 'draft' || event.data.state === 'waiting') && this.#isFresh(event)) {
       this.#dependencies.open();
     }
+  }
+
+  #jobsChanged(): void {
+    this.#dependencies.jobs?.();
+    void this.#dependencies.panel()?.jobsChanged();
   }
 }

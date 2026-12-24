@@ -20,7 +20,7 @@ export const NOT_SAVED_PREFIX = 'Not saved.';
 
 export const INSTRUCTIONS_TEXT = {
   title: 'Global prompt',
-  scope: 'kept on this Mac · every chat',
+  scope: 'kept on this computer · every chat',
   back: 'Back to chat',
   backTitle: 'Close Global prompt (Esc)',
   help:
@@ -33,7 +33,7 @@ export const INSTRUCTIONS_TEXT = {
   close: 'Close',
   closeTitle: 'Close (Esc)',
   save: 'Save',
-  saveTitle: 'Save (⌘S or ⌘Enter)',
+  saveTitle: (save: string, saveWithEnter: string) => `Save (${save} or ${saveWithEnter})`,
   memory: (page: string) =>
     `Memory: Claude keeps what it learns about you on the page "${page}" (you approve each change). `,
   openMemory: 'Open it',
@@ -50,7 +50,7 @@ export const RULES_TEXT = {
   reset: 'Back to the default',
   resetTitle: 'Use the system prompt that came with this version',
   save: 'Save system prompt',
-  saveTitle: 'Save (⌘S)',
+  saveTitle: (save: string) => `Save (${save})`,
 } as const;
 
 export const INSTRUCTIONS_STATUS_TEXT = {

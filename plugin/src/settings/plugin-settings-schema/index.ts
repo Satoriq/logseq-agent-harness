@@ -1,22 +1,20 @@
 import { workLimitSettings } from './work-limits.ts';
 import type { SettingSchemaDesc } from '@logseq/libs/dist/LSPlugin';
-import type { Effort, ModelInfo, PrivacyLists, ProviderInfo } from '../../contracts/plugin-contracts';
+import type { ModelInfo, PrivacyLists, ProviderInfo } from '../../contracts/plugin-contracts';
 import type { GlobalSettings, ModelPick, SettingsChanges } from './types';
-import {
-  DEFAULT_EFFORT_CHOICES,
-  MEMORY_SAVING_SETTINGS,
-  MEMORY_WORD_SETTINGS,
-} from './plugin-settings-schema-constants.ts';
+import { MEMORY_SAVING_SETTINGS, MEMORY_WORD_SETTINGS } from './plugin-settings-schema-constants.ts';
 import {
   aiMentionSettings,
   appearanceSettings,
   approvalSettings,
+  connectedAppSettings,
   keyboardSettings,
   memorySettings,
   modelSettings,
   settingHeading,
 } from './settings-sections.ts';
-import { SETTING_TEXT } from './settings-text-constants.ts';
+import { SETTING_TEXT, TOGGLE_TEXT } from './settings-text-constants.ts';
+import { noteSearchModeSetting } from './note-search-settings.ts';
 import { voiceSettingsSchema } from './voice-settings.ts';
 import { DEFAULT_MEMORY_WORDS } from '../../../../core/src/memory/memory-page.ts';
 
@@ -35,6 +33,7 @@ export {
   PRIVACY_LEVELS,
 } from './plugin-settings-schema-constants.ts';
 export {
+  movedVoiceRelease,
   speechModelIdForSetting,
   speechReleaseDelayForSetting,
   VOICE_RELEASE_SETTINGS,
@@ -47,9 +46,7 @@ export {
  * file, so it can be tested on its own.
  */
 
-export function effortForSetting(label: string | undefined): Effort {
-  return DEFAULT_EFFORT_CHOICES.find((choice) => choice.label === label)?.effort ?? 'auto';
-}
+export { effortForLabel as effortForSetting } from '../../../../core/src/contracts/default-model.ts';
 
 export function memoryWordsForSetting(label: string | undefined): number {
   return MEMORY_WORD_SETTINGS.find((choice) => choice.label === label)?.words ?? DEFAULT_MEMORY_WORDS;
@@ -63,8 +60,14 @@ export function memoryAutoForSetting(label: string | undefined): boolean {
 /** bridge-service-card puts the Bridge's one-click buttons under this heading. */
 export const BRIDGE_SERVICE_KEY = 'headingBridge';
 
+/** helper-app-card puts the Logseq AI app's install, window and settings under this heading. */
+export const HELPER_APP_KEY = 'headingHelperApp';
+
 /** api-key-settings puts the key fields under this heading; a key is never a Logseq setting. */
 export const API_KEYS_KEY = 'headingApiKeys';
+
+/** mcp-server-settings puts the connected servers under this heading; a token is never a Logseq setting. */
+export const MCP_SERVERS_KEY = 'headingMcpServers';
 
 /** native-model-settings puts the model checklist and the note-search card under this heading. */
 export const NATIVE_MODELS_HEADING_KEY = 'headingNativeQwen';
@@ -122,6 +125,11 @@ export function bridgeServiceHeading(): SettingSchemaDesc {
   return settingHeading(BRIDGE_SERVICE_KEY, SETTING_TEXT.bridgeService);
 }
 
+/** Right below the Bridge's URL and token: the app is built and run by the Bridge. */
+export function helperAppHeading(): SettingSchemaDesc {
+  return settingHeading(HELPER_APP_KEY, SETTING_TEXT.helperApp);
+}
+
 export function globalSchema(providers: ProviderInfo[], panel: SettingSchemaDesc[] = []): SettingSchemaDesc[] {
   const labelsOf = (list: ProviderInfo[]): string[] => allModels(list).map((modelOption) => modelOption.label);
   const models = labelsOf(providers);
@@ -131,20 +139,28 @@ export function globalSchema(providers: ProviderInfo[], panel: SettingSchemaDesc
 
   return [
     settingHeading(API_KEYS_KEY, SETTING_TEXT.apiKeys),
+    settingHeading(MCP_SERVERS_KEY, SETTING_TEXT.mcpServers),
     settingHeading(NATIVE_MODELS_HEADING_KEY, SETTING_TEXT.nativeModels),
+    noteSearchModeSetting(),
+    {
+      key: 'sourceDiversity',
+      type: 'boolean',
+      default: true,
+      ...TOGGLE_TEXT.sourceDiversity,
+    },
     ...(models.length > 0 ? modelSettings(models) : []),
     settingHeading('headingAiTag', ['AI writing', '']),
     {
       key: 'aiTagEnabled',
       type: 'boolean',
       default: true,
-      title: 'Add #ai to blocks and pages',
-      description: 'Tag new pages and blocks the Bridge writes or edits. Nested blocks inherit the tag. Turning this off leaves existing tags in place.',
+      ...TOGGLE_TEXT.aiTagEnabled,
     },
     ...approvalSettings(),
+    ...connectedAppSettings(),
     ...aiMentionSettings(nativeModels, bridgeModels),
     settingHeading(PRIVACY_KEY, SETTING_TEXT.privacy),
-    ...(hasBridgeModels ? memorySettings() : []),
+    ...(hasBridgeModels ? memorySettings(bridgeModels) : []),
     ...voiceSettingsSchema(),
     ...keyboardSettings(),
     ...appearanceSettings(panel),

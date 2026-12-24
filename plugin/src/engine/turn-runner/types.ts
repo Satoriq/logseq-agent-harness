@@ -2,7 +2,7 @@ import type { IdentityPort } from '../../../../core/src/contracts/runtime.ts';
 import type { ExclusiveLock } from '../../../../core/src/contracts/storage-port.ts';
 import type { ProviderEvent } from '../../../../core/src/contracts/provider.ts';
 import type { AuditPort } from '../../../../core/src/contracts/audit.ts';
-import type { EngineChat, EngineChatMessage, EngineChatRole } from '../chat-store/types.ts';
+import type { EngineChat, EngineChatInput, EngineChatMessage, EngineChatRole } from '../chat-store/types.ts';
 import type {
   PluginOllamaChatRequest,
   PluginOllamaCompletion,
@@ -14,7 +14,7 @@ import type { PluginEngineToolLoopPort } from '../tool-loop/types.ts';
 /** The small durable-chat surface needed for one local plugin-engine turn. */
 export type PluginEngineChatPort = {
   read(id: string): Promise<EngineChat | null>;
-  append(id: string, role: EngineChatRole, text: string, instructions?: string): Promise<EngineChatMessage>;
+  append(id: string, role: EngineChatRole, content: string | EngineChatInput): Promise<EngineChatMessage>;
 };
 
 /** The local-only buffered transport surface needed for one plugin-engine turn. */
@@ -26,6 +26,12 @@ export type PluginEngineTurnEvent = ProviderEvent<PluginOllamaUsage>;
 
 export type PluginEngineTurnInput = {
   instructions?: string;
+  /** The user's goals as a section of the prompt, already checked. Not saved with the chat. */
+  goals?: string;
+  /** Text of the skills picked for this turn, already checked. Not saved with the chat. */
+  skills?: string;
+  /** The chat's project with its checked text; only its id is saved. null when the chat leaves its project. */
+  project?: { uuid: string; text: string } | null;
   chatId: string;
   /**
    * An optional UI-owned correlation id. A selected host route supplies this

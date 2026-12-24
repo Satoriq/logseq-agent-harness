@@ -38,7 +38,7 @@
   transition: transform 0.12s;
 }
 #lsai-panel .lsai-collapsed > .lsai-steps-head svg,
-#lsai-panel .lsai-changes:not(.lsai-open) > .lsai-changes-head svg {
+#lsai-panel .lsai-changes:not(.lsai-open) > .lsai-changes-top .lsai-changes-head svg {
   transform: rotate(-90deg);
 }
 #lsai-panel .lsai-steps.lsai-collapsed .lsai-steps-body {
@@ -146,7 +146,7 @@
   overflow-wrap: normal;
   white-space: nowrap;
 }
-#lsai-panel .lsai-copy {
+#lsai-panel .lsai-reply-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -160,11 +160,12 @@
   cursor: pointer;
   opacity: 0;
 }
-#lsai-panel .lsai-msg:hover .lsai-copy,
-#lsai-panel .lsai-copy:focus-visible {
+#lsai-panel .lsai-branch,
+#lsai-panel .lsai-msg:hover .lsai-reply-action,
+#lsai-panel .lsai-reply-action:focus-visible {
   opacity: 1;
 }
-#lsai-panel .lsai-copy:hover {
+#lsai-panel .lsai-reply-action:hover {
   color: var(--lsai-fg);
   background: var(--lsai-bg3);
 }

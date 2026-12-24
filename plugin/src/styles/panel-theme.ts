@@ -40,8 +40,15 @@ import turnInspector from './turn-inspector.css';
 import contextPopover from './context-popover.css';
 import modelDescription from './model-description.css';
 import webSearch from './web-search.css';
+import kraken from './kraken.css';
 import apiKeys from './api-keys.css';
+import mcpServers from './mcp-servers.css';
 import dictation from './dictation.css';
+import helperApp from './helper-app.css';
+import skills from './skills.css';
+import pinned from './pinned.css';
+import projects from './projects.css';
+import jobs from './jobs.css';
 
 // Webpack supplies raw text. Later component refinements override the base rules.
 export default [
@@ -87,6 +94,13 @@ export default [
   contextPopover,
   modelDescription,
   webSearch,
+  kraken,
   apiKeys,
+  mcpServers,
   dictation,
+  helperApp,
+  skills,
+  pinned,
+  projects,
+  jobs,
 ].join('\n');

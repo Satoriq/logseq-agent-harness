@@ -1,8 +1,10 @@
+import { OWN_MODEL, DEFAULT_OPTIONS } from '../../../core/src/contracts/chat-memory.ts';
 import { NATIVE_CHAT_MODEL } from '../engine/gpu/native-huggingface-runtime.ts';
 import { NativeAiAutomation } from '../engine/native-ai-automation.ts';
 import type { NativeHuggingFaceChat } from '../engine/native-huggingface-chat.ts';
 import { PluginEngineReadOnlyTools } from '../engine/read-only/index.ts';
 import type { ModelChoice, ProviderInfo } from '../contracts/plugin-contracts.ts';
+import { appAccessFrom } from '../settings/app-access.ts';
 import { memoryAutoForSetting, memoryWordsForSetting, OFF, pickFor } from '../settings/plugin-settings-schema/index.ts';
 import { log } from '../shared/logger.ts';
 import { BridgeAiRelay } from './bridge-ai-relay.ts';
@@ -14,10 +16,23 @@ import {
   activeGraphName,
   currentBridgeClient,
   currentSettings,
+  editedBlock,
   editingState,
   loadPrivacySnapshot,
 } from './logseq-host.ts';
+import { writeLocalReply } from './local-reply.ts';
+import type { ReplyEditor } from './local-reply.ts';
+import { logseqWriteEditors } from './logseq-write-editors.ts';
 import { PLUGIN_ENGINE_CHAT_PROVIDER } from './plugin-engine-chat-client-constants.ts';
+
+const { metadataEditor, updateEditor, blockEditor } = logseqWriteEditors;
+const logseqReplyEditor: ReplyEditor = {
+  insertChild: async (parentUuid, text) =>
+    (await logseq.Editor.insertBlock(parentUuid, text, { sibling: false }))?.uuid ?? null,
+  setProperty: (uuid, property, value) => metadataEditor.upsertBlockProperty(uuid, property, value),
+  updateText: (uuid, text) => updateEditor.updateBlock(uuid, text),
+  remove: (uuid) => blockEditor.removeBlock(uuid),
+};
 
 type ChangedBlock = { uuid?: unknown; title?: unknown; content?: unknown };
 
@@ -52,10 +67,7 @@ export class AiMentions {
     this.#options = options;
     this.#relay = new BridgeAiRelay({
       send: (notes) => this.#sendToBridge(notes),
-      editingBlock: async () => {
-        const editing = await editingState();
-        return typeof editing === 'string' ? editing : null;
-      },
+      editingBlock: editedBlock,
       onError: (error) => log.warn('could not send @ai notes to the Bridge', error),
     });
   }
@@ -79,9 +91,28 @@ export class AiMentions {
       .saveAiTagEnabled(currentSettings().aiTagEnabled !== false)
       .catch((error) => log.warn('could not set automatic AI tagging', error));
     await bridge
+      .saveAppAccess(appAccessFrom(currentSettings()))
+      .catch((error) => log.warn('could not set what connected apps may change', error));
+    await bridge
       .saveWorker(this.#bridgeModel())
       .catch((error) => log.warn('could not set the Bridge @ai model', error));
     await bridge.saveWorkerWeb(aiWebSetting()).catch((error) => log.warn('could not set @ai web search', error));
+    const { summarizeCloud, summarizeLocal, memoryLimit, memoryModel } = currentSettings();
+    const fixed = memoryModel && memoryModel !== OWN_MODEL;
+    const model = fixed
+      ? pickFor(
+          this.#options.providers().filter((p) => p.id !== PLUGIN_ENGINE_CHAT_PROVIDER),
+          memoryModel,
+        )
+      : null;
+    await bridge
+      .saveChatMemory({
+        cloud: (!fixed || !!model) && summarizeCloud !== false,
+        local: (!fixed || !!model) && summarizeLocal === true,
+        limit: memoryLimit === 'Off' ? 0 : Number(memoryLimit ?? DEFAULT_OPTIONS.limit),
+        model,
+      })
+      .catch((error) => log.warn('Could not sync chat memory', error));
     // The Bridge builds every prompt, so it keeps the memory budget too.
     await bridge
       .saveMemoryWords(memoryWordsForSetting(currentSettings().memoryWords))
@@ -164,9 +195,8 @@ export class AiMentions {
       bannedWords: async () => (await loadPrivacySnapshot(graph)).bannedWords,
       // The automation hands over inert plain text (no tags, links, refs,
       // properties, macros, images or HTML), so Logseq stores words only.
-      appendReply: async (sourceUuid, text) => {
-        await logseq.Editor.insertBlock(sourceUuid, `AI: ${text}`, { sibling: false });
-      },
+      appendReply: (sourceUuid, text) =>
+        writeLocalReply({ editor: logseqReplyEditor, graph: nativeGraph, policy }, sourceUuid, text),
       // Logseq saves a block while it is typed; answer only once the user has left it.
       editingBlock: editingState,
       onError: (error) => log.warn('native @ai failed', error),

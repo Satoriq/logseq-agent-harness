@@ -1,8 +1,10 @@
-import { showPrompt } from './prompt-dialog.ts';
-import { sendInput } from './outgoing-message.ts';
+import { chatViewLayout } from './chat-view-layout.ts';
+import { projectOptions } from './project-options.ts';
+import { branchChat } from './branch-chat.ts';
+import { FastNote } from './fast-note.ts';
 import { saveChat } from './save-chat.ts';
 import { modelAction, handOffModel } from './model-route.ts';
-import { eventDestination, visibilityAction, restoredChoices, shareSubject } from './view-decisions.ts';
+import { eventDestination, forgetChoices, visibilityAction, restoredChoices, shareSubject } from './view-decisions.ts';
 import type { ActivityDetail, BridgeEvent, ChatMeta, ChatState, Job } from '../../contracts/plugin-contracts.ts';
 import { updateElement, createElement } from '../../shared/dom/element.ts';
 import type { ModelChoice } from '../../shared/popup-menu/index.ts';
@@ -13,12 +15,13 @@ import { createContextChips } from './chat-context.ts';
 import { ChatDialogs, dictationFor } from './chat-dialogs.ts';
 import { ChatFeed } from './chat-feed.ts';
 import { ChatStream } from './chat-stream.ts';
-import { CHAT_VIEW_CLASS, CHAT_VIEW_TEXT, COMPOSER_TEXT } from './chat-view-constants.ts';
-import { Composer, type ComposerOptions } from './composer.ts';
+import { CHAT_VIEW_CLASS, CHAT_VIEW_TEXT } from './chat-view-constants.ts';
+import { Composer, type ComposerOptions, type Draft } from './composer.ts';
 import { DraftBar, UsageBanner, type DecideDraft } from './composer-bars.ts';
 import { chatMenuRows, settingsMenuRows } from './composer-menus.ts';
 import { obeyPanelCommand } from './event-handlers.ts';
 import { MessageSender } from './message-sender.ts';
+import { pinReply } from './pin-reply.ts';
 import { ShareCheck } from './share-check.ts';
 import type { ViewDeps } from './types.ts';
 
@@ -46,8 +49,7 @@ export class ChatView {
   #isCancelling = false;
   #isVisible = false;
   #needsAttention = false;
-  /** What fast mode costs, while it was the last thing you turned on. */
-  #fastNote: HTMLElement | null = null;
+  readonly #fastNote = new FastNote((text) => this.#tell(text));
 
   constructor(tab: Tab, title: string, { services, callbacks }: ViewDeps) {
     const { doc, editor, prefs } = services;
@@ -57,12 +59,12 @@ export class ChatView {
     this.#callbacks = callbacks;
     this.root = createElement(doc, 'div', { className: CHAT_VIEW_CLASS.view, hidden: true });
     this.#controls = this.#createModelControls();
-    this.#contextChips = createContextChips({ ...services, onPrefs: callbacks.onPrefs }, this.#controls, tab);
-    this.#dialogs = new ChatDialogs(
-      this.root,
-      { ...services, onBridgeRestart: callbacks.onBridgeRestart },
+    this.#contextChips = createContextChips(
+      { ...services, onPrefs: callbacks.onPrefs, project: () => this.#composer.project.sentName },
       this.#controls,
+      tab,
     );
+    this.#dialogs = new ChatDialogs(this.root, { ...services, callbacks }, this.#controls);
     this.#draftBar = new DraftBar(doc);
     this.#banner = new UsageBanner(doc, (url) => editor.openExternal(url));
     this.#share = this.#createShareCheck();
@@ -71,11 +73,11 @@ export class ChatView {
       dependencies: { ...services, onUsage: callbacks.onUsage },
       controls: this.#controls,
       contextChips: this.#contextChips,
+      isBrowserLocal: this.#isBrowserLocal,
       chatId: () => this.tab.chatId,
-      onSuggestion: (prompt) => {
-        this.#composer.setText(prompt);
-        this.focus();
-      },
+      onSuggestion: (prompt) => this.#ask(prompt),
+      onBranch: (replyId) => branchChat(callbacks, replyId, (message) => this.#tell(message)),
+      onPin: pinReply(services, callbacks, { chatId: () => this.tab.chatId, tell: (text) => this.#tell(text) }),
       onBusyChange: (isBusy) => this.#setBusy(isBusy),
       onTurnEnd: () => this.#endTurn(),
     });
@@ -125,8 +127,7 @@ export class ChatView {
   /** Puts a chat into this tab. */
   async openChat(chatId: string, title: string): Promise<void> {
     this.tab.chatId = chatId;
-    delete this.tab.provider;
-    delete this.tab.options;
+    forgetChoices(this.tab);
     this.#controls.paintOptions();
     this.#title = title;
     await this.load();
@@ -181,6 +182,19 @@ export class ChatView {
     this.#composer.focus();
   }
 
+  /** The unsent message, for a panel that replaces this one. Null when the box is empty. */
+  get draft(): Draft | null {
+    return this.#composer.isEmpty ? null : this.#composer.draft;
+  }
+
+  restoreDraft(draft: Draft): void {
+    this.#composer.restore(draft);
+  }
+
+  openPinnedAnswers(): void {
+    this.#dialogs.openPinnedAnswers((question) => this.#ask(question));
+  }
+
   /** ⌘↩ on a card. False if none is waiting. */
   applyCard(): boolean {
     return this.#feed.changes.applyWaiting();
@@ -188,6 +202,7 @@ export class ChatView {
 
   setPage(page: CurrentContextPage): void {
     this.#contextChips.setPage(page);
+    this.#composer.project.refresh();
     if (this.#feed.transcript.showsSuggestions) this.#feed.showSuggestions();
   }
 
@@ -271,6 +286,7 @@ export class ChatView {
     this.#setBusy(false);
     this.#title = state.chat.title;
     this.#adoptChoices(state.chat);
+    this.#composer.project.showRecorded(state.chat.project);
     this.#feed.show(state);
     this.#callbacks.onChange();
     void this.#share.check();
@@ -288,10 +304,7 @@ export class ChatView {
   #onEvent(event: BridgeEvent): void {
     const destination = eventDestination(event, this.#isVisible);
 
-    if (destination === 'command') {
-      obeyPanelCommand(event, this.#services);
-      return;
-    }
+    if (destination === 'command') return obeyPanelCommand(event, this.#services);
 
     if (destination === 'attention') {
       this.#needsAttention = true;
@@ -313,22 +326,31 @@ export class ChatView {
       refreshModels: this.#services.refreshModels,
       preferences: prefs.get,
       onPickModel: (choice) => this.#pickModel(choice),
-      onFastChange: (isOn) => this.#showFastNote(isOn),
+      onFastChange: (isOn) => this.#fastNote.show(isOn, this.#services.credits()),
       onChange: this.#callbacks.onChange,
       openPluginSettings: () => editor.openPluginSettings(),
       openEngineControls: () => this.#dialogs.openEngineControls(),
-      openChatSettings: () => void this.#dialogs.openChatSettings(),
+      openChatSettings: () => this.#dialogs.openChatSettings(),
+      openKrakenSettings: () => this.#dialogs.openKrakenSettings(),
+      settingsMenu: () =>
+        settingsMenuRows(this.#dialogs, {
+          ...{ editor, isBrowserLocal: this.#isBrowserLocal, openRules: this.#callbacks.openRules },
+          ...{ tell: (message) => this.#tell(message), ask: (question) => this.#ask(question) },
+        }),
     });
+  }
+
+  /** Puts a question into the message box, for the user to send. */
+  #ask(question: string): void {
+    this.#composer.setText(question);
+    this.focus();
   }
 
   #createStream(): ChatStream {
     const { bridge } = this.#services;
     const { onConn, onError, onBridgeRestart } = this.#callbacks;
     return new ChatStream({
-      bridge,
-      onConn,
-      onError,
-      onBridgeRestart,
+      ...{ bridge, onConn, onError, onBridgeRestart },
       chatId: () => this.tab.chatId,
       isBusy: () => this.#isBusy,
       isVisible: () => this.#isVisible,
@@ -379,74 +401,36 @@ export class ChatView {
   }
 
   #composerOptions(): ComposerOptions {
-    const { doc, editor } = this.#services;
-    const { openRules } = this.#callbacks;
+    const [tab, controls, services] = [this.tab, this.#controls, this.#services];
     return {
-      doc,
+      doc: services.doc,
       isBrowserLocal: this.#isBrowserLocal,
-      controls: this.#controls,
+      controls,
       contextChips: this.#contextChips,
       dictation: dictationFor(this.#services, this.root),
+      skills: this.#services.skills,
+      mcpServers: this.#services.mcpServers,
+      project: projectOptions({ tab, controls, services, callbacks: this.#callbacks }),
       isHeld: () => this.#share.question.isOpen,
+      onTyping: services.prepareSearch,
       onSend: () => void this.send(),
       onStop: () => void this.#stop(),
-      chatMenu: () => [
-        {
-          kind: 'item',
-          label: COMPOSER_TEXT.preview,
-          name: 'page',
-          disabled: this.#isBusy || !this.#composer.isReady,
-          pick: () => void this.#preview(),
-        },
-        ...(this.#isBrowserLocal
-          ? []
-          : chatMenuRows(
-              !this.tab.chatId || this.#isBusy,
-              () => void saveChat(this.#services.bridge, this.tab.chatId, this.#feed.transcript),
-            )),
-      ],
-      settingsMenu: () =>
-        settingsMenuRows({
-          openPluginSettings: () => editor.openPluginSettings(),
-          openRules,
-          openInstructions: () => this.#dialogs.openInstructions(),
+      chatMenu: () =>
+        chatMenuRows({
           isBrowserLocal: this.#isBrowserLocal,
+          isPreviewDisabled: this.#isBusy || !this.#composer.isReady,
+          isChatDisabled: !this.tab.chatId || this.#isBusy,
+          preview: () => void this.#sender.preview(this.root),
+          saveChat: () => void saveChat(this.#services.bridge, this.tab.chatId, this.#feed.transcript),
+          reviewMemory: () => void this.#sender.reviewMemory(),
         }),
     };
   }
 
-  async #preview() {
-    const bridge = this.#services.bridge;
-    if (!bridge || this.#isBusy || !this.#composer.isReady) return;
-
-    const draft = await this.#composer.prepareDraft(this.#composer.draft);
-    if (!draft) return;
-
-    await showPrompt(this.root, async () =>
-      bridge.preview(
-        this.tab.chatId,
-        sendInput(draft, this.#controls, this.#isBrowserLocal ? [] : await this.#contextChips.items()),
-      ),
-    );
-  }
-
   #buildView(): void {
-    const { doc } = this.#services;
-    const { transcript, reviewTray, queue } = this.#feed;
-    const workspace = createElement(doc, 'div', {
-      className: CHAT_VIEW_CLASS.workspace,
-      children: [transcript.log, reviewTray.root, transcript.jump],
-    });
-    const foot = createElement(doc, 'div', {
-      className: CHAT_VIEW_CLASS.footer,
-      children: [
-        this.#draftBar.root,
-        this.#share.question.root,
-        this.#banner.root,
-        queue.root,
-        reviewTray.dock,
-        this.#composer.root,
-      ],
+    const { workspace, foot } = chatViewLayout(this.#services.doc, this.#feed, {
+      above: [this.#composer.project.card.root, this.#draftBar.root, this.#share.question.root, this.#banner.root],
+      composer: this.#composer.root,
     });
     this.root.addEventListener('pointerdown', this.#callbacks.onFocus, { signal: this.#listeners.signal });
     this.root.addEventListener('focusin', this.#callbacks.onFocus, { signal: this.#listeners.signal });
@@ -455,39 +439,20 @@ export class ChatView {
   }
 
   #pickModel(choice: ModelChoice): void {
-    const route = this.#services.routeForProvider?.(choice.provider);
-
     const action = modelAction({
-      route,
+      route: this.#services.routeForProvider?.(choice.provider),
       engine: this.#services.engine,
       hasChat: Boolean(this.tab.chatId),
       isBusy: this.#isBusy,
     });
     if (action === 'move') return this.#callbacks.onRouteChoice?.(choice);
 
-    if (action === 'busy') {
-      this.#tell(CHAT_VIEW_TEXT.handOffWhileBusy);
-      return;
-    }
-
-    if (action === 'handoff') {
-      void handOffModel(this.#callbacks, choice, (message) => this.#tell(message));
-      return;
-    }
+    if (action === 'busy') return void this.#tell(CHAT_VIEW_TEXT.handOffWhileBusy);
+    if (action === 'handoff') return void handOffModel(this.#callbacks, choice, (message) => this.#tell(message));
 
     if (this.#controls.select(choice)) void this.#share.check();
 
     this.#callbacks.onProviderChange();
-  }
-
-  /** Fast mode spends real money, so turning it on says so. */
-  #showFastNote(isOn: boolean): void {
-    this.#fastNote?.remove();
-    this.#fastNote = null;
-    if (!isOn) return;
-
-    const hasCredits = this.#services.credits();
-    this.#fastNote = this.#tell(hasCredits ? CHAT_VIEW_TEXT.fastWithCredits : CHAT_VIEW_TEXT.fastWithoutCredits);
   }
 
   #tell(text: string): HTMLElement {

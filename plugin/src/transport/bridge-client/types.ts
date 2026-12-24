@@ -1,3 +1,4 @@
+import type { ProjectChoice } from '../../../../core/src/contracts/projects.ts';
 import type { BridgeEvent, ChatAttachment, ChatOptions, ContextItem, Effort } from '../../contracts/plugin-contracts';
 
 export type HttpResult = { status: number; json: unknown };
@@ -20,6 +21,14 @@ export type SendInput = {
   context: { items?: ContextItem[]; /** Legacy bridge compatibility. */ pageUuid?: string; blockUuids?: string[] };
   /** Let the model search the web for this message. */
   web?: boolean;
+  /** Ids of the skills picked for this message. The engine that answers reads their text itself. */
+  skills?: string[];
+  /** The page of the chat's project, null to leave it. Left out: nothing about a project is sent. */
+  project?: ProjectChoice;
+  /** Send a Kraken agent through the linked notes before this message is answered. */
+  kraken?: boolean;
+  /** This model plans the message first, as an agent of its own. The panel names the chat's model. */
+  planner?: string;
   /** Chat instructions and approval choices, plus provider-specific options when supported. */
   options?: Omit<ChatOptions, 'web'>;
   /**
@@ -38,6 +47,7 @@ export type BridgeClientOptions = {
   requestPolicy?: () => { timeoutMs: number; retries: number };
   onRetry?: (message: string) => void;
   /** Last step before a message is sent (the panel adds native-index sources here). */
+  prepareSave?: () => Promise<string>;
   prepareSend?: (input: SendInput) => Promise<SendInput>;
 };
 

@@ -30,20 +30,34 @@
   opacity: 0.92;
 }
 #lsai-panel .lsai-composer .lsai-actions {
+  container: composer-actions / inline-size;
   min-height: 34px;
   gap: var(--lsai-space-4);
   margin-left: 0;
 }
+/* The chat's choices share the row with attach, web, fast, dictation and stop: one row, more room for the chat. */
 #lsai-panel .lsai-composer .lsai-under {
-  min-height: 29px;
-  margin: var(--lsai-space-4) -2px 0;
-  /* Keep the status text, pills, and gear centered between the divider and edge. */
-  padding: var(--lsai-space-4) var(--lsai-space-2);
-  border-top: 1px solid color-mix(in srgb, var(--lsai-border) 86%, transparent);
+  container: model-choices / inline-size;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  gap: inherit;
+  border-top: none;
 }
-#lsai-panel .lsai-chips {
+/* The project, the pinned blocks and the skills follow each other on the same lines. */
+#lsai-panel .lsai-chip-rows {
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--lsai-space-5);
   padding-bottom: var(--lsai-space-3);
+}
+#lsai-panel .lsai-chip-rows:not(:has(button)) {
+  display: none;
+}
+#lsai-panel .lsai-chips {
+  display: contents;
 }
 #lsai-panel .lsai-pinned {
   background: var(--lsai-bg3);
@@ -57,21 +71,11 @@
   color: var(--lsai-fg);
   background: var(--lsai-bg3);
 }
-#lsai-panel .lsai-send,
 #lsai-panel .lsai-stop {
   width: 34px;
   height: 34px;
   border-radius: 50%;
   box-shadow: none;
-}
-#lsai-panel .lsai-send {
-  background: var(--lsai-mark);
-  color: var(--lsai-on-accent);
-}
-#lsai-panel .lsai-send:disabled {
-  background: transparent;
-  color: var(--lsai-fg2);
-  opacity: 0.42;
 }
 #lsai-panel .lsai-stop {
   background: var(--lsai-bad);
@@ -96,9 +100,8 @@
   color: var(--lsai-fg);
   background: var(--lsai-bg3);
 }
-/* Reviewing every change is the normal state, so it looks like any other pill.
-   Auto-approval is the one worth noticing: it gets the accent. */
-#lsai-panel .lsai-permission:not([data-value='review']) {
+/* Signal automatic changes even when the settings menu is closed. */
+#lsai-panel .lsai-open-settings[data-approval]:not([data-approval='review']) {
   color: var(--lsai-link);
   background: color-mix(in srgb, var(--lsai-mark) 12%, var(--lsai-bg3));
 }
@@ -165,5 +168,142 @@
   }
   #lsai-panel .lsai-workspace:has(.lsai-review-tray[hidden]) .lsai-jump {
     right: clamp(16px, 3.1cqi, 34px);
+  }
+}
+
+/* Size the prompt against its own pane, including split chats: the floating chat, the pop-out window and the
+   Logseq AI app. */
+#lsai-panel:is(.lsai-floating, .lsai-popout) .lsai-view {
+  container: floating-chat / size;
+}
+#lsai-panel:is(.lsai-floating, .lsai-popout) .lsai-view :is(.lsai-user, .lsai-body, .lsai-composer .lsai-input) {
+  font-size: clamp(13px, min(3.2cqw, 2.6cqh), 15px);
+  line-height: 1.45;
+}
+#lsai-panel:is(.lsai-floating, .lsai-popout) .lsai-composer .lsai-input {
+  field-sizing: content;
+  height: auto !important;
+  min-height: clamp(26px, 6cqh, 48px);
+  max-height: min(9em, 24cqh);
+  overflow-y: auto !important;
+  padding: 3px 2px;
+}
+/* Collapse one choice at a time, measured inside the composer even in a split or next to a review. */
+@container composer-actions (width < 870px) {
+  #lsai-panel .lsai-ctx {
+    position: relative;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 50%;
+  }
+  #lsai-panel .lsai-ctx span {
+    display: none;
+  }
+  #lsai-panel .lsai-ctx.lsai-filtered::after {
+    content: '';
+    position: absolute;
+    width: 5px;
+    height: 5px;
+    background: var(--lsai-link);
+    border-radius: 50%;
+  }
+}
+@container composer-actions (width < 680px) {
+  #lsai-panel .lsai-engine {
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+  }
+  #lsai-panel .lsai-engine > svg:first-child {
+    display: block;
+  }
+  #lsai-panel .lsai-engine > :not(:first-child) {
+    display: none;
+  }
+}
+@container composer-actions (width < 500px) {
+  #lsai-panel .lsai-pick-full {
+    display: none;
+  }
+  #lsai-panel .lsai-pick-short {
+    display: inline;
+  }
+  #lsai-panel .lsai-under :is(.lsai-model, .lsai-effort) {
+    padding-inline: 4px;
+  }
+}
+@container composer-actions (width < 390px) {
+  #lsai-panel .lsai-engine {
+    display: none;
+  }
+}
+@container floating-chat (max-width: 580px) or (max-height: 480px) {
+  #lsai-panel .lsai-log {
+    padding: 12px;
+    gap: 12px;
+  }
+  #lsai-panel .lsai-foot {
+    padding: 4px 8px 8px;
+    gap: 2px;
+  }
+  #lsai-panel .lsai-composer {
+    padding: 6px 9px 4px;
+    gap: 2px;
+  }
+  #lsai-panel .lsai-composer .lsai-actions {
+    min-height: 28px;
+  }
+  #lsai-panel .lsai-composer .lsai-round {
+    width: 28px;
+    height: 28px;
+  }
+}
+/* Leave room for the model and gear when both the microphone and Stop are present. */
+@container (max-width: 500px) {
+  #lsai-panel .lsai-composer .lsai-actions {
+    gap: 2px;
+  }
+}
+@container composer-actions (width < 460px) {
+  #lsai-panel .lsai-composer .lsai-round {
+    width: 28px;
+    height: 28px;
+  }
+  #lsai-panel .lsai-under :is(.lsai-model, .lsai-effort) {
+    padding-inline: 2px;
+    gap: 2px;
+  }
+}
+@container (max-width: 380px) {
+  #lsai-panel .lsai-composer .lsai-actions {
+    gap: 0;
+  }
+}
+@container composer-actions (width < 370px) {
+  #lsai-panel .lsai-composer .lsai-round {
+    width: 26px;
+    height: 26px;
+  }
+}
+@container composer-actions (width < 340px) {
+  #lsai-panel .lsai-composer :is(.lsai-round, .lsai-ctx, .lsai-open-settings) {
+    width: 22px;
+    height: 22px;
+  }
+  #lsai-panel .lsai-stop {
+    width: 28px;
+    height: 28px;
+  }
+}
+/* Keep both values readable when the surrounding actions take up most of the row. */
+@container model-choices (width < 175px) {
+  #lsai-panel .lsai-under :is(.lsai-model, .lsai-effort) svg {
+    display: none;
+  }
+  #lsai-panel .lsai-effort {
+    margin-left: 2px;
   }
 }

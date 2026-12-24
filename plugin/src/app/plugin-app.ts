@@ -1,17 +1,23 @@
+import { Suggestions } from '../chat/memory-suggestions/index.ts';
 import { recordWarning } from '../shared/warning-log/index.ts';
 import type { BlockEntity } from '@logseq/libs/dist/LSPlugin';
 import { errorMessage } from '../../../core/src/shared/errors.ts';
+import { changedProperties } from '../../../core/src/shared/objects.ts';
 import { formatGpuProbe } from '../engine/gpu/index.ts';
 import { NATIVE_CHAT_MODELS } from '../engine/gpu/native-huggingface-runtime.ts';
-import { nativeModelDownloadBytes } from '../engine/gpu/native-model-manifests.ts';
 import { NativeHuggingFaceChat } from '../engine/native-huggingface-chat.ts';
 import { nativeSpeechModel, NATIVE_SPEECH_MODELS } from '../engine/speech/speech-models.ts';
 import { watchApiKeySettings } from '../settings/api-key-settings/index.ts';
 import type { ApiKeySettingsOptions } from '../settings/api-key-settings/index.ts';
+import { watchMcpServerSettings } from '../settings/mcp-server-settings/index.ts';
 import { watchBridgeServiceSettings } from '../settings/bridge-service-card/index.ts';
+import { PluginPanelSync } from './plugin-panel-sync.ts';
+import { watchHelperAppSettings } from '../settings/helper-app-card/index.ts';
 import { watchNativeModelSettings } from '../settings/native-model-settings/index.ts';
-import type { LocalModelInfo, NativeModelSettingsOptions } from '../settings/native-model-settings/types.ts';
+import type { NativeModelSettingsOptions } from '../settings/native-model-settings/types.ts';
 import { watchNativePrivacy } from '../settings/native-privacy-settings/index.ts';
+import { noteSearchModeForSetting } from '../settings/plugin-settings-schema/note-search-settings.ts';
+import { movedVoiceRelease } from '../settings/plugin-settings-schema/voice-settings.ts';
 import { prefStore } from '../settings/persisted-preferences/index.ts';
 import type { PanelDeps } from '../panel/panel-shell/types.ts';
 import { createLogger } from '../shared/logger.ts';
@@ -19,12 +25,14 @@ import { AiMentions } from './ai-mentions.ts';
 import { BridgeChannels } from './bridge-channels.ts';
 import { BridgeNoteSearch } from './bridge-note-search.ts';
 import { NOTE_INDEX_STATUS } from './browser-local/browser-local-constants.ts';
-import { createSpeechSession, dictationPort } from './browser-local/dictation.ts';
+import { createSpeechSession, dictationPort, voiceChoiceFromSettings } from './browser-local/dictation.ts';
 import { createEngineChatClient } from './browser-local/engine-chat.ts';
 import { GpuWorkerSlot } from './browser-local/gpu-worker-slot.ts';
-import { LocalModels } from './browser-local/local-models.ts';
+import { LocalModels, localModelInfo } from './browser-local/local-models.ts';
 import { ModelStatusBoard } from './browser-local/model-status.ts';
 import { NoteIndex } from './browser-local/note-index.ts';
+import { JobNotes } from './job-notes.ts';
+import { shareOpenPages } from './share-open-pages.ts';
 import { GraphPrivacy } from './graph-privacy.ts';
 import { createLogseqBridgeClient } from './logseq-bridge-client.ts';
 import { logseqEditor } from './logseq-editor-port.ts';
@@ -33,26 +41,30 @@ import {
   currentBridgeClient,
   currentBridgeProbe,
   currentBridgeSetup,
-  openErrorLogs,
   currentSettings,
+  editedBlock,
+  editingState,
+  openErrorLogs,
   watchBridgeUpdate,
 } from './logseq-host.ts';
+import { logseqProjects } from './logseq-projects.ts';
+import { ProjectReview } from './project-review.ts';
+import { bridgeMcpServers, mcpServerSettings } from './bridge-mcp-servers.ts';
+import { savedSettings } from './logseq-saved-settings.ts';
+import { logseqSkills } from './logseq-skills.ts';
+import { ensureSkillsPage } from './skills-page.ts';
 import { PanelHost } from './panel-host.ts';
-import { GPU_CHECK_MESSAGE } from './plugin-entry-constants.ts';
+import { GPU_CHECK_MESSAGE, HELPER_APP_CHECK_WAIT_MS, HELPER_APP_TOGGLE_FAILED } from './plugin-entry-constants.ts';
 import type { PluginSettings } from './plugin-shell-settings/index.ts';
 import { SettingsSync } from './settings-sync.ts';
 import { logseqTermsGate } from './terms-notice/logseq-terms-gate.ts';
 
 const CONNECTION_KEYS = ['bridgeUrl', 'bridgeToken'] as const;
-const PLACEMENT_KEYS = ['panelSide', 'panelSize'] as const;
+const PLACEMENT_KEYS = ['panelSide', 'panelSize', 'collapseFullActivity', 'collapseFloatingActivity'] as const;
+const HELPER_CHECK_RETRY_MS = 30_000;
 const SETTINGS_SECOND_REFRESH_MS = 2_000;
-const MODEL_LABEL_DETAILS = / · .*$/u;
 
 const nativeLog = createLogger('native');
-
-function modelInfo({ id, label, note }: Omit<LocalModelInfo, 'bytes'>): LocalModelInfo {
-  return { id, label: label.replace(MODEL_LABEL_DETAILS, ''), note, bytes: nativeModelDownloadBytes(id) };
-}
 
 /** The running plugin: makes its parts, connects them, and passes Logseq's events on to them. */
 export class PluginApp {
@@ -60,13 +72,18 @@ export class PluginApp {
   readonly #listeners = new AbortController();
   #settingsTimer: ReturnType<typeof setTimeout> | undefined;
   readonly #gpu = new GpuWorkerSlot();
+  /** The voice model's own worker: ending it gives all its memory back while the search models stay loaded. */
+  readonly #speechGpu = new GpuWorkerSlot();
   readonly #status = new ModelStatusBoard();
-  readonly #noteIndex = new NoteIndex(this.#gpu, this.#status);
-  readonly #speech = createSpeechSession(this.#gpu);
+  readonly #noteIndex = new NoteIndex(this.#gpu, this.#status, () =>
+    noteSearchModeForSetting(currentSettings().noteSearchMode),
+  );
+  readonly #voice = voiceChoiceFromSettings(currentSettings);
+  readonly #speech = createSpeechSession(this.#speechGpu, this.#voice);
   readonly #localChat = new NativeHuggingFaceChat({
     worker: this.#gpu.get,
     resetWorker: () => this.#gpu.reset('native Qwen requested a fresh WebGPU worker'),
-    retrieve: async (query) => (await this.#noteIndex.forActiveGraph()).rag.context(query),
+    retrieve: async (query, project) => (await this.#noteIndex.forActiveGraph()).rag.context(query, project),
   });
   readonly #localModels = new LocalModels({
     unload: (id) => (nativeSpeechModel(id) ? this.#speech.release() : this.#localChat.unload(id)),
@@ -93,7 +110,18 @@ export class PluginApp {
     syncPrivacy: this.#privacy.syncToBridge,
     providers: () => this.#settings.providers,
   });
-  readonly #prefs = prefStore(currentSettings, (patch) => logseq.updateSettings(patch));
+  /** Notes that jobs start from, and tasks with the tag #job. */
+  readonly #jobNotes = new JobNotes({
+    jobs: () => currentBridgeClient()?.jobs ?? null,
+    syncPrivacy: this.#privacy.syncToBridge,
+    editingBlock: editedBlock,
+  });
+  readonly #prefs = prefStore(currentSettings, (patch) => {
+    logseq.updateSettings(patch);
+    if (patch.prefLayout) this.#panelSync.savedLayout(patch.prefLayout);
+  });
+  /** Tabs and chat preferences shared with the Logseq AI app. */
+  readonly #panelSync: PluginPanelSync;
   readonly #settings = new SettingsSync({
     prefs: this.#prefs,
     localProviders: () => this.#engineChat.providers(),
@@ -101,13 +129,25 @@ export class PluginApp {
     onBridgeSettings: () => void this.#ai.syncBridgeSettings(),
   });
   /** Kept for the whole session, so an installation goes on while the panel is closed or rebuilt. */
-  readonly #bridgeService = createBridgeService(() => {
-    void this.#host.panel?.providersChanged();
-    void this.#settings.show();
-  });
+  readonly #bridgeService = createBridgeService(
+    () => {
+      void this.#host.panel?.providersChanged();
+      void this.#settings.show();
+    },
+    () => this.#host.documents,
+  );
   readonly #host: PanelHost;
+  #helperInstalled = false;
   /** Connected apps (cards, note search, renames) and the Inbox, followed while Logseq runs. */
+  readonly #suggestions: Suggestions;
   readonly #channels = new BridgeChannels({
+    suggestions: () => void this.#suggestions.refresh(),
+    // A Bridge that started after Logseq must not wait for the next chat to get the lists and the default model.
+    connected: () => {
+      this.#panelSync.savePreferences();
+      void this.#jobNotes.graphChanged();
+    },
+    jobs: () => void this.#jobNotes.refresh(),
     bridge: currentBridgeClient,
     panel: () => this.#host.panel,
     open: () => void this.#host.open(),
@@ -115,6 +155,7 @@ export class PluginApp {
       showsGraph: (graph) => this.#bridgeSearch.showsGraph(graph),
       searchNotes: (request) => this.#bridgeSearch.search(request),
       renamePage: logseqEditor.renamePage,
+      editingBlock: editingState,
     },
   });
   #privacySettings: ReturnType<typeof watchNativePrivacy> | null = null;
@@ -123,11 +164,28 @@ export class PluginApp {
 
   constructor(doc: Document) {
     this.#document = doc;
+    this.#suggestions = new Suggestions({
+      doc,
+      client: currentBridgeClient,
+      showsGraph: (graph) => this.#bridgeSearch.showsGraph(graph),
+      badge: (count, open) => this.#host.panel?.memoryBadge(count, open),
+    });
     this.#host = new PanelHost({
       doc,
       dependencies: () => this.#panelDependencies(),
-      onCreated: (panel) => this.#channels.replayTo(panel),
-      acceptTerms: logseqTermsGate(doc),
+      onCreated: (panel) => {
+        this.#channels.replayTo(panel);
+        void this.#suggestions.refresh();
+      },
+      acceptTerms: logseqTermsGate(),
+    });
+    this.#panelSync = new PluginPanelSync({
+      doc,
+      client: currentBridgeClient,
+      prefs: this.#prefs,
+      settings: currentSettings,
+      rebuild: () => void this.#host.rebuild(() => undefined),
+      signal: this.#listeners.signal,
     });
   }
 
@@ -147,16 +205,35 @@ export class PluginApp {
     this.#privacy.syncQuietly();
     this.#privacySettings = watchNativePrivacy(this.#document, this.#privacy.settingsOptions());
     this.#stopSettings = [
-      ...(this.#bridgeService ? [watchBridgeServiceSettings(this.#document, this.#bridgeService, openErrorLogs)] : []),
+      ...(this.#bridgeService
+        ? [watchBridgeServiceSettings(this.#document, this.#bridgeService, () => void openErrorLogs())]
+        : []),
+      watchHelperAppSettings({
+        doc: this.#document,
+        bridge: currentBridgeClient,
+        onInstalled: (installed) => this.#helperAppInstalled(installed),
+      }),
       watchApiKeySettings(this.#document, () => this.#apiKeyOptions()),
+      watchMcpServerSettings(this.#document, mcpServerSettings),
       watchNativeModelSettings(this.#document, this.#modelSettingsOptions()),
     ];
   }
 
   async start(): Promise<void> {
+    const voiceRelease = movedVoiceRelease(currentSettings());
+    if (voiceRelease) logseq.updateSettings(voiceRelease);
+
     void this.#bridgeService?.refresh().catch(() => undefined);
+    // A Bridge that is slow to answer must not hold the panel back; its next panel gets the button then.
+    await Promise.race([
+      this.#checkHelperApp(),
+      new Promise((resolve) => setTimeout(resolve, HELPER_APP_CHECK_WAIT_MS)),
+    ]);
     this.#channels.start();
+    this.#panelSync.start();
+    shareOpenPages(this.#document, this.#listeners.signal, () => this.#helperInstalled);
     void this.#settings.show();
+    ensureSkillsPage();
     this.#stopUpdateNotice = watchBridgeUpdate(this.#bridgeService);
     if (currentSettings().panelOpen) await this.#host.open();
   }
@@ -169,9 +246,12 @@ export class PluginApp {
     this.#stopUpdateNotice?.();
     this.#noteIndex.dispose();
     this.#ai.stopNative();
+    this.#jobNotes.stop();
     this.#speech.dispose();
+    this.#speechGpu.dispose();
     this.#gpu.dispose();
     this.#channels.stop();
+    this.#suggestions.stop();
     this.#host.destroy();
   }
 
@@ -198,6 +278,7 @@ export class PluginApp {
       .filter((uuid): uuid is string => typeof uuid === 'string' && uuid !== '');
     this.#ai.blocksChanged(blocks, uuids);
     this.#noteIndex.noteChanged(uuids);
+    this.#jobNotes.noteChanged(uuids);
   }
 
   /**
@@ -205,8 +286,13 @@ export class PluginApp {
    * separate explicit CLI/MCP integration and is never selected here.
    */
   graphChanged(): void {
-    this.#privacy.syncQuietly();
+    this.#suggestions.stop();
+    void this.#host.followRoute();
+    void this.#suggestions.refresh();
+    void this.#jobNotes.graphChanged().then(() => this.#host.panel?.jobsChanged());
+    this.#engineChat.graphChanged();
     this.#dropGraphState();
+    ensureSkillsPage();
     this.#status.set('rag', { state: 'idle', phase: 'download', detail: NOTE_INDEX_STATUS.graphChanged });
     this.#privacySettings?.remount();
     void this.#settings.show();
@@ -215,8 +301,13 @@ export class PluginApp {
   }
 
   settingsChanged(updated: PluginSettings, previous: PluginSettings): void {
-    this.#settings.apply(updated);
+    // Logseq passes the whole settings object on every change, including each resize step of the
+    // panel; only the keys that changed may reach the Bridge, or every resize re-sends all of them.
+    this.#settings.apply(changedProperties(updated, previous));
     const isChanged = (key: keyof PluginSettings): boolean => updated?.[key] !== previous?.[key];
+    if (isChanged('noteSearchMode')) this.#noteIndex.modeChanged();
+
+    this.#panelSync.settingsChanged((key) => isChanged(key as keyof PluginSettings));
 
     // A new URL/token needs a new connection; side/size only move the panel (no chat reload).
     if (CONNECTION_KEYS.some(isChanged)) {
@@ -243,17 +334,61 @@ export class PluginApp {
    */
   #panelDependencies(): Omit<PanelDeps, 'doc' | 'onClose'> {
     return {
-      bridge: createLogseqBridgeClient(currentSettings(), { prepareSend: this.#bridgeSearch.prepareSend }),
+      bridge: createLogseqBridgeClient(currentSettings(), {
+        prepareSend: this.#bridgeSearch.prepareSend,
+        prepareSave: this.#privacy.prepareSave,
+      }),
       bridgeSetup: currentBridgeSetup(),
       bridgeControls: this.#bridgeService,
       bridgeProbe: currentBridgeProbe,
       editor: logseqEditor,
       prefs: this.#prefs,
+      ...savedSettings,
       pluginEngine: this.#engineChat,
       searchNotes: (request) => this.#bridgeSearch.search(request),
+      prepareSearch: () => void this.#noteIndex.warmUp(),
       showsGraph: (graph) => this.#bridgeSearch.showsGraph(graph),
-      dictation: dictationPort(this.#speech, this.#localModels),
+      skills: logseqSkills,
+      mcpServers: bridgeMcpServers,
+      projects: { ...logseqProjects, review: new ProjectReview(this.#noteIndex) },
+      dictation: dictationPort({ session: this.#speech, localModels: this.#localModels, voice: this.#voice }),
+      ...(this.#helperInstalled ? { appMove: { action: 'toApp', onClick: () => void this.#toggleHelperApp() } } : {}),
     };
+  }
+
+  /** Whether the Logseq AI app is installed; asked once at start, so the next panel shows its button. */
+  async #checkHelperApp(): Promise<void> {
+    const overview = await currentBridgeClient()
+      ?.helperStatus()
+      .catch(() => null);
+    if (this.#listeners.signal.aborted) return;
+
+    if (!overview) {
+      // The Bridge can still be starting when Logseq loads the plugin.
+      setTimeout(() => {
+        if (!this.#listeners.signal.aborted) void this.#checkHelperApp();
+      }, HELPER_CHECK_RETRY_MS);
+      return;
+    }
+
+    this.#helperInstalled = overview.installed;
+    if (overview.installed) this.#privacy.syncQuietly();
+  }
+
+  /** An install or removal on the settings page: the panel is built again with or without the app button. */
+  #helperAppInstalled(installed: boolean): void {
+    if (installed === this.#helperInstalled) return;
+
+    this.#helperInstalled = installed;
+    void this.#host.rebuild(() => undefined);
+  }
+
+  async #toggleHelperApp(): Promise<void> {
+    try {
+      await currentBridgeClient()?.toggleHelper();
+    } catch (error) {
+      await logseq.UI.showMsg(errorMessage(error, HELPER_APP_TOGGLE_FAILED), 'warning');
+    }
   }
 
   /** API keys go straight to the Bridge, which keeps them in the system's password store; Logseq's settings never hold one. */
@@ -281,8 +416,8 @@ export class PluginApp {
   #modelSettingsOptions(): NativeModelSettingsOptions {
     return {
       subscribe: (listener) => this.#status.subscribe(listener),
-      models: NATIVE_CHAT_MODELS.map(modelInfo),
-      speechModels: NATIVE_SPEECH_MODELS.map(modelInfo),
+      models: NATIVE_CHAT_MODELS.map(localModelInfo),
+      speechModels: NATIVE_SPEECH_MODELS.map(localModelInfo),
       subscribeModels: (listener) => this.#localModels.subscribe(listener),
       install: (id) => this.#localModels.install(id),
       cancel: (id) => this.#localModels.cancelInstall(id),

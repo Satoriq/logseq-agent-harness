@@ -1,3 +1,4 @@
+import type { BridgeSetupPlatform } from '../../app/bridge-setup.ts';
 import type { DictationPhase } from './types.ts';
 
 export const DICTATION_CLASS = {
@@ -18,19 +19,42 @@ export function formatDictationElapsed(seconds: number): string {
   return `${minutes}:${String(whole % SECONDS_PER_MINUTE).padStart(TWO_DIGITS, '0')}`;
 }
 
+/** Where each system lets apps use the microphone, and where its input is picked. */
+export type SoundSettings = { access: string; input: string };
+
+const DESKTOP_SOUND_SETTINGS: SoundSettings = {
+  access: "your desktop's privacy settings",
+  input: "your desktop's sound settings",
+};
+
+export const SOUND_SETTINGS: Readonly<Record<BridgeSetupPlatform, SoundSettings>> = {
+  macos: {
+    access: 'System Settings → Privacy & Security → Microphone',
+    input: 'System Settings → Sound → Input',
+  },
+  windows: {
+    access: 'Settings → Privacy & security → Microphone, with "Let desktop apps access your microphone" on',
+    input: 'Settings → System → Sound → Input',
+  },
+  linux: DESKTOP_SOUND_SETTINGS,
+  unknown: DESKTOP_SOUND_SETTINGS,
+};
+
+export type RecordingFacts = { device: string; decibels: number };
+
 export const DICTATION_TEXT = {
   title: {
-    idle: 'Dictate: speak, then click again. Transcribed on this Mac; the text is not sent until you press Send.',
+    idle: 'Dictate: speak, then click again. Transcribed on this computer; the text is not sent until you press Send.',
     starting: 'Opening the microphone…',
     recording: 'Stop and transcribe',
     transcribing: 'Transcribing…',
   } satisfies Record<DictationPhase, string>,
   listening: (seconds: number) => `Listening ${formatDictationElapsed(seconds)} · click the mic to stop`,
-  transcribing: 'Transcribing on this Mac…',
+  transcribing: 'Transcribing on this computer…',
   notInstalled:
-    'The voice model picked under Voice input in the plugin settings is not installed. Tick it under Browser-local models → Voice input on this Mac, or pick an installed one.',
-  microphoneRefused:
-    'Logseq may not use the microphone. Allow it in System Settings → Privacy & Security → Microphone, then try again.',
+    'The voice model picked under Voice input in the plugin settings is not installed. Tick it under Browser-local models → Voice input on this computer, or pick an installed one.',
+  microphoneRefused: ({ access }: SoundSettings) =>
+    `Logseq may not use the microphone. Allow it in ${access}, then try again.`,
   noMicrophone: 'No microphone was found.',
   microphoneFailed: 'Could not open the microphone.',
   tooShort: 'That recording was too short to transcribe.',
@@ -38,13 +62,13 @@ export const DICTATION_TEXT = {
   blockedByMacOS:
     'macOS gives Logseq no sound unless Logseq + Mic opens it. Set it up (see the guide), then open Logseq again from the Dock.',
   /** Exact zeros elsewhere: the system or another app holds the microphone. */
-  noSound:
-    "The microphone sent no sound at all. Check that the system's privacy settings allow Logseq to use it and that no other app holds it, then try again.",
+  noSound: ({ access }: SoundSettings) =>
+    `The microphone sent no sound at all. Allow it in ${access}, check that no other app holds it, then try again.`,
   /** The recording's loudest moment was near silence: the mic gave nothing to transcribe. */
-  silent: (device: string, decibels: number) =>
-    `The microphone (${device}) recorded only silence, ${decibels} dB at its loudest. Check the input in System Settings → Sound → Input, then try again.`,
-  nothingHeard: (device: string, decibels: number) =>
-    `No speech was recognized (microphone: ${device}, ${decibels} dB at its loudest). Speak closer to the microphone, or pick another input in System Settings → Sound → Input.`,
+  silent: ({ device, decibels }: RecordingFacts, { input }: SoundSettings) =>
+    `The microphone (${device}) recorded only silence, ${decibels} dB at its loudest. Check the input in ${input}, then try again.`,
+  nothingHeard: ({ device, decibels }: RecordingFacts, { input }: SoundSettings) =>
+    `No speech was recognized (microphone: ${device}, ${decibels} dB at its loudest). Speak closer to the microphone, or pick another input in ${input}.`,
   unknownDevice: 'unnamed input',
   failed: 'Transcription failed.',
   limitReached: (minutes: number) => `Dictation stops after ${minutes} minutes; transcribing what was said.`,

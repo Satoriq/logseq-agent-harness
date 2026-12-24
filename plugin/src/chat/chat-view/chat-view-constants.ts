@@ -1,3 +1,5 @@
+import { GOALS_PAGE } from '../../../../core/src/contracts/goals.ts';
+import { CHAT_OPTIONS_TEXT } from '../chat-options-dialog-constants.ts';
 import type { RagSource } from '../../contracts/plugin-contracts';
 
 export const CHAT_VIEW_CLASS = {
@@ -29,15 +31,15 @@ export const CHAT_VIEW_CLASS = {
 
 export const COMPOSER_CLASS = {
   root: 'lsai-composer',
+  /** What goes with the message: its project, the pinned blocks and the skills. */
+  chips: 'lsai-chip-rows',
   input: 'lsai-input',
   actions: 'lsai-actions',
   moreButton: 'lsai-round lsai-plus',
   gap: 'lsai-gap',
-  send: 'lsai-send',
   stop: 'lsai-stop',
   cancelling: 'lsai-cancelling',
   choices: 'lsai-under',
-  settingsButton: 'lsai-icon lsai-open-settings',
 } as const;
 
 export const EMPTY_CHAT_CLASS = {
@@ -46,6 +48,8 @@ export const EMPTY_CHAT_CLASS = {
   copy: 'lsai-empty-copy',
   suggestions: 'lsai-empty-actions',
   suggestion: 'lsai-empty-action',
+  switchSuggestion: 'lsai-empty-switch',
+  verb: 'lsai-empty-verb',
 } as const;
 
 export const MESSAGE_CLASS = {
@@ -66,7 +70,9 @@ export const MESSAGE_CLASS = {
   plain: 'lsai-plain',
   replyFooter: 'lsai-reply-foot',
   replyDetails: 'lsai-reply-meta',
-  copyButton: 'lsai-copy',
+  /** The small buttons under a reply: Copy and Branch. */
+  replyAction: 'lsai-reply-action',
+  branch: 'lsai-reply-action lsai-branch',
   sources: 'lsai-rag-sources lsai-collapsed',
   sourcesTitle: 'lsai-rag-sources-title',
   source: 'lsai-rag-source',
@@ -75,6 +81,7 @@ export const MESSAGE_CLASS = {
 export const RUN_CLASS = {
   root: 'lsai-msg lsai-assistant lsai-run lsai-streaming lsai-new',
   streaming: 'lsai-streaming',
+  card: 'lsai-run',
   open: 'lsai-run-open',
   hasTrace: 'lsai-has-trace',
   header: 'lsai-run-header',
@@ -161,6 +168,8 @@ export const CHAT_VIEW_TEXT = {
   handOffWhileBusy: 'Wait for this answer to finish, then pick the other model.',
   handOffFailed: (message: string) => `Could not continue this chat there: ${message}`,
   handOffNoAnswer: 'the other engine did not answer.',
+  branchFailed: (message: string) => `Could not branch this chat: ${message}`,
+  pinFailed: (message: string) => `This reply was not pinned: ${message}`,
   bridgeRestarted: 'The bridge restarted, so this reply was lost. Send your message again.',
   unknownError: 'error',
   newChat: 'New chat',
@@ -197,36 +206,25 @@ export const COMPOSER_TEXT = {
   },
   more: 'Chat actions',
   preview: 'Preview context',
-  send: 'Send (Enter). Shift+Enter makes a new line.',
   stop: 'Stop the reply',
   cancelling: 'Cancelling…',
   cancellingLabel: 'Cancelling reply',
-  settings: 'Settings',
-  pluginSettings: 'Plugin settings',
-  pluginSettingsTitle: 'Models, changes, @ai, privacy and the keyboard',
-  rules: 'System prompt',
-  rulesTitle: "Replaces Claude's and Codex's own, which are written for coding",
+  goalsFailed: (message: string) => `Could not open your goals: ${message}`,
+  reviewMemory: 'Find things to remember',
+  reviewMemoryTitle:
+    'Use the selected model to review your messages. Each proposed memory needs approval. Uses model quota.',
   saveChat: 'Save chat to a page',
   saveChatTitle: 'Puts this chat in your notes, one block per message. A card asks first.',
 } as const;
 
 export const EMPTY_CHAT_TEXT = {
+  switchVerb: (now: string, other: string) => `${now} is chosen. Click for ${other}.`,
   title: 'What are you working on?',
   pageTitle: (title: string) => `Work with ${title}`,
   copy: 'Ask about your notes, turn an idea into tasks, or find connections across pages.',
   pageCopy:
     'Your open-page context is ready for the next message. Start with a question or choose a useful first step.',
 } as const;
-
-/** Suggestions only fill the box; nothing is sent until you press Send. */
-export const EMPTY_CHAT_SUGGESTIONS = [
-  { label: 'Summarize this page', prompt: 'Summarize the current page and list the key points.' },
-  {
-    label: 'Find related notes',
-    prompt: 'Find notes related to the current page and explain the strongest connections.',
-  },
-  { label: 'Turn this into tasks', prompt: 'Suggest actionable tasks based on the current page.' },
-] as const;
 
 const sourceName = (source: RagSource): string => source.label || 'Logseq block';
 
@@ -235,13 +233,18 @@ export const MESSAGE_TEXT = {
   yourRequest: 'Your request',
   agentResponse: 'Agent response',
   copy: 'Copy this reply',
+  pin: 'Pin this reply: its sources are watched, and new notes are compared with it',
+  branch: 'Branch into a new chat from this reply',
   localModel: (label: string) => `${label} · local`,
   cliModel: (label: string) => `${label} · CLI`,
-  sources: 'Retrieved Logseq sources',
-  sourcesTitle: 'Show or hide retrieved Logseq sources',
+  sources: 'Notes used for this reply',
+  sourcesTitle: 'Show or hide the notes used for this reply',
   sourceCount: (count: number) => `Sources · ${count}`,
   source: sourceName,
   openSource: (source: RagSource) => `Open source: ${sourceName(source)}`,
+  citedSource: (number: number, label: string) => `[${number}] ${label}`,
+  unknownCitation: 'Logseq block',
+  missingCitation: 'This note is gone',
 } as const;
 
 const actionCount = (count: number): string => `${count} ${count === 1 ? 'action' : 'actions'}`;
@@ -306,7 +309,7 @@ export const TIMEOUT_WARNING_TEXT = {
   continued: 'This API reply will continue without a time limit. You can still press Stop at any time.',
 } as const;
 
-export const CHAT_ICON_SIZE_PX = { fast: 12, copy: 13, step: 13, contextRing: 13, chevron: 14 } as const;
+export const CHAT_ICON_SIZE_PX = { fast: 12, replyAction: 13, step: 13, contextRing: 13, chevron: 14 } as const;
 
 export const COMPOSER_SIZE = { fallbackLineHeightPx: 22, maxLines: 6, verticalPaddingPx: 4 } as const;
 
@@ -320,3 +323,16 @@ export const LIMIT_POPUP = {
   muteHint: 'Hide future copies of this warning in popups and chats until the plugin reloads.',
   panel: '#lsai-panel',
 };
+
+/** The rows of the gear menu, by the value each row has. */
+export const SETTINGS_ROW_TEXT = {
+  instructions: { label: CHAT_OPTIONS_TEXT.instructions },
+  goals: {
+    label: 'My goals',
+    title: `Opens the page “${GOALS_PAGE}”. The AI reads it before every task. Leave it empty to turn this off.`,
+  },
+  pinned: { label: 'Pinned answers', title: 'Answers whose sources are watched' },
+  summaries: { label: 'Journal summaries', title: 'Weeks and months of your journal in a few lines' },
+  plugin: { label: 'Plugin settings', title: 'Models, changes, @ai, privacy and the keyboard' },
+  rules: { label: 'System prompt', title: "Replaces Claude's and Codex's own, which are written for coding" },
+} as const;

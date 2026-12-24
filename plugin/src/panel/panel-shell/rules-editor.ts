@@ -3,6 +3,7 @@ import { scrollParent } from '../../chat/approval-cards/index.ts';
 import type { InstructionsState } from '../../contracts/plugin-contracts.ts';
 import { createButton } from '../../shared/dom/buttons.ts';
 import { updateElement, createElement } from '../../shared/dom/element.ts';
+import { shortcutLabel } from '../../shared/dom/system.ts';
 import type { BridgeClient } from '../../transport/bridge-client/index.ts';
 import { EditorStatus, isSaveShortcut } from './editor-status.ts';
 import { INSTRUCTIONS_CLASS, INSTRUCTIONS_STATUS_TEXT, RULES_TEXT } from './instructions-editor-constants.ts';
@@ -48,7 +49,7 @@ export class RulesEditor {
     this.#save = createButton(doc, {
       className: INSTRUCTIONS_CLASS.saveRules,
       label: RULES_TEXT.save,
-      title: RULES_TEXT.saveTitle,
+      title: RULES_TEXT.saveTitle(shortcutLabel(doc, 'S')),
       onClick: () => void this.#store(this.#text.value),
       signal: options.signal,
     });

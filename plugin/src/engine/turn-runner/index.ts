@@ -1,4 +1,5 @@
 import { withChatInstructions } from '../../../../core/src/prompts/chat-instructions.ts';
+import { formatSkills } from '../../../../core/src/skills/skill-prompt.ts';
 import { isLowercaseUuid } from '../../../../core/src/shared/guards.ts';
 import type { IdentityPort } from '../../../../core/src/contracts/runtime.ts';
 import type { AuditEntry } from '../../../../core/src/contracts/audit.ts';
@@ -16,6 +17,8 @@ import type {
   PluginEngineTurnRunnerOptions,
 } from './types.ts';
 
+import { omitUndefined } from '../../../../core/src/shared/objects.ts';
+import { searchProject, splitQuestion } from '../../../../core/src/tools/search-scope.ts';
 import { CONTROL_CHARACTER } from '../../../../core/src/shared/text-patterns.ts';
 
 export type {
@@ -105,6 +108,18 @@ function assertCallId(value: string): string {
   return value;
 }
 
+type FollowedTexts = Pick<PluginEngineTurnInput, 'instructions' | 'goals' | 'project' | 'skills'>;
+
+/**
+ * The question stays the user's own words, because note search and tool choice read it. So the chat's project
+ * and the skills go here, after the user's goals.
+ */
+function systemPromptWith(systemPrompt: string, { instructions, goals = '', project, skills }: FollowedTexts): string {
+  return [withChatInstructions(systemPrompt, instructions), goals, project?.text ?? '', formatSkills(skills).trimEnd()]
+    .filter((part) => part !== '')
+    .join('\n\n');
+}
+
 function messagesFor(
   systemPrompt: string,
   chat: { messages: readonly { role: 'user' | 'assistant'; text: string }[] },
@@ -119,6 +134,15 @@ function messagesFor(
 
 /** A turn whose user message is saved: its visible id and the prompt the model gets. */
 type StartedTurn = PluginEngineTurnInput & { callId: string; messages: PluginOllamaMessage[] };
+
+/** The chat's project, unless the user let this message search outside it too. */
+export function searchedProject({
+  project,
+  text,
+}: Pick<PluginEngineTurnInput, 'project' | 'text'>): string | undefined {
+  const { scope } = splitQuestion(text);
+  return searchProject(scope, project?.uuid);
+}
 
 function failedEvent({ callId, contextTokens }: StartedTurn, cancelled: boolean): PluginEngineTurnEvent {
   return {
@@ -173,16 +197,13 @@ export class PluginEngineTurnRunner {
     this.#identity = options.identity ?? defaultIdentity();
   }
 
-  async preview(
-    chatId: string | null,
-    { text, contextTokens, instructions }: Pick<PluginEngineTurnInput, 'text' | 'contextTokens' | 'instructions'>,
-  ) {
+  async preview(chatId: string | null, input: Pick<PluginEngineTurnInput, 'text' | 'contextTokens'> & FollowedTexts) {
     await this.#options.beforeRun?.();
     const prior = chatId ? ((await this.#options.chats.read(chatId))?.messages ?? []) : [];
     return messagesFor(
-      withChatInstructions(this.#options.systemPrompt, instructions),
-      { messages: [...prior, { role: 'user', text }] },
-      contextTokens,
+      systemPromptWith(this.#options.systemPrompt, input),
+      { messages: [...prior, { role: 'user', text: input.text }] },
+      input.contextTokens,
     );
   }
 
@@ -190,7 +211,7 @@ export class PluginEngineTurnRunner {
     assertInput(input);
     // Fail before the journal/lock when even this turn's immutable prompt cannot fit.
     boundedPluginEngineTranscript(
-      withChatInstructions(this.#options.systemPrompt, input.instructions),
+      systemPromptWith(this.#options.systemPrompt, input),
       [{ role: 'user', content: input.text }],
       input.contextTokens,
     );
@@ -220,14 +241,15 @@ export class PluginEngineTurnRunner {
     const { chats, systemPrompt } = this.#options;
     if (!(await chats.read(input.chatId))) throw new Error('engine chat not found');
 
-    await chats.append(input.chatId, 'user', input.text, input.instructions ?? '');
+    const { text, instructions = '', project } = input;
+    await chats.append(input.chatId, 'user', { text, instructions, project: project && project.uuid });
     const transcript = await chats.read(input.chatId);
     if (!transcript) throw new Error('engine chat disappeared while starting a turn');
 
     return {
       ...input,
       // Older durable messages are omitted only from this request; the journal is never pruned.
-      messages: messagesFor(withChatInstructions(systemPrompt, input.instructions), transcript, input.contextTokens),
+      messages: messagesFor(systemPromptWith(systemPrompt, input), transcript, input.contextTokens),
       // A selected panel route creates its visible turn id first. Reuse it for
       // the tool loop, audit trail, and provider lifecycle so the UI never
       // splits one local turn into separate activity cards.
@@ -266,6 +288,7 @@ export class PluginEngineTurnRunner {
       contextTokens: turn.contextTokens,
       ...(turn.effort === undefined ? {} : { effort: turn.effort }),
       signal: turn.signal,
+      ...omitUndefined({ project: searchedProject(turn) }),
     };
     if (!toolLoop) return ollama.complete(request);
 

@@ -1,5 +1,6 @@
 import { isUuid } from '../../../../core/src/shared/guards.ts';
 import { BRIDGE_EVENT } from '../../../../core/src/contracts/bridge-events.ts';
+import type { NoteSearchPurpose } from '../../../../core/src/contracts/bridge-events.ts';
 import type { BridgeEvent } from '../../contracts/plugin-contracts';
 import {
   MAX_ERROR_TEXT_CHARS,
@@ -24,8 +25,16 @@ export type PanelRequestDeps = {
    * Logseq app on the same Bridge) may show it, so a window with another graph stays silent.
    */
   showsGraph?: (bridgeGraph: string) => Promise<boolean>;
-  searchNotes?: (request: { query: string; locality: 'local' | 'cloud'; graph: string }) => Promise<NoteRef[]>;
+  searchNotes?: (request: {
+    query: string;
+    locality: 'local' | 'cloud';
+    graph: string;
+    purpose?: NoteSearchPurpose;
+    project?: string | undefined;
+  }) => Promise<NoteRef[]>;
   renamePage?: (oldTitle: string, newTitle: string, pageUuid: string) => Promise<void>;
+  /** The block that has the cursor: its id, or whether there is one. */
+  editingBlock?: () => Promise<string | boolean>;
 };
 
 export function isFreshPanelRequest(event: BridgeEvent, now = Date.now()): boolean {
@@ -42,10 +51,19 @@ function renameFailure(error: unknown): string {
 }
 
 type PanelBridge = NonNullable<PanelRequestDeps['bridge']>;
-type NoteSearchRequest = { id: string; query: string; locality: 'local' | 'cloud'; graph?: string };
+type NoteSearchRequest = {
+  id: string;
+  query: string;
+  locality: 'local' | 'cloud';
+  graph?: string;
+  purpose?: NoteSearchPurpose;
+  project?: string;
+};
 type RenameRequest = { id: string; oldTitle: string; newTitle: string; pageUuid: string; graph?: string };
 
-function isUsableSearch({ query, graph = '' }: NoteSearchRequest): boolean {
+function isUsableSearch({ query, graph = '', project }: NoteSearchRequest): boolean {
+  if (project !== undefined && !isUuid(project)) return false;
+
   return query.trim() !== '' && query.length <= MAX_QUERY_CHARS && graph !== '';
 }
 
@@ -58,16 +76,16 @@ async function isForOpenGraph(graph: string, { showsGraph }: PanelRequestDeps): 
 }
 
 async function answerNoteSearch(
-  { id, query, locality, graph = '' }: NoteSearchRequest,
+  { id, query, locality, graph = '', purpose, project }: NoteSearchRequest,
   bridge: PanelBridge,
   dependencies: PanelRequestDeps,
 ): Promise<void> {
-  if (!(await isForOpenGraph(graph, dependencies))) return;
+  // A panel without an index (the Logseq AI app) stays silent: the plugin in Logseq answers.
+  const { searchNotes } = dependencies;
+  if (!searchNotes || !(await isForOpenGraph(graph, dependencies))) return;
 
   try {
-    if (!dependencies.searchNotes) throw new Error("This panel can't search its note index.");
-
-    await bridge.completeNoteSearch(id, { refs: await dependencies.searchNotes({ query, locality, graph }) });
+    await bridge.completeNoteSearch(id, { refs: await searchNotes({ query, locality, graph, purpose, project }) });
   } catch (error) {
     const message = error instanceof Error ? error.message.slice(0, MAX_ERROR_TEXT_CHARS) : 'The note search failed.';
     await bridge.completeNoteSearch(id, { error: message }).catch(() => undefined);
@@ -91,20 +109,52 @@ async function answerRename(
   }
 }
 
+/** Lets the Bridge wait while you type in a note that it is about to change. Only the block's id is sent. */
+async function answerEditing(
+  { id, graph = '' }: { id: string; graph?: string },
+  bridge: PanelBridge,
+  dependencies: PanelRequestDeps,
+): Promise<void> {
+  const { editingBlock } = dependencies;
+  if (!editingBlock || !(await isForOpenGraph(graph, dependencies))) return;
+
+  const editing = await editingBlock().catch(() => false);
+  await bridge.completeEditorAction(id, true, typeof editing === 'string' ? editing : undefined).catch(() => undefined);
+}
+
+const REQUEST_EVENTS: ReadonlySet<string> = new Set([
+  BRIDGE_EVENT.notesSearch,
+  BRIDGE_EVENT.editorRenamePage,
+  BRIDGE_EVENT.editorEditing,
+]);
+
+type PanelRequest = Extract<
+  BridgeEvent,
+  {
+    type: typeof BRIDGE_EVENT.notesSearch | typeof BRIDGE_EVENT.editorRenamePage | typeof BRIDGE_EVENT.editorEditing;
+  }
+>;
+
+export function isPanelRequest(event: BridgeEvent): event is PanelRequest {
+  return REQUEST_EVENTS.has(event.type);
+}
+
 /**
  * Answers the Bridge's requests for this panel's note index (`notes.search`) and Logseq's
- * editor (`editor.rename_page`), from a chat tab or the Connected apps channel. The answer is
+ * editor (`editor.rename_page`, `editor.editing`), from a chat tab or the Connected apps channel. The answer is
  * block ids or a done/failed flag, never note text: the Bridge re-reads and filters for the model.
  * Returns true when the event was such a request, answered or deliberately ignored.
  */
 export function answerPanelRequest(event: BridgeEvent, dependencies: PanelRequestDeps): boolean {
-  if (event.type !== BRIDGE_EVENT.notesSearch && event.type !== BRIDGE_EVENT.editorRenamePage) return false;
+  if (!isPanelRequest(event)) return false;
 
   const { bridge } = dependencies;
   if (!isFreshPanelRequest(event) || !bridge || !isUuid(event.data.id)) return true;
 
   if (event.type === BRIDGE_EVENT.notesSearch) {
     if (isUsableSearch(event.data)) void answerNoteSearch(event.data, bridge, dependencies);
+  } else if (event.type === BRIDGE_EVENT.editorEditing) {
+    void answerEditing(event.data, bridge, dependencies);
   } else if (isUsableRename(event.data)) {
     void answerRename(event.data, bridge, dependencies);
   }

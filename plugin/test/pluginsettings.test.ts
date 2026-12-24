@@ -1,5 +1,11 @@
 import { pluginSettingsSchema } from '../src/app/plugin-shell-settings/index.ts';
-import { LIMIT_KEYS } from '../../core/src/contracts/work-limits.ts';
+import {
+  KRAKEN_LEVEL_CHOICES,
+  krakenLevelChoice,
+  LIMIT_KEYS,
+  readWorkLimits,
+} from '../../core/src/contracts/work-limits.ts';
+import { caretAfterDigits, groupThousands, readReportTokens } from '../src/chat/kraken-settings-dialog/token-input.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
@@ -16,6 +22,7 @@ import {
   memoryAutoForSetting,
   memoryWordsForSetting,
   speechModelIdForSetting,
+  movedVoiceRelease,
   speechReleaseDelayForSetting,
   VOICE_RELEASE_SETTINGS,
   VOICE_SETTING_KEY,
@@ -256,7 +263,7 @@ test('the voice settings list both models, describe their languages and memory, 
     release?.enumChoices,
     VOICE_RELEASE_SETTINGS.map((option) => option.choice),
   );
-  assert.equal(release?.default, 'After 1 minute');
+  assert.equal(release?.default, 'After 5 minutes');
   assert.match(String(release?.description), /load it again/u);
   assert.equal(speechModelIdForSetting(COHERE_SPEECH_MODEL.label), COHERE_SPEECH_MODEL.id);
   assert.equal(speechModelIdForSetting(undefined), PARAKEET_SPEECH_MODEL.id);
@@ -264,7 +271,11 @@ test('the voice settings list both models, describe their languages and memory, 
   assert.equal(speechReleaseDelayForSetting('Right after each dictation'), 0);
   assert.equal(speechReleaseDelayForSetting('After 15 minutes'), 900_000);
   assert.equal(speechReleaseDelayForSetting('Keep it loaded'), null);
-  assert.equal(speechReleaseDelayForSetting(undefined), 60_000);
+  assert.equal(speechReleaseDelayForSetting(undefined), 300_000);
+  const moved = (choice: string) => movedVoiceRelease({ voiceInputRelease: choice })?.voiceInputKeepFor;
+  assert.equal(moved('After 1 minute'), 'After 5 minutes', 'the older default follows the new one');
+  assert.equal(moved('Keep it loaded'), 'Keep it loaded', 'a choice stays');
+  assert.equal(movedVoiceRelease({ voiceInputRelease: null }), null, 'moved once');
 });
 
 test('limits and timeouts finish settings with and without a bridge', () => {
@@ -301,11 +312,63 @@ test('settings group controls by task and expose every work limit exactly once',
     assert.equal(sections.get('showTurnInspector'), 'headingActivity');
     assert.equal(sections.get('queueSize'), 'headingWorkLimits');
     assert.equal(sections.get('attachedPercent'), 'headingContextLimits');
+    assert.equal(sections.get('krakenLevelsUp'), 'headingKraken');
+    assert.equal(sections.get('krakenReportTokens'), 'headingKraken');
+    assert.equal(sections.get('krakenWeb'), 'headingKraken');
     assert.equal(sections.get('stopAtApiTimeout'), 'headingApiLimits');
     assert.equal(sections.get('retryAttempts'), 'headingConnectionLimits');
     assert.equal(sections.get('resourceWarningGB'), 'headingResources');
     assert.equal(sections.has('headingWorker'), available.length > 0);
   }
+});
+
+test('Kraken levels offer 0 to 10 and Infinite, and start at 2', () => {
+  const fields = globalSchema(providers);
+  for (const key of ['krakenLevelsUp', 'krakenLevelsDown']) {
+    const field = fields.find((setting) => setting.key === key);
+    assert.equal(field?.type, 'enum');
+    assert.deepEqual(field.enumChoices, ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'Infinite']);
+    assert.equal(field.default, '2');
+    for (const choice of field.enumChoices) assert.doesNotThrow(() => readWorkLimits({ [key]: choice }));
+  }
+});
+
+test('Kraken searches the web by default, as a switch on the settings page', () => {
+  const field = globalSchema(providers).find((setting) => setting.key === 'krakenWeb');
+  assert.equal(field?.type, 'boolean');
+  assert.equal(field.default, true);
+});
+
+test('every Kraken level comes back from the list as it was saved, and the report needs a whole number', () => {
+  for (const choice of KRAKEN_LEVEL_CHOICES) {
+    assert.equal(krakenLevelChoice(readWorkLimits({ krakenLevelsUp: choice }).krakenLevelsUp), choice);
+  }
+
+  assert.equal(readReportTokens('0'), 0);
+  assert.equal(readReportTokens('25000'), 25_000);
+  for (const written of ['100 000', '100\u00A0000', '100,000'])
+    assert.equal(readReportTokens(written), 100_000, written);
+  for (const wrong of ['', '-1', '1.5', '1,5', 'many']) assert.equal(readReportTokens(wrong), null, wrong);
+});
+
+test('the report length shows its thousands apart, and the cursor stays behind the same digit', () => {
+  const shown = [
+    ['0', '0'],
+    ['999', '999'],
+    ['1000', '1 000'],
+    ['1 0000', '10 000'],
+    ['100,000', '100 000'],
+    ['1234567', '1 234 567'],
+    ['-5', '-5'],
+    ['1,5', '1,5'],
+    ['', ''],
+  ] as const;
+  for (const [typed, expected] of shown) assert.equal(groupThousands(typed), expected, typed);
+
+  assert.equal(caretAfterDigits('10 000', 0), 0);
+  assert.equal(caretAfterDigits('10 000', 2), 2);
+  assert.equal(caretAfterDigits('10 000', 3), 4);
+  assert.equal(caretAfterDigits('10 000', 5), 6);
 });
 
 test('all three chat approval switches are available offline and start off', () => {
@@ -330,4 +393,10 @@ test('automatic #ai tagging is on by default even before providers load', () => 
     assert.equal(field?.type, 'boolean');
     assert.equal(field?.default, true);
   }
+});
+
+test('source diversity is enabled even before model settings load', () => {
+  const toggle = globalSchema([]).find((item) => item.key === 'sourceDiversity');
+  assert.equal(toggle?.default, true);
+  assert.equal(toggle?.type, 'boolean');
 });

@@ -18,10 +18,12 @@ import type { ModelControls } from '../model-controls/index.ts';
 import { QueueView } from '../queue-view/index.ts';
 import { ReviewTray } from '../review-tray/index.ts';
 import { replyModelLabel } from './answer-view.ts';
+import { journalSuggestion } from './chat-suggestions.ts';
 import { CHAT_VIEW_TEXT, RUN_TEXT } from './chat-view-constants.ts';
 import { handleEvent, isPanelCommand, runEventHandlers } from './event-handlers.ts';
 import type { EventHandlers } from './event-handlers.ts';
 import { abandonedApprovals, historyItems } from './history-items.ts';
+import type { PinReply } from './pin-reply.ts';
 import { RunView } from './run-view.ts';
 import { Transcript } from './transcript.ts';
 import type { ViewServices, ViewCallbacks } from './types.ts';
@@ -33,9 +35,14 @@ export type ChatFeedOptions = {
     Pick<ViewCallbacks, 'onUsage'>;
   controls: ModelControls;
   contextChips: ContextChips;
+  isBrowserLocal: boolean;
   chatId: () => ChatMeta['id'] | null;
   /** A suggestion of the empty chat was picked. */
   onSuggestion: (prompt: string) => void;
+  /** Start a new chat from this stored reply. Never rejects. */
+  onBranch: (replyId: string) => Promise<void>;
+  /** Absent for an engine that keeps no pinned answers. */
+  onPin: PinReply | undefined;
   onBusyChange: (isBusy: boolean) => void;
   onTurnEnd: () => void;
 };
@@ -63,6 +70,8 @@ export class ChatFeed {
       editor,
       modelLabel: (provider, model) => this.#modelLabel(provider, model),
       onSuggestion: options.onSuggestion,
+      onBranch: options.onBranch,
+      onPin: options.onPin,
     });
     this.queue = new QueueView(doc);
     this.reviewTray = new ReviewTray({ doc, onFocus: (id) => this.changes.focusCard(id) });
@@ -151,7 +160,8 @@ export class ChatFeed {
   }
 
   showSuggestions(): void {
-    this.transcript.showSuggestions(this.#options.contextChips.page?.title);
+    const { contextChips, isBrowserLocal } = this.#options;
+    this.transcript.showSuggestions(contextChips.page?.title, journalSuggestion(contextChips.page, isBrowserLocal));
   }
 
   /** Your message was sent: the work on it shows at once, before the engine says anything. */
@@ -282,6 +292,8 @@ export class ChatFeed {
       },
       // The newest turn is what the composer's ring shows.
       onContextUse: (context) => contextChips.setUsed(context),
+      onBranch: this.#options.onBranch,
+      onPin: this.#options.onPin,
     });
   }
 

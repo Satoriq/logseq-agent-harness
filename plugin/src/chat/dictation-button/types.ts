@@ -1,3 +1,4 @@
+import type { BridgeSetupPlatform } from '../../app/bridge-setup.ts';
 import type { BridgeClient } from '../../transport/bridge-client/index.ts';
 
 /**
@@ -14,6 +15,8 @@ export type DictationPort = {
   transcribe(samples: Float32Array): Promise<string>;
   /** A recording was dropped: the model may be released after a quiet while. */
   cancel(): void;
+  /** Where to install the voice model, when it is not where the plugin settings are. */
+  notInstalledHint?: string;
 };
 
 export type DictationPhase = 'idle' | 'starting' | 'recording' | 'transcribing';
@@ -24,7 +27,7 @@ export type MicrophoneLauncherBridge = Pick<BridgeClient, 'microphoneLauncherSta
 /** How the mic button helps when the system hands Logseq a microphone that delivers no sound at all. */
 export type MicrophoneHelp = {
   /** On macOS that means Logseq was opened from the Dock: its signature lacks the microphone entitlement. */
-  isMacOS: boolean;
+  system: BridgeSetupPlatform;
   /** The Terminal command that builds the launcher app, when this plugin folder can give one. */
   launcherCommand: string | null;
   /** The Bridge, when this panel has one: it can set the launcher up in one click. Read when needed. */

@@ -6,6 +6,7 @@ import type { PluginEngineNativeReadOnlyRuntime } from '../src/engine/native-rea
 import type { ToolEventSink } from '../src/engine/tool-runner/index.ts';
 import type { ApprovalRequest, ApprovalResponse, ApprovalView } from '../../core/src/contracts/approval.ts';
 import type { ContentReviewOptions } from '../src/engine/content-review/index.ts';
+import { NO_GOALS } from './fixtures/no-goals.ts';
 
 const CHAT_ID = '00000000-0000-4000-8000-0000000000c1';
 const TURN_ID = '00000000-0000-4000-8000-0000000000d1';
@@ -49,6 +50,7 @@ function runtime(events: (chatId: string) => ToolEventSink): PluginEngineNativeR
               messages: messages.map((message) => ({ version: 1, ...message })),
             },
     },
+    goals: NO_GOALS,
     turnRunner: {
       run: async (input: { chatId: string; turnId?: string; text: string }) => {
         messages.push({
@@ -124,6 +126,7 @@ function reviewRuntime(review: NativeReviewHooks, decisions: ApprovalResponse[])
             }
           : null,
     },
+    goals: NO_GOALS,
     turnRunner: {
       run: async (input: { chatId: string; turnId: string }) => {
         const response = await review.request?.(input.chatId, input.turnId, reviewRequest());
@@ -231,6 +234,8 @@ test('the explicitly selected Plugin-engine client constructs only on use and ma
     ],
   );
   const state = await client.chat(chat.id);
+  const end = events.at(-1);
+  assert.equal(end?.type === 'turn.end' && end.data.messageId, state.messages[1]?.id, 'a live reply can be branched');
   assert.equal(state.busy, false);
   assert.deepEqual(
     state.messages.map((message) => [message.role, message.parts[0]]),
@@ -355,6 +360,7 @@ test('the Plugin-engine client cancels its single local turn and emits a cancell
                 }
               : null,
         },
+        goals: NO_GOALS,
         turnRunner: {
           run: async (input: { signal: AbortSignal }) => {
             began();
@@ -534,4 +540,27 @@ test('stopping or deleting a native chat resolves a waiting review as aborted in
       action,
     );
   }
+});
+
+test('a graph switch stops the running reply and rebuilds the engine for the new graph', async () => {
+  let built = 0;
+  const decisions: ApprovalResponse[] = [];
+  const client = new PluginEngineChatClient({
+    createRuntime: async (_events, review) => {
+      built += 1;
+      return reviewRuntime(review, decisions);
+    },
+    models: async () => [{ id: 'm', label: 'M', efforts: ['off'] }],
+    createTurnId: () => TURN_ID,
+    createApprovalId: () => APPROVAL_ID,
+  });
+  await client.createChat('Native beta');
+  await client.send(CHAT_ID, { text: 'hi', provider: PLUGIN_ENGINE_CHAT_PROVIDER, model: 'm', effort: 'off' });
+  await settled();
+
+  client.graphChanged();
+  await settled();
+  assert.equal(decisions[0]?.decision.reason, 'aborted', 'a waiting card cannot let the old graph through');
+  await client.chats();
+  assert.equal(built, 2, 'the next request gets an engine for the graph that is open now');
 });

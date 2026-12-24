@@ -9,7 +9,9 @@ export const CHAT_OPTIONS_CLASS = {
   switch: 'lsai-switch',
   switchOn: 'lsai-on',
   linkButton: 'lsai-linkbtn',
+  input: 'lsai-input',
   instructions: 'lsai-input lsai-chat-instructions',
+  form: 'lsai-dialog-form',
   secondaryAction: 'lsai-btn2',
   primaryAction: 'lsai-primary',
 } as const;
@@ -17,7 +19,7 @@ export const CHAT_OPTIONS_CLASS = {
 export const CHAT_OPTIONS_ROLE = { switch: 'switch' } as const;
 
 export const CHAT_OPTIONS_COMPACT = [
-  { value: '', label: 'Auto' },
+  { value: 'auto', label: 'Auto' },
   { value: '200k', label: '200k tokens' },
   { value: '500k', label: '500k tokens' },
   { value: '1M', label: '1M tokens' },
@@ -40,7 +42,7 @@ export const CHAT_OPTIONS_TEXT = {
   backupModelHint: 'Answers when the model you picked is overloaded.',
   noBackupModel: 'None',
   compactAt: 'Compact the chat at',
-  compactAtHint: 'How long it gets before Claude summarizes the older part.',
+  compactAtHint: 'Claude or Codex summarizes older messages at this token count. Auto uses the model’s own limit.',
   instructions: 'Instructions for this chat',
   instructionsPlaceholder: 'For example: answer in Ukrainian.',
   toolsNotice: 'Tools and permissions stay fixed: Claude can only reach your notes through the bridge.',

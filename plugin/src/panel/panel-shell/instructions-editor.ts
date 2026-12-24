@@ -4,6 +4,7 @@ import { MAX_USER_INSTRUCTION_CHARS } from '../../../../core/src/prompts/user-in
 import type { EditorPort, InstructionsState } from '../../contracts/plugin-contracts.ts';
 import { createButton } from '../../shared/dom/buttons.ts';
 import { setChildren, updateElement, createElement } from '../../shared/dom/element.ts';
+import { shortcutLabel } from '../../shared/dom/system.ts';
 import { BridgeError } from '../../transport/bridge-client/index.ts';
 import type { BridgeClient } from '../../transport/bridge-client/index.ts';
 import { EditorStatus, isSaveShortcut } from './editor-status.ts';
@@ -52,7 +53,7 @@ export class InstructionsEditor {
     this.#save = createButton(doc, {
       className: INSTRUCTIONS_CLASS.save,
       label: INSTRUCTIONS_TEXT.save,
-      title: INSTRUCTIONS_TEXT.saveTitle,
+      title: INSTRUCTIONS_TEXT.saveTitle(shortcutLabel(doc, 'S'), shortcutLabel(doc, 'Enter')),
       onClick: () => void this.#store(),
       signal: this.#listeners.signal,
     });

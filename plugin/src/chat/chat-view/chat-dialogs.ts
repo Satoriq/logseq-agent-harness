@@ -5,15 +5,23 @@ import type { BridgeClient } from '../../transport/bridge-client/index.ts';
 import { openChatConfig, openChatInstructions } from '../chat-options-dialog.ts';
 import { VOICE_INPUT_GUIDE_URL } from '../dictation-button/dictation-button-constants.ts';
 import { openEngineControlDialog } from '../engine-control-dialog.ts';
+import { openKrakenSettingsDialog } from '../kraken-settings-dialog/index.ts';
+import { openJournalSummariesDialog } from '../journal-summaries-dialog/index.ts';
+import { openPinnedAnswersDialog } from '../pinned-answers-dialog/index.ts';
 import type { ModelControls } from '../model-controls/index.ts';
 import { engineLabel } from '../model-controls/model-controls-view.ts';
 import type { ComposerOptions } from './composer.ts';
+import { bridgeModel } from './project-options.ts';
 import type { ViewServices, ViewCallbacks } from './types.ts';
 
 type BridgeServices = Pick<ViewServices, 'bridge' | 'bridgeService' | 'engine'>;
 type DialogDependencies = BridgeServices &
-  Pick<ViewServices, 'doc' | 'prefs' | 'pluginEngine' | 'bridgeControls'> &
-  Pick<ViewCallbacks, 'onBridgeRestart'>;
+  Pick<
+    ViewServices,
+    'doc' | 'editor' | 'prefs' | 'providers' | 'pluginEngine' | 'bridgeControls' | 'krakenSettings'
+  > & {
+    callbacks: Pick<ViewCallbacks, 'onBridgeRestart' | 'onPins' | 'onSummaries'>;
+  };
 
 const ENGINE_LABEL_PREFIX = /^Engine: /u;
 
@@ -31,7 +39,7 @@ export function dictationFor(
   if (!port) return null;
 
   const microphoneHelp = {
-    isMacOS: bridgeSetup.platform === 'macos',
+    system: bridgeSetup.platform,
     launcherCommand: bridgeSetup.microphoneLauncher ?? null,
     bridge: () => bridgeServiceOf(dependencies),
     openGuide: () => editor.openExternal(VOICE_INPUT_GUIDE_URL),
@@ -68,7 +76,7 @@ export class ChatDialogs {
     });
   }
 
-  async openChatSettings(): Promise<void> {
+  openChatSettings(): void {
     const host = this.#host;
     const controls = this.#controls;
     if (!host || !controls.choice) return;
@@ -88,12 +96,21 @@ export class ChatDialogs {
     });
   }
 
+  openKrakenSettings(): void {
+    const host = this.#host;
+    const { doc, editor, krakenSettings } = this.#dependencies;
+    if (!host) return;
+
+    if (krakenSettings) openKrakenSettingsDialog({ doc, host, port: krakenSettings });
+    else editor.openPluginSettings();
+  }
+
   openEngineControls(): void {
     const host = this.#host;
     if (!host) return;
 
     const { choice, modelInfo, providerId } = this.#controls;
-    const { doc, engine, pluginEngine, bridgeControls, onBridgeRestart } = this.#dependencies;
+    const { doc, engine, pluginEngine, bridgeControls, callbacks } = this.#dependencies;
     const isBrowserLocal = engine === 'plugin';
     openEngineControlDialog({
       doc,
@@ -103,7 +120,30 @@ export class ChatDialogs {
       ...(isBrowserLocal && choice ? { nativeModel: choice.model, nativeModelLabel: modelInfo?.label } : {}),
       bridge: bridgeServiceOf(this.#dependencies),
       service: bridgeControls,
-      onProvidersChanged: onBridgeRestart,
+      onProvidersChanged: callbacks.onBridgeRestart,
+    });
+  }
+
+  openPinnedAnswers(ask: (question: string) => void): void {
+    const host = this.#host;
+    const { doc, bridge, editor, callbacks } = this.#dependencies;
+    if (!host || !bridge) return;
+
+    openPinnedAnswersDialog({
+      ...{ doc, host, port: bridge.pins, ask, openBlock: editor.openBlock },
+      onChange: (pins) => callbacks.onPins?.(pins),
+    });
+  }
+
+  openJournalSummaries(): void {
+    const host = this.#host;
+    const { doc, bridge, editor, callbacks } = this.#dependencies;
+    if (!host || !bridge) return;
+
+    openJournalSummariesDialog({
+      ...{ doc, host, port: bridge.journalSummaries, openBlock: editor.openBlock },
+      model: bridgeModel(this.#controls, this.#dependencies),
+      onChange: (state) => callbacks.onSummaries?.(state),
     });
   }
 

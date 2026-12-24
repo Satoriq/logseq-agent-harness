@@ -1,3 +1,5 @@
+import type { ProjectChoice } from '../../../../core/src/contracts/projects.ts';
+import type { SkillRef } from '../../../../core/src/contracts/skills.ts';
 import type { ChatAttachment } from '../../contracts/plugin-contracts.ts';
 import { createButton } from '../../shared/dom/buttons.ts';
 import { createElement, DOM_ATTRIBUTE, setAttributes, updateElement } from '../../shared/dom/element.ts';
@@ -9,10 +11,23 @@ import { AttachmentTray } from '../attachment-tray/index.ts';
 import type { ContextChips } from '../context-chips/index.ts';
 import { DictationButton, insertDictatedText } from '../dictation-button/index.ts';
 import type { DictationPort, MicrophoneHelp } from '../dictation-button/types.ts';
+import { McpPicker } from '../mcp-picker/index.ts';
+import type { McpServersPort } from '../mcp-picker/index.ts';
 import type { ModelControls } from '../model-controls/index.ts';
+import { ProjectPicker } from '../project-picker/index.ts';
+import type { ProjectPickerOptions } from '../project-picker/index.ts';
+import { SkillPicker, withSkillWords } from '../skill-picker/index.ts';
+import type { SkillsPort } from '../skill-picker/index.ts';
 import { COMPOSER_CLASS, COMPOSER_SIZE, COMPOSER_TEXT } from './chat-view-constants.ts';
 
-export type Draft = { text: string; attachments: readonly ChatAttachment[] };
+export type Draft = {
+  text: string;
+  attachments: readonly ChatAttachment[];
+  /** Picked for this message only. */
+  skills?: readonly SkillRef[];
+  /** The chat's project when the message is sent. It stays with the tab, not with an unsent text. */
+  project?: ProjectChoice;
+};
 
 export type ComposerOptions = {
   doc: Document;
@@ -21,12 +36,18 @@ export type ComposerOptions = {
   contextChips: ContextChips;
   /** Absent hides the mic. */
   dictation: { port: DictationPort; microphoneHelp: MicrophoneHelp } | null;
+  /** Absent hides the skills in the + menu. */
+  skills: SkillsPort | undefined;
+  /** Absent hides the MCP servers there. */
+  mcpServers: McpServersPort | undefined;
+  project: Omit<ProjectPickerOptions, 'doc' | 'onPick' | 'onAsk'>;
   /** A question above the box must be answered first. */
   isHeld: () => boolean;
+  /** Every change typed into the box. */
+  onTyping: (() => void) | undefined;
   onSend: () => void;
   onStop: () => void;
   chatMenu: () => MenuRow[];
-  settingsMenu: () => MenuRow[];
 };
 
 /**
@@ -36,32 +57,40 @@ export type ComposerOptions = {
  */
 export class Composer {
   readonly root: HTMLElement;
+  /** The project this chat belongs to. */
+  readonly project: ProjectPicker;
   readonly #options: ComposerOptions;
   readonly #input: HTMLTextAreaElement;
-  readonly #send: HTMLButtonElement;
   readonly #stop: HTMLButtonElement;
   /** Files staged in this composer. They are sent only when Send is pressed. */
   readonly #attachments: AttachmentTray;
+  /** Skills picked for the next message. */
+  readonly #skills: SkillPicker;
+  readonly #mcp: McpPicker;
   /** The mic, when browser-local speech is available: dictated text goes into the draft. */
   readonly #dictation: DictationButton | null;
   readonly #listeners = new AbortController();
-  #isBusy = false;
   #preparing = false;
 
   constructor(options: ComposerOptions, dropZone: HTMLElement) {
     const { doc, dictation } = options;
     this.#options = options;
     this.#attachments = new AttachmentTray({ doc, imagesOnly: options.isBrowserLocal, onChange: () => this.refresh() });
+    this.#skills = new SkillPicker({
+      doc,
+      port: options.skills,
+      onChange: () => this.refresh(),
+      onPick: () => this.focus(),
+    });
+    this.#mcp = new McpPicker({ doc, port: options.mcpServers, isBrowserLocal: options.isBrowserLocal });
+    this.project = new ProjectPicker({
+      ...{ doc, ...options.project },
+      onPick: () => this.focus(),
+      onAsk: (text) => this.#ask(text),
+    });
     this.#input = this.#createInput();
     this.#dictation =
       dictation && new DictationButton({ doc, ...dictation, onText: (text) => this.#insertDictation(text) });
-    this.#send = createButton(doc, {
-      className: COMPOSER_CLASS.send,
-      title: COMPOSER_TEXT.send,
-      icon: icon(doc, 'up'),
-      onClick: options.onSend,
-      signal: this.#listeners.signal,
-    });
     this.#stop = createButton(doc, {
       className: COMPOSER_CLASS.stop,
       title: COMPOSER_TEXT.stop,
@@ -72,13 +101,15 @@ export class Composer {
     this.root = createElement(doc, 'div', {
       className: COMPOSER_CLASS.root,
       children: [
-        options.contextChips.root,
+        createElement(doc, 'div', {
+          className: COMPOSER_CLASS.chips,
+          children: [this.project.root, options.contextChips.root, this.#skills.root],
+        }),
         this.#attachments.root,
         this.#input,
         this.#attachments.notice,
         this.#dictation?.notice,
         this.#createActions(),
-        this.#createChoices(),
       ],
     });
     this.#attachments.acceptPastedImages(this.#input);
@@ -88,12 +119,23 @@ export class Composer {
   }
 
   get draft(): Draft {
-    return { text: this.#input.value.trim(), attachments: [...this.#attachments.items] };
+    const { picked } = this.#skills;
+    const { choice } = this.project;
+    return {
+      text: this.#input.value.trim(),
+      attachments: [...this.#attachments.items],
+      ...(picked.length > 0 ? { skills: picked } : {}),
+      ...(choice === undefined ? {} : { project: choice }),
+    };
   }
 
-  /** Nothing is typed or attached. */
+  get #hasQuestion(): boolean {
+    return this.#input.value.trim() !== '' || this.#skills.picked.length > 0;
+  }
+
+  /** Nothing is typed, picked or attached. */
   get isEmpty(): boolean {
-    return this.#input.value.trim() === '' && this.#attachments.items.length === 0;
+    return !this.#hasQuestion && this.#attachments.items.length === 0;
   }
 
   get isFocused(): boolean {
@@ -102,16 +144,19 @@ export class Composer {
 
   /** A message could go now, as far as the box itself is concerned. */
   get isReady(): boolean {
-    if (this.#options.isBrowserLocal && !this.#input.value.trim()) return false;
+    if (this.#options.isBrowserLocal && !this.#hasQuestion) return false;
 
     return !this.#preparing && !this.isEmpty && !this.#options.isHeld() && !this.#attachments.isReading;
   }
 
-  /** Keep the original draft intact if conversion fails or the user edits it during rendering. */
+  /** What is sent for a draft. Keep the original draft intact if conversion fails or the user edits it during rendering. */
   async prepareDraft(draft: Draft): Promise<Draft | null> {
     const { controls, doc } = this.#options;
     const { providerId, modelId, provider } = controls;
-    if (provider?.pdfInput || !draft.attachments.some((item) => item.type === 'pdf')) return draft;
+
+    if (provider?.pdfInput || !draft.attachments.some((item) => item.type === 'pdf')) {
+      return withSkillWords(draft);
+    }
 
     this.#preparing = true;
     this.refresh();
@@ -123,7 +168,7 @@ export class Composer {
       this.#attachments.setNotice(null);
       if (!this.#sameDraft(draft, providerId, modelId)) return null;
 
-      return { text: draft.text, attachments };
+      return withSkillWords({ ...draft, attachments });
     } catch (error) {
       this.explain(error instanceof Error ? error.message : 'Could not prepare this PDF.');
       return null;
@@ -143,6 +188,8 @@ export class Composer {
       providerId === controls.providerId &&
       modelId === controls.modelId &&
       current.text === draft.text &&
+      current.skills === draft.skills &&
+      current.project === draft.project &&
       current.attachments.length === draft.attachments.length &&
       current.attachments.every((item, index) => item === draft.attachments[index])
     );
@@ -154,6 +201,7 @@ export class Composer {
 
   clear(): void {
     this.setText('');
+    this.#skills.replace([]);
     this.#attachments.clear();
   }
 
@@ -163,9 +211,16 @@ export class Composer {
   }
 
   /** Puts back a message that couldn't be sent. */
-  restore({ text, attachments }: Draft): void {
+  restore({ text, attachments, skills = [] }: Draft): void {
     this.setText(text);
+    this.#skills.replace(skills);
     this.#attachments.replace(attachments);
+  }
+
+  /** What is typed already stays, with the question after it. */
+  #ask(text: string): void {
+    this.setText([this.#input.value.trim(), text].filter(Boolean).join('\n'));
+    this.focus();
   }
 
   explain(notice: string): void {
@@ -173,7 +228,6 @@ export class Composer {
   }
 
   setBusy(isBusy: boolean): void {
-    this.#isBusy = isBusy;
     const { isBrowserLocal } = this.#options;
     // Sending while one reply runs adds a FIFO request; Stop still affects only the active one.
     updateElement(this.#stop, { hidden: !isBusy });
@@ -197,14 +251,15 @@ export class Composer {
     });
   }
 
-  /** After the draft changed, or what holds it. */
+  /** After the draft changed, or what holds it. Enter sends; there is no send button. */
   refresh(): void {
     this.#resizeInput();
-    this.#send.disabled = !this.isReady || (this.#options.isBrowserLocal && this.#isBusy);
   }
 
   destroy(): void {
     this.#listeners.abort();
+    this.project.destroy();
+    this.#skills.destroy();
     this.#attachments.destroy();
     this.#dictation?.destroy();
   }
@@ -216,7 +271,14 @@ export class Composer {
       title: COMPOSER_TEXT.inputTitle[isBrowserLocal ? 'browserLocal' : 'bridge'],
     });
     input.rows = 2;
-    input.addEventListener('input', () => this.refresh(), { signal: this.#listeners.signal });
+    input.addEventListener(
+      'input',
+      () => {
+        this.refresh();
+        this.#options.onTyping?.();
+      },
+      { signal: this.#listeners.signal },
+    );
     input.addEventListener(
       'keydown',
       (event) => {
@@ -234,35 +296,47 @@ export class Composer {
     return createElement(this.#options.doc, 'span', { className: COMPOSER_CLASS.gap });
   }
 
+  /** One row under the prompt: attach, web, Kraken and the planner, the chat's choices, then fast, dictation and stop. */
   #createActions(): HTMLElement {
-    const { doc, controls, chatMenu } = this.#options;
+    const { doc, controls } = this.#options;
     const more = createButton(doc, {
       className: COMPOSER_CLASS.moreButton,
       title: COMPOSER_TEXT.more,
       icon: icon(doc, 'plus'),
-      onClick: () => openMenu(more, chatMenu()),
+      onClick: () => openMenu(more, this.#menuRows(more)),
       signal: this.#listeners.signal,
     });
 
     return createElement(doc, 'div', {
       className: COMPOSER_CLASS.actions,
-      children: [more, controls.web, this.#gap(), controls.fast, this.#dictation?.root, this.#stop, this.#send],
+      children: [
+        more,
+        controls.web,
+        controls.kraken,
+        controls.plan,
+        this.#createChoices(),
+        controls.fast,
+        this.#dictation?.root,
+        this.#stop,
+      ],
     });
   }
 
+  #menuRows(anchor: HTMLElement): MenuRow[] {
+    return [
+      ...this.#skills.menuRows(anchor),
+      ...this.#mcp.menuRows(anchor),
+      ...this.project.menuRows(anchor),
+      ...this.#options.chatMenu(),
+    ];
+  }
+
   #createChoices(): HTMLElement {
-    const { doc, controls, contextChips, settingsMenu } = this.#options;
-    const settings = createButton(doc, {
-      className: COMPOSER_CLASS.settingsButton,
-      title: COMPOSER_TEXT.settings,
-      icon: icon(doc, 'settings'),
-      onClick: () => openMenu(settings, settingsMenu()),
-      signal: this.#listeners.signal,
-    });
-    const { engine, permission, model, effort } = controls;
+    const { doc, controls, contextChips } = this.#options;
+    const { engine, model, effort, settings } = controls;
     return createElement(doc, 'div', {
       className: COMPOSER_CLASS.choices,
-      children: [engine, contextChips.slot, this.#gap(), permission, model, effort, settings],
+      children: [engine, contextChips.slot, this.#gap(), model, effort, settings],
     });
   }
 

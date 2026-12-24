@@ -12,7 +12,13 @@ import {
   MIN_SPEECH_SAMPLES,
   SPEECH_SAMPLE_RATE_HZ,
 } from '../../engine/speech/speech-constants.ts';
-import { BLOCKED_MICROPHONE_CHECK_MS, DICTATION_CLASS, DICTATION_TEXT } from './dictation-button-constants.ts';
+import {
+  BLOCKED_MICROPHONE_CHECK_MS,
+  DICTATION_CLASS,
+  DICTATION_TEXT,
+  SOUND_SETTINGS,
+} from './dictation-button-constants.ts';
+import type { SoundSettings } from './dictation-button-constants.ts';
 import {
   dictationButtonClassName,
   isBlockedRecording,
@@ -79,6 +85,10 @@ export class DictationButton extends Component {
     });
   }
 
+  get #soundSettings(): SoundSettings {
+    return SOUND_SETTINGS[this.#options.microphoneHelp.system];
+  }
+
   override destroy(): void {
     this.#stopTicker();
     this.#recording?.cancel();
@@ -95,7 +105,7 @@ export class DictationButton extends Component {
     this.#render('starting');
     this.#setNotice(null);
     const isInstalled = await this.#options.port.isInstalled().catch(() => false);
-    if (!isInstalled) return this.#showFailure(DICTATION_TEXT.notInstalled);
+    if (!isInstalled) return this.#showFailure(this.#options.port.notInstalledHint ?? DICTATION_TEXT.notInstalled);
 
     const view = this.#options.doc.defaultView;
     if (!view) return this.#showFailure(DICTATION_TEXT.microphoneFailed);
@@ -103,7 +113,7 @@ export class DictationButton extends Component {
     try {
       this.#recording = await MicrophoneRecording.start(view);
     } catch (error) {
-      return this.#showFailure(microphoneErrorText(error));
+      return this.#showFailure(microphoneErrorText(error, this.#soundSettings));
     }
 
     if (this.signal.aborted) return this.#recording.cancel();
@@ -138,7 +148,7 @@ export class DictationButton extends Component {
   #reportBlocked(device: string): void {
     dictationLog.info('blocked microphone', { device });
     const help = this.#options.microphoneHelp;
-    if (!help.isMacOS) return this.#showFailure(DICTATION_TEXT.noSound);
+    if (help.system !== 'macos') return this.#showFailure(DICTATION_TEXT.noSound(this.#soundSettings));
 
     this.#showFailure(DICTATION_TEXT.blockedByMacOS);
     const host = help.host();
@@ -198,12 +208,12 @@ export class DictationButton extends Component {
 
     if (isSilentRecording(samples)) {
       this.#options.port.cancel();
-      return this.#showFailure(DICTATION_TEXT.silent(device, decibels));
+      return this.#showFailure(DICTATION_TEXT.silent({ device, decibels }, this.#soundSettings));
     }
 
     const text = await this.#options.port.transcribe(samples.slice(0, MAX_SPEECH_SAMPLES));
     if (this.signal.aborted) return;
-    if (text === '') return this.#showFailure(DICTATION_TEXT.nothingHeard(device, decibels));
+    if (text === '') return this.#showFailure(DICTATION_TEXT.nothingHeard({ device, decibels }, this.#soundSettings));
 
     this.#setNotice(null);
     this.#render('idle');

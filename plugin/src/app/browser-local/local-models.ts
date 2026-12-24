@@ -8,14 +8,17 @@ import {
   NATIVE_CHAT_MODELS,
   NATIVE_TRANSFORMERS_CACHE_KEY,
 } from '../../engine/gpu/native-huggingface-runtime.ts';
+import { nativeModelDownloadBytes } from '../../engine/gpu/native-model-manifests.ts';
 import { NATIVE_MODEL_VERIFICATION_CACHE } from '../../engine/gpu/native-model-fetch.ts';
 import { NATIVE_SPEECH_MODELS } from '../../engine/speech/speech-models.ts';
 import type { LocalModelState } from '../../settings/native-model-settings/index.ts';
+import type { LocalModelInfo } from '../../settings/native-model-settings/types.ts';
 import { log } from '../../shared/logger.ts';
 import { LOCAL_MODEL_TEXT } from './browser-local-constants.ts';
 
 /** Chat models and the voice models share the install list, the cache and its states. */
 const INSTALLABLE_MODEL_IDS = [...NATIVE_CHAT_MODELS, ...NATIVE_SPEECH_MODELS].map((model) => model.id);
+const MODEL_LABEL_DETAILS = / · .*$/u;
 
 type StatesListener = (states: ReadonlyMap<string, LocalModelState>) => void;
 
@@ -30,6 +33,11 @@ function localModelState(state: ModelInstallState): LocalModelState {
   if (isInstalled(state)) return { state: 'installed' };
 
   return state.files > 0 ? { state: 'partial', bytes: state.bytes } : { state: 'missing' };
+}
+
+/** A model for the settings page: its name without the details after it, and how much it downloads. */
+export function localModelInfo({ id, label, note }: Omit<LocalModelInfo, 'bytes'>): LocalModelInfo {
+  return { id, label: label.replace(MODEL_LABEL_DETAILS, ''), note, bytes: nativeModelDownloadBytes(id) };
 }
 
 /**

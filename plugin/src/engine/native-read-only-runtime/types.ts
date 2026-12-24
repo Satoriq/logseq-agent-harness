@@ -1,5 +1,6 @@
 import type { IdentityPort } from '../../../../core/src/contracts/runtime.ts';
 import type { ContentReviewOptions } from '../content-review/index.ts';
+import type { NativeGoals, NativeProject, NativeSkills } from './followed-notes.ts';
 import type { PluginEngineAuditStore } from '../audit-store/index.ts';
 import type { EngineChatStore } from '../chat-store/index.ts';
 import type { PluginEngineUserInstructionsStore } from '../instructions-store/index.ts';
@@ -70,4 +71,7 @@ export type PluginEngineNativeReadOnlyRuntime = PluginEngineReadOnlyRuntime & {
   privacy: PluginPrivacySnapshotStore;
   instructions: PluginEngineUserInstructionsStore;
   rules: PluginEngineRuleOverrideStore;
+  goals: NativeGoals;
+  skills: NativeSkills;
+  project: NativeProject;
 };

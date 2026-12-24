@@ -4,6 +4,8 @@ import { createButton } from '../../shared/dom/buttons.ts';
 import { copyText } from '../../shared/dom/clipboard.ts';
 import { createElement, DOM_ATTRIBUTE, setAttributes, setChildren, updateElement } from '../../shared/dom/element.ts';
 import { icon } from '../../shared/icon-library/index.ts';
+import { CitedBlocks, openCitedBlock } from '../../shared/markdown-renderer/cited-blocks.ts';
+import type { CitedBlock } from '../../shared/markdown-renderer/cited-blocks.ts';
 import { renderMarkdown } from '../../shared/markdown-renderer/index.ts';
 import { CHAT_ICON_SIZE_PX, CHAT_VIEW_CLASS, MESSAGE_CLASS, MESSAGE_TEXT } from './chat-view-constants.ts';
 
@@ -19,6 +21,10 @@ export type ReplyFooter = {
   text: string;
   isFast?: boolean;
   sources?: readonly RagSource[] | undefined;
+  /** Starts a new chat from this reply; absent when the reply was not stored. */
+  onBranch?: (() => Promise<void>) | undefined;
+  /** Pins this reply and says whether that worked; absent where nothing watches pinned answers. */
+  onPin?: (() => Promise<boolean>) | undefined;
 };
 
 /** "Opus 5.5 · CLI", or "gemma4:12b · local": how a reply was made. */
@@ -36,13 +42,14 @@ export function replyModelLabel(
   return provider && CLI_PROVIDER_ID.test(provider.id) ? MESSAGE_TEXT.cliModel(label) : label;
 }
 
-/** One reply: its text, and under it the model, the time, Copy and the notes it used. */
+/** One reply with its actions, model, time and sources underneath. */
 export class AnswerView {
   readonly root: HTMLElement;
   readonly #doc: Document;
   readonly #editor: EditorPort;
   readonly #body: HTMLElement;
   readonly #foot: HTMLElement;
+  #cited: readonly CitedBlock[] = [];
 
   constructor(doc: Document, editor: EditorPort) {
     this.#doc = doc;
@@ -62,35 +69,39 @@ export class AnswerView {
     updateElement(this.root, { hidden: text === '' });
   }
 
-  showMarkdown(text: string): void {
+  showMarkdown(text: string, sources?: readonly RagSource[]): void {
     updateElement(this.#body, { className: MESSAGE_CLASS.body });
-    setChildren(this.#body, [renderMarkdown({ doc: this.#doc, editor: this.#editor }, text)]);
+    const cited = new CitedBlocks();
+    setChildren(this.#body, [renderMarkdown({ doc: this.#doc, editor: this.#editor, sources, cited }, text)]);
+    this.#cited = cited.list;
   }
 
-  showFooter({ details, text, isFast = false, sources = [] }: ReplyFooter): void {
+  showFooter({ details, text, isFast = false, sources = [], onBranch, onPin }: ReplyFooter): void {
     setChildren(this.#foot, [
+      text !== '' && onBranch !== undefined && this.#branchButton(onBranch),
       isFast && icon(this.#doc, 'bolt', CHAT_ICON_SIZE_PX.fast),
       createElement(this.#doc, 'span', {
         className: MESSAGE_CLASS.replyDetails,
         text: details.filter(Boolean).join(DETAIL_SEPARATOR),
       }),
+      text !== '' && onPin !== undefined && this.#pinButton(onPin),
       text !== '' && this.#copyButton(text),
       this.#sourceList(sources),
     ]);
   }
 
   #copyButton(text: string): HTMLButtonElement {
-    const copyIcon = (): SVGSVGElement => icon(this.#doc, 'copy', CHAT_ICON_SIZE_PX.copy);
+    const copyIcon = (): SVGSVGElement => icon(this.#doc, 'copy', CHAT_ICON_SIZE_PX.replyAction);
 
     const copy = async (): Promise<void> => {
       if (!(await copyText(this.#doc, text))) return;
 
-      setChildren(button, [icon(this.#doc, 'check', CHAT_ICON_SIZE_PX.copy)]);
+      setChildren(button, [icon(this.#doc, 'check', CHAT_ICON_SIZE_PX.replyAction)]);
       setTimeout(() => setChildren(button, [copyIcon()]), COPIED_ICON_MS);
     };
 
     const button = createButton(this.#doc, {
-      className: MESSAGE_CLASS.copyButton,
+      className: MESSAGE_CLASS.replyAction,
       title: MESSAGE_TEXT.copy,
       icon: copyIcon(),
       onClick: () => void copy(),
@@ -98,16 +109,54 @@ export class AnswerView {
     return button;
   }
 
-  /** Source labels come from the bridge, but validate ids at the UI boundary before navigation. */
+  #pinButton(onPin: () => Promise<boolean>): HTMLButtonElement {
+    const pin = async (): Promise<void> => {
+      button.disabled = true;
+      const isPinned = await onPin();
+      button.disabled = isPinned;
+      if (isPinned) setChildren(button, [icon(this.#doc, 'check', CHAT_ICON_SIZE_PX.replyAction)]);
+    };
+
+    const button = createButton(this.#doc, {
+      className: MESSAGE_CLASS.replyAction,
+      title: MESSAGE_TEXT.pin,
+      icon: icon(this.#doc, 'pin', CHAT_ICON_SIZE_PX.replyAction),
+      onClick: () => void pin(),
+    });
+    return button;
+  }
+
+  #branchButton(onBranch: () => Promise<void>): HTMLButtonElement {
+    const branch = async (): Promise<void> => {
+      // One press makes one chat, however long the engine takes.
+      button.disabled = true;
+      await onBranch();
+      button.disabled = false;
+    };
+
+    const button = createButton(this.#doc, {
+      className: MESSAGE_CLASS.branch,
+      title: MESSAGE_TEXT.branch,
+      icon: icon(this.#doc, 'branch', CHAT_ICON_SIZE_PX.replyAction),
+      onClick: () => void branch(),
+    });
+    return button;
+  }
+
+  /** The cited notes with their numbers, then what was found but not cited. */
   #sourceList(rawSources: readonly RagSource[]): HTMLElement | null {
-    const sources = rawSources.filter((source) => isUuid(source.uuid) && typeof source.label === 'string');
-    if (sources.length === 0) return null;
+    // Source labels come from the bridge, but validate ids at the UI boundary before navigation.
+    const found = rawSources.filter((source) => isUuid(source.uuid) && typeof source.label === 'string');
+    const citedUuids = new Set(this.#cited.map(({ uuid }) => uuid));
+    const others = found.filter((source) => !citedUuids.has(source.uuid.toLowerCase()));
+    const count = this.#cited.length + others.length;
+    if (count === 0) return null;
 
     const heading = createButton(this.#doc, {
       className: MESSAGE_CLASS.sourcesTitle,
       title: MESSAGE_TEXT.sourcesTitle,
       content: [
-        this.#doc.createTextNode(MESSAGE_TEXT.sourceCount(sources.length)),
+        this.#doc.createTextNode(MESSAGE_TEXT.sourceCount(count)),
         icon(this.#doc, 'chevron', CHAT_ICON_SIZE_PX.chevron),
       ],
       onClick: () => {
@@ -119,9 +168,34 @@ export class AnswerView {
     const list = createElement(this.#doc, 'div', {
       className: MESSAGE_CLASS.sources,
       attributes: { [DOM_ATTRIBUTE.ariaLabel]: MESSAGE_TEXT.sources },
-      children: [heading, ...sources.map((source) => this.#sourceButton(source))],
+      children: [
+        heading,
+        ...this.#cited.map((cited) => this.#citedButton(cited, found)),
+        ...others.map((source) => this.#sourceButton(source)),
+      ],
     });
     return list;
+  }
+
+  /** Shows what is known at once, and the note's own words as soon as Logseq has looked them up. */
+  #citedButton({ number, uuid }: CitedBlock, found: readonly RagSource[]): HTMLButtonElement {
+    const known = found.find((source) => source.uuid.toLowerCase() === uuid);
+    const button = createButton(this.#doc, {
+      className: MESSAGE_CLASS.source,
+      label: MESSAGE_TEXT.citedSource(number, known ? MESSAGE_TEXT.source(known) : MESSAGE_TEXT.unknownCitation),
+      onClick: () => void openCitedBlock(this.#editor, uuid),
+    });
+
+    const showLabel = async (): Promise<void> => {
+      if (!this.#editor.citedBlock) return;
+
+      const label = (await this.#editor.citedBlock(uuid))?.label ?? MESSAGE_TEXT.missingCitation;
+      updateElement(button, { text: MESSAGE_TEXT.citedSource(number, label), title: label });
+    };
+
+    // Without an answer from Logseq, the first label stays.
+    void showLabel().catch(() => undefined);
+    return button;
   }
 
   #sourceButton(source: RagSource): HTMLButtonElement {

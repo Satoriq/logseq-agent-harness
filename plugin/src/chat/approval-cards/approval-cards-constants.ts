@@ -10,7 +10,9 @@ export const OUTLINE_INDENT = { spaces: 2, pixels: 14 } as const;
 export const APPROVAL_CLASS = {
   group: 'lsai-changes',
   groupOpen: 'lsai-open',
+  groupTop: 'lsai-changes-top',
   groupHead: 'lsai-changes-head',
+  undoAll: 'lsai-reject lsai-undo-all',
   groupBody: 'lsai-changes-body',
   collapsed: 'lsai-collapsed',
   older: 'lsai-older',
@@ -60,6 +62,8 @@ export const outcomeClass = (outcome: ApprovalOutcome): string => `lsai-card-${o
 const button = (label: string, title: string) => ({ label, title }) as const;
 
 export const APPROVAL_TEXT = {
+  question: { decline: button('No', 'Decline this request'), accept: button('Yes', 'Accept this request') },
+  request: { decline: button('Decline', 'Decline this request'), accept: button('Approve', 'Accept this request') },
   applyAllTitle: 'Apply this and every other change in this answer without asking',
   groupToggleTitle: 'Show or hide these changes',
   cardToggleTitle: 'Show or hide details',
@@ -93,13 +97,16 @@ export const APPROVAL_TEXT = {
     skip: button('Skip', 'Do not retry this read'),
     abort: button('Abort', 'Stop this change'),
     undo: button('Undo', 'Take this back out of your graph'),
-    no: button('No', 'Keep this on your Mac'),
+    undoAll: button('Undo all', 'Take back every change of this answer that can still be taken back'),
+    no: button('No', 'Keep this on your computer'),
     yes: button('Yes', 'Send the question to the cloud model'),
+    keepHere: button("Don't send", 'Nothing goes to this server'),
+    sendOut: button('Send', 'Send this text to the server and use its tool'),
     reject: button('Reject', 'Do not make this change'),
     applyAll: 'Apply all',
     apply: 'Apply',
     delete: 'Delete',
-    applyTitle: 'Make this change in your graph (⌘↩)',
+    applyTitle: (shortcut: string) => `Make this change in your graph (${shortcut})`,
     deny: button('Deny', 'Keep this block from the model'),
     accept: button('Accept', 'Send this block to the model'),
     abortQuestion: button('Abort question', 'Stop this question; nothing more is sent to the model'),

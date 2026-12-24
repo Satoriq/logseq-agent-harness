@@ -3,7 +3,7 @@ import type { BridgeEventOf, BridgeEventType } from '../../../../core/src/contra
 import { isUuid } from '../../../../core/src/shared/guards.ts';
 import { MAX_PAGE_TITLE_CHARS } from '../../../../core/src/shared/text-limits.ts';
 import type { BridgeEvent, EditorPort } from '../../contracts/plugin-contracts.ts';
-import { answerPanelRequest } from '../panel-requests/index.ts';
+import { answerPanelRequest, isPanelRequest } from '../panel-requests/index.ts';
 import { RUN_TEXT } from './chat-view-constants.ts';
 import type { RunView } from './run-view.ts';
 import type { ViewServices } from './types.ts';
@@ -57,10 +57,7 @@ export function runEventHandlers({ run, isLocalModel }: RunPorts): EventHandlers
 /** A command for the panel rather than something to draw. */
 export function isPanelCommand(event: BridgeEvent): boolean {
   return (
-    event.type === BRIDGE_EVENT.editorOpenPage ||
-    event.type === BRIDGE_EVENT.editorOpenBlock ||
-    event.type === BRIDGE_EVENT.editorRenamePage ||
-    event.type === BRIDGE_EVENT.notesSearch
+    event.type === BRIDGE_EVENT.editorOpenPage || event.type === BRIDGE_EVENT.editorOpenBlock || isPanelRequest(event)
   );
 }
 
