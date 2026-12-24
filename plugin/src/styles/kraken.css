@@ -1,0 +1,17 @@
+/* On for one message only, so it stands out more than the lasting switches beside it. */
+#lsai-panel .lsai-kraken,
+#lsai-panel .lsai-plan {
+  color: color-mix(in srgb, var(--lsai-fg2) 72%, transparent);
+}
+#lsai-panel .lsai-kraken svg {
+  scale: 1.3;
+}
+#lsai-panel .lsai-kraken:hover,
+#lsai-panel .lsai-plan:hover {
+  color: color-mix(in srgb, var(--lsai-fg2) 75%, var(--lsai-fg));
+}
+#lsai-panel .lsai-kraken.lsai-on,
+#lsai-panel .lsai-plan.lsai-on {
+  color: var(--lsai-link);
+  background: color-mix(in srgb, var(--lsai-mark) 12%, var(--lsai-bg3));
+}
