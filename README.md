@@ -29,30 +29,44 @@ Developer mode, then choose **Plugins → Load unpacked plugin**.
 
 ### 2. Connect to the bundled Bridge
 
-Open **Bridge service** in plugin settings (or **Engine**) and choose **Install**. It runs the bundled setup
-script for your system: in Terminal on macOS, as a `.cmd` on Windows, and on Linux through a `logseq-ai-setup:`
-link that Logseq asks about first. The script registers the Bridge to start at login and the panel pairs with it.
-No runtime is downloaded. Without it, the panel works browser-only. Choose **Connect** for an existing server
-that needs pairing.
+#### How the Bridge starts
 
-The same place then has **Turn on**, **Reinstall**, **Restart** and **Uninstall**. If a button fails, the card says
-why and offers **Copy setup command**: paste it into a terminal and press Enter.
+Open **Plugin settings → Bridge service** or **Engine**. Choose **Start** for one session.
+Use **Connect** if a Bridge is already running. Browser-local models work with the Bridge off.
 
-The Bridge on Windows and Linux is new and has not been tried on many computers yet. Please
-[report](https://github.com/Satoriq/logseq-llm/issues) what does not work, with the log the message names.
+1. Logseq opens a launcher from the installed plugin folder. It tries to run the bundled Bridge in the
+   background. A system confirmation or a brief console window can still appear.
+2. If the launcher fails or never starts, Logseq tries the same action in a terminal. It waits for an installer
+   that is already working. Both attempts use Logseq’s own runtime or an existing Node 24+ installation.
+3. If both attempts fail, choose **Copy setup command**. Review the path, paste the command into Terminal
+   or PowerShell, and press Enter. The panel shows the command even when clipboard access fails. Only the
+   manual command on Windows or Linux can download a missing Node runtime from nodejs.org. It checks the
+   SHA-256 checksum before installation. Follow your device’s security policy if scripts are blocked.
 
-The optional login installer performs these steps.
+| System  | Background attempt                               | Terminal fallback                                       | Optional login startup                |
+| ------- | ------------------------------------------------ | ------------------------------------------------------- | ------------------------------------- |
+| macOS   | Bundled `.app`                                   | `.command` in Terminal                                  | User LaunchAgent                      |
+| Windows | `.cmd` with hidden PowerShell                    | Visible console with PowerShell 7 or Windows PowerShell | User Startup folder                   |
+| Linux   | Temporary desktop handler for `logseq-ai-setup:` | Same script with a desktop terminal                     | User systemd service or XDG autostart |
 
-- finds the Bridge bundled with the plugin;
-- runs it on Logseq's own built-in Node, so nothing is downloaded. Linux prefers a Node you already have. Only
-  when neither works does the copied command install a checksum-verified Node runtime in your user data directory;
-- starts the Bridge now and registers it to start when you sign in; and
-- pairs this installed plugin with its local Bridge: by itself with **Install**, or with the token the
-  command prints.
+Linux may ask you to approve the local link. It always points to a fixed script. On desktops without link
+or terminal support, use the copied command. On macOS, Gatekeeper can block both unsigned launchers
+in a browser download. You can inspect the bundled scripts before using the copied command.
 
-The installer changes only **your own** login, without an administrator password: a LaunchAgent on macOS, a file
-in your Startup folder on Windows, or a systemd user service (else an XDG autostart entry) on Linux. Uninstall removes
-that start-at-login service but keeps your local chats, settings and downloaded runtime.
+The panel writes a one-time pairing request beside the bundled Bridge and connects over loopback.
+Logseq windows share the same process. A session ends after three minutes without an authenticated
+client or active work. Open stdio connections, ongoing requests, model turns and scheduled jobs keep it alive.
+**Stop** ends the session immediately.
+
+Choose **Install** only if you want the Bridge now and at every login, including when Logseq is closed.
+**Uninstall** removes login startup and keeps your chats, settings and downloaded runtime. No administrator
+password is needed. After a plugin update the panel restarts an idle session or login service when it can
+verify its origin and activity. For older versions without these checks, use **Restart** or **Reinstall**.
+
+If setup fails, review `setup.log` in `~/Library/Application Support/logseq-ai/logs` on macOS,
+`~/.local/share/logseq-ai/logs` on Linux or `%LOCALAPPDATA%\LogseqAI` on Windows. Please
+[report issues](https://github.com/Satoriq/logseq-llm/issues) with your system version and the error.
+Remove private paths and tokens before sharing logs.
 
 #### Why the Bridge exists
 
@@ -83,6 +97,19 @@ choose a default, or pick a model per chat from the composer.
 | **Claude Desktop via MCP** | Keep your chat in Claude Desktop and follow the MCP connection steps in [step 5](#5-use-claude-desktop-through-logseq-ai-mcp-optional).                                                                                                                                                                           | Claude Desktop keeps its own account session; the Bridge adds privacy-filtered Logseq tools. This is not a model in the panel picker.                                                                                                                                                                                    |
 | **Ollama**                 | Install/run Ollama and download a tool-capable local model (needs the Bridge).                                                                                                                                                                                                                                    | Everything stays on your computer; Ollama is reached only over its local address. When it is running, compatible chat models appear in the model picker.                                                                                                                                                                 |
 | **API provider**           | Add your own API key for Anthropic, OpenAI, Google Gemini, xAI, DeepSeek, Mistral, or OpenRouter in **Plugin settings → API keys** (needs the Bridge).                                                                                                                                                            | The key is sent once to the Bridge, which stores it in the macOS Keychain; it is never a plugin setting. API providers appear only after their key is set.                                                                                                                                                               |
+
+**Tools of other services (MCP).** Click **+ → MCP servers → Add server…** under the prompt and give the server's address.
+If it needs you to sign in, your browser opens its page; you can also paste a token. A ticked server is connected for all
+Claude, Codex, Ollama and API chats. Each call shows a card with the exact text, and nothing is sent until you press
+**Send**. No automatic approval covers these cards. Some services, such as GitHub, need a token or your own registered app
+for the sign-in. Servers that you start as a program are not supported.
+
+**Kraken mode.** Press the octopus button under the prompt before a question that needs connections. A separate
+read-only agent on the same model follows backlinks and links several levels through your notes, then your chat
+answers from its report. With Claude or Codex it also searches the web while the globe is on. It works for one message,
+in Bridge chats, and uses many more tokens. **Right-click the octopus** for its settings: web search on or off, the
+levels up and down (0 to 10, or Infinite to follow links until no unread page is left) and the longest report. They are
+also in Settings under **Kraken mode**. It never follows a circle of links forever.
 
 **Subagents in panel chats.** Ask Claude or Codex to “use two subagents to compare my
 project notes and report conflicting deadlines.” They can also delegate independent parts
@@ -126,7 +153,27 @@ downloaded or indexed without that click, and it needs WebGPU but neither Ollama
 The index stores float16 vectors, hashes and block UUIDs in the plugin's storage for that graph—not a
 plain-text copy of your notes. A build saves checkpoints and resumes if interrupted; afterwards,
 edited pages are re-indexed when you stop typing. Search combines meaning (vectors) with exact
-matches from the database.
+matches from the database. The model loads when you start typing a question, so the first answer doesn't
+wait for it.
+
+**Indexes built before plugin 0.1.185** still work, but find the right note less often: their vectors were made
+without the end token Qwen3 needs. Press the build button once. It makes every vector again, about 5–7 notes a
+second on a MacBook Air M2, so a large graph takes hours. You can keep searching, close Logseq and go on later.
+
+**Pictures (optional).** In the plugin settings, **What note search looks at** has three choices. Memory was
+measured on a MacBook Air M2:
+
+| Choice                        | Models                                         | Memory           | Good to know                                 |
+| ----------------------------- | ---------------------------------------------- | ---------------- | -------------------------------------------- |
+| **Notes only** (default)      | Qwen3 Embedding 0.6B                           | about 1.6 GB     | Best at finding notes                        |
+| **Notes and pictures, best**  | Qwen3 for notes, EmbeddingGemma 2 for pictures | about 1.8–2.3 GB | Both models stay loaded side by side         |
+| **Notes and pictures, light** | EmbeddingGemma 2 for both                      | about 0.7 GB     | Weaker at finding notes, mostly English ones |
+
+EmbeddingGemma 2 (Google, Apache 2.0; ONNX export by onnx-community) downloads 316 MB when you press the build
+button. It reads PNG, JPEG, WebP and GIF files saved in the graph, once each, on this computer: about 1–2 seconds
+per picture. Each choice keeps its own index, so press the build button once after switching. A question gets up to two
+matching pictures as references to their blocks; the model is told that they are pictures, not what they show. A picture
+follows the privacy rules of its block. Banned words are checked in the text around a picture, never inside it.
 
 Every hit is re-read from the live graph and re-filtered for the asking model before it is used, so
 a stale vector never brings back hidden, banned or deleted text. One index serves everything:
@@ -151,19 +198,33 @@ Before connecting it:
 - sign in to Claude Desktop normally; and
 - build the note-search index in step 4 if you want Claude Desktop to search by meaning.
 
-On macOS, run this from the installed plugin's folder (in a source checkout, the `plugin` folder after a
-build):
+Run this from the installed plugin's folder (in a source checkout, the `plugin` folder after a build).
+On macOS and Linux:
 
 ```bash
 bash scripts/bridge.sh connect claude-desktop
 ```
 
-The command backs up an existing Claude Desktop configuration, adds only its `logseq-ai` MCP server
-entry in `~/Library/Application Support/Claude/claude_desktop_config.json`, and creates a separate
-local token for Claude Desktop. It does not put that token in Claude Desktop's config.
-Quit and reopen Claude Desktop when the command finishes.
+On Windows, in PowerShell:
 
-`bridge.sh` runs any Bridge command on Logseq's built-in Node, so you need no Node of your own.
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\bridge.ps1 connect claude-desktop
+```
+
+The command backs up an existing Claude Desktop configuration, adds only its `logseq-ai` MCP server
+entry to `claude_desktop_config.json`, and creates a separate local token for Claude Desktop. It does
+not put that token in Claude Desktop's config. Quit and reopen Claude Desktop when the command finishes.
+
+| System  | Claude Desktop's configuration folder                                                      |
+| ------- | ------------------------------------------------------------------------------------------ |
+| macOS   | `~/Library/Application Support/Claude`                                                     |
+| Windows | `%APPDATA%\Claude`, or the packaged app's own folders under `%LOCALAPPDATA%`; see the note |
+| Linux   | `~/.config/Claude`, or the same folder in `$XDG_CONFIG_HOME`                               |
+
+On Windows, which folder the app reads depends on how it was installed, so the entry goes into each
+one that exists. The command prints the files it changed.
+
+`bridge.sh` and `bridge.ps1` run any Bridge command on Logseq's built-in Node when they find it.
 
 Ask Claude Desktop to search or work with your Logseq knowledge. Alongside the page, block, task,
 tag and property tools, it can call `search_knowledge` to search by meaning. The Bridge answers that
@@ -180,10 +241,10 @@ Desktop does with that returned content or its other tools.
 To revoke access and remove only the Logseq AI MCP entry, run:
 
 ```bash
-node bin/logseq-ai-bridge.ts disconnect claude-desktop
+bash scripts/bridge.sh disconnect claude-desktop
 ```
 
-The automatic Claude Desktop connector currently targets the macOS configuration location above.
+On Windows, use `bridge.ps1` as above with `disconnect claude-desktop`.
 
 ## What you can do
 
@@ -213,6 +274,18 @@ The automatic Claude Desktop connector currently targets the macOS configuration
   on or off. The Bridge adds the tag by default. Turning it off leaves existing tags in place.
 - **Set useful defaults.** Add a global prompt, keep an editable memory page, choose a default
   model, tune keyboard shortcuts and appearance, and set per-chat change-review behavior.
+- **Reuse instructions as skills.** The plugin makes the page **AI skills** with two examples: a top-level block is a skill,
+  with a line about it and the instructions under it. Click **+ → Skills** under the prompt and tick up to three for your
+  next message, or write a new one with **Add skill…**. If you delete the page, it is not made again by itself.
+- **Keep a chat in a project.** Click **+ → Project…** and make one, or use a page you have. In each chat of the project
+  the AI gets the goals, current state, decisions and open questions from its page, and follows what you wrote under
+  **Instructions for the AI**. The page **AI Projects** lists them. Add `#private` to a project's page to keep it from
+  cloud models. In such a chat, search looks only at the project's notes, unless you choose **All notes** under Context.
+- **Do more with a project.** From the same menu you can import meeting transcripts and documents (also a Notion export),
+  connect Claude Code to this one project, look for newer notes that may change a decision, and start an investigation: one
+  question over hundreds of notes, which you can stop and continue later with another model.
+- **Forget a note.** Right-click a block and choose **Forget this (Logseq AI)**. It also lists chats and backups with the same
+  words, and you choose which of them go too.
 - **Ask from a note without opening chat.** Add `@ai` to a request in a block or comment. After
   you leave the block, the model chosen in **Default @ai model** answers directly below it (or in
   the same comment thread) without opening the pane. A Bridge model can also change notes: each
@@ -250,11 +323,22 @@ before sharing them. The plugin records diagnostics locally.
 See the [searchable inventory](docs/PROJECT-LIMITS.html) or [source list](docs/PROJECT-LIMITS.md)
 for remaining platform, provider, tool, and interface limits.
 
+## The Logseq AI app: the chat above every app
+
+Optional. **Plugin settings → Logseq AI app → Install** has the Bridge download Electron's official release (about
+120 MB, checked against a pinned fingerprint) and build a small **Logseq AI** app on your computer, with no
+administrator rights. The app shows this chat in its own window: above every other app, on every desktop and over
+full-screen apps (macOS and Linux), shown and hidden with a shortcut from anywhere (default ⌘⇧Space, or
+Ctrl+Shift+Space). It lives in the menu bar or tray, uses Bridge models, and keeps working while Logseq is closed
+as long as the Bridge runs. Its token reaches only its chats; settings, keys and installs stay in Logseq. Voice input
+there needs the voice model once more (from the app's **Self-check** page). **Remove** in the same card deletes it.
+Windows and Linux builds are not yet tested on real machines.
+
 ## Voice input
 
 Click the mic in the composer, speak, and click it again. A voice model transcribes the recording on
 your computer with WebGPU and puts the text in the draft; nothing is sent until you press Send. Install a
-model once in **Plugin settings → Browser-local Hugging Face models → Voice input on this Mac**, then pick
+model once in **Plugin settings → Browser-local Hugging Face models → Voice input on this computer**, then pick
 it under **Voice input → Voice model**. Both models detect the language of each recording themselves;
 there is no language selector.
 
@@ -267,13 +351,10 @@ Memory was measured on a MacBook Air M2 with the model loaded (Logseq's GPU proc
 worker). Parakeet Ultra is also faster: a 5-second clip takes about 0.9 s against 1.2–1.7 s for Nano.
 
 **Free the voice model's memory** sets how long the model stays loaded after you dictate: right after each
-dictation, after 1, 5 or 15 minutes (1 minute is the default), or **Keep it loaded**. Freeing it gives the
-memory back; when nothing else is loaded, the model's worker is ended too, which returns the last part
-(WebAssembly memory never shrinks while its worker lives). The drawback is the next dictation: it has to
-load the model again, about 3 seconds for Parakeet Ultra and 5–15 for Nano (longer right after other
-models used the GPU). Loading starts the moment you press the mic, so most of it happens while you speak;
-a short dictation waits for the rest. **Keep it loaded** holds the memory until a browser-local chat model
-or note search needs the GPU (they never share it), or Logseq closes.
+dictation, after 1, 5 or 15 minutes (5 minutes is the default), or **Keep it loaded**. Freeing it gives the
+memory back: the voice model has a worker of its own, which is ended, while the note-search models stay loaded. The drawback is the next dictation: it has to
+load the model again, about 3–4 seconds (up to 20 the first time after a restart). Loading starts the moment you press the mic, so most of it happens while you speak;
+a short dictation waits for the rest. **Keep it loaded** holds the memory until Logseq closes.
 
 ### macOS: open Logseq with Logseq + Mic
 
@@ -341,8 +422,14 @@ between your graph and that model.
   counts, and compact error codes. It is removed with its chat; it is not another transcript or
   plaintext-note store.
 - **Banned words catch what rules can't.** Privacy rules work on pages, tags and properties; a
-  banned-words list (words, phrases or `/regex/`) checks the words in everything a model is about
-  to get. A match waits on a card: Deny or Accept each block, or Abort the question.
+  banned-words list (words, phrases or `/regex/`) checks the words in note results, attached notes,
+  memory and attached files before a model gets them. A match waits on a card: Deny or Accept each
+  block, or Abort the question. An Accept counts for that exact text and that one model provider or app.
+- **Attached files are checked for banned words too, as a help and not a guarantee.** The Bridge
+  checks the file name, and the text of PDF, plain text, Markdown, CSV, JSON and code files. It cannot
+  check pictures or text inside images. With banned words enabled, the Bridge withholds the entire
+  PDF if text extraction fails, returns no text, reaches its limit or finds a match you deny.
+  The Bridge checks chat instructions. Messages you type directly are sent as written.
 - **Writes remain visible.** Every proposed change is previewed on a card and needs approval by
   default. Bridge chats can opt into limited auto-approval; browser-local writes always ask.
   Enabling a graph for AI writes is a separate lock from any auto-approval preference.
@@ -357,16 +444,30 @@ between your graph and that model.
 - For the Bridge: macOS, Windows, or Linux supported by the bundled installer, and the local
   Logseq CLI, which the Bridge uses for graph reads and reviewed writes (`doctor` checks it).
 
-You do not need to install Node yourself for normal plugin use. The Bridge setup checks for a
-suitable version and, if necessary, installs an isolated per-user runtime.
+The Bridge checks for Logseq’s own runtime or Node 24+. On Windows and Linux, the
+[copied setup command](#how-the-bridge-starts) can install a per-user runtime if needed.
 
 ## Troubleshooting
+
+### Browser-local models on Linux
+
+Browser-local models, note search and voice input need WebGPU, which works through Vulkan on Linux and is not
+on for every graphics card there. Run **Logseq AI: Check GPU readiness** first. If it finds no adapter, install your
+card's Vulkan driver, then try starting Logseq with Chromium's switches for it:
+
+```bash
+Logseq --enable-unsafe-webgpu --enable-features=Vulkan
+```
+
+Use the name or path your Logseq starts with. We have not tested this on a real Linux computer. Bridge models
+don't need WebGPU.
 
 ### Sharing warning diagnostics
 
 Reproduce the warning, then look for `warnings.jsonl` in Logseq’s plugin storage folder.
-On macOS, open Finder, press **Shift + Command + G**, and enter
-`~/.logseq/storages/logseq-ai-panel/`. Review the file and send only the relevant lines
+It is `~/.logseq/storages/logseq-ai-panel/`: on macOS, open Finder, press **Shift + Command + G** and
+enter that path; on Windows, enter `%USERPROFILE%\.logseq\storages\logseq-ai-panel` in File Explorer's
+address bar; on Linux, open it in your file manager. Review the file and send only the relevant lines
 or that single file to support. The plugin never uploads it automatically.
 
 The file contains one JSON record per warning, including UTC time, warning source,
@@ -377,8 +478,8 @@ Delete the file to clear the history. The next warning creates it again.
 
 | Problem                                             | What to try                                                                                                                                                     |
 | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The panel says the Bridge is offline                | Open **Bridge**, copy the repair command, run it, then refresh the panel.                                                                                       |
-| The Bridge is running but the panel cannot connect  | Open plugin settings and paste the token printed by Bridge setup. Do not reinstall a healthy Bridge just because the token is missing.                          |
+| The panel says the Bridge is offline                | Open **Bridge service** and press **Start** or **Turn on**. If both launchers fail, use **Copy setup command**.                                                 |
+| The Bridge is running but the panel cannot connect  | Press **Connect** in **Bridge service**. Check the local Bridge URL and that the running Bridge belongs to this plugin folder.                                  |
 | Claude or Codex is not listed                       | In a normal terminal, start the CLI and finish its sign-in first. Then open **Engine** in the panel, or run Bridge `doctor` to check the CLI path.              |
 | Claude Desktop has no Logseq AI tools               | Confirm the Bridge is running, rerun `connect claude-desktop`, then fully quit and reopen Claude Desktop.                                                       |
 | No browser-local models, or note search won't build | Run **Logseq AI: Check GPU readiness**: both need WebGPU. Then install a model or build the index from **Plugin settings → Browser-local Hugging Face models**. |

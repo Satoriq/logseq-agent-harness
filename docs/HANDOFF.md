@@ -11,12 +11,28 @@ log are in [`PLAN.md`](PLAN.md); manual test steps for each feature are in
 
 ---
 
+## Chat memory in Bridge 0.28.140
+
+The automatic archive is an exception to the usual write approval flow. Cloud Bridge chats are eligible by default.
+Local and mixed chats require opting in under Memory. When a chat ends the Bridge writes **AI chats memory** on
+the same writable graph. Its topic index is sent with memory. A cloud model may read archived local chats after
+opt-in. Both summary switches off stops background suggestions. The manual review action still works.
+
+The data directory contains owner-only `chat-memory.json` for progress, `memory-suggestions.json` for decisions and
+`memory-backup.json` for the last accepted compaction. These files can contain private text. Never post them in logs.
+Suggestions use the panel token and the Inbox event stream. Approval rechecks live memory and graph identity.
+See [the plan](MEMORY-REFACTORING.md) and [manual checks](TESTING.md).
+
 ## 0. Two engines (the current architecture)
 
 The panel offers two engines in one Model menu. Picking a model of the other engine copies the
 chat's text into a new chat there (`plugin/src/panel/chat-handoff.ts`); the original stays in
 History. Browser-local → Bridge goes through `POST /v1/chats {imported}`, which labels every copied
 message local, so the share card still guards cloud models.
+
+The branch icon under a reply starts a new chat on the same engine with the messages up to that reply
+(`core/src/contracts/chat-branch.ts`, `POST /v1/chats/:id/branch`, `EngineChatStore.branch`). Privacy labels and share
+answers are copied with them; provider sessions, activity receipts and the queue are not.
 
 **Browser-local** (`plugin/src/engine/`, no Bridge needed). The full ledger is
 [`PLUGIN-ENGINE.md`](PLUGIN-ENGINE.md); every step has a row in the PLAN.md decisions log.
@@ -57,10 +73,20 @@ message local, so the share card still guards cloud models.
   in an empty banned-word list.
 - **Note search (RAG):** `native-rag/` store v3. Graph-scoped float16 vector shards and a manifest,
   no note text. Builds checkpoint and resume; edited pages are re-chunked after 20 s idle and only
-  changed fragments re-embedded. Vectors are held and scored in their own worker. Search fuses vector
-  hits with exact DB matches, and every hit is re-read live and re-filtered (policy and banned words)
-  for the asking locality. The chunker is shared in `core/src/rag/rag-chunker.ts`. There is no
-  reranker (it would need another model download).
+  changed fragments re-embedded. Vectors are held and scored in their own worker. Search ranks by
+  meaning; an exact DB word match adds a little, more for rare words (never by rank fusion: it let common words
+  win), and every hit is re-read live and re-filtered (policy and banned words) for the asking locality. The chunker is shared in `core/src/rag/rag-chunker.ts`. There is no
+  reranker (it would need another model download). Search modes (`note-search-settings.ts`) pick the models: Qwen3 for
+  notes, optionally EmbeddingGemma 2 for pictures or for both. Each index has a profile (`embedding-profiles.ts`:
+  prompts, minimum scores, own storage folder), and `note-search.ts` joins notes with up to two pictures. Qwen3's weights
+  are inside its one `.onnx` file, which cost about 3 GB in WebAssembly memory; `gpu/onnx-weights.ts` hands them over
+  separately, from the same verified file, with identical vectors.
+  Qwen3 reads a vector from its end token, which the ONNX copy's tokenizer leaves out, so `embedding-profiles.ts` adds
+  it and the runtime pads on the left. A profile's `embedding` number says how vectors are made: it is part of each
+  stored hash, and until the next full build `question-hits.ts` asks older and newer vectors each in their own way.
+  `packed-vectors.ts` looks at 256 bytes of every vector first and scores the best 8,000 exactly. Exact words go to the
+  graph in one query. **Datalog trap:** Logseq's query engine doesn't run nested calls such as
+  `(includes? (lower-case ?t) ?x)`; it finds nothing, without an error. Give each function its own step.
 - **@ai with a browser-local model** (`native-ai-automation/`): it answers after the user leaves the
   block and 1.5 s of quiet, with the page outline as context. The reply is written as inert text
   (links, tags, refs, properties and embeds neutralized), and the model has no tools.
@@ -89,8 +115,8 @@ plugin's direct Ollama client, the Bridge-import commands, the native-vs-Bridge 
 
 ## 1. What this is
 
-An AI chat panel inside **Logseq DB** (desktop app, macOS, personal use). The panel
-lives in Logseq. Small models run inside Logseq itself; through a local **bridge**, Claude,
+An AI chat panel inside **Logseq DB** (desktop app; personal use). It is used on macOS; Windows and Linux are
+supported, but not tested on a real computer yet. The panel lives in Logseq. Small models run inside Logseq itself; through a local **bridge**, Claude,
 Codex, Ollama and API models can read and change the user's graph. Every change shows as a
 preview card, and privacy rules decide which notes a model may see.
 
@@ -272,7 +298,7 @@ Ask the user for these results before building on them.
   Esc, and an unsaved-changes guard. The **System prompt** (called "Built-in rules"
   before panel 0.30.145) is below it and can be edited, with a link to the memory page.
 - **🌐 button:** between **+** and chat settings, it controls native web search for
-  Claude and Codex. Search starts on by default; click the blue globe to turn it off
+  Claude and Codex, and whether Claude may open web pages. Search starts on by default; click the blue globe to turn it off
   for a chat. Local models still show it unavailable.
 - **⚙ Settings window.** Its first setting is Auto-approve (see Approvals).
 - **Stop** button. The status line shows the connection, the panel version and the
@@ -293,7 +319,8 @@ Ask the user for these results before building on them.
   top of its config and its own 6-token prompt (`engine/gpu/native-cohere-speech-runtime.ts`). Both load on the mic;
   "Free the voice model's memory" releases after 0 s / 1 / 5 / 15 min or never (default 1 min,
   `settings/plugin-settings-schema/voice-settings.ts`), and a release that empties the GPU worker ends it, because its
-  WebAssembly memory never shrinks. The worker holds one model at a time. The mic is opened through Logseq's
+  WebAssembly memory never shrinks. The voice model has its own worker; in the other one, the note-search models stay
+  loaded side by side and a chat model runs alone (`gpu/resident-models.ts`). The mic is opened through Logseq's
   window; Chrome's SpeechRecognition stays banned. On macOS, Logseq opened from the Dock records only zeros (its
   signature lacks the microphone entitlement): the panel stops such a recording after 1.5 s and offers "Logseq + Mic"
   (`bridge/scripts/make-logseq-launcher-macos.sh`, README → Voice input), a launcher that starts Logseq under its own
@@ -312,10 +339,11 @@ Ask the user for these results before building on them.
     hash it left beside the Bridge's code; see `core/src/contracts/bridge-pairing.ts`), `/v1/providers`
   - `/v1/settings`, `/v1/instructions`, `/v1/keys`, `/v1/agent` (GET and POST; panel token only)
   - `/v1/approvals/:id`, `/v1/approvals/:id/undo`, `/v1/inbox` and `/v1/inbox/:id`
-  - `/v1/chats` (list, create, import), `/v1/chats/:id` and its `messages`, `events` (SSE or
+  - `/v1/chats` (list, create, import), `/v1/chats/:id` and its `messages`, `branch`, `events` (SSE or
     long-poll), `cancel`, `continue`, `share`, `save`, `compact` and `delete`
   - `/v1/note-search/:id` and `/v1/editor-actions/:id` (the panel's answers to Bridge requests)
-  - `/v1/graph-events` (block ids for `@ai` on a Bridge model) and `/v1/graph-assets`
+  - `/v1/graph-events` (block ids for `@ai` on a Bridge model and for jobs) and `/v1/graph-assets`
+  - `/v1/jobs` (list, create), `/v1/jobs/:id` (change), its `delete` and `action`, `/v1/job-trigger` (words to a condition) and `/v1/job-condition` (try one)
   - `/mcp`
 - **Chats:** provider-neutral transcripts in the data folder. Each message records
   provider, model, effort, locality, context ids and the web flag. `transcriptFor` gives
@@ -339,13 +367,16 @@ Ask the user for these results before building on them.
   - Each turn starts with a line giving today's date and whether web search is on.
   - Text blocks before and after a tool call are separated by a blank line.
   - There is no bridge-imposed turn deadline: it runs until it answers or you press Stop.
-- **Codex CLI provider**, one `codex exec --json` process per turn, authenticated with the user's
-  local ChatGPT/Codex login. Later turns add `resume <session id>` (Bridge 0.28.110).
+- **Codex CLI provider** keeps one thread per chat across process restarts and model changes.
+  Each turn runs in a fresh process with its own MCP token. App Server uses `thread/resume` and
+  the CLI fallback uses `codex exec --json resume <session id>`.
   - Codex saves the session in `~/.codex`, next to the user's own. It holds what the bridge sent,
     already filtered for a cloud model, so a note marked `#private` later stays in it. Chat metadata
     has the session in use (`codexSession`) and every one the chat had (`codexSessions`).
-  - A new session with the whole visible transcript starts after Yes to sharing, after a change of
-    model (Codex would otherwise compress the old one), and when the saved one is gone.
+  - The Bridge saves the accepted turn ID before the reply arrives so a stopped turn can continue
+    without sending its prompt again. Older chats use the last Codex reply as the starting point.
+    Codex may compact context on a model change. A new thread with the visible transcript starts
+    after Yes to sharing or when Codex confirms the saved thread is gone.
   - Bridge 0.28.133 applies the same Logseq permissions profile before `resume` and on fresh turns.
     Model tools get minimal runtime reads, no workspace writes or direct network, and no escalation.
     The local MCP endpoint checks the launch list and current policy on every request. Graph writes
@@ -423,15 +454,164 @@ Ask the user for these results before building on them.
   - `connect|disconnect claude-desktop|codex`
   - `mcp <app>` (started by the app, not by hand)
 
+### Skills (both engines)
+
+Instructions the user picks for one message in the **+** menu. They are the top-level blocks of the page "AI skills"
+(`SKILLS_PAGE` in `core/src/contracts/skills.ts`); `core/src/skills/` lists them, reads the picked ones under the
+privacy rules and words the prompt. The panel sends ids only (`SendInput.skills`).
+
+- **Bridge:** `loadPickedSkills` (`bridge/src/chats/turn-runner/picked-skills.ts`) before a turn starts; the text stands
+  right before the user's message. Kraken's agent gets it too.
+- **Browser-local:** `native-read-only-runtime/followed-notes.ts`; the text goes at the end of the system prompt, because
+  note search and tool choice read the question.
+- **Panel:** `plugin/src/chat/skill-picker/` (menu part, search, chips) over a `SkillsPort`: `app/logseq-skills.ts` in
+  Logseq, `GET /v1/skills` in the Logseq AI app. Logseq's `createPage` returns a deleted page of the same name from the
+  recycle bin (`app/logseq-own-pages.ts`, checked live on 2.0.4), so **Add skill…** restores that one.
+- **The page itself:** `app/skills-page.ts` makes it with two examples when the plugin starts or the graph changes, once per
+  graph (setting `skillsPageGraphs`). A deleted page is not made again, and the examples only go into an empty new page.
+
+Models follow this page, so an AI change to it always shows a card and `@ai` never replies on it, in both engines. Keep
+both when adding a way to write: `core/src/tools/followed-notes.ts` says which notes are followed, and
+`graph-write-tools/followed-notes-guard.ts` adds the card. A model can't load a skill by itself yet: the next step would
+give it the names and descriptions and a read tool.
+
+### Projects (both engines, all nine steps)
+
+The plan and what the user decided: [`PROJECTS-PLAN.md`](PROJECTS-PLAN.md). A chat can belong to a project,
+which is a page that "AI Projects" links to (`core/src/contracts/projects.ts`). Each message gets a short version of that
+page and its "Instructions for the AI".
+
+- **Core** (`core/src/projects/`): `project-page.ts` lists projects and reads one under the privacy rules,
+  `project-brief.ts` shortens it, `project-prompt.ts` words it. The brief is data. The instructions are followed.
+- **What a message says** (`SendInput.project`): an id means the chat belongs to that project, `null` means it leaves, and
+  no field means nothing is sent and the chat keeps its project. The chat record holds the id (`ChatMeta.project`).
+  The tab holds only a choice that was not sent yet, so a change made in another window is followed.
+- **Bridge:** `turn-runner/chat-project.ts` reads the project before a turn, keeps a fingerprint per provider session, and
+  sends one line while nothing changed. `leaveProject` renews the sessions. About five CLI calls, so 1.2 seconds a message.
+- **Browser-local:** `native-read-only-runtime/followed-notes.ts` sends the name, the current state and the instructions.
+- **Panel:** `plugin/src/chat/project-picker/` (chip and menu) over a `ProjectsPort`: `app/logseq-projects.ts` in Logseq,
+  `GET /v1/projects` in the Logseq AI app. Only Logseq can make one.
+
+- **What belongs to it:** `project-members.ts`, behind `project-scopes.ts`. `ToolContext.project` carries it. With `isLimit` nothing
+  outside can be opened (Claude Code), without it only searches and lists are narrowed (panel chats).
+- **Claude Code:** `bridge/src/projects/project-connections.ts` holds a token and settings per project. `PROJECT_TOOLS` in
+  `mcp-endpoint/` lists what a limited connection may call. A new tool is not in it by default. Add it only if it keeps the limit.
+- **Connected apps:** `AppAccess` (Ask or Allow for add, edit, delete, import) is applied in
+  `graph-write-tools/approval-policy.ts`.
+- **Time:** `project-records.ts` reads a record's facts from the lines under it, `project-decisions.ts` answers "on this day, as
+  known on that day". Never compare dates of records anywhere else.
+- **Import:** `core/src/import/` parses, `import-item.ts` and `import-changes.ts` plan the change, `import-ledger.ts` remembers
+  what each import wrote, so a second one can tell the user's edits from its own.
+- **Copied text** (`core/src/graph/quoted-sources.ts`): `GNode.sources` holds the notes a finding was taken from, and `Policy.evaluate`
+  follows them. The labels and the quote line it looks for are written by `investigation-page.ts`: change both together. A new
+  method of a graph reader must return its nodes through `withSources`. A hypothesis that no finding backs rests on every line
+  of its step (`save-step.ts`). When the record of an investigation is lost, its hypotheses and answers are local only.
+- **What a local model saves in a project** is marked `ai-access:: local-only` by `accessOptions` in `graph-write-tools/graph-tags.ts`,
+  in the same command that writes it: the project goes into each message to a cloud model. A new tool that writes there uses it too.
+  Which places count is decided in `project-audience.ts`. An edit there isn't marked, it always shows a card (`core/src/projects/project-readers.ts`).
+- **Lines above a note:** a limited app may get only `pathInLimit(chain)`, never the whole chain. `test/project-leaks.test.ts` plants
+  words outside the project and calls every tool, so add a new read tool to its `calls`.
+- **Forget:** `bridge/src/memory/forget-note.ts`. A new place that keeps copies of note text belongs in it.
+- **Investigations:** `bridge/src/investigations/`. `investigations.ts` holds the steps, used by both the panel's
+  `investigation-runner.ts` and the tools for apps. Its file in `investigations/` of the data folder has no note text.
+- **Panel:** `project-card/`, `project-apps-dialog/`, `project-import-dialog/`, `investigations-dialog/` and `forget-dialog/` in
+  `plugin/src/chat/`.
+
+### Kraken mode (Bridge chats)
+
+The octopus button (`ModelControls.sendsKraken`, one message) sends `kraken: true`. `answerWithKraken`
+(`bridge/src/chats/kraken/`) then calls the chat's provider twice: first in turn mode `kraken` with a `SeparateSession`, then
+as usual with `krakenReport` in the prompt. Both runs share the chat and turn ids, so steps, banned-words cards, Stop and
+read budgets work unchanged. The settings are the `kraken*` keys in `core/src/contracts/work-limits.ts`; a level of -1
+(`KRAKEN_ALL_LEVELS`) is Infinite. Before it follows links, Kraken searches the notes in up to four wordings
+(`MAX_START_SEARCHES`, an instruction in `krakenPrompt`) and uses the pages found as more starting pages. Depth is an instruction to the model, but loops end in code: `KrakenReads`, kept on the
+active turn and asked by the Bridge `ToolRunner` for calls in mode `kraken`, refuses repeated reads, and stops all reads at
+half the window for models that cannot compact. The next part of a long list is not a repeat: a read at the `Next offset` that
+the last result named is always allowed, so all backlinks of a crowded page can be read.
+
+**Web (Bridge 0.28.172):** `krakenSearchesWeb` gives Kraken the web when the chat's globe and the setting `krakenWeb` (on by default)
+are both on. Claude's Kraken gets WebSearch and WebFetch, and `webPageActions` gives its session the question about each page
+(`web_page_permission`) and no other chat action, so the fifth page in a row on a site needs the same card and counts together with
+the chat's own pages. The planner still has no web.
+
+**Settings window:** a right click on the button (`KrakenButton`, `plugin/src/chat/kraken-settings-dialog/`). It saves to the same Logseq
+settings as the settings page (`app/logseq-saved-settings.ts`), and `SettingsSync` sends them to the Bridge. The Logseq AI app has no
+plugin settings, so there the right click opens Logseq.
+
+Later messages: Claude and Codex keep the report in their session. API and Ollama models re-read only the typed messages, so
+they keep only what the answer said.
+
+### Notes that work for the user (Bridge 0.28.167)
+
+- **Goals:** `core/src/goals/` reads the page "AI Goals" for each system prompt, in both engines. Gear → My goals makes the page.
+- **Planner:** `bridge/src/chats/planner/`. The chat's own model plans as a separate agent, then works. Turn mode `plan` offers only read tools (`modeAllows` in `core/src/tools/tool-runner.ts`).
+- **Pinned answers:** `bridge/src/pinned-answers/`, window in `plugin/src/chat/pinned-answers-dialog/`, count in
+  `panel-shell/pinned-badge.ts`. `pin-evidence.ts` finds changed sources, `pin-prompt.ts` asks about new notes.
+- **Journal summaries:** `core/src/journal/` (weeks, months, the read tool `journal_summaries`) and `bridge/src/journal-summaries/`.
+  Lines end with `[1]([[uuid]])`, which Logseq shows as a small link and keeps as a reference (`core/src/graph/numbered-sources.ts`).
+- **Both ask models through** `bridge/src/providers/background-questions.ts`, as investigations do: banned words, audit and a privacy
+  check before each question. `bridge-runtime/background-work.ts` wakes them every hour, only while Logseq is open.
+- **Links and arguments:** `core/src/arguments/`, tools `link_notes` (write) and `argument_map` (read).
+- **Drawings:** ` ```excalidraw ` and ` ```drawio ` blocks become SVG in the panel without loading either app.
+- **Only the user starts** pins and summaries: they have HTTP routes and no tools.
+
+### Jobs (Bridge 0.28.166, the suitcase in the top bar)
+
+- **Starts** once, again and again, or when a note changes. `core/src/jobs/trigger-rule.ts` checks, says and
+  compares the rules, `job-schedule.ts` finds the next time in local time, `job-settings.ts` checks a job from HTTP.
+- **Conditions** (rule kind `code`): a model writes them (`trigger-prompt.ts`), the user can edit them. They look like JavaScript but run only in
+  our interpreter, `core/src/jobs/condition/`. Never hand them to `eval`, `Function` or `node:vm`: none of these keeps code in.
+  `condition-watch.ts` in the Bridge asks them on a change, and every minute while one with the clock in it waits.
+- **Allow:** `permission` says whether a job has write tools, `allow` which kinds of changes need no card. Both are the job's own.
+- **Runs** in `bridge/src/automation/jobs/`: `index.ts` (which job is due), `job-run.ts` (one run as a normal chat turn, mode `report` or
+  `job`), `job-triggers.ts` (did a note only now start to match), `skip-reason.ts`, `job-tasks.ts` (the task on "AI jobs"), `job-store.ts`.
+- **Only while Logseq is open** with the plugin and the job's graph. A missed run is caught up once, if the job says so.
+- **Task and job:** closing the task pauses the job, Todo resumes it, a new Scheduled date moves the next run, a deleted task pauses.
+  The instructions and permissions are never read from the graph.
+- **What the plugin does:** `app/job-notes.ts` reports ids of changed notes, only while a job needs them and after the privacy lists.
+  `chat/jobs-dialog/` is the window, `panel-shell/jobs-button.ts` the suitcase and its number (runs that wait, and results since you
+  last looked).
+- A run's chat is deleted with the run after 20 newer ones, unless the user wrote in it.
+
+**Tasks with `#job` (Bridge 0.28.170)**, in `bridge/src/automation/jobs/task-jobs/`:
+
+- A block with the tag and a status is listed by itself. The user setting it to **Doing** starts it, a few seconds after they leave
+  the block: a new background chat with the default model and the permissions of `@ai`.
+- **Never started by** the AI's own writes (`actions.lastWrittenAt`), by a scan (`tagged-tasks.ts` only records what it finds), or as a
+  tagged subtask of a task that runs. Only `POST graph-events` from the panel and the buttons start one.
+- **Subtasks** at any depth are the steps. `update_plan` sets them without a card, in jobs only for tasks under this one.
+- **Ends** as Done, as In Review (open or hidden subtasks, or an answer that starts with `NEEDS_USER`), or back at Todo (failed,
+  stopped, no model). `task-run.ts` is one run, `task-events.ts` says what a new status means.
+- **One at a time** over both kinds of jobs. At most 20 runs of one task a day.
+- `task-jobs.json` keeps ids, statuses and runs, never note text. Titles live in memory. A chat's title leaves out names of pages that
+  its model may not see (`task-title.ts`).
+- The default model reaches the Bridge through the shared panel preferences (`core/src/contracts/default-model.ts`). A missing one
+  fails the run. No other model takes over.
+- **Status is written by its ident** (`:logseq.property/status`). By the name `status`, the `logseq` CLI takes a property of the user
+  or of a plugin with that name.
+
 ### Graph tools (Bridge; the same set for every Bridge provider)
 
 The browser-local engine has its own smaller set (§0).
 
 - **Read** (`core/src/tools/graph-read-tools.ts`):
-  - `search_blocks`, `search_pages`, `search_tags`, `search_properties`
+  - `search_blocks`, `search_pages`, `search_tags`, `search_properties`. `search_blocks` ranks by the words that the reader
+    may see (`core/src/tools/word-search.ts`); the others look for the whole text.
   - `get_page`, `get_block`, `get_backlinks`
+  - `get_pages` (Bridge only, `bridge/src/tools/get-pages-tool.ts`): up to 10 pages in one read, on request with what
+    links to each. Kraken reads a whole level with it.
   - `list_tasks`, `list_pages`, `list_tags`, `list_nodes`, `list_properties`, `find_by_property`
   - `search_knowledge`: search by meaning through the panel's index (above).
+    Each found block comes with its path, its children, two lines on each side and its parent's id (`bridge/src/rag/neighbour-notes.ts`).
+  - **Speed:** every `logseq` command costs 130–150 ms, whatever it fetches: it starts a program that asks the graph's local
+    server (db-worker, `127.0.0.1`). `GraphReader`'s fixed queries (`viaServer`) ask that server directly over an open
+    connection, in 2–20 ms (`tools/logseq-cli/graph-server-*.ts`). Only `thread-api/q` is ever called. The server is an
+    internal part of Logseq, so each one is first compared with the command on the property list (the privacy rules need it),
+    and anything unexpected goes to the command. Writes, `query_graph` and searches always use the command.
+    A read should still need few queries. One result
+    looks up all its links at once (`hiddenRefTargets`), backlinks come with the blocks above them in one query, and the
+    property list is loaded while the read runs. If that list changed, the read runs again, so a property that just
+    became private is never shown.
 - **Advanced** (`tools/advanced-graph-tools/`): `query_graph` and `show_graph_tree`. Off unless
   enabled per graph in Privacy settings (`advancedGraphTools`), optionally local models only; they
   skip the privacy rules but not banned words.
@@ -447,6 +627,8 @@ The browser-local engine has its own smaller set (§0).
   - `remember`, `forget`, and the read tool `read_memory`: the memory page only, never for connected apps.
   - `mark_page`: local models only; can only tighten privacy (below).
   - `consult_cloud`: local models only. One question to a cloud model, on a card no setting skips.
+  - `list_mcp_tools` and `call_mcp_tool`: tools of the MCP servers the user connected. Offered only while one is on. Every call has a
+    card with the exact text, which no setting skips. Never for `@ai`, Kraken, planning or connected apps.
   - `check_change` (connected apps only): the result of a card still waiting.
 - **Output format:**
   - Each block line ends with `[id:<uuid>]`.
@@ -496,13 +678,26 @@ writes.
   answers exactly like a page that doesn't exist.
 - **Redaction:** links to hidden pages and blocks inside visible text, tags and
   property values become `[hidden]`. Search can't match on hidden values.
+- **Attached notes that are left out:** when a rule hides the open page, a sidebar page or an added block, the chat tells the user
+  (`application/bridge-runtime/withheld-notes.ts`) once, without the title. The model is not told. Hidden parts of a page that
+  is sent give no notice.
 - **Banned words** (edited per graph in Settings and synced with the lists; the Bridge keeps
   them in `settings.json` → `bannedWords`): the
   rules above decide _which notes_ a model may see (by page, tag, property name); banned words check
   _the words_ in what is left. `ContentReview` (`approvals/content-review/`) reviews every read tool
-  result in `ToolRunner`, attached context, found notes, and the memory
-  section. A card asks Deny/Accept per block or Abort (cancels the turn); answers are remembered per
-  chat. Advanced raw graph access skips the rules, not banned words.
+  result in `ToolRunner`, attached context, found notes, the memory section, the note text of an
+  `@ai` request and attached files. A card asks Deny/Accept per block or Abort (cancels the turn). A
+  Deny is remembered per chat; an Accept only for that exact text and that provider or connected app.
+  Advanced raw graph access skips the rules, not banned words.
+- **Attached files and banned words** (`chats/turn-runner/message-review.ts`, `pdf/pdf-texts.ts`): names,
+  and the text of PDF, text, Markdown, CSV, JSON and code files. Best effort, and the UI says so. Pictures
+  and scanned pages can't be checked. Typed text and chat instructions are not checked, by the user's choice.
+- **What a model writes may be read by others.** A local model's `@ai` answer is written `ai-access::
+local-only`. The summarizer behind "AI chats memory" gets only what every reader of that page may see
+  (`memory/chat-memory/audience.ts`), and a chat with a "No" on the share card is not archived.
+- **Connected apps** never get "AI Memory" or "AI chats memory" through any read tool (`PANEL_ONLY_PAGES`).
+- **Static rules** from Settings go to the Bridge with the lists; an older Bridge that can't take them gets
+  no messages while static rules exist.
 - **Write side:**
   - the target must be visible to the requesting model;
   - text containing `[hidden]` is refused;
@@ -510,10 +705,10 @@ writes.
   - a delete card lists the whole subtree, including blocks hidden from the AI;
   - links, images, new pages and hidden links show as warnings, and a warning blocks
     auto-apply.
-- **Privacy tags and properties are the user's:** the AI can't add or remove
-  `#private`, `ai-access`, or any tag or property a rule names, regex included, and a text
-  edit can't drop `#private`. Writing one into a block's text is refused too, since Logseq
-  should make it real at your next edit, and a Cloud rule could then loosen a note. Memories
+- **Privacy tags and properties are the user's:** the AI can add what only hides more, such as `#private` or `ai-access:: local-only`,
+  but can't remove it or touch a tag that would open a note. A text edit can't drop `#private`.
+  Writing a tag that opens notes into a block's text is refused too, since Logseq should make it real at your next
+  edit, and a Cloud rule could then loosen a note. Memories
   may name a tag: they describe your notes, and they always get a card.
 - **`mark_page`, the one exception:** a local model can add `#private`, `ai-access:: local-only`
   or `ai-access:: none` to a page. Chats only, not @ai. It can only tighten, it has no
@@ -531,6 +726,9 @@ writes.
 
 ### Approvals
 
+- **An outdated card writes nothing.** A card's changes go to Logseq's graph server as one batch with a guard for each old value
+  (`tools/logseq-cli/graph-server-batch.ts`, `tools/graph-write-tools/live-check.ts`). Applied changes have **Undo**, with the same guards.
+- **Plans:** `start_plan` and `update_plan` (`graph-write-tools/plan-tools.ts`) keep the steps of longer work as Logseq tasks.
 - **`writeGraphs`** lists the graphs the AI may write to at all. A fresh setup starts with every
   graph Logseq lists; remove any graph you do not want the AI to change.
 - **`autoApply` per graph:**
@@ -584,9 +782,21 @@ writes.
 
 ### Web search
 
-- **Search only:** `--tools WebSearch` when the user turns 🌐 on for a message.
-  WebFetch (opening pages) is deliberately **off**, because a page could tell the AI
-  to put note text into a URL.
+- **Claude searches and opens pages:** with 🌐 on (the default in Claude chats) it gets `WebSearch` and `WebFetch`.
+  `@ai` gets search only, off by default. Kraken's agent gets both while the globe and its own setting are on. (Until Bridge 0.28.151 this file
+  wrongly said WebFetch was off.)
+- **Accepted risk:** a page or note with hidden instructions could make Claude put note text it can see into a link
+  (at most 2,000 characters per link in claude 2.1.317). The system prompt forbids it. The user judged this unlikely
+  and kept WebFetch. Reconsider if the plugin gets many users.
+- **The fifth page in a row on one site waits for a card** (Bridge 0.28.151, `web-page-review.ts`). The card lists the
+  four opened links and the new one. Approve or Decline covers that site for the rest of the chat and is kept in the
+  chat's metadata (`webSites`). No panel, a timeout or Stop opens nothing and decides nothing.
+  - WebFetch is left off `--allowedTools`, so Claude Code asks the Bridge before each page through
+    `--permission-prompt-tool` (MCP tool `web_page_permission`, hidden from the model). Subagents ask too. Anything
+    else it asks about is refused.
+  - Subdomains count as the same site. A page from another site starts the count over, so alternating sites avoids
+    the card. Claude Code opens its own list of documentation sites without asking.
+  - It covers Claude only. Codex's web search runs at OpenAI, where the Bridge can't check links.
 - Each search shows as a step ("searching the web: …"). The audit log records that a
   search happened, without the query.
 - Config `webSearch: false` disables the button with an explanation.
@@ -619,8 +829,37 @@ Tested only with pretend systems and by the CI job "Bridge setup"; **not yet see
 - A Logseq update on Windows may stop the Bridge, because it runs as `Logseq.exe`. **Turn on** starts it again.
 - Not supported: Logseq's Flatpak for graph tools (its `logseq` command points inside the sandbox), and a `claude` that
   npm installed as a batch file on Windows (use Claude Code's own installer).
+- **Claude Desktop on Windows** has several settings folders (`runtime/claude-desktop-folders.ts`). Which one it reads is not
+  documented, so `connect` and `disconnect` change the file in each one that exists.
+- **Replace a file with `replaceFile`** (`runtime/replace-file.ts`), never a bare `rename`: Windows refuses while a scanner has it open.
+- **Codex on Windows** runs `codex exec` unless Developer Mode is on: the App Server's private home needs symbolic links. A
+  message then can't steer a running answer.
+- **Texts for the user** say "this computer". Shortcut hints come from `shortcutLabel` (`plugin/src/shared/dom/system.ts`), and
+  microphone help from `SOUND_SETTINGS`.
+- The full Bridge test suite can't run on Windows: its stand-in programs are `#!` scripts. CI runs the portable files there.
 - From memory, not checked: the folder names inside the ChatGPT extension on Linux and Windows. If they are wrong, the
   Codex CLI on PATH is used.
+
+### Logseq AI app (floating chat helper, Bridge 0.28.142 / plugin 0.1.161)
+
+Built, **not yet tested by the user** (2026-12-21). Plan and phases: `docs/FLOATING-CHAT-PLAN.md`; TESTING
+"Bridge 0.28.142, panel 0.30.189 and plugin 0.1.161".
+
+- The chat in its own Electron app: above every app, on every desktop and over full-screen apps (macOS, Linux), a
+  global shortcut (default ⌘⇧Space / Ctrl+Shift+Space), idle opacity, a tray icon, its own microphone permission.
+- The Bridge downloads Electron 45.8.2 (SHA-256 pinned), builds `~/Applications/Logseq AI.app` (or a runtime folder in
+  its data folder on Windows and Linux) with node fuses off and an ad-hoc signature, starts it (`open -g` on macOS),
+  and restarts it after a crash (5 s, 30 s, 2 min, then 10 min). A tray Quit keeps it stopped.
+- The app runs `plugin/helper/main.js` through a loader, so plugin updates change it without re-signing. Source:
+  `helper/` (main, preload, renderer; hand-written Electron types). The window mounts the plugin's own `Panel`.
+- Its token (`helper/helper-token.json`, scope `helper`) reaches only its chats, approvals and what the chat view
+  reads. Settings, keys, the agent and installing stay with Logseq's panel. Its window: sandboxed, own scheme
+  `logseq-ai-helper://app`, strict CSP, no navigation or new windows, microphone (audio only) and clipboard writes.
+- Settings → **Logseq AI app** card; a top-bar button in Logseq's panel shows the app; `bridge.sh helper
+status|install|remove|toggle`.
+- Not in the app: browser-local chat models and the note index (Bridge models only; note search answers while
+  Logseq's panel is open). The voice model is installed again for the app (Self-check page): it is per origin.
+- Open: real Windows and Linux runs, macOS `type: 'panel'`, Electron notifications, cancelling an install.
 
 ## 5. Config (`config.json` in the data folder; unknown keys are rejected)
 
@@ -649,6 +888,7 @@ Data folder layout (`~/Library/Application Support/logseq-ai/` on macOS,
 
 - `config.json`
 - `secrets/tokens.json` and `secrets/mcp-clients.json` (0600)
+- `mcp-servers.json` (0600; connected MCP servers, without their tokens)
 - `chats/`
 - `audit.jsonl`
 - `traces.jsonl`
@@ -656,6 +896,7 @@ Data folder layout (`~/Library/Application Support/logseq-ai/` on macOS,
 - `privacy.json` (0600; the per-graph lists synced from the panel)
 - `settings.json` (0600)
 - `jobs.json` (`@ai` worker jobs)
+- `scheduled-jobs.json` (0600; the user's jobs with their instructions, permissions and last 20 runs)
 - `logs/`
 - `run/` (per-turn MCP config and prompt files, deleted after each turn)
 - `claude-cwd/`
@@ -731,6 +972,24 @@ plugin storage instead (§0), never in this folder.
     could run `logseq` itself and skip the filter. The filter limits what the bridge hands
     over; it doesn't contain these apps.
 
+- **MCP servers for chats** (`bridge/src/mcp/server-connections/`, tools in `bridge/src/tools/mcp-server-tools/`):
+  - `mcp-remote.ts` speaks both kinds of MCP: 2026-07-28 without a handshake, and older versions with `initialize`. The first
+    request must stay `tools/list`, because finding out the kind can run a request twice.
+  - Both tools count as writes although one only lists. That keeps them away from read-only agents, and their answers out of the
+    "your notes" frame. Answers get their own `<mcp_answer>` frame.
+  - `reviewsOutput` puts their results through the banned-words review, which otherwise covers only reads. Set it on every new tool
+    that returns text from outside.
+  - Never save a server that starts a program from an HTTP route: the panel's token could then run any command.
+  - Never skip the card because of a tool's annotations. The server writes them.
+  - Sign-in (OAuth) is in `bridge/src/mcp/server-sign-in/`: discovery, automatic registration or the user's own client ID, PKCE,
+    and a listener on `http://127.0.0.1:47616/callback` that lives for one sign-in (another port when that one is taken). The
+    panel shows the address before the browser opens it, because the server chose it. Only the plugin's token may start one.
+  - Every address the server names goes through `safeAddress`. A client ID and its secret belong to one issuer and are never sent to another.
+  - Removing a server deletes the sign-in here. It is not revoked at the service.
+  - Sign-in records are longer than macOS `security -i` takes in one line (4,096 characters, measured), so
+    `keychain-secrets/long-secret.ts` stores them in checked parts, the same way on every system.
+  - In the panel: `chat/mcp-picker/`. A tick is the server's on/off switch for all Bridge chats, not a choice for one message.
+
 ## 7. Facts learned the hard way
 
 **Logseq's plugin settings page:**
@@ -780,6 +1039,14 @@ plugin storage instead (§0), never in this folder.
   (`user.property/ai-access-bUO82pYS`), so rules match by title.
 - Text property values are separate blocks with `logseq.property/created-from-property`.
 - The `(pull ?e [* {:block/tags [...]}])` form (wildcard plus nested pulls) works.
+
+**Links and names written through the SDK (checked live on 2.0.4):**
+
+- `insertBatchBlock` stores `[[Page]]` and `[[uuid]]` as a link to an id that no page has, without a reference.
+  `insertBlock`, `appendBlockInPage` and `updateBlock` store real links.
+- `insertBatchBlock` on an empty page needs `{sibling: false}`. `appendBlockInPage` works there too.
+- `createPage('A/B')` makes a page `B` inside `A`, a name like `2026-12-22` gives the journal page, and names ignore
+  upper and lower case.
 
 **`claude` (2.1.317):**
 
@@ -882,17 +1149,17 @@ bridge/                            Node 24+, no runtime dependencies, TypeScript
   src/automation/                  graph-request-worker/ (@ai) · login-agent/ (macOS) · background-service/ (Linux, Windows)
   src/memory/memory-page/ · src/prompts/custom-instructions.ts
   src/http/                        bridge-http-server/ (routes, SSE/long-poll) · request parsers · HttpError · response helpers
-  src/mcp/                         mcp-endpoint/ · client-connections/ · stdio-adapter/
+  src/mcp/                         mcp-endpoint/ · client-connections/ · stdio-adapter/ (apps that use us) · server-connections/ (servers we use)
   src/providers/                   claude-cli-provider/ · codex-cli-provider/ · codex-locator/ · ollama-provider/ · api-provider/
                                    openrouter-catalog/ · echo-provider.ts · anthropic-wire/ · responses-wire.ts · chat-completions-wire/
   src/graph/                       graph-reader/ (CLI queries → normalized nodes) · graph-entities/ · graph-assets/ · edn-serialization.ts
   src/policy/                      privacy-rules/ · privacy-policy/ · privacy-levels/ · banned-words/ · privacy-redaction.ts (mostly wrap core)
   src/tools/                       logseq-cli/ · graph-read-tools.ts · graph-write-tools/ · advanced-graph-tools/ · editor-tools/
-                                   cloud-consultation/ · tool-contracts/ · tool-runner/
+                                   cloud-consultation/ · mcp-server-tools/ · tool-contracts/ · tool-runner/
   src/rag/                         panel-note-search.ts · note-sources.ts (no index of its own)
   src/diagnostics/ · src/observability/ (audit-log/, bridge-logger/, turn-traces/) · src/runtime/ · src/shared/
   test/*.test.ts + fixtures/       fake-graph.ts and fake-logseq.mjs (CLI), fake-claude.mjs, fake-codex.mjs, fake-ollama.ts, fake-api.ts
-core/src/                          browser-safe shared code: contracts/ policy/ approvals/ tools/ graph/ rag/ prompts/ memory/ observability/ shared/
+core/src/                          browser-safe shared code: contracts/ policy/ approvals/ tools/ graph/ rag/ prompts/ memory/ skills/ projects/ observability/ shared/
 plugin/
   src/app/                         plugin-entry.ts (hooks, commands) · plugin-app.ts · panel-host.ts · browser-local/ (models, note index, dictation) · Bridge glue
   src/transport/bridge-client/     Bridge client (SSE, logseq.Net long-poll fallback)
@@ -905,6 +1172,8 @@ plugin/
   src/contracts/ · src/metadata/panel-version.ts · src/styles/panel-theme.ts · src/index.ts
   scripts/                         installers per OS, stage-bridge.mjs, package-release.mjs, pin-native-models.mjs
   test/*.test.ts                   unit tests (node --test) · test/ui/ Playwright visual tests and their harness
+  evals/                           six evals on invented notes: search, search tools, the harness and privacy (scripted model), work in
+                                   a graph with projects, following links; baselines and comparison (README.md there)
   bridge/, core/                   generated by the build (git-ignored); edit the originals
 docs/                              HANDOFF.md (this file) · PLAN.md · TESTING.md · PLUGIN-ENGINE.md · REFACTORING-PLAN.md
 marketplace/                       manifest.json · SUBMISSION.md
@@ -971,6 +1240,21 @@ relative to the repo.
 
 ## 10. Next steps and open questions
 
+**Projects** come first: all nine steps are built and wait for the user's test (TESTING "Projects, steps 2 to 9"). An
+investigation has not run with a real model yet. Watch which models keep to its answer format.
+
+**Open bug, found on 2026-12-22:** the browser-local `append_blocks` writes `[[Page]]` as a link to no page. It uses
+`insertBatchBlock`, see "Links and names written through the SDK" in §7. `insertBlock` and `appendBlockInPage` link
+correctly.
+
+**Open privacy gaps in the Bridge, found by the evals on 2026-12-24** (`npm run evals:privacy`, none fixed yet):
+
+- A tag that stands below a hidden tag hides nothing. With `#Therapy` in the list and `#Session` as its child tag in Logseq, a
+  page or block with `#Session` goes to cloud models and connected apps. Nothing in `core/` or `bridge/` reads the parents of a tag.
+- A local model that has read private notes can add blocks to an open page, and cloud models then read them. The card says nothing
+  about it. In a project, in imports, pictures and `@ai` answers, such text is marked `local-only`; `insert_blocks` and `create_task`
+  outside a project don't do that.
+
 The real graph is out of scope for now. Next: try the API providers once there are keys, and run the Linux steps of
 TESTING.md (panel 0.30.156) once a Linux computer is there.
 
@@ -1002,4 +1286,4 @@ TESTING.md (panel 0.30.156) once a Linux computer is there.
 6. **@ai, what's left:** editing a draft before Apply, a limit on how many chats it creates, and
    writes for browser-local models.
 7. **Ideas parked:**
-   - WebFetch with a per-URL approval card.
+   - WebFetch only for links the user typed (a card for repeated pages on one site exists since Bridge 0.28.151).

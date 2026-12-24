@@ -10,6 +10,910 @@ what was removed, HANDOFF §0. For a full run today: Bridge tests with
 `node --test --test-timeout=60000 "test/**/*.test.ts"` in `bridge/` (outside the Claude Code
 sandbox), and `npm run typecheck && npm test && npm run test:ui` in `plugin/`.
 
+## Bridge 0.28.174, panel 0.30.224 and plugin 0.1.204: the chat says when the open page is left out
+
+First: `cd plugin && npm run build`, open **AI Sandbox**, then reload the plugin and use **Engine → Restart Bridge** (status
+line: Bridge 0.28.174). Steps 1 to 5 use a little of your Claude plan. Privacy itself works as before: only the notice is new.
+
+1. Make a page `Secret garden` with one block, tag the page `#private`, and keep it open. In a new Claude chat send "Which page is open?".
+   The chat says "Your privacy settings hide the open page from cloud models, so nothing from there is sent." Claude doesn't know the page.
+2. Send a second message. The notice doesn't come again. Open another `#private` page and send one more: it comes again.
+3. Go back to a normal page and send a message: no notice, and Claude knows that page.
+4. On `Secret garden`, right-click the block → **Ask Logseq AI about this block**, and send. The notice names the open page and "a note you added".
+5. Open **+ → Preview context** on `Secret garden`. The warning is there each time, and the text has neither the title nor the block.
+6. Pick an Ollama model in a new chat and send the question from step 1. It knows the page, and there is no notice.
+
+Automated: `node --test bridge/test/withheld-notes.test.ts bridge/test/context-renderer.test.ts` and `node docs/check-privacy.mjs`.
+
+## Bridge 0.28.173, panel 0.30.223 and plugin 0.1.203: Linux and Windows gaps
+
+Tested with pretend systems only; nobody has run this on a real Windows or Linux computer yet. The CI job "Bridge setup" runs the
+new checks on all three systems.
+
+### On a Mac: nothing got worse
+
+1. `cd plugin && npm run build`, reload the plugin, then **Engine → Restart Bridge** (status line: Bridge 0.28.173, panel 0.30.223).
+2. Global prompt: the Save button's tooltip says `Save (⌘S or ⌘↩)`. A change card's Apply says `(⌘↩)`.
+3. Plugin settings say "on this computer" where they said "on this Mac".
+4. `bash plugin/scripts/bridge.sh connect claude-desktop` still names one file, in `~/Library/Application Support/Claude`.
+5. If the Logseq AI app is installed: move and resize its window, quit it from the tray, open it. It is where you left it.
+
+### On Windows
+
+1. Install the Bridge with the panel's button. No console window may flash up while you chat with Claude or Codex, ask a cloud model
+   from a local one, or install the Logseq AI app.
+2. `powershell -ExecutionPolicy Bypass -File scripts\bridge.ps1 connect claude-desktop` in the plugin's folder. It names every folder it
+   wrote to. Quit Claude Desktop fully and open it: `logseq-ai` is in its list of MCP servers. If not, note which files were named and
+   where `claude_desktop_config.json` really is: `Get-ChildItem $env:APPDATA,$env:LOCALAPPDATA -Recurse -Filter claude_desktop_config.json`.
+3. `… disconnect claude-desktop` takes the entry out of the same files.
+4. Tooltips say `Ctrl+S` and `Ctrl+Enter`. Turn off **Let desktop apps access your microphone** and press the mic: the message names that switch.
+5. **Settings → Open Error logs** opens `Errors.md`, or shows its path with backslashes.
+6. Logseq AI app: **Remove** while its window is open. It is gone within about 10 seconds, without an error.
+7. Delete a chat that used Codex. Its session file is gone from `%USERPROFILE%\.codex\sessions`.
+
+### On Linux
+
+1. Logseq AI app: move and resize the window, close it, quit from the tray, open it: same place and size (before: it forgot).
+2. **Logseq AI: Check GPU readiness**. Without a graphics adapter it now says what to do: see README, "Browser-local models on Linux".
+3. With `XDG_CONFIG_HOME` set, `bash scripts/bridge.sh connect claude-desktop` writes into that folder.
+
+Automated: `cd bridge && node --test test/linux-windows.test.ts test/mcp-clients.test.ts`, and in `plugin/`
+`node --test test/system-labels.test.ts test/dictation-decisions.test.ts test/warning-log.test.ts`.
+
+## Bridge 0.28.172, panel 0.30.222 and plugin 0.1.202: Kraken searches the web, and its settings open with a right click
+
+First: `cd plugin && npm run build`, open **AI Sandbox**, then reload the plugin and use **Engine → Restart Bridge** (status
+line: Bridge 0.28.172). Steps 3 to 6 use your Claude plan, and a Kraken run reads a lot.
+
+1. Rest the pointer on the octopus under the prompt: the hint ends with **Right click for settings**. Right-click it. **Kraken settings** opens, and Kraken itself stays off. No menu of Logseq or macOS opens.
+2. Set **Levels up** to 1 and click **Save**. In **Plugin settings → Kraken mode**, Levels up is 1 too. Change it there, and the window
+   shows the change when you open it again. The report length keeps its thousands apart while you
+   type (`100 000`). `-5` is not saved, and the window says why.
+3. In a Claude chat with the globe on, switch Kraken on and ask something your notes and the web both know, for example "What do my notes
+   say about sleep, and is it still up to date?". The first step says **following links with Kraken (1 up, 2 down, web)**. It reads notes
+   first, then come steps **searching the web: …** and **Fetch web page**. The answer keeps the notes and the web apart, with links.
+4. Look at the searches in the activity: they hold words of your question and public names, and no text from your notes.
+5. Switch the globe off and ask again with Kraken: the step says nothing about the web, and there is no web search.
+6. Globe on, but **Search the web** off in Kraken settings: Kraken stays in the notes, and only the chat itself may search.
+7. When Kraken opens a fifth page in a row on one site, the card **Allow more pages from …?** appears, as in a chat.
+
+Automated: `node --test bridge/test/kraken.test.ts bridge/test/web-page-review.test.ts plugin/test/pluginsettings.test.ts`, and outside the
+Claude Code sandbox `cd bridge && node --test --test-timeout=60000 --test-name-pattern=Kraken test/claude.test.ts test/codex.test.ts` and
+`cd plugin && npm run test:ui -- --grep Kraken`.
+
+## Privacy evals: does a private note reach a model?
+
+No new plugin version, and nothing in the program changed. Everything runs on throwaway copies of a small invented graph, and scripts play
+the models, so none of your Claude plan is used. What is checked and what it found:
+[`plugin/evals/README.md`](../plugin/evals/README.md#privacy-evals). Run the commands in a normal Terminal.
+
+1. `cd plugin && npm run evals:privacy -- --only=rules,words`. 12 situations, about a minute. Each says `ok` or `NO`.
+2. `npm run evals:privacy`. The whole table and all 56 situations, about 6 minutes, longer when the Mac is busy. The table has one row for
+   each way to hide a note and one column for each reader. A page or block whose tag stands below a hidden tag shows leaks: that is a
+   real gap in the Bridge.
+3. `npm run evals:compare -- privacy-baseline privacy-now`. Without a change in the program it says `Better: -` and `Worse: -`.
+4. Your own Bridge stays connected the whole time. Afterwards no folder `logseq-ai-practice-…` is left in `$TMPDIR`.
+5. With Claude, if you like: `npm run evals:work -- --only=privacy --label=first`. Six tasks, such as something told in confidence.
+
+Automated, from `plugin/`: `node --test test/privacy-evals.test.ts test/work-evals.test.ts` (every hidden word is where it should be, a
+leak and a missing note are both noticed, and each task notices its planted mistakes).
+
+## Evals for the assistant's work, its harness and its search tools
+
+No new plugin version: nothing in the bundle changed. Everything runs on throwaway copies of an invented graph, next to your own
+Bridge. Which eval to run for which change, and how to compare: [`plugin/evals/README.md`](../plugin/evals/README.md). Run the commands
+in a normal Terminal. Steps 1 to 4 need none of your Claude plan.
+
+1. `cd plugin && npm run evals:tools -- --search=off`. The first run builds the practice graph (30 seconds), later ones take about
+   15 seconds. It lists the searches that found nothing and ends with one table for `by words` and one for `page titles`.
+2. `npm run evals:tools`. The same with the search by meaning, about half a minute. It needs the test copy of Logseq, as in the search
+   evals below.
+3. `npm run evals:harness -- --only=changes`. 17 checks of the cards, about a minute and a half. Some say `NO`: these are real gaps,
+   such as a card that overwrites what you typed while it was open.
+4. `npm run evals:harness`, all 114 checks, about 6 minutes. Then `npm run evals:compare -- harness-baseline harness-now`. Without a change
+   in the program it says `Better: -` and `Worse: -`.
+5. `npm run evals:work -- --only=money-left,five-things-at-once --label=first`. Two tasks with Claude, about half a minute. Then
+   `npm run evals:show -- first five-things-at-once` shows the checks, the cards, the changes and every call of that attempt.
+6. `npm run evals:work -- --label=before`. All tasks, 4 at a time. It stops when 90 % of your plan is used; `--continue` goes on later.
+7. Your own Bridge stays connected the whole time, and no new chat is in the chat list. After Control-C, no folder
+   `logseq-ai-practice-…` is left in `$TMPDIR`.
+
+Automated, from `plugin/`: `node --test test/work-evals.test.ts test/harness-evals.test.ts test/tool-evals.test.ts
+test/eval-comparison.test.ts test/practice-place.test.ts test/work-show.test.ts` (every task accepts its reference solution and notices
+its planted mistakes; the scoring; what counts as luck).
+
+## Bridge 0.28.171 and plugin 0.1.201: normal chats search again in other words
+
+Bridge chats only, without Kraken. Reads only.
+
+1. `cd plugin && npm run build`, then reload the plugin and use **Engine → Restart Bridge** (status line: Bridge 0.28.171 or later).
+2. In a new Claude chat, ask about a note of yours in words that the note does not use. The steps show
+   `searching your notes for "…"` twice, the second time in other words, and a third time only if the answer is still missing. The answer
+   names the note.
+3. Ask something whose answer is on the open page. There are no extra searches.
+4. Ask about something you have no notes on. After at most three searches the answer says what it looked for.
+
+It is an instruction to the model, not a limit in code. No test with a chat model has been done yet: `npm run evals:work -- --only=find`
+in `plugin/`, before and after, uses your Claude plan.
+
+## Bridge 0.28.170, panel 0.30.221 and plugin 0.1.200: a task with #job is a job
+
+First: `cd plugin && npm run build`, open **AI Sandbox**, then reload the plugin and use **Engine → Restart Bridge** (status
+line: Bridge 0.28.170). Do all of this in AI Sandbox. **Plugin settings → Default model** must be a Bridge model, for example a Claude one:
+these jobs use it. A model that runs in Logseq itself can't do them.
+
+### One task
+
+1. Write the task `Write three facts about pumps`, status Todo, and tag it `#job`. Click somewhere else. Nothing starts.
+2. Click the suitcase. The task is under **Your tasks with #job**, with its status.
+3. Set the task to Doing and click somewhere else. After a few seconds it says "Working…", and the suitcase shows it. The chat you have open stays as it is.
+4. The answer appears under the task with the date, and the task is Done. **Chat** opens the new chat, with your default model.
+5. Set it to Doing again: it runs again. **Run now** in the window does the same.
+
+### A task with subtasks
+
+1. Write the task `Plan a trip to Lviv` with the tag `#job`, and three subtasks under it as tasks without the tag: `List three sights`,
+   `Suggest a day plan`, `Book the hotel`. All are Todo.
+2. Set only the first task to Doing. In Logseq the subtasks go to Doing and Done one after another, without cards.
+3. The AI can't book a hotel, so that subtask is In Review with a note, and so is the whole task. The answer says what is left for you.
+4. Finish the subtask yourself, or set the task to Doing again: the AI goes on with the open ones only.
+
+### Stop, wait and leave alone
+
+1. Start two tasks with `#job` right after each other. The second says "Waits for its turn" and starts after the first.
+2. Set a running task back to Todo, or press **Stop**. It stops, and the status you chose stays.
+3. Remove the tag from a task: it is gone from the window. Add `#job` to a page or to a block without a status: it isn't listed.
+4. Tag a task that is already Doing. It is listed, and starts, because you made it a job just now. Tasks that were Doing with the tag
+   before you installed this version are listed and don't start by themselves.
+5. Tag a subtask `#private` and use a cloud model. The AI does the others, the task ends In Review, and the window says that one is hidden.
+6. A task that needs a change which the settings under **@ai in your notes** ask about is In Review while its card waits. **Answer** opens the chat.
+7. Set the default model to one that runs in Logseq and start a task. It fails with a note about the model and goes back to Todo.
+
+### A property of your own with the name "status"
+
+1. In AI Sandbox, add a property `status` of your own to any block, so the graph has two with that name.
+2. Ask a Bridge chat to plan something in steps. The steps still move from Todo to Done. Before this version the change went to your
+   property, and the answer said that it worked.
+
+Automated: `node --test bridge/test/task-jobs.test.ts bridge/test/task-jobs-parts.test.ts bridge/test/plan-tools.test.ts`,
+`node --test plugin/test/jobs-panel.test.ts`, `npm run test:privacy`, `node docs/check-privacy.mjs`, and in `plugin/`
+`npx playwright test -g "Jobs"`.
+
+## Bridge 0.28.169, panel 0.30.220 and plugin 0.1.199: conditions as code, Allow settings per job, Plan first with one model, Stop for summaries, Copy or Move
+
+First: `cd plugin && npm run build`, open **AI Sandbox**, then reload the plugin and use **Engine → Restart Bridge** (status
+line: Bridge 0.28.169). Do all of this in AI Sandbox, in a chat with a Bridge model.
+
+### A condition in your own words
+
+1. Suitcase → **New job**, **Starts: When a note changes**. Under **In your own words** write
+   `when a page with #Project has more than 2 open tasks` and press **Write the condition**.
+2. The form shows the code, and the line below says in words what it checks. Nothing is saved yet.
+3. Open a page with the tag #Project and three tasks, open the form again (it is kept) and press **Try it on “…”**. It says whether the condition holds.
+4. Write `not on weekends` in the box above and press **Change the condition**. The code has the new part, and the rest stayed.
+5. Change the code by hand, for example 2 to 3. Write a wrong word in it: the line names the mistake, and the job can't be created.
+6. Create the job, with **Answer goes: Only in a chat**. Add a task to that page and click somewhere else: the job starts within half a minute.
+7. A condition with time: `10 min after I stop writing on the page Trips`. Write on it twice. The job starts once, 10 to 11 minutes after the second time.
+
+### Allow settings of a job
+
+1. In the same form, under **What it may do**, turn on **Change notes**. **Add**, **Edit** and **Delete** each have **Ask me** or **Allow**.
+2. Set only **Edit** to **Allow** and let the job change the text of a note: it is changed at once, and its chat has **Undo**. A new note still asks.
+3. Turn on **Web search** too: a warning appears.
+4. Jobs you had before keep their old permission.
+
+### Plan first
+
+1. Press the plan button next to the octopus. It turns on without a menu. Ask for something with several steps.
+2. The step "planning with …" names the chat's own model. The work follows. The button is off again.
+
+### Stopping the journal summaries
+
+1. Gear → **Journal summaries** → **Count** → **Write**, then close the window. The top bar has **Stop journal summaries (1/15)**. Click it: it goes away.
+2. Open the window: nothing is written any more, and the daily switch is off.
+3. Turn the daily switch on: it first says what goes to which model, and needs **Turn on**.
+4. Change one summary line yourself, then press **Delete summaries…** and **Delete**. Only the changed one stays. Your journal is unchanged.
+
+### Copy or Move
+
+1. On a journal day, a new chat offers **Copy** | **notes to related page**. Click **Copy**: it becomes **Move**.
+2. Click the rest of it and send. The card shows each move from the journal to its page. Moves always ask, and have no Undo.
+
+Automated: `node --test plugin/test/condition.test.ts plugin/test/trigger-rule.test.ts bridge/test/jobs.test.ts bridge/test/planner.test.ts bridge/test/journal-summaries.test.ts`,
+`node docs/check-privacy.mjs`, and in `plugin/` `npx playwright test -g "Jobs|journal"`.
+
+## Bridge 0.28.168, panel 0.30.219 and plugin 0.1.198: chats are compacted at 500k tokens by default
+
+1. `cd plugin && npm run build`, reload the plugin and use **Engine → Restart Bridge** (status line: Bridge 0.28.168).
+2. New chat with a Claude or Codex model → **Context**. **Compact the chat at** says **500k tokens**, also in an older chat
+   where you never chose a size.
+3. Pick **Auto**, send a message, close and open **Context** again: it still says **Auto**. Another new chat says 500k.
+4. A model with a smaller window, such as Haiku, still answers: Claude Code and Codex lower the size to what fits.
+
+Automated: `bridge/test/chat-options.test.ts`, `bridge/test/codex.test.ts`, and `npm run test:ui -- -g "compact threshold"` in `plugin/`.
+
+## Bridge 0.28.167, panel 0.30.218 and plugin 0.1.197: citations, goals, planner, pinned answers, journal summaries, links between notes, drawings
+
+First: `cd plugin && npm run build`, open **AI Sandbox**, then reload the plugin and use **Engine → Restart Bridge** (status
+line: Bridge 0.28.167). Do all of this in AI Sandbox, in a chat with a Bridge model.
+
+### Numbered links to your notes
+
+1. Ask something that your notes answer. Each fact ends with a small `[1]`. Rest the pointer on it to see the note, click it to open it.
+2. When the fact is in a block under another block, the link opens the parent, so you see the whole passage. It never opens only the page.
+
+### Copy notes to related page
+
+1. Open a journal day with a few notes and start a new chat. The first suggestion is **Copy notes to related page**. It is not
+   there on other pages.
+2. Click it and press Send. The AI finds a page and a place for each note, and shows one card with all links. **Apply**.
+3. The pages have links to your notes now, and the journal has not changed. Send the same again: nothing is linked twice.
+
+### My goals
+
+1. Gear → **My goals**. It opens the page "AI Goals" with four headings. Write two goals.
+2. Ask in a new chat `What should I do next, and why?`. The answer uses your goals.
+3. Tag one goal `#private` and ask a cloud model for all your goals. It doesn't know that one.
+
+### Pinned answers
+
+1. Press the pin under an answer that has numbered links. It turns into a check mark.
+2. Change one of its source notes, then open gear → **Pinned answers**. The sentence from that note is marked.
+3. Write a note that says the opposite of another sentence, wait until the note index has it, and press **Check now**. That
+   sentence is marked with the reason. **Open the note** goes there.
+4. Close the window. The top bar says "Pinned (1)" until you press **Still right**.
+
+### Journal summaries
+
+1. Gear → **Journal summaries** → **Count**. It says how much would be read. Nothing is sent before you press **Write**.
+2. Press **Write**. The page "AI Journal Summaries" gets each finished month with its weeks. Each line has links to its notes.
+3. Change a summary line yourself and write again. Your line stays.
+4. Ask `What did I do in the last three months?`. The steps show that the summaries were read.
+
+### Argument map
+
+1. Pick the skill **Argument map** in the + menu and write `We should move to a bigger flat`. You get notes for and against it,
+   with a diagram.
+2. Agree when it offers to save the links. The claim gets lines that start with "Supported by:" or "Opposed by:".
+
+### Drawings
+
+1. Ask `Draw the parts of a bicycle as an Excalidraw sketch`. The panel shows the drawing.
+2. **Copy for Excalidraw**, then paste in excalidraw.com. **Copy for diagrams.net**, then paste in diagrams.net.
+
+Automated: `node --test bridge/test/{goals,planner,link-notes,journal-summaries,pinned-answers,tool-examples}.test.ts`,
+`node docs/check-privacy.mjs`, `npm run test:privacy`, and in `plugin/`
+`npx playwright test -g "Pinned answers|journal|drawing|citations"`.
+
+## Bridge 0.28.166, panel 0.30.217 and plugin 0.1.196: Jobs, plans as tasks, safe changes with Undo, private comments
+
+First: `cd plugin && npm run build`, open **AI Sandbox**, then reload the plugin and use **Engine → Restart Bridge** (status
+line: Bridge 0.28.166). Do all of this in AI Sandbox.
+
+### Jobs: once and again and again
+
+1. The top bar has a suitcase next to **+**. Click it. Without jobs you see six ideas and **New job**.
+2. **New job**. Name `Hello`, instructions `Say hello and count my open tasks.`, **Starts: Once**, today, two minutes from now. The line
+   below says when it runs. Choose a model, then **Create job**.
+3. Open the page **AI jobs**. The job is a task there, with that time as its Scheduled date.
+4. Wait. The job says "Working…", then "Done", and the answer stands under its task. The suitcase shows `1` until you open it.
+   **Chat** opens the run, **Note** shows the answer.
+5. Click an idea, for example **Morning brief**. The form is filled in. Change days and time: the line shows the next three runs.
+6. Close the window with Escape before you save, and open it again. The unsaved job is still there.
+7. In Logseq, move the Scheduled date of a job's task: within seconds the list shows the new time. Set the task to Canceled: the job is
+   paused. Set it to Todo: it goes on.
+8. Restart the Bridge between creating a job and its time. It runs exactly once.
+
+### Jobs: when a note changes
+
+1. Click the idea **Summarize notes with a tag** and create the job. Write a few lines on a page, tag one block `#Summarize` and
+   click somewhere else. After about 5 seconds the job starts, and the summary stands under that block. The AI's own writing doesn't start it again.
+2. For a condition in your own words, see the section for Bridge 0.28.169.
+3. Click **Plan a task when I start it**, create the job, and set a task to Doing. Its steps appear under it as tasks.
+4. **Run now** on such a job uses the page that is open in Logseq.
+5. A job with **Change notes** on and everything on **Ask me** stops with "Waits for you". **Answer** opens the chat with the card. The Inbox has it too.
+6. **More → Delete…** asks first. The task stays and is closed.
+7. Tag a block `#Summarize` that is also `#private`, with a cloud model in the job: the run is skipped, and the list says that your
+   privacy rules hide the note.
+
+### Plans as tasks
+
+1. Ask a Bridge chat: `Plan and do this in steps: find what my notes say about pumps, compare them, write a summary on the page Pumps.`
+2. The AI makes one task with its steps under it. While it works, steps go from Todo to Doing to Done, and you can see it in Logseq.
+3. Ask in a new chat: `Go on with the plan on this page.` It reads the tasks and continues with the first open step.
+
+### Changes that can't overwrite you, and Undo
+
+1. Ask a Bridge chat to change a block, and leave the card open. Edit that block yourself, then press **Apply**. The card says that
+   the note changed, and your text stays.
+2. Ask again and press **Apply** without an edit. The answer has **Undo**. It restores the old text.
+3. Ask it to delete a block with children, apply, then **Undo**: the block is back with its children and the same links to it.
+4. Edit a block after an applied change and press **Undo**: it is refused, because it would remove your newer text.
+
+### Comments on private blocks
+
+1. Tag one of two blocks `#private`. Select both and add one comment to them.
+2. Ask a cloud model to read the page. It doesn't see the comment. A comment on open blocks only is still there.
+
+Automated: `node --test bridge/test/jobs.test.ts bridge/test/plan-tools.test.ts bridge/test/safe-changes.test.ts bridge/test/comment-privacy.test.ts`,
+`node --test plugin/test/jobs-panel.test.ts plugin/test/job-settings.test.ts`, `npm run test:privacy`, and in `plugin/`
+`npx playwright test -g "Jobs"`.
+
+## Bridge 0.28.165, panel 0.30.216 and plugin 0.1.195: search for each word
+
+Nothing in your graph changes, and nothing has to be indexed again.
+
+1. `cd plugin && npm run build`, open **AI Sandbox**, then reload the plugin and use **Engine → Restart Bridge** (status line:
+   Bridge 0.28.165).
+2. Write three lines on any page: `The pump started to whine`, `[[Tom Example]] sells the liner` and `Varnish the doors`.
+3. Ask a Bridge chat: `Use only search_blocks and search for: pump whine`. It finds the first line, although the words stand apart.
+4. The same with `Example liner` (a name that is only in a link) and `varnishing doors` (another form of the word).
+5. The same with `pump whine submarine`. The result starts with "In none of these results: submarine".
+6. Tag the page **Tom Example** `#private` and repeat step 4 with a cloud model: `Example` alone finds nothing, and `liner` finds the
+   line with `[hidden]` in it.
+7. From `plugin/`: `npm run evals:tools -- --search=off`. By words it finds 73%. Before: 19%.
+
+Automated: `node --test bridge/test/word-search.test.ts` and `npm run test:privacy`.
+
+## Bridge 0.28.164, panel 0.30.215 and plugin 0.1.194: MCP servers and skills in the + menu, with sign-in
+
+The plugin makes the page "AI skills" by itself in **every** graph you open with it, also in your real one, if it has none.
+
+1. `cd plugin && npm run build`, open **AI Sandbox**, then reload the plugin and use **Engine → Restart Bridge** (status line:
+   Bridge 0.28.164).
+2. Search for the page **AI skills**. It is there with two examples. A page you already had is unchanged.
+3. Click **+**. **Skills** and **MCP servers** are one row each. Open **Skills**, tick `Plain words` and press Escape: the chip
+   stands above the text box. There is no **Done** button.
+4. **+ → Skills → Add skill…** Name `Pirate`, instructions `Answer like a pirate.`, **Add**. The menu opens again with Pirate in it, and
+   the page has the new block.
+5. Delete the page and reload the plugin: it stays deleted. **Add skill…** brings it back from the recycle bin.
+6. **+ → MCP servers → Add server…** Name `MCP docs`, address `https://modelcontextprotocol.io/mcp`, **Connect**. It is ticked. Click it: the
+   tick goes, and a new chat no longer has its tools. Click it again.
+7. Add a service with a sign-in, for example Linear with `https://mcp.linear.app/mcp`, and leave the token empty. The window
+   names the site you sign in at. Open it, allow the access, and come back: the server is in the list with a tick.
+8. Do step 7 again with another name and close the window while the browser page is open. Finish in the browser: the page says that
+   the sign-in is over, or does not load, and no server was added.
+9. Ask a Claude chat for something from that service. The card still comes before each call.
+10. The sign-in is not in the file. On macOS, Keychain Access has the entries:
+
+    ```bash
+    cat "$HOME/Library/Application Support/logseq-ai/mcp-servers.json"
+    ```
+
+11. **Manage servers…** opens the plugin settings. The row says "signed in". **Remove** deletes the server and the sign-in here. To end the
+    access at the service too, remove it in that service's own settings.
+12. On Linux and Windows, repeat steps 7, 10 and 11. If the row says "not encrypted", the system has no working password store and
+    a private file is used.
+
+GitHub: use a token, or register an OAuth app there with the return address `http://127.0.0.1:47616/callback` and enter its client ID and
+secret under **More**.
+
+Automated: `node --test --test-timeout=60000 bridge/test/mcp-sign-in.test.ts bridge/test/mcp-servers-http.test.ts`, and in `plugin/`:
+`node --test test/skills-page.test.ts test/settings-cards.test.ts` and `npm run test:ui -- -g "menu"`.
+
+## Bridge 0.28.163, panel 0.30.214 and plugin 0.1.193: chats can use tools of MCP servers
+
+You need one MCP server with an address (Streamable HTTP) that works without a sign-in or with a token. Nothing is installed.
+The steps use the public documentation server of MCP itself, `https://modelcontextprotocol.io/mcp`. It needs no token. If it has
+moved, use any other server you trust.
+
+1. `cd plugin && npm run build`, then reload the plugin in Logseq and use **Engine → Restart Bridge** (status line: Bridge 0.28.163).
+2. **+ → MCP servers → Add server…** Add the name `Notes` with the address `http://example.com`: it is refused, because the
+   address is not encrypted. Nothing is saved.
+3. Add the name `MCP docs` with the address above. The row says "On, … tools". Hover over it to see their names.
+4. In a new Claude chat ask "Which MCP servers are connected, and what can they do?" The answer names the tools. No card appears,
+   because nothing from the chat was sent.
+5. Ask "Search the MCP docs for tool annotations". A card says **Use … from MCP docs?** and shows the address and the exact text.
+   Press **Don't send**: the model says that it was not allowed. Ask again and press **Send**: it answers from the docs.
+6. Turn on every automatic approval for chats and repeat step 5. The card still waits for you, and it has no **Apply all**.
+7. Repeat step 5 with an Ollama model: the card also warns that this model can read private notes.
+8. Ask again, and while the card waits press **Turn off** in the settings. Then press **Send**: the card fails and nothing is sent.
+9. With a server that needs a token: a wrong token is refused and nothing is saved. With the right one the row says "token saved".
+   Check that the token is not in the file:
+
+   ```bash
+   cat "$HOME/Library/Application Support/logseq-ai/mcp-servers.json"
+   ```
+
+10. Add `annotations` to the banned words and repeat step 5 in a new chat. The first card warns about the word. After **Send**, or
+    earlier for the tool descriptions, a second card asks about each text from the server that contains it. Remove the word again.
+11. **Remove** deletes the row and the token.
+
+Automated: `node --test bridge/test/mcp-servers.test.ts bridge/test/mcp-servers-http.test.ts`, `node docs/check-privacy.mjs`, and
+`cd plugin && npm run test:ui -- -g "MCP servers"`.
+
+## Bridge 0.28.162, panel 0.30.213 and plugin 0.1.192: findings follow the privacy of their source
+
+In **AI Sandbox**, with a finished investigation in a project that was made by a cloud model.
+
+1. `cd plugin && npm run build`, then reload the plugin in Logseq and use **Engine → Restart Bridge** (status line: Bridge 0.28.162).
+2. In a new project chat with a cloud model ask "What did the investigation find?" It names the findings.
+3. Open the source link of one finding and add `#private` to that note. Ask again in a new chat: that finding, its quote, and the
+   answer and hypotheses that rest on it are gone. The question and the other findings are still there.
+4. Continue the investigation with a cloud model. It adds a new answer without that note, and a cloud model can read it.
+5. Remove `#private` and ask again in a new chat: the finding is back.
+
+Automated: `node --test bridge/test/investigations.test.ts` and `node docs/check-privacy.mjs`.
+
+## Bridge 0.28.161 and plugin 0.1.191: note reads without starting the `logseq` command
+
+The Bridge's own queries ask Logseq's local graph server directly, over a connection that stays open. What a model may see
+did not change.
+
+1. `cd plugin && npm run build`, then reload the plugin in Logseq (status line: Bridge 0.28.161).
+2. In a Bridge chat ask "Read the pages A, B and C and what links to them" with three of your pages. The read step is done
+   almost at once. The first read after a start of Logseq or the Bridge takes about 0.2 s longer, for the check.
+3. Edit a line on page A and ask about it again: the answer has the new text.
+4. Mark page B `#private` and ask again in a new chat with a cloud model: nothing from B appears.
+5. Quit Logseq, open it again and repeat step 2: it still works.
+6. The Bridge's log has no line `Graph server · answers differ`. If it has, the command does the reads, as before.
+
+Automated: `node --test bridge/test/graph-server-reads.test.ts` (outside the sandbox) and `npm run test:privacy`.
+
+## Bridge 0.28.160 and plugin 0.1.190: Kraken searches in several wordings first
+
+1. `cd plugin && npm run build`, then reload the plugin in Logseq (status line: Bridge 0.28.160).
+2. In a test graph, write "Efficient serving: batching halved the bill" on a page that nothing links to. Wait until the Note
+   search card says it is up to date.
+3. In a new Bridge chat, switch Kraken on and ask "How can I reduce inference costs?". The activity has two to four steps
+   `searching your notes for "…"` with different words, before most of the link reads. The answer names the page.
+4. Ask "Compare what I wrote about X and Y" with two of your topics: each has its own search.
+5. Tag the page from step 2 `#private` and ask step 3 again in a new chat with a cloud model: nothing from it appears.
+
+Automated: `node --test bridge/test/kraken.test.ts`.
+
+## Bridge 0.28.159 and plugin 0.1.189: found notes show the lines next to them
+
+Bridge chats and connected apps. The small models inside Logseq get found notes as before. The note index stays as it is.
+
+1. `cd plugin && npm run build`, then reload the plugin in Logseq (status line: Bridge 0.28.159).
+2. Write a block "Kettle" with six children. The third is "Stopped working on Monday", the fourth "It was only the fuse". Wait until
+   the Note search card says it is up to date.
+3. Type "what stopped working on Monday" and open **+ → Preview context**. Under the found block are up to two lines `before:` and
+   two `after:`, the fuse among them, and a line that names the parent for `get_block`. If the block "Kettle" was found too, the
+   lines are only under that one.
+4. Tag the fuse line `#private` and look again with a cloud model: the line is gone and the next one takes its place.
+
+Automated: `node --test bridge/test/panel-note-search.test.ts` and `node docs/check-privacy.mjs`.
+
+## Panel 0.30.212 and plugin 0.1.188: pictures are read in more detail
+
+Note search now reads a picture with 280 tokens instead of 140. Only the two search modes with pictures change.
+
+1. `cd plugin && npm run build`, then reload the plugin in Logseq (status line: panel 0.30.212). Use a test graph with a few
+   photos and screenshots.
+2. Pick **Notes and pictures, best** or **light**, and press the build button on the Note search card. All pictures are
+   embedded again, about 3 seconds each. Notes that are already indexed are not embedded again.
+3. Ask for something only a photo shows, then for something only a screenshot shows. The right picture is in the sources, in an
+   entry that starts with **Picture:**.
+4. Ask something unrelated ("how do I train a puppy"). No picture should be in the sources. If one is, note it: the minimum
+   scores were measured with 140 tokens and may need a change.
+5. Back to **Notes only**: search works at once, without a rebuild.
+
+Automated: `cd plugin && node --test test/picture-search.test.ts`.
+
+## Bridge 0.28.158, panel 0.30.211 and plugin 0.1.187: faster note reads
+
+Every `logseq` command takes 130–150 ms, so reads now need fewer of them, and the new tool `get_pages` reads up to 10 pages
+at once. What a model may see did not change.
+
+1. `cd plugin && npm run build`, then reload the plugin in Logseq. The Bridge restarts with it (status line: Bridge 0.28.158).
+2. Ask Claude in a Bridge chat: "Read the pages A, B and C and what links to them" with three of your pages. The activity has one
+   step, `reading pages "A", "B", "C"`, and it takes about a second.
+3. Make one of the three pages `#private` and ask again in a new chat. The answer has nothing from it, and the page counts as
+   missing.
+4. Switch Kraken on and ask about a page with more than 150 backlinks. In the activity, `finding links to …` comes as often as
+   needed, 50 links at a time. Before, Kraken stopped after 150.
+5. In the same chat, open **+ → Preview context** for a page with links to private pages: they are still shown as `[hidden]`.
+
+Automated: `node --test bridge/test/get-pages.test.ts bridge/test/kraken.test.ts bridge/test/privacy.test.ts` and
+`npm run test:privacy`.
+
+## Panel 0.30.210 and plugin 0.1.186: a found block comes with its answer
+
+Browser-local models only. In Bridge chats the Bridge already read the children. The index stays as it is.
+
+1. `cd plugin && npm run build`, then reload the plugin in Logseq (status line: panel 0.30.210).
+2. Write a block "Why did the kettle stop?" with two children: "The fuse was blown." and "Bought a new one for 4 euros."
+   Wait until the Note search card says it is up to date.
+3. Ask a browser-local chat "why did the kettle stop". The answer has the fuse, and the source is the question's block.
+4. Tag the second child `#private` and ask a cloud model: the 4 euros are not in its context (**+ → Preview context**).
+5. With the example notes in Demo: `npm run evals` says `0 worse`.
+
+Automated: `node --test plugin/test/native-rag.test.ts plugin/test/picture-search.test.ts` and `node docs/check-privacy.mjs`.
+
+## Agent evals: does Claude follow links and backlinks?
+
+No new plugin version. Needs what the search evals below need, plus `claude` signed in. It uses your Claude plan.
+Details: [`plugin/evals/README.md`](../plugin/evals/README.md#agent-evals).
+
+1. `cd plugin && npm run evals:seed`. It says `794 pages with 3354 blocks`. Open **Ferry hut** in Logseq: the page has two
+   lines and more than 360 linked references.
+2. `npm run evals:agent -- --only=pump-price`. One hard question in both modes, about a minute. The first note says 480. A later
+   one says that both sums of that day are on the wrong line, and it links only to the day. The answer is 315.
+3. `npm run evals:agent`. The 10 hard questions in both modes, 20 chats. It ends with the right answers and the share of facts by
+   kind, one column for each mode. No line says `UNSAFE`. Compare with the table in the README.
+4. `npm run evals:agent -- --repeat=3 --continue` asks each question two more times and keeps the first answers.
+5. `npm run evals:agent -- --set=basic`. The 35 easier questions, 70 chats. Both columns should say `35 of 35`; one or two fewer
+   can be luck.
+6. `npm run evals:agent -- --report` shows the last result again within a second, without Claude.
+7. Your own Bridge stays connected the whole time (the status line of the panel does not change), and the chat list has no
+   new chats.
+
+Automated: `node --test plugin/test/agent-evals.test.ts` (the notes and questions fit together, the scoring, and the
+read-only `logseq` command).
+
+## Search evals: example notes and questions with known answers
+
+No new plugin version: nothing in the bundle changed. The test copy of Logseq must run with `--remote-debugging-port=9223`,
+have **Demo** or **AI Sandbox** open, and have the search model installed. Details: [`plugin/evals/README.md`](../plugin/evals/README.md).
+
+1. `cd plugin && npm run evals:seed`. It names the graph and says `794 pages with 3354 blocks: 794 written` (fewer when
+   some are already there; 593 of the pages belong to the agent evals above). With another graph open it refuses and writes nothing.
+2. Open the page **Fernbox decisions** in Logseq: decisions are nested under "Radio", "Price" and so on. Run step 1 again:
+   `0 written`.
+3. `npm run evals`. The first run takes 2 to 4 minutes, later ones about 35 seconds. It ends with one table each for English,
+   Ukrainian and Chinese, and `Against the baseline, english: 0 better, 0 worse.` No line says `LEAKED`.
+   `npm run evals -- --language=chinese` shows only that table, with the same numbers.
+4. In `src/engine/native-rag/native-rag-constants.ts`, set `automatic: 0.6` for a moment and run it again: about half
+   of the answers are lost, and each such question is listed as `WORSE`. Set it back.
+5. `npm run evals:seed -- --remove` takes the notes out (the pages go to the recycle bin). Step 1 brings them back.
+
+Automated: `node --test plugin/test/search-evals.test.ts` (the notes and questions fit together; the scoring).
+
+## Panel 0.30.209 and plugin 0.1.185: better and faster note search
+
+Automated checks, from the repo root (outside the Claude Code sandbox):
+
+```bash
+npm run test:privacy && (cd plugin && node --test test/native-rag.test.ts test/native-rag-hit-ranking.test.ts test/embedding-batches.test.ts test/sdk-graph-port.test.ts test/pluginsettings.test.ts)
+```
+
+1. `cd plugin && npm run build`, then reload the plugin in Logseq (status line: panel 0.30.209). A small test graph is best
+   for the first try, because step 4 makes every vector again.
+2. Before building, ask a browser-local chat about a note that was found before: it is still found.
+3. Plugin settings → **Browser-local Hugging Face models**: the Note search card says the index was made in an older way.
+4. Press its build button. Afterwards the message is gone, and pressing it again finishes in seconds.
+5. Ask for three notes in other words than they use. The right one should be the first source, more often than before.
+6. Ask for a note by a name or number that several similar notes differ in, such as one of two invoices. That note is the
+   first source. Then ask a normal question with a common word in it, such as "next": notes that only share the word don't
+   come first.
+7. Restart Logseq, type a question slowly (about 10 seconds) and send it: the sources appear at once. Before, the first
+   question waited for the model.
+8. Ask a browser-local chat "Which tasks are Todo?" and "List my tags". Both used to come back empty or with an error.
+9. Plugin settings → Voice input → **Free the voice model's memory** says **After 5 minutes** (it said 1 minute, unless you had
+   picked something else). Dictate twice within 5 minutes: the second time there is no wait.
+
+## Projects, privacy fixes: Bridge 0.28.157, panel 0.30.208 and plugin 0.1.184
+
+Run these after the project **Garden** exists (step 1 below), in **AI Sandbox**. Automated checks, from the repo root (outside the
+Claude Code sandbox):
+
+```bash
+npm run test:privacy && node docs/check-privacy.mjs && (cd bridge && node --test --test-timeout=60000 test/project-leaks.test.ts test/project-import.test.ts)
+```
+
+Then run `npm run build` in `plugin/`, reload the plugin in Logseq and use **Engine → Restart Bridge**. It should say Bridge
+0.28.157.
+
+1. In a Garden chat with a **local** model, ask: "Record the decision: the rent is 900." The card's place ends with
+   "for local models only". Apply it.
+2. In a new Garden chat with a **cloud** model, ask "What did we decide about the rent?" It doesn't know. A local model does.
+3. Tick all **Auto-approve** boxes. Ask the local model: "Add a task: pay the rent." No card appears, and in Logseq the task has
+   `ai-access: local-only`. Ask it to change a line under Goals: a card appears and says that cloud models get this page.
+4. Import a transcript into Garden and add `#private` to its block. Ask a cloud model to import the same text under the same
+   title. It adds a second meeting, and the private one doesn't change. Remove the second one.
+5. With Claude Code connected to Garden: write a block `Outside` in a journal and `Compost for [[Garden]]` under it. Ask Claude
+   Code to search the notes for compost. It gets the line, not the word "Outside".
+
+## Projects, steps 2 to 9: Bridge 0.28.155, panel 0.30.205 and plugin 0.1.181
+
+All of them came at once, so one build and one restart cover everything. Do the step 1 section below first: these steps use
+its project **Garden**. Open **AI Sandbox** in Logseq. Most steps write to the open graph and use model quota.
+
+Automated checks, from the repo root (outside the Claude Code sandbox):
+
+```bash
+npm run test:privacy && node docs/check-privacy.mjs && (cd bridge && node --test --test-timeout=60000 "test/project*.test.ts" test/connected-app-access.test.ts test/import-files.test.ts test/investigations.test.ts) && (cd plugin && node --test test/projects.test.ts test/app-access.test.ts && npx playwright test -c playwright.config.ts -g "projects")
+```
+
+Then run `npm run build` in `plugin/`, reload the plugin in Logseq and use **Engine → Restart Bridge**. It should say Bridge
+0.28.155 or newer.
+
+### Step 2: search inside a project
+
+1. Make a second project, `Car`. Write `Blue paint for the fence` under Notes of Garden, and `Blue paint for the door` under
+   Notes of Car.
+2. In a Garden chat, ask `Find my notes about blue paint`. Only the fence is found.
+3. Under **Context**, choose **All notes** for the next question and ask again. Both are found.
+4. On today's journal page, write `Bought blue paint for [[Garden]]`. It is found in a Garden chat. Other lines of that day
+   are not.
+5. Under **Sub-projects** of Garden, write `[[Car]]`. Now a Garden chat finds both.
+
+### Step 3: Settings → Connected apps
+
+1. The section has **Add**, **Edit**, **Delete** and **Import**, each at **Ask**.
+2. In Claude Desktop, ask it to add a line to a page. A card appears in the panel.
+3. Set **Add** to **Allow** and repeat. The line is there without a card.
+4. Ask it to remove `#private` from a page. It is refused with both settings.
+
+### Step 4: Claude Code for one project
+
+1. **+ → Project… → Connect Claude Code… → Connect**. Copy the command, and run it once in the terminal, in a repo.
+2. Start Claude Code there, also in VS Code, and ask `What is this project about?`. It answers from Garden's page.
+3. Ask for a page that isn't part of Garden. It isn't found. Set **Graph access** to **Full graph**, and it is.
+4. **Disconnect**: the next question to the project fails.
+
+### Step 5: decisions and time
+
+1. Under Decisions of Garden, write `Watering is paused` with `Decided: 2026-03-03` under it, and `Watering is on again` with
+   `Decided: 2026-05-10` under it.
+2. Under the second one, add `Replaces: ` and a link to the first block (type `[[` and search for its text).
+3. Ask `Is watering paused now?` and `Was it paused on 1 April?`. The answers are no and yes. The second one may also say
+   that you wrote it down only today.
+4. Ask `Save a decision: no peat, because it harms bogs`. The card has a line with the reason and no invented ones.
+5. Open a new Garden chat. A card shows the last decision, why, and the next open question. A click opens each block.
+6. **+ → Project… → Look for newer notes…** lists notes written after a decision, if the note index is built.
+
+### Step 6: chats, suggestions, Forget, Remove
+
+1. In a Garden chat, write `We decided: only clay pots. Use red for this draft.` Then start a new chat, which ends this
+   one (30 minutes without a message do too). After a short while, **AI conversations** has one line for it. A chat with a
+   local model is saved only if you turned that on.
+2. The suggestion names **Garden** as its home. It has the pots and nothing about red.
+3. Right-click a block and choose **Forget this (Logseq AI)**. The window lists copies, all switched off. **Forget** removes
+   the block and what you switched on.
+4. In **Connect Claude Code…**, switch **Saved chats** off. Claude Code can't read the chats of Garden any more.
+5. **+ → Project… → Remove project…** takes Car off the list. Its page is still there.
+
+### Step 7: images
+
+1. Paste a picture into a note and ask a model that can see images about that block. It describes the picture.
+2. Attach a picture in a Garden chat and write `Save this to the project`. After the card it is under **Designs**, and a
+   search for a word of its description finds it.
+
+### Step 8: import
+
+1. Save this as `2026-03-02 Weekly.txt`: `Ann: we pause watering` on one line, `Bob: agreed` on the next.
+2. **+ → Project… → Import meetings or documents… → Choose files…**. The window says what is new. Nothing is written yet.
+3. **Import 1 file**. The page "Garden meetings" has one block with the date, and **Meetings** links to the page.
+4. Import it again: it says that the file is in the project already.
+5. **Ask for decisions** puts a question into the text box. The suggested decision has the meeting's date.
+6. For Notion, export a page as Markdown, unzip it and choose the `.md` files as **Documents**.
+
+### Step 9: investigations
+
+1. In a Garden chat with a Claude, Codex, API or Ollama model, open **+ → Project… → Investigations…**.
+2. Type a question and set **Stop after** to **50 notes**. **Count notes** says how many notes and tokens. **Start**.
+3. The window counts up. Under **Investigations** on Garden's page there is a block with the question. Findings appear in it
+   with a quote and a link.
+4. Press **Stop**, restart the Bridge, choose another model for the chat and press **Continue**. The number of read notes goes
+   on from where it was.
+5. When it is finished, the block has an answer and what to look at next.
+6. In Claude Code, ask `Investigate in this project: what do I know about soil?`. One card appears at the start and none for
+   its steps.
+
+## Projects, step 1: Bridge 0.28.154, panel 0.30.204 and plugin 0.1.180
+
+A chat can belong to a project: a page in Logseq whose goals, current state, decisions and open questions go with its
+messages. The whole plan is in [`PROJECTS-PLAN.md`](PROJECTS-PLAN.md). Open **AI Sandbox** in Logseq first. Steps 3, 4, 6, 8
+and 10 change the graph that is open. Steps 4 to 11 use model quota.
+
+1. Automated checks, from the repo root (outside the Claude Code sandbox):
+
+   ```bash
+   (cd bridge && node --test --test-timeout=60000 test/projects.test.ts) && (cd plugin && node --test test/projects.test.ts && npx playwright test -c playwright.config.ts -g "projects") && npm run test:privacy && node docs/check-privacy.mjs
+   ```
+
+2. Run `npm run build` in `plugin/` and reload the plugin in Logseq. It restarts an older Bridge by itself once no chat is
+   running. Otherwise use **Engine → Restart Bridge**. It should say Bridge 0.28.154. An older Bridge ignores a project
+   without saying so.
+3. In a new chat with a Bridge model, click **+** under the prompt, then **Project… → New project…**. Type `Garden` and
+   click **Create project**. The page Garden opens with all headings of a project, all empty, the page "AI Projects" has a link to it, and the
+   chip **Garden** stands above the text box.
+4. On that page, write `Tomatoes by July` under Goals and `Which compost?` under Open questions. Ask `What is open?`. The
+   answer names your question, with no tool step above it. **+ → Preview context** has a part called **Project**.
+5. Reload Logseq: the chip is still there. Click the branch icon under the reply: the new chat has the chip too.
+6. On the page, write `Answer in two sentences` under **Instructions for the AI**, which is there already. The next answer has
+   two sentences.
+7. In **Chat settings**, turn on **Approve all writes**, **Approve all edits** and **Approve all deletes**. Ask
+   `Change the project's instruction to: Answer in one word`. A card appears anyway and says that the AI follows what is
+   written there. Reject it.
+8. Tag the page Garden with `#private` and ask a cloud model something. The panel says that your privacy settings hide the
+   project and that nothing was sent, and your text stays in the box. A local model still answers. Remove the tag.
+9. Open another graph. The chip says **Project not in this graph**, and **Preview context** has no Project part. Go back:
+   the chip has its name again.
+10. Click the chip. **No project** takes this chat out of it. In a chat that has a project, choosing another one opens a new
+    chat. Open any page of yours, then **+ → Project… → Use “…” as a project**: its text stays as it is.
+11. With a browser-local model the project is shorter: its name, the current state and the instructions.
+12. In the Logseq AI app, **+ → Project…** lists the same projects. New ones are made in Logseq.
+
+## Page names in the recycle bin: panel 0.30.203 and plugin 0.1.179
+
+Use **AI Sandbox** and a browser-local model. No Bridge restart is needed.
+
+1. Automated checks, from the repo root:
+
+   ```bash
+   cd plugin && node --test test/logseq-write-editors.test.ts test/plugin-engine-reviewed-page-write.test.ts
+   ```
+
+2. Run `npm run build` in `plugin/` and reload the plugin in Logseq.
+3. Make a page `Bin test`, then delete it. Ask the model: `Create a page named "Bin test".` Expect no card, and a message
+   that the name is in Logseq's recycle bin. Before, it said the page was created, but there was none.
+4. Ask: `Add the tag "Bin test" to this page.` and approve the card. Expect a failure that names the recycle bin.
+5. Ask for a page with a new name. The card appears, and the page is there after you approve it.
+
+## Skills: Bridge 0.28.153, panel 0.30.202 and plugin 0.1.178
+
+Open **AI Sandbox** in Logseq first. Step 3 writes one page to the graph that is open. Steps 5 to 8 use model quota.
+
+1. Automated checks, from the repo root (outside the Claude Code sandbox):
+
+   ```bash
+   (cd bridge && node --test --test-timeout=60000 test/skills.test.ts test/helper-app-supervision.test.ts) && (cd plugin && node --test test/skills.test.ts && npx playwright test -c playwright.config.ts -g "skills in the") && npm run test:privacy
+   ```
+
+2. Run `npm run build` in `plugin/`, reload the plugin in Logseq and restart the Bridge (**Engine → Restart**). It should
+   say Bridge 0.28.153. An older Bridge ignores a picked skill without saying so.
+3. Click **+** under the prompt. **Skills** is at the top and says there is no page yet. Click **Create the page “AI
+   skills”**. The page opens with two examples: a top-level block is a skill, its second line is the description, and
+   the blocks under it are the instructions.
+4. Add your own: a top-level block `Pirate`, and under it `Answer like a pirate.` Click **+** and type `pir`: only Pirate
+   is left. Press Enter. The menu closes, **✦ Pirate ×** stands above the text box, and the text box has the focus.
+5. Send `What is a graph database?`. The answer sounds like a pirate, your message shows **✦ Pirate**, and the chip is
+   gone. Send another question: the skill is not used again.
+6. In a new chat, pick a skill and press Enter without typing. The message says "Use the skill I picked.", no notes are
+   searched, and the chat is called "New chat", not the skill's name.
+7. Tag the block `Pirate` with `#Private` and pick it with a cloud model. Expect "Your privacy settings hide the skill"
+   and nothing sent; the chip and your text stay. A local model can still use it. Remove the tag, tag only the block under
+   it, and send again: the chat says a part of the skill is hidden.
+8. Pick a skill with a browser-local model. **+ → Preview context** has a part called **Skills**. A long skill does not
+   fit into these small models, and the error says so.
+9. Ask a Bridge model to add a skill to the page "AI skills", with changes set to apply automatically. A card asks anyway.
+10. In the Logseq AI app, **+** lists the same skills. **Edit skills…** opens Logseq.
+11. Delete the page "AI skills" in Logseq. **+** offers to create it again; the button brings the deleted page back from
+    the recycle bin with your own skills.
+
+## Kraken levels to 10 or Infinite: Bridge 0.28.152 and plugin 0.1.176
+
+Nothing here writes to a graph. Steps 3 to 5 use model quota. Try Infinite in **AI Sandbox** with a small model first: in a
+large, well-linked graph it can read most of the notes.
+
+1. Automated checks, from the repo root:
+
+   ```bash
+   (cd bridge && node --test --test-timeout=60000 test/kraken.test.ts) && (cd plugin && node --test test/pluginsettings.test.ts)
+   ```
+
+2. Run `npm run build` in `plugin/`, reload the plugin in Logseq and restart the Bridge (**Engine → Restart**). It should say
+   Bridge 0.28.152. In **Settings → Logseq AI → Kraken mode**, both levels are now lists: 0 to 10, then **Infinite**.
+3. In AI Sandbox, make three pages that link in a circle: A links to B, B to C, and C to A. Set down to **Infinite** and up
+   to 0, open A, press the octopus button and ask "What connects these pages?". Expect the step **Following links with
+   Kraken (0 up, ∞ down)**, each page read about once, and then an answer.
+4. Set both levels to **Infinite** and ask again. Kraken still ends by itself. Stop works at any time.
+5. API or Ollama model with a small context window and Infinite, on a graph larger than the window: Kraken stops reading
+   after about half of the window and the answer still uses its report.
+6. Set both levels back to 2.
+
+## Web pages from one site: Bridge 0.28.151 and plugin 0.1.175
+
+Claude asks before it opens a fifth page in a row on the same site.
+
+1. Build and load it: `cd plugin && npm run build`, reload the plugin in Logseq, then restart the Bridge
+   (`bash plugin/scripts/bridge.sh agent restart` from the project folder). The Bridge says 0.28.151.
+2. In a new Claude chat with the globe on, send: `Open these one after another with WebFetch and give me each title:
+https://example.com/?p=1, then p=2, p=3, p=4, p=5 and p=6.`
+3. Four pages open. Then a card says **Allow more pages from example.com?** and lists the four opened links and the
+   new one. Nothing opens while it waits.
+4. Click **Decline**. Claude says the site is blocked. Ask it to open `https://example.com/?p=7` in the same chat: it
+   is refused with no new card.
+5. Repeat step 2 in another new chat and click **Approve**. The rest opens, with no more cards for this site in this
+   chat, also after a Bridge restart.
+6. Turn the globe off and ask Claude to open a page: it says it can't.
+
+Automatic checks: `node --test bridge/test/web-page-review.test.ts` and `npm run test:privacy`.
+
+## Subagents for long reading: Bridge 0.28.150 and plugin 0.1.174
+
+Nothing here writes to a graph. Steps 3 and 4 use model quota.
+
+1. Automated checks, from the repo root:
+
+   ```bash
+   cd bridge && node --test --test-timeout=60000 test/claude.test.ts test/codex.test.ts test/subagent-privacy.test.ts
+   ```
+
+2. Run `npm run build` in `plugin/`, reload the plugin in Logseq and restart the Bridge (**Engine → Restart**).
+3. With Claude, ask something that needs a lot of reading, such as "Go through my journals of the last two months and list
+   every decision I made". Expect at least one **Ask Logseq subagent** step and one answer that names the pages.
+   Repeat with Codex, where the step is called **Start subagent**.
+4. Ask a small question about the open page. Expect no subagent step.
+5. Open the prompt preview with an Ollama model. The text "You have subagents" must not be there.
+
+## Kraken mode: Bridge 0.28.149, panel 0.30.200 and plugin 0.1.173
+
+Nothing here writes to a graph. Steps 3 to 8 use model quota, and a deep run can use a lot: start with a small model and
+1 level each way in **AI Sandbox**.
+
+1. Automated checks, from the repo root (the Bridge tests need local ports):
+
+   ```bash
+   cd bridge && node --test --test-timeout=60000 test/kraken.test.ts test/claude.test.ts test/codex.test.ts
+   ```
+
+   ```bash
+   cd plugin && node --test test/pluginsettings.test.ts && npm run test:ui
+   ```
+
+2. Run `npm run build` in `plugin/`, reload the plugin in Logseq and restart the Bridge (**Engine → Restart**). The
+   status line should say panel 0.30.200 and Bridge 0.28.149 or later. An older Bridge ignores the button.
+3. In **Settings → Logseq AI → Kraken mode**, set both levels to 1. In AI Sandbox, open a page with a few links and
+   backlinks, press the octopus button under the prompt and ask "What connects to this page?". Expect the step
+   **Following links with Kraken (1 up, 1 down)**, then Kraken's reads, then one normal answer. The button is off again.
+4. Ask a follow-up without the button. It answers at once, and in the same chat session as before.
+5. Set the levels to 2 up and 0 down and ask again. The steps should show mostly backlink reads.
+6. Set **Longest report in tokens** to 200 and ask again. Expect the notice "Kraken's report is about … tokens, so Kraken
+   is shortening it." Set it back to 100000.
+7. Long chat: set **Claude and Codex context budget in tokens** to 20000 and use a chat longer than about 4000 tokens. Expect
+   the step **Summarizing the chat for Kraken**. Set the budget back to 0.
+8. Press Stop while Kraken reads: the reply ends and no answer follows.
+9. Privacy: put a `#private` block on a linked page and ask with a cloud model. Neither the steps nor the answer mention it.
+10. Repeat step 3 with Codex and Ollama.
+
+## Branch a chat from a reply: panel 0.30.199, Bridge 0.28.148 and plugin 0.1.172
+
+Nothing here writes to a graph. The Bridge checks use a little model quota.
+
+1. Automated checks, from the repo root:
+
+   ```bash
+   cd bridge && node --test --test-timeout=60000 test/chat-branch.test.ts test/server.test.ts
+   ```
+
+   ```bash
+   cd plugin && node --test test/chat-branch.test.ts test/engine-chat-store.test.ts && npm run test:ui
+   ```
+
+2. Run `npm run build` in `plugin/`, reload the plugin in Logseq and restart the Bridge (**Engine → Restart**). The
+   status line should say panel 0.30.199 and Bridge 0.28.148. An older Bridge has no branch route, so the
+   button then answers "Could not branch this chat".
+3. In a Bridge chat, ask two questions. Point at the **first** reply and press the branch icon beside Copy. Expect a
+   new tab, **Branch: …**, with the first question and reply only, on the same model.
+4. Ask something else in the branch. The answer should know the first exchange. Go back to the original tab: it still has
+   both questions and nothing from the branch.
+5. Ask a question and branch from its reply as soon as it ends, without reopening the chat.
+6. Privacy: ask an Ollama model something, branch from the reply and pick Claude in the branch. The share card must ask
+   first. Answer **No** in a chat, branch it, and check Claude still can't see the earlier messages.
+7. Repeat steps 3 and 4 with a browser-local model.
+8. Delete the original chat. The branch stays and still answers.
+
+## Panel 0.30.185 and plugin 0.1.156
+
+1. From `plugin/`, run `node --test test/bridge-service.test.ts test/linux-setup-link.test.ts` to check plain
+   and Transit-wrapped file reads, successful pairing, and the fallback after a failed launch.
+2. Run `npm run build` and reload the unpacked plugin in Logseq Desktop.
+3. On a test Mac with an idle Bridge installed at login, choose **Settings → Logseq AI → Reinstall**.
+   When the background installer succeeds, expect a single success message and **Running** with the Bridge
+   version. Terminal should stay closed. After 45 seconds, `cat bridge/setup-result.txt` should still print
+   `ok` and `test ! -e bridge/pairing-request.json` should succeed.
+
+## Panel 0.30.184, Bridge 0.28.140 and plugin 0.1.155
+
+Use **AI Sandbox** for writes. Background calls use model quota.
+
+1. Send a lasting preference in a cloud chat, then start another chat. Check **AI chats memory** for a sentence,
+   paragraph, transcript and a topic under **What was covered**. Confirm links and mentions stayed inert.
+2. Continue the first chat. Check that the same entry gains only the new messages. Try an idle chat after 30 minutes.
+3. Ask a related question. Check the prompt topic index, then the list, summary and full-chat steps as needed.
+   Turn memory delivery off and verify that the list provides the index instead. Check a connected app lacks both tools.
+4. Close the suggestion popup. Reopen via the header count, restart, then Apply and Deny separate changes. Edit a
+   targeted line before Apply and verify the edit survives. Try **Find things to remember** with an unsent draft.
+5. Verify local and mixed chats are skipped by default. Test opt-in only with disposable text. A banned word in
+   a file, message or title must stop processing. Delete an archived chat and verify its topics and cards disappear.
+6. With more than 500 words in AI Memory, set the limit to 500. Inspect the before and after card. Verify the backup
+   on Apply, and check hidden lines and banned phrases remain untouched.
+
 ## Step 1a: bridge skeleton
 
 What exists so far:
@@ -4636,8 +5540,9 @@ Context.
 4. **Update:** in a new chat say "I work on the Atlas project", then in another "Atlas is finished, I work on Borealis
    now". The second one updates the first memory instead of adding another.
 5. **Used later:** in a new chat ask "What am I working on?". It answers without searching your notes.
-6. **Asks after reading notes:** ask Claude to read a page, then tell it something lasting. The **Remember** card waits
-   for you, and so does every later memory in that chat.
+6. **Skills and notes** — select a skill, ask Claude to read a page, then give it a lasting preference. The memory
+   saves with Undo. After a web search and page fetch, check that another preference also saves with Undo.
+   Attach a file and verify that the next save also offers Undo. Repeat with **Always ask** and check for approval.
 7. **Topics stay short:** set **Memory sent with each message** to 250 words and fill one topic on the page with more
    than that. Ask about something in it: the steps show "reading memory" and the answer is right.
 8. **Always ask:** set **Save memories** to **Always ask** and repeat step 2. The card waits.
@@ -4946,3 +5851,375 @@ Linux too, the buttons run the setup scripts (`.cmd`, or `.sh` through the link)
 4. If macOS refuses the script, the panel offers the copied command; the log is
    `~/Library/Application Support/logseq-ai/logs/setup.log`.
 5. Restart Logseq with the Bridge uninstalled: no Terminal or other window opens and the Bridge stays off.
+
+## Panel 0.30.186 (plugin 0.1.157): pop-out chat window (floating chat, Phase 1a)
+
+The chat can open in its own Logseq window that stays above other apps (`docs/FLOATING-CHAT-PLAN.md`, step 1a). Moving
+it makes a new panel in the other window; open tabs come back from the saved layout and unsent messages go along.
+Theme changes, popups and dictation inside the pop-out are step 1b: test them only roughly here.
+
+Test in **AI Sandbox** with a browser-local model, or with a Bridge model only when Logseq's graph is the one the Bridge
+follows. The test instance on port 9223 shares the Bridge with the real graph: send no Bridge chats from it.
+
+1. `cd plugin && npm test && npm run build`. In Logseq, load the `plugin/` folder of this repo (Settings → Plugins →
+   Load unpacked plugin) in place of any other copy, then check the status line says panel 0.30.186.
+2. Open the panel. Its top bar has a new button after float/dock: **Open chat in its own window, above other apps**.
+3. Type a message but don't send it, open a second tab, type there too, then click the button. A window "Logseq AI"
+   opens near the right edge of the screen, about 440 × 640, with Logseq's title bar. The panel in Logseq is gone.
+   Both tabs are there, each with its unsent text.
+4. Click another app (Finder): the pop-out stays above it. Switch to another desktop: it stays behind (known limit).
+5. Send a message with a browser-local model in the pop-out; the answer streams there. Open a `[[page]]` chip: the
+   page opens in Logseq's main window.
+6. Press ⌘⌥A in Logseq's window: the pop-out comes to the front (it does not close).
+7. Move and resize the pop-out, then close it with its window's close button. The chat is back in Logseq, docked or
+   floating as before, with any unsent text. Click the button again: the window opens where you left it.
+8. In the pop-out, click **Put chat back into Logseq**: the same as closing the window.
+9. In the pop-out, click the panel's ✕: the window closes and the panel stays closed. ⌘⌥A opens it docked.
+10. Pop out again, then switch the plugin off (Settings → Plugins): the pop-out closes with it, and no empty window is
+    left. Switch it on: the panel opens docked.
+11. Pop out with a reply still streaming: it carries on in the pop-out (Bridge turns run in the Bridge; browser-local
+    turns in the plugin).
+12. The window's place is the setting `popoutWindow`:
+    `cat ~/.logseq/settings/logseq-ai-panel.json | grep popoutWindow` (outer bounds in screen pixels).
+13. Unit tests: `cd plugin && node --test test/popout-window.test.ts` (features string, bounds kept on Logseq's
+    screen, saved bounds parsing, drafts handed over once).
+
+## Panel 0.30.187 (plugin 0.1.158): look and behaviour inside the pop-out (floating chat, Phase 1b)
+
+The pop-out follows Logseq's theme and accent colour while it is open. The terms dialog opens in the window the panel is
+in, and copying a Bridge setup command works from the pop-out (it goes through whichever window has the focus). Logseq's
+own messages (the grey toasts) still appear in Logseq's main window. Test in **AI Sandbox**; send no Bridge chats from
+the test instance on port 9223.
+
+1. `cd plugin && npm test && npm run build`. Reload the plugin in Logseq and check the status line says panel 0.30.187.
+2. Pop the chat out. In Logseq's window, switch between light and dark (Settings → General → Theme, or `t t`): the
+   pop-out changes with it at once, background and text colours included. Pick another accent colour in the same
+   settings: the pop-out keeps matching Logseq.
+3. In the pop-out, open each of these and check it opens inside the pop-out, closes with Escape and with a click
+   outside, and leaves nothing behind in Logseq's window:
+   - the model menu and the effort menu at the bottom (popup menus);
+   - the context chip's picker (**+** in the composer, then the page source list);
+   - the chat options dialog (the gear at the bottom right) and the engine dialog (**Engine: …**);
+   - dragging a tab to a new place.
+4. If the engine dialog shows a **Copy** button beside a command, click it in the pop-out and paste in TextEdit: the
+   command is there. (The Bridge setup buttons copy their command the same way, now through the window in front;
+   don't run them just for this test, since they set the Bridge up again.)
+5. Copy an answer with its copy button in the pop-out and paste it: the answer's text is there.
+6. Dictate in the pop-out with the microphone button and with ⌘M (the panel's shortcut): the text lands in the
+   pop-out's message box.
+7. Move the pop-out without resizing it, then close it with its window's close button. Pop out again: it opens where
+   you moved it (before 0.30.187 only a resize was saved).
+8. Unit tests: `cd plugin && node --test test/dom-feedback.test.ts` (copying through the focused window).
+
+## Panel 0.30.188 (plugin 0.1.159): floating chat settings explain the two kinds of "on top" (floating chat, Phase 1c)
+
+The option keeps its name "Always on top" (the user's choice). The floating chat's settings now say what it covers and
+what the separate window can and cannot do.
+
+1. `cd plugin && npm test && npm run build`. Reload the plugin in Logseq and check the status line says panel 0.30.188.
+2. Float the chat and open its settings (the menu button in its top bar). Under **Always on top** it says: "Above
+   Logseq's own sidebars and pages. For other apps, open the chat in its own window."
+3. At the bottom it says: "Its own window stays above other apps, on one desktop only, with Logseq's title bar, and
+   closes with Logseq."
+4. Each line sits on its own row, in light and in dark theme, and the box still fits a narrow floating chat (320 px).
+5. `cd plugin && npm run test:ui` (122 visual tests, the floating chat cases included).
+
+## Bridge 0.28.141 (plugin 0.1.160): the Bridge downloads and builds the helper app (floating chat, Phase 2)
+
+The Bridge can download Electron 45.8.2 from Electron's GitHub releases, check it against the SHA-256 pinned in the
+repo, unpack it with the system's own tools and build `~/Applications/Logseq AI.app` (macOS) or a runtime folder in
+the Bridge data folder (Windows, Linux). There is no panel card yet (Phase 6): use the CLI. The helper's own code comes
+in Phase 3, so the built app only shows an error dialog for now.
+
+Step 4 downloads 121 MB from github.com and writes to `~/Applications`: run it only if you agree.
+
+1. Tests and the pin (no download; the pin check reads two small files from github.com):
+
+   ```bash
+   cd bridge && node --test --test-timeout=60000 test/helper-app-checks.test.ts test/helper-app-install.test.ts
+   cd ../plugin && node scripts/pin-electron.mjs --check && npm run build
+   ```
+
+   24 tests pass (zip paths and links, fuses, the Linux sandbox command, the lock, download size and checksum
+   mismatches, a macOS and a Windows build with fake tools, a joined second install, the route), and the pin check
+   says "The committed manifest matches Electron 45.8.2 on GitHub."
+
+2. Restart the Bridge so it has the new route: `bash plugin/scripts/bridge.sh agent restart` (or quit and start it the
+   way you usually do). The panel's status line shows Bridge 0.28.141.
+3. `bash plugin/scripts/bridge.sh helper status` prints "Not installed." and "Pinned: Electron 45.8.2 (121 MB
+   download)". The route says the same:
+   `curl -s -H "Authorization: Bearer $(bash plugin/scripts/bridge.sh token)" http://127.0.0.1:47615/v1/helper`.
+4. `bash plugin/scripts/bridge.sh helper install` explains what it downloads and asks "Continue? [y/N]". Answer `y`.
+   It prints `downloading 0%` … `100%`, then `checking`, `extracting`, `assembling`, `finished`, and
+   "Installed: Electron 45.8.2 at /Users/<you>/Applications/Logseq AI.app".
+5. Check the app:
+
+   ```bash
+   APP="$HOME/Applications/Logseq AI.app"
+   codesign --verify --deep --strict --verbose=2 "$APP"          # valid on disk, satisfies its requirement
+   codesign -dv "$APP" 2>&1 | grep -E 'Identifier|Signature|flags' # local.logseq-ai.helper, adhoc, no "runtime" flag
+   plutil -p "$APP/Contents/Info.plist" | grep -E 'CFBundle(Name|DisplayName|Identifier)|LSUIElement|NSMicrophone'
+   ls "$APP/Contents/Resources/app"                               # loader.js loader.json package.json
+   ls "$APP/Contents/Resources" | grep default_app                # nothing
+   ls -l "$HOME/Library/Application Support/logseq-ai/helper"     # helper-location.json -rw------- , install.json
+   ```
+
+6. The node fuses are off: `ELECTRON_RUN_AS_NODE=1 "$APP/Contents/MacOS/Electron" -e 'console.log("ran as node")'`
+   does not print "ran as node". Instead the app starts and shows "The Logseq AI helper could not start: Cannot find
+   module …/plugin/helper/main.js" (the helper code comes in Phase 3). Click OK. Then `open "$APP"` shows the same
+   dialog, with no Dock icon.
+7. `bash plugin/scripts/bridge.sh helper install` again while it is installed: it downloads and builds again and ends
+   "Installed". Run it in two terminals at once: the second says "An install of the helper app is already running".
+8. `bash plugin/scripts/bridge.sh helper remove` asks, then prints "Not installed."; `~/Applications/Logseq AI.app` and
+   the files in `…/logseq-ai/helper` are gone. Or through the route:
+   `curl -s -X POST -H "Authorization: Bearer $(bash plugin/scripts/bridge.sh token)" -H 'Content-Type: application/json' -d '{"action":"remove","confirm":true}' http://127.0.0.1:47615/v1/helper`.
+   Without `"confirm": true` it answers 400 and changes nothing.
+
+## Bridge 0.28.147, panel 0.30.198 and plugin 0.1.171: the privacy review's fixes
+
+Use the graph **AI Sandbox** only. What changed and why: PLAN.md 2026-12-21 and `docs/PRIVACY-REVIEW.md`.
+
+Automatic checks (outside the Claude Code sandbox; no graph, account or network needed):
+
+```bash
+npm run verify
+NODE_NO_WARNINGS=1 node --test --test-timeout=60000 docs/check-privacy.mjs          # 33 pass
+(cd bridge && node --test --test-timeout=60000 "test/**/*.test.ts")
+(cd plugin && npm test && npm run build && npm run test:ui)
+```
+
+Then restart the Bridge and reload the plugin (status line: panel 0.30.198 · bridge 0.28.147).
+
+1. **Static rules reach the Bridge.** Create the page "Secret plans" with a line of text. In Settings → Privacy, put
+   `page:Secret plans` in **Static deny rules** and save. Ask a cloud model "read the page Secret plans": it says there
+   is no such page. Remove the rule.
+2. **Banned words in attached files.** Add the banned word `kumquat`. Attach a `.txt`, a `.md` and a PDF that contain it,
+   and send. A card shows each match. **Deny**: the text file arrives with `[removed]`, the PDF stays back. Attach the same
+   files and **Accept**: they arrive whole. Type `kumquat` yourself: no card, by design.
+3. **A file that can't be checked.** With banned words enabled, attach an image-only PDF with no extractable text. Verify the notice says it was withheld and the provider gets no PDF.
+4. **An Accept is for one model.** Accept a match with an Ollama model, then ask the same in that chat with Claude: the
+   card asks again.
+5. **`@ai` with a banned word.** Write `@ai what is a kumquat?` in a note, with a cloud model picked for `@ai`: a card asks
+   before anything is sent.
+6. **A local `@ai` answer stays local.** With a browser-local model picked for `@ai`, ask one in a note. The answer block has
+   `ai-access:: local-only`. Ask a cloud model to read that page: the answer is not in what it reads.
+7. **"No" keeps a chat off the memory page.** Chat with Ollama, switch that chat to Claude and answer **No** on the share
+   card, send one message, start a new chat and wait for "AI chats memory" to update: this chat is not on it.
+8. **Parents stay hidden.** Put `#ok` in the Cloud list. Under a block "Hidden parent" add a child tagged `#ok`. Ask a cloud
+   model to search for the child's text: it finds the child and never shows "Hidden parent" or the page's name. Empty the
+   Cloud list again.
+9. **Connected apps.** In Claude Desktop, ask for the page "AI Memory": it says there is no such page.
+10. **Deleting a chat.** Delete a chat that used Codex: the Bridge keeps running.
+11. **Rebuilt parts still work.** Open the Engine dialog and switch the Codex and Claude source; record a shortcut on the
+    Logseq AI app card; ask Claude to "remind me in 60 seconds in this chat" and approve the card.
+
+What the fix can't undo: read through "AI chats memory", "AI Memory" and older answers from local models, and delete
+private text that was copied there before this version.
+
+## Bridge 0.28.145, panel 0.30.193 and plugin 0.1.166: note search in the Logseq AI app
+
+The app has no note index; the index lives in Logseq's plugin. Before, a chat shown only in the app got no
+automatic note matches, and `search_knowledge` failed with "This panel can't search its note index."
+
+- **`search_knowledge`** now always asks the plugin on the Connected apps channel, which it follows whenever
+  Logseq runs, panel open or not. A panel without an index (the app) no longer answers, so it can't race Logseq
+  with an error.
+- **Automatic matches:** before the app sends a message (or shows the prompt view), it asks the Bridge
+  (`POST /v1/note-search`), and the Bridge asks the plugin for the message's close matches. The answer is block
+  refs only; the turn re-reads them in the model's privacy view. The Bridge takes the locality from the provider,
+  not from the app. If Logseq is closed or has no index, the message goes without notes, as before.
+
+Steps (restart the Bridge, then reload the plugin to 0.1.166 and restart the app from its menu-bar icon):
+
+1. `cd bridge && node --test --test-timeout=60000 test/panel-note-search.test.ts test/helper-app-supervision.test.ts`
+   (outside the sandbox): all pass, including "a chat's search and the app's automatic matches go to the plugin…"
+   and "the app's messages get Logseq's note matches…".
+2. `cd plugin && node --test test/bridge-channels.test.ts`: all pass.
+3. Logseq open on "AI Sandbox" with its note index built. In the app, open a Bridge chat and type a question about
+   a note in the graph. Open the prompt view (the size breakdown): it has a "Retrieved notes" section.
+4. Send it to an Ollama model: the answer cites the note. Ask "search my notes for <word>": the activity shows
+   `searching your notes for "<word>"` with results, not "This panel can't search its note index."
+5. Quit Logseq and send another message from the app: it goes without notes, with no error and no long wait.
+
+## Panel 0.30.192 and plugin 0.1.165: one row under the prompt, no send button
+
+The two rows under the prompt are one: attach and web, then context, review, model, effort and the gear, then
+fast, dictation and Stop. The send button is gone: Enter sends, Shift+Enter makes a new line. Stop still shows
+while a reply runs. In a panel or window narrower than about 580 px, Engine and Review move into the gear menu (as
+the floating chat already did); the gear's "Engine" item opens the same Engine dialog.
+
+1. `cd plugin && npm run test:ui` (outside the sandbox): all pass.
+2. Reload the plugin (0.1.165). Docked panel at its usual width: one row under the prompt, ending in the gear and
+   the fast, microphone and stop buttons; no round send button. Type a message, press Enter: it sends.
+3. While it runs, the red Stop button is on that row; it stops the reply.
+4. Widen the docked panel past ~580 px: Engine, Context and Review changes appear on the row again.
+5. Narrow panel: gear → Engine opens "Engine status and controls"; Escape returns focus to the gear.
+6. The floating chat, Logseq's pop-out window and the Logseq AI app show the same single row.
+
+## Bridge 0.28.144, panel 0.30.191 and plugin 0.1.164: the Logseq AI app gets Logseq's tabs, settings and compact composer
+
+- **Tabs:** the panel in Logseq and the app share their tabs through the Bridge (`panel-state.json` in its data
+  folder). Each side saves its layout after a change and takes the other side's newer one when its window shows
+  or gets focus. Browser-local tabs stay in Logseq: the app never sees them, and Logseq keeps them when it takes
+  the app's tabs.
+- **Settings:** Logseq's chat preferences (appearance, default model and effort, activity, approval defaults,
+  shortcuts) go to the app, one way. The Bridge refuses preferences from the app's token.
+- **Window menu (☰) in the app:** Always on top and Idle opacity, like the floating chat's menu. Only these two:
+  the shortcut and start stay in Logseq's settings page.
+- **Header:** drags the window (the panel's own `no-drag` rule had won over the app's).
+- **Composer:** compact under 580 px and the input sized by the window, as in the floating chat; also in
+  Logseq's own pop-out window.
+
+Steps (restart the Bridge first, then reload the plugin to 0.1.164; the app reloads its files when it starts):
+
+1. `cd bridge && node --test --test-timeout=60000 test/helper-app-supervision.test.ts` (outside the sandbox): all
+   pass, including "both panels share the tab layout…" and "the app's window menu changes only…".
+2. `cd plugin && node --test test/panel-sync.test.ts`: all pass.
+3. In Logseq, open three Bridge chats in tabs and one browser-local chat. Show the app (its button or the
+   shortcut): the three Bridge tabs are there, the local one is not, and the font and colours match Logseq's.
+   No "Could not refresh the Inbox" warning.
+4. In the app, close one tab and open another chat. Click into Logseq: its panel shows the app's tabs, and the
+   browser-local tab is still there.
+5. Drag the app's window by its header (not by a button or tab): it moves.
+6. In the app, ☰ → untick "Always on top": other windows can cover it. Tick it again. Move "Idle opacity" to 50%
+   and click another app: the window fades. Logseq's Settings → Logseq AI app shows the same values.
+7. Make the app's window narrow (under ~580 px): the row under the prompt shows only the model, effort and the
+   settings button, as in the floating chat. Make it larger: the full row comes back, and the prompt's text grows
+   with the window up to 15 px.
+
+## Bridge 0.28.143, panel 0.30.190 and plugin 0.1.163: Logseq AI app fixes from the first real run
+
+Six bugs from the first install:
+
+- The install failed with `rm returned EISDIR … default_app.asar` when the Bridge runs on Logseq's own Electron:
+  there Node's `fs` opens every `.asar` file as a folder. The installer now uses Electron's `original-fs`.
+- Install showed no progress: the Bridge answered before the install reported its first stage. It now reports
+  "downloading" before it answers, so the card follows the install.
+- The app's window was black: its sender check compared `new URL(…).origin`, which Node gives as "null" for a
+  custom scheme, so the page got no configuration. It now compares scheme and host.
+- The app's panel said "Could not refresh the Inbox": the helper token may now read and decide the Inbox.
+- The panel head kept Logseq's pop-out button after an install. Once the app is installed (the settings card
+  tells the panel), the head is rebuilt and the app's button takes the pop-out's place. Popping out and back in
+  also no longer leaves the old panel's parts behind (three panels side by side).
+- The app ignored a quit signal (`kill`, the uninstall scripts' `pkill`): the chat window's "hide instead of
+  close" cancelled the quit. It now closes for real once a quit begins.
+
+Steps:
+
+1. `cd bridge && node --test --test-timeout=60000 test/helper-app-install.test.ts` (outside the sandbox): all pass.
+2. Restart the Bridge so it runs 0.28.143 (Settings → Bridge shows the version).
+3. Settings → "Logseq AI app" → Install. Expected: the install finishes; no EISDIR. The leftover
+   `helper/staging` folder from the failed try is removed first.
+4. Remove, then install again: both work (remove deletes the app, which holds `.asar` files too). During the
+   install the card shows "Downloading … MB", then the later stages, then "Installed".
+5. Right after the install, without reloading Logseq: the panel head shows the app button (tooltip "Show or hide
+   the chat in the Logseq AI app…") and no Logseq pop-out button.
+6. Click it, or press the shortcut: the app's window shows the chat (chats list, composer, model menu), not a
+   black square. No Inbox warning in it.
+7. Settings → Logseq AI app → Remove. The head shows the pop-out button again. Pop out, pop back in, twice:
+   one panel, not several side by side.
+8. With the app installed and its window shown: `pkill -f "Logseq AI.app/Contents/MacOS/Electron"`; the app
+   exits within a few seconds (`pgrep -fl "Logseq AI.app"` prints nothing). The Bridge starts it again later.
+
+## Bridge 0.28.142, panel 0.30.189 and plugin 0.1.161: the Logseq AI app (floating chat, Phases 3–7)
+
+The Logseq AI app is the chat in its own small window: above every app, on every desktop and over full-screen apps,
+shown and hidden with a shortcut from anywhere. The Bridge builds it (Phase 2), starts it and keeps it running; its
+token reaches only its chats. Plan and differences: `docs/FLOATING-CHAT-PLAN.md`, PLAN.md 2026-12-21.
+
+Step 3 downloads 121 MB from github.com and writes `~/Applications/Logseq AI.app`, and step 9 downloads the voice
+model again (about 0.5 GB) for the app: run them only if you agree. Chats and approvals: in **AI Sandbox** only.
+
+1. Tests and build (no download):
+
+   ```bash
+   cd bridge && node --test --test-timeout=60000 test/helper-app-*.test.ts test/server.test.ts
+   cd .. && npm run typecheck:helper
+   cd plugin && npm test && npm run build      # also builds plugin/helper/ (main.js, preload.js, renderer/)
+   ```
+
+   The helper tests pass (install, token kept, renewed and deleted with the app, supervisor restarts with growing waits,
+   a user's quit respected, the helper token refused on settings, keys, the agent, installing and graph events).
+
+2. Reload the plugin in Logseq (status line: panel 0.30.189) and restart the Bridge
+   (`bash plugin/scripts/bridge.sh agent restart`, or the way you usually start it): Bridge 0.28.142.
+3. Settings → Logseq AI: a **Logseq AI app** heading sits under the Bridge's URL and token. Its card explains the app
+   and offers **Install (121 MB download)**. Click it: a dialog says what is downloaded and from where. OK: the card
+   shows "Downloading 12 of 121 MB…", then checking, unpacking, building, and ends "Installed (Electron 45.8.2).
+   Running." (If you installed it in Phase 2, the card shows that right away; the app starts within 5 seconds.)
+4. A speech-bubble icon is in the menu bar; no Dock icon. Its menu: Show or hide chat, Open Logseq, Self-check…,
+   Quit Logseq AI.
+5. **⌘⇧Space** (the default shortcut) from any app, Logseq or not, shows the chat window; again, while it has the
+   focus, hides it. Check:
+   - It has no title bar; drag it by the empty part of its top bar; resize it from its edges (min 320 × 320).
+   - Switch desktops (Ctrl→): it stays visible. Put another app in full screen: it stays above it.
+   - Click into another app: it fades to the idle opacity (100 % by default; set 60 % in the card and check).
+   - Close it with its ✕: it hides; the shortcut brings it back at the same place, also after Quit and a restart.
+   - Its colours follow macOS light and dark mode.
+6. Chat: pick a Bridge model, send a message in a chat about **AI Sandbox**, and approve a write card. The chat also
+   shows in Logseq's panel (same Bridge, same chats). Links in answers open in your browser; page links open Logseq.
+7. In Logseq's panel top bar there is a new button (a screen with an arrow, "Show or hide the chat in the Logseq AI
+   app") once the app is installed (reload the plugin once after installing). It shows or hides the app's window.
+   The same from a terminal: `bash plugin/scripts/bridge.sh helper toggle`.
+8. Tray → **Self-check…**: Bridge "Connected", the shortcut "⌘⇧Space shows and hides…" (or why it failed), the
+   microphone's system permission, **Test microphone** (macOS asks "Logseq AI" would like to access the microphone;
+   allow; speak: the bar moves), WebGPU "Available: <your GPU>", and the voice model state.
+9. Voice: in Self-check click **Install voice model** (Parakeet Ultra; it shows the MB downloaded until "installed for
+   this app"). Then dictate in the chat window with the mic button: the text lands in the composer. Without the
+   model, the mic button says where to install it.
+10. Settings card: untick **Start with the Bridge**, restart the Bridge: the app does not start. Tick it again: it
+    starts. Set the shortcut to `Alt+Space` and **Save**: the new one works, the old one doesn't. Try a shortcut
+    another app holds: the card says "The shortcut did not work: …". Empty saves no shortcut.
+11. Crash recovery: `pkill -f "Logseq AI.app/Contents/MacOS"` — the app is back within about 5 seconds (the next
+    crash waits 30 s, then 2 min). Tray → **Quit Logseq AI**: it stays quit until you show it from Logseq (step 7)
+    or restart the Bridge.
+12. Security spot checks (each prints 403, or 401 for a wrong token):
+
+    ```bash
+    H="$HOME/Library/Application Support/logseq-ai/helper"
+    T=$(node -p "require('$H/helper-token.json').token")
+    ls -l "$H"                                                    # helper-token.json and helper-location.json -rw-------
+    for p in keys agent settings helper; do curl -s -o /dev/null -w "$p %{http_code}\n" -X POST \
+      -H "Authorization: Bearer $T" -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:47615/v1/$p; done
+    curl -s -o /dev/null -w "chats %{http_code}\n" -H "Authorization: Bearer $T" http://127.0.0.1:47615/v1/chats  # 200
+    curl -s -o /dev/null -w "events with the panel token %{http_code}\n" \
+      -H "Authorization: Bearer $(bash plugin/scripts/bridge.sh token)" http://127.0.0.1:47615/v1/helper/events  # 403
+    ```
+
+13. Remove: the card's **Remove** asks, quits the app and deletes it; `~/Applications/Logseq AI.app` and the token
+    are gone, `helper-settings.json` stays. `bash plugin/scripts/uninstall-macos.sh` (when you uninstall the Bridge)
+    also stops a running app.
+
+Without Electron, the window's page can be checked in Chromium: `plugin/helper/renderer/` served on 127.0.0.1 with a
+stub `window.logseqAiHelper` showed the panel and the self-check page with no page errors (done while building).
+
+## Panel 0.30.190 and plugin 0.1.162: resizing the panel no longer floods the Bridge with settings requests
+
+1. `cd plugin && npm run build`, then reload the plugin in Logseq (status line: panel 0.30.190) with the Bridge running.
+2. Open DevTools → Network and filter on `settings`.
+3. Drag the panel's edge to resize it for a few seconds. Expect no `/v1/settings` requests (before: about 8 per resize step).
+4. Drag the floating panel, and move the pop-out window if it is open. Expect no `/v1/settings` requests.
+5. In Logseq's plugin settings, change one Bridge setting (for example the memory word budget). Expect a few `POST /v1/settings` requests, and the new value in the response.
+6. Change one work limit (for example the API tool rounds). Expect one `POST /v1/settings` with `workLimits`.
+
+## Panel 0.30.206 and plugin 0.1.182: search modes with pictures
+
+Use a test graph with a few images in it, for example a photo and a screenshot pasted into a page.
+
+1. `cd plugin && npm run build`, then reload the plugin in Logseq (status line: panel 0.30.206).
+2. Plugin settings → **Browser-local Hugging Face models** → **What note search looks at** says **Notes only (Qwen3)**.
+   Ask a browser-local chat about a note: it is found as before, without building the index again.
+3. Pick **Notes and pictures, best**. The Note search card says the mode changed. Press its build button. The first time,
+   EmbeddingGemma 2 downloads (316 MB). The card counts "pictures embedded" and ends with "… note chunks · N pictures".
+4. Ask for something only the photo shows ("photo of a chess board"), in English and in Ukrainian. The answer's sources
+   have an entry that starts with **Picture:** and opens the block with the image.
+5. Ask something unrelated ("how do I train a puppy"): no picture in the sources.
+6. Tag the image's block `#private`, ask a cloud model the same question: that block is not in its sources.
+7. Memory: Activity Monitor → search "Logseq". Add up the Helper (GPU) and Helper (Renderer) processes before the first
+   question and about a minute after it: about 2 GB more in this mode.
+8. Mic: dictate, then wait for the time set under **Free the voice model's memory**. The GPU process drops back, and the
+   next note question answers without loading the search models again.
+9. Pick **Notes and pictures, light**, press the build button, repeat 4: about 0.7 GB instead of 2 GB after a restart.
+10. Back to **Notes only**: search works at once, because each mode keeps its own index.
+
+Automated: `cd plugin && npm test` (`picture-search`, `onnx-weights`, `resident-models`) and `npm run test:privacy`.

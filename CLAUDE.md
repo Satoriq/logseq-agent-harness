@@ -1,6 +1,6 @@
 # Logseq AI
 
-An AI chat panel inside Logseq DB (macOS, personal use): a plugin panel injected into Logseq's DOM
+An AI chat panel inside Logseq DB (macOS, Windows and Linux; personal use): a plugin panel injected into Logseq's DOM
 with two engines behind one Model menu.
 
 - **Browser-local** (`plugin/src/engine/`): small Hugging Face models on WebGPU inside Logseq, the
@@ -40,6 +40,9 @@ Read [`docs/CODE-STANDARDS.md`](docs/CODE-STANDARDS.md) before writing or changi
 - One job per function: at most 50 lines, complexity 10, 3 parameters. Split instead of adding an exception.
 - Never add an ESLint suppression or run `npm run lint:baseline` to get past an error. Fix the code.
 - Run `npm run verify` before calling work done. A `Stop` hook (`.claude/hooks/verify-on-stop.mjs`) runs the same gates.
+- Run `npm run test:privacy` after changing where notes, chat text or model output can go. A second `Stop` hook
+  (`.claude/hooks/privacy-on-stop.mjs`) runs it and asks for a review of the changed data paths. Add a check to
+  `docs/check-privacy.mjs` for each new path from notes to a model, and a new privacy test file to `test:privacy`.
 
 ## Working on it
 

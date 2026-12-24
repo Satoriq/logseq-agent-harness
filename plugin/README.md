@@ -26,11 +26,13 @@ Unchanged chunks reuse existing vectors.
 
 Electron can slow timers and animations when the window is hidden. The plugin runs embedding
 batches in a worker, but only Logseq controls the window's background throttling. If indexing
-slows down when the window is covered, keep it visible or try this on macOS after quitting Logseq:
+slows down when the window is covered, keep it visible or quit Logseq and start it like this on macOS:
 
 ```sh
 open -a Logseq --args --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows
 ```
+
+On Windows and Linux, start your Logseq program with the same three `--disable-…` switches after its name.
 
 These Chromium switches apply to the whole session and may increase battery use. They cannot
 prevent system sleep or guarantee GPU speed. Restart Logseq normally to return to defaults.
