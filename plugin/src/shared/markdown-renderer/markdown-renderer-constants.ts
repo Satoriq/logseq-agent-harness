@@ -1,5 +1,6 @@
 export const MARKDOWN_CLASS = {
   chip: 'lsai-chip',
+  citation: 'lsai-citation',
   tableWrap: 'lsai-table-wrap',
   table: 'lsai-table',
   mermaidFallback: 'lsai-mermaid-fallback',
@@ -11,6 +12,7 @@ export const MARKDOWN_CLASS = {
   heading: 'lsai-h',
   list: 'lsai-list',
   quote: 'lsai-quote',
+  drawing: 'lsai-drawing',
 } as const;
 
 export const MARKDOWN_LIMIT = {
@@ -22,9 +24,12 @@ export const MARKDOWN_LIMIT = {
   spacesPerListLevel: 2,
 } as const;
 
+export const DRAWING_LIMIT = { chars: 64_000, elements: 512, depth: 16 } as const;
+
 export const MARKDOWN_TEXT = {
-  blockChip: '↗ block',
-  openBlock: (uuid: string) => `Open block ${uuid}`,
+  drawing: 'Generated drawing',
+  citation: (number: number) => `[${number}]`,
+  openCited: 'Open the note this comes from',
   openPage: (title: string) => `Open page "${title}"`,
   image: (alt: string) => `[image: ${alt || 'no description'}]`,
   linkChip: (label: string) => `${label} ↗`,

@@ -32,7 +32,7 @@
   color: var(--lsai-fg2);
 }
 #lsai-panel .lsai-code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--lsai-font-mono);
   font-size: 12.5px;
   background: var(--lsai-code);
   padding: 0 var(--lsai-space-4);
@@ -95,7 +95,7 @@
 #lsai-panel .lsai-mermaid-svg {
   display: block;
   max-width: none;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--lsai-font-mono);
   font-size: var(--lsai-font-12);
 }
 #lsai-panel .lsai-mermaid-node {
@@ -152,6 +152,22 @@
 #lsai-panel .lsai-chip:hover {
   border-color: var(--lsai-link);
 }
+#lsai-panel .lsai-citation {
+  display: inline;
+  padding: 0 var(--lsai-space-1);
+  color: var(--lsai-link);
+  background: none;
+  border: none;
+  font: inherit;
+  font-size: 0.75em;
+  line-height: 0;
+  vertical-align: super;
+  cursor: pointer;
+}
+#lsai-panel .lsai-citation:hover,
+#lsai-panel .lsai-citation:focus-visible {
+  text-decoration: underline;
+}
 
 #lsai-panel .lsai-drawing {
   overflow: hidden;
@@ -164,4 +180,48 @@
   height: auto;
   max-height: 65vh;
   pointer-events: none;
+}
+
+/* Drawings keep the colours their model chose, so they lie on white paper in both themes. */
+#lsai-panel .lsai-scene {
+  max-width: 100%;
+  margin: 0 0 var(--lsai-space-10);
+}
+#lsai-panel .lsai-scene-paper {
+  overflow: auto;
+  max-height: 65vh;
+  background: #fff;
+  border: 1px solid var(--lsai-border);
+  border-radius: var(--lsai-radius-8);
+}
+#lsai-panel .lsai-scene-svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+#lsai-panel .lsai-scene-svg text {
+  font-family: 'Comic Sans MS', 'Chalkboard SE', cursive;
+}
+#lsai-panel .lsai-scene-svg .lsai-mermaid-arrowhead {
+  fill: #1e1e1e;
+}
+#lsai-panel .lsai-scene-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lsai-space-8);
+  padding-top: var(--lsai-space-4);
+}
+#lsai-panel .lsai-scene-action {
+  padding: 0;
+  color: var(--lsai-link);
+  background: none;
+  border: none;
+  font: inherit;
+  font-size: var(--lsai-font-12);
+  cursor: pointer;
+}
+#lsai-panel .lsai-scene-action:hover,
+#lsai-panel .lsai-scene-action:focus-visible {
+  text-decoration: underline;
 }

@@ -1,7 +1,10 @@
+import { isSceneLanguage, renderScene } from './scene-view.ts';
+import { SCENE_TEXT } from './scene-constants.ts';
 import { staticDrawing } from './static-drawing.ts';
 import { isUuid } from '../../../../core/src/shared/guards.ts';
 import { createButton } from '../dom/buttons.ts';
 import { updateElement, createElement } from '../dom/element.ts';
+import { CitedBlocks, openCitedBlock } from './cited-blocks.ts';
 import { MARKDOWN_CLASS, MARKDOWN_LIMIT, MARKDOWN_TEXT } from './markdown-renderer-constants.ts';
 import { tableAt } from './markdown-table.ts';
 import type { ParsedTable } from './markdown-table.ts';
@@ -30,7 +33,7 @@ const DOUBLE_MARK_CHARS = 2;
 type RenderedBlock = { element: HTMLElement; end: number };
 
 const INLINE_TOKEN =
-  /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\*[^*\s][^*\n]*\*|_[^_\s][^_\n]*_)|(!\[[^\]\n]*\]\([^)\s]*\))|(\[\[[^\]\n]{1,300}\]\])|(\(\([0-9a-f-]{36}\)\))|(\[[^\]\n]+\]\([^)\s]+\))|(https?:\/\/[^\s<>()]+)/gi;
+  /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\*[^*\s][^*\n]*\*|_[^_\s][^_\n]*_)|(!\[[^\]\n]*\]\([^)\s]*\))|(\[\[[^\]\n]{1,300}\]\])|(\(\([0-9a-f-]{36}\)\))|(\[[^\]\n]+\]\([^)\s]+\))|(\[N[1-9]\d*\](?!\())|(https?:\/\/[^\s<>()]+)/gi;
 const MARKDOWN_LINK = /^\[([^\]]+)\]\(([^)\s]+)\)$/;
 const IMAGE_ALT = /^!\[([^\]]*)\]/;
 const TRAILING_PUNCTUATION = /[.,;:!?]+$/;
@@ -57,16 +60,20 @@ function text(context: RenderContext, value: string): Text {
   return context.doc.createTextNode(value);
 }
 
-/** `[[Page]]` opens the page; `((uuid))` and `[[uuid]]` open the block. */
+/** A numbered reference to one block, as in an encyclopedia. The same block keeps its number. */
+function citationChip({ doc, editor, cited }: RenderContext, uuid: string, title: string): HTMLElement {
+  const target = uuid.toLowerCase();
+  return createButton(doc, {
+    className: MARKDOWN_CLASS.citation,
+    label: MARKDOWN_TEXT.citation(cited?.numberOf(target) ?? 1),
+    title,
+    onClick: () => void openCitedBlock(editor, target),
+  });
+}
+
+/** `[[Page]]` opens the page; `((uuid))` and `[[uuid]]` cite the block. */
 function referenceChip(context: RenderContext, reference: string): HTMLElement {
-  if (isUuid(reference)) {
-    const uuid = reference.toLowerCase();
-    return chip(context, {
-      label: MARKDOWN_TEXT.blockChip,
-      title: MARKDOWN_TEXT.openBlock(reference),
-      onClick: () => context.editor.openBlock(uuid),
-    });
-  }
+  if (isUuid(reference)) return citationChip(context, reference, MARKDOWN_TEXT.openCited);
 
   return chip(context, {
     label: reference,
@@ -111,23 +118,34 @@ function nestedInline(context: RenderContext, tag: 'strong' | 'em', content: str
   return element;
 }
 
+function noteCitation(context: RenderContext, token: string): Node[] {
+  const source = context.sources?.[Number(token.slice(DOUBLE_MARK_CHARS, -1)) - 1];
+  if (!source || !isUuid(source.uuid)) return [text(context, token)];
+
+  return [citationChip(context, source.uuid, source.label || MARKDOWN_TEXT.openCited)];
+}
+
+function imagePlaceholder(context: RenderContext, token: string): Node[] {
+  const [, alt = ''] = IMAGE_ALT.exec(token) ?? [];
+  return [createElement(context.doc, 'span', { className: MARKDOWN_CLASS.muted, text: MARKDOWN_TEXT.image(alt) })];
+}
+
 /** The nodes for one inline token; the capture group that matched says which kind it is. */
 function inlineToken(context: RenderContext, match: RegExpMatchArray): Node[] {
-  const [token, code, strong, emphasis, image, pageReference, blockReference, link] = match;
+  const [token, code, strong, emphasis, image, pageReference, blockReference, link, citation] = match;
   if (code) return [createElement(context.doc, 'code', { className: MARKDOWN_CLASS.code, text: token.slice(1, -1) })];
   if (strong) return [nestedInline(context, 'strong', token.slice(DOUBLE_MARK_CHARS, -DOUBLE_MARK_CHARS))];
   if (emphasis) return [nestedInline(context, 'em', token.slice(1, -1))];
 
-  if (image) {
-    const alt = IMAGE_ALT.exec(token)?.[1] ?? '';
-    return [createElement(context.doc, 'span', { className: MARKDOWN_CLASS.muted, text: MARKDOWN_TEXT.image(alt) })];
-  }
+  if (image) return imagePlaceholder(context, token);
 
   if (pageReference || blockReference) {
     return [referenceChip(context, token.slice(DOUBLE_MARK_CHARS, -DOUBLE_MARK_CHARS))];
   }
 
   if (link) return markdownLink(context, token);
+
+  if (citation) return noteCitation(context, token);
 
   return bareUrl(context, token);
 }
@@ -198,13 +216,13 @@ function codeBlock(context: RenderContext, source: string): HTMLElement {
   });
 }
 
-function mermaidFallback(context: RenderContext, source: string): HTMLElement {
+function sourceFallback(context: RenderContext, title: string, source: string): HTMLElement {
   return createElement(context.doc, 'div', {
     className: MARKDOWN_CLASS.mermaidFallback,
     children: [
       createElement(context.doc, 'div', {
         className: MARKDOWN_CLASS.mermaidFallbackTitle,
-        text: MARKDOWN_TEXT.mermaidUnsupported,
+        text: title,
       }),
       codeBlock(context, source),
     ],
@@ -221,13 +239,24 @@ function fencedBlock(context: RenderContext, lines: readonly string[], start: nu
   const source = lines.slice(start + 1, closing).join('\n');
   const end = Math.min(closing + 1, lines.length);
   const language = (fence[1] ?? '').toLowerCase();
-  if (language === 'svg' && closing < lines.length) {
-    const drawing = staticDrawing(context.doc, source);
-    if (drawing) return { element: drawing, end };
-  }
-  if (language !== 'mermaid') return { element: codeBlock(context, source), end };
 
-  return { element: renderMermaid(context, source) ?? mermaidFallback(context, source), end };
+  // A drawing is only drawn once its fence is closed, so half of one never shows while it streams.
+  const drawing = language === 'svg' && closing < lines.length ? staticDrawing(context.doc, source) : null;
+  if (drawing) return { element: drawing, end };
+
+  return { element: sourceBlock(context, language, source), end };
+}
+
+function sourceBlock(context: RenderContext, language: string, source: string): HTMLElement {
+  if (language === 'mermaid') {
+    return renderMermaid(context, source) ?? sourceFallback(context, MARKDOWN_TEXT.mermaidUnsupported, source);
+  }
+
+  if (isSceneLanguage(language)) {
+    return renderScene(context.doc, language, source) ?? sourceFallback(context, SCENE_TEXT.unreadable, source);
+  }
+
+  return codeBlock(context, source);
 }
 
 function headingBlock(context: RenderContext, lines: readonly string[], start: number): RenderedBlock | null {
@@ -306,7 +335,8 @@ function paragraph(context: RenderContext, paragraphLines: readonly string[]): H
 }
 
 /** Block Markdown: paragraphs, headings, lists, quotes, fenced code, tables and safe Mermaid previews. */
-export function renderMarkdown(context: RenderContext, markdown: string): DocumentFragment {
+export function renderMarkdown(options: RenderContext, markdown: string): DocumentFragment {
+  const context = { ...options, cited: options.cited ?? new CitedBlocks() };
   const fragment = context.doc.createDocumentFragment();
   const lines = markdown.replace(CARRIAGE_RETURN_LINE_BREAK, '\n').split('\n');
   let paragraphLines: string[] = [];
