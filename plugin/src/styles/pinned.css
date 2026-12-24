@@ -1,0 +1,40 @@
+/* Pinned answers: the sentences that need a look, with what happened to their sources. */
+#lsai-panel .lsai-pins {
+  display: grid;
+  gap: var(--lsai-space-12);
+}
+#lsai-panel .lsai-pin-item {
+  display: grid;
+  gap: var(--lsai-space-5);
+  padding: var(--lsai-space-10) var(--lsai-space-12);
+  border: 1px solid var(--lsai-border);
+  border-radius: var(--lsai-radius-8);
+}
+#lsai-panel .lsai-pin-question,
+#lsai-panel .lsai-pin-sentence {
+  overflow-wrap: anywhere;
+}
+#lsai-panel .lsai-pin-flagged {
+  padding-left: var(--lsai-space-8);
+  border-left: 2px solid var(--lsai-mark);
+}
+#lsai-panel .lsai-pin-flag {
+  color: var(--lsai-fg2);
+}
+#lsai-panel .lsai-pin-source {
+  padding: 0 0 0 var(--lsai-space-5);
+  color: var(--lsai-link);
+  font: inherit;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+}
+#lsai-panel .lsai-pin-source:hover {
+  text-decoration: underline;
+}
+#lsai-panel .lsai-pin-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lsai-space-5);
+  margin-top: var(--lsai-space-5);
+}

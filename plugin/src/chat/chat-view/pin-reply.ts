@@ -1,0 +1,38 @@
+import { errorMessage } from '../../../../core/src/shared/errors.ts';
+import { CHAT_VIEW_TEXT } from './chat-view-constants.ts';
+import type { ViewCallbacks, ViewServices } from './types.ts';
+
+/** Pins one stored reply, and says whether that worked. Never rejects. */
+export type PinReply = (replyId: string) => Promise<boolean>;
+
+type PinnedChat = { chatId: () => string | null; tell: (message: string) => void };
+
+/** Nothing for the browser-local engine: the Bridge watches pinned answers. */
+export function pinReply(
+  { engine, bridge }: Pick<ViewServices, 'engine' | 'bridge'>,
+  { onPins }: Pick<ViewCallbacks, 'onPins'>,
+  { chatId, tell }: PinnedChat,
+): PinReply | undefined {
+  if (engine === 'plugin' || !bridge) return undefined;
+
+  return async (replyId) => {
+    const chat = chatId();
+    if (chat === null) return false;
+
+    try {
+      onPins?.(await bridge.pins.add(chat, replyId));
+      return true;
+    } catch (error) {
+      tell(CHAT_VIEW_TEXT.pinFailed(errorMessage(error, CHAT_VIEW_TEXT.unknownError)));
+      return false;
+    }
+  };
+}
+
+/** The button's action. None for a reply that is not stored, or an engine without pinned answers. */
+export function pinAction(
+  pin: PinReply | undefined,
+  replyId: string | undefined,
+): (() => Promise<boolean>) | undefined {
+  return pin && replyId !== undefined ? () => pin(replyId) : undefined;
+}
