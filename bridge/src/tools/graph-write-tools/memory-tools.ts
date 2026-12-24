@@ -7,19 +7,19 @@ import type { ToolDef } from '../tool-contracts/index.ts';
 import type { ApprovalFlow, WriteCall } from './approval-flow.ts';
 import { accessEntryEdn, findAccessProperty } from './graph-tags.ts';
 import {
+  FORGET_TOOL,
   LINE_BREAK_WITH_PADDING,
   MAX_MEMORY_LINE_CHARS,
   MAX_TOPIC_CHARS,
+  REMEMBER_TOOL,
   WRITE_CARD_TITLE,
 } from './graph-write-tools-constants.ts';
-import { applyMemory, MemoryWriteQueue } from './memory-changes.ts';
+import { applyMemory, requireSameMemory, MemoryWriteQueue } from './memory-changes.ts';
 import type { MemoryChange } from './memory-changes.ts';
 import { MemoryEntries } from './memory-entries.ts';
 import type { Prepared, WriteToolDeps } from './types.ts';
 import { textWarnings } from './written-content.ts';
 
-const REMEMBER_TOOL = 'remember';
-const FORGET_TOOL = 'forget';
 const HIDES_FROM_CLOUD = 'Cloud models will no longer see this memory: a local model is changing it.';
 /** Logseq stores a page link as an id, so putting old text with one back could break the link. */
 const PAGE_LINK_START = '[[';
@@ -125,14 +125,17 @@ function canRestore(existing: GNode | null): boolean {
   return existing === null || !existing.title.includes(PAGE_LINK_START);
 }
 
-async function prepareRemember(memory: Memory, writes: MemoryWriteQueue, call: WriteCall): Promise<Prepared> {
+async function maySaveSilently(memory: Memory, { toolContext }: WriteCall) {
+  return !toolContext.requireMemoryApproval && (await memory.savesSilently?.(toolContext)) === true;
+}
+
+export async function prepareRemember(memory: Memory, writes: MemoryWriteQueue, call: WriteCall): Promise<Prepared> {
   const { toolContext } = call;
   const change = await readChange(memory, call);
   const { entries, existing } = change;
   const warnings = await changeWarnings(call, change);
   const isPlain = warnings.length === 0 && namesNoTags(change) && canRestore(existing);
-  const isSilent = isPlain && (await memory.savesSilently?.(toolContext)) === true;
-
+  const isSilent = isPlain && (await maySaveSilently(memory, call));
   return {
     approval: {
       ...memoryCard(change, warnings, toolContext.locality === 'local'),
@@ -143,15 +146,15 @@ async function prepareRemember(memory: Memory, writes: MemoryWriteQueue, call: W
     ...(existing?.uuid ? { ownTargets: [existing.uuid.toLowerCase()] } : {}),
     apply: () =>
       writes.run(async () => {
-        const { undo, ...applied } = await applyMemory(call, change).finally(() => memory.invalidate());
-        if (!undo) return applied;
+        const { undo, ...applied } = await applyMemory(call, change).finally(() => memory.onChange?.());
+        if (!undo || !canRestore(existing)) return applied;
 
-        return { ...applied, undo: () => writes.run(() => undo().finally(() => memory.invalidate())) };
+        return { ...applied, undo: () => writes.run(() => undo().finally(() => memory.onChange?.())) };
       }),
   };
 }
 
-async function prepareForget(memory: Memory, { toolArguments, writer, notes }: WriteCall): Promise<Prepared> {
+export async function prepareForget(memory: Memory, { toolArguments, writer, notes }: WriteCall): Promise<Prepared> {
   const uuid = argString(toolArguments, 'uuid', { required: true, max: 64 }).toLowerCase();
   const entries = await MemoryEntries.read(notes, memory.title);
   const node = await entries.require(uuid);
@@ -166,8 +169,9 @@ async function prepareForget(memory: Memory, { toolArguments, writer, notes }: W
     targetUuids: [uuid],
     ownTargets: [uuid],
     apply: async () => {
+      await requireSameMemory(notes, node);
       await writer.apply(['remove', 'block'], { uuid });
-      memory.invalidate();
+      memory.onChange?.();
       return { summary: 'removed the memory', short: 'forgotten', targetUuids: [uuid] };
     },
   };

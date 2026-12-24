@@ -1,5 +1,5 @@
 import { cliMessage, resultIds } from '../cli-result-utils.ts';
-import type { CliRequest, CliResult } from '../logseq-cli/index.ts';
+import type { BatchOutcome, CliRequest, CliResult, GraphBatch } from '../logseq-cli/index.ts';
 import { ToolInputError } from '../tool-contracts/index.ts';
 import type { WriteToolDeps } from './types.ts';
 
@@ -7,7 +7,7 @@ import type { WriteToolDeps } from './types.ts';
 export class GraphWriter {
   readonly dependencies: WriteToolDeps;
   readonly graph: string;
-  onWritten?: (ids: number[]) => void;
+  #reportWritten: ((ids: number[]) => void) | null = null;
 
   constructor(dependencies: WriteToolDeps, graph: string) {
     this.dependencies = dependencies;
@@ -28,6 +28,11 @@ export class GraphWriter {
     return new GraphWriter(dependencies, graph);
   }
 
+  /** Tells the caller which entities every later command wrote. */
+  reportWrites(report: (ids: number[]) => void): void {
+    this.#reportWritten = report;
+  }
+
   run(command: CliRequest['command'], options: CliRequest['options']): Promise<CliResult> {
     return this.dependencies.run({ command, graph: this.graph, allowWrite: true, ...(options ? { options } : {}) });
   }
@@ -37,8 +42,22 @@ export class GraphWriter {
     const cliResult = await this.run(command, options);
     if (!cliResult.ok) throw new Error(`${failurePrefix}${cliMessage(cliResult)}`);
 
-    this.onWritten?.(resultIds(cliResult.json));
+    this.#reportWritten?.(resultIds(cliResult.json));
     return cliResult;
+  }
+
+  /** Whether changes can go to Logseq as one guarded batch, which can also be taken back. */
+  get canBatch(): boolean {
+    return this.dependencies.applyBatch !== undefined;
+  }
+
+  async applyBatch(batch: Pick<GraphBatch, 'guards' | 'operations'>): Promise<BatchOutcome> {
+    return (await this.dependencies.applyBatch?.({ ...batch, graph: this.graph, allowWrite: true })) ?? 'unavailable';
+  }
+
+  /** Which blocks a batch wrote: its answer doesn't say. */
+  reportBatch(ids: number[]): void {
+    this.#reportWritten?.(ids);
   }
 
   async uuidsOf(ids: number[]): Promise<string[]> {

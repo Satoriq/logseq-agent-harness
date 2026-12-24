@@ -4,7 +4,7 @@ import { ToolInputError } from '../tool-contracts/index.ts';
 import { hasTag, tagExists } from './graph-tags.ts';
 import type { GraphWriter } from './graph-writer.ts';
 
-// Graph event notifications can echo an untagged @ai reply back to the worker.
+// Graph event notifications echo the AI's own changes back to @ai and to jobs that start from a note.
 const ECHO_WINDOW_MS = 60_000;
 
 /** The tag on the top block of whatever the AI writes. */
@@ -12,16 +12,21 @@ export class AiTag {
   readonly title: string;
   readonly #recent = new Map<string, number>();
 
-  wasWritten(graph: string | null, id: number): boolean {
-    return (this.#recent.get(`${graph}:${id}`) ?? 0) > Date.now();
+  /** When the AI wrote to this entry, if that was in the last minute. */
+  writtenAt(graph: string | null, id: number): number | null {
+    const expiry = this.#recent.get(`${graph}:${id}`) ?? 0;
+    return expiry > Date.now() ? expiry - ECHO_WINDOW_MS : null;
   }
 
   #remember(graph: string, ids: number[]): void {
     const now = Date.now();
+
     for (const [key, expiry] of this.#recent) {
       if (expiry > now) break;
+
       this.#recent.delete(key);
     }
+
     for (const id of ids) {
       const key = `${graph}:${id}`;
       this.#recent.delete(key);
@@ -35,12 +40,16 @@ export class AiTag {
     this.title = title;
   }
 
+  /** Remembers what this writer writes for a moment, so the AI's own change is never taken for the user's. */
+  track(writer: GraphWriter): void {
+    writer.reportWrites((ids) => this.#remember(writer.graph, ids));
+  }
+
   /** It must exist before it's used; in a writable graph the bridge creates it once. */
   async forWrite(writer: GraphWriter): Promise<AiTag | null> {
-    if ((await writer.dependencies.aiTagEnabled?.()) === false) {
-      writer.onWritten = (ids) => this.#remember(writer.graph, ids);
-      return null;
-    }
+    this.track(writer);
+    if ((await writer.dependencies.aiTagEnabled?.()) === false) return null;
+
     if (this.#checkedGraphs.has(writer.graph)) return this;
 
     if (!(await tagExists(writer, this.title))) await this.#create(writer);

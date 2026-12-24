@@ -4,10 +4,12 @@ import { plural } from '../../../../core/src/shared/text-format.ts';
 import { ToolInputError } from '../tool-contracts/index.ts';
 import type { ToolDef } from '../tool-contracts/index.ts';
 import type { ApprovalFlow, WriteCall } from './approval-flow.ts';
-import type { GraphWriter } from './graph-writer.ts';
+import { outlineOf, uuidOf } from './change-undo.ts';
+import { prepareDeletionUndo, type DeletedBlocks } from './deletion-undo.ts';
 import { MAX_REMOVE, WRITE_CARD_TITLE } from './graph-write-tools-constants.ts';
+import { currentNotes, OutdatedChange, waitWhileTyping } from './live-check.ts';
 import { hiddenDeletionWarnings, PageTree, previewDeletion, type DeletionPreview } from './page-tree.ts';
-import type { Applied, Prepared } from './types.ts';
+import type { Applied, ApplyOpts, Prepared } from './types.ts';
 import type { NoteEntry, VisibleNotes } from './visible-notes.ts';
 
 const TOOL_NAME = 'remove_blocks';
@@ -73,28 +75,54 @@ async function previewRoots(notes: VisibleNotes, groups: readonly NoteEntry[][])
   };
 }
 
-/**
- * The CLI reports any id it's given as deleted, so a block that's gone has to be caught here.
- * Ids come fresh from the uuids the card was built from: a card can wait a long time.
- */
-async function applyRemoval(writer: GraphWriter, rootUuids: string[], blockCount: number): Promise<Applied> {
-  const liveNodes = await writer.dependencies.reader.byUuids(rootUuids);
+type Removal = { rootUuids: string[]; nodes: readonly GNode[] };
 
-  if (liveNodes.length !== rootUuids.length) {
-    throw new Error(
-      `${rootUuids.length - liveNodes.length} of these blocks are already gone, so nothing was deleted. Read the page again first.`,
-    );
+function outlineText(nodes: readonly GNode[]): string {
+  return JSON.stringify(nodes.map(({ uuid, title, parentId }) => [uuid, title, parentId]).toSorted());
+}
+
+/** A new block under one of these would go with it, and nobody has seen that on the card. */
+async function requireAsOnCard({ notes }: WriteCall, { rootUuids, nodes }: Removal): Promise<DeletedBlocks> {
+  await currentNotes(notes, rootUuids);
+  const live = await outlineOf({ notes }, rootUuids);
+
+  if (!live || outlineText(live.all) !== outlineText(nodes)) {
+    throw new OutdatedChange(rootUuids, 'these notes changed after the card was made');
   }
 
-  await writer.apply(['remove', 'block'], { id: `[${liveNodes.map((node) => node.id).join(',')}]` });
+  return live;
+}
+
+/** The CLI reports any id it's given as deleted, so the ids come from a fresh read. */
+async function deleteBlocks({ writer, notes }: WriteCall, { rootUuids, nodes }: Removal, live: DeletedBlocks) {
+  const outcome = await writer.applyBatch({
+    guards: nodes.map((node) => ({ uuid: uuidOf(node), text: node.title })),
+    operations: [{ kind: 'delete', uuids: rootUuids }],
+  });
+  if (outcome === 'outdated') throw new OutdatedChange(rootUuids, 'these notes changed after the card was made');
+
+  const isGone = outcome === 'accepted' && (await notes.reader.byUuids(rootUuids)).length === 0;
+  if (!isGone) await writer.apply(['remove', 'block'], { id: `[${live.roots.map(({ id }) => id).join(',')}]` });
+}
+
+async function applyRemoval(call: WriteCall, removal: Removal, applyOptions: ApplyOpts): Promise<Applied> {
+  const { rootUuids, nodes } = removal;
+  await waitWhileTyping(call.writer, nodes.map(uuidOf), applyOptions);
+  const live = await requireAsOnCard(call, removal);
+  // Reading what Undo needs takes a moment, so the notes are compared once more by the guards of the batch.
+  const undoAfter = await prepareDeletionUndo(call, { roots: live.roots, all: nodes });
+  await deleteBlocks(call, removal, live);
+  const undo = await undoAfter();
   return {
-    summary: `deleted ${blockCount} block(s)`,
-    short: `deleted ${blockCount} ${plural(blockCount, 'block')}`,
+    summary: `deleted ${nodes.length} block(s)`,
+    short: `deleted ${nodes.length} ${plural(nodes.length, 'block')}`,
     targetUuids: rootUuids,
+    ...(undo ? { undo } : {}),
   };
 }
 
-async function prepareRemoval({ toolArguments, writer, notes }: WriteCall): Promise<Prepared> {
+async function prepareRemoval(call: WriteCall): Promise<Prepared> {
+  const { toolArguments, notes } = call;
   const roots = await readRoots(notes, toolArguments.uuids);
   const groups = groupByPage(roots);
   const { lines, nodes, hiddenCount } = await previewRoots(notes, groups);
@@ -109,7 +137,7 @@ async function prepareRemoval({ toolArguments, writer, notes }: WriteCall): Prom
     },
     targetUuids: rootUuids,
     ownTargets: nodes.flatMap(({ uuid }) => (uuid ? [uuid.toLowerCase()] : [])),
-    apply: () => applyRemoval(writer, rootUuids, nodes.length),
+    apply: (applyOptions) => applyRemoval(call, { rootUuids, nodes }, applyOptions),
   };
 }
 

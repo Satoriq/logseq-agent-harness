@@ -3,6 +3,7 @@ import { MAX_FAILURE_DETAIL_CHARS } from '../../../../core/src/shared/text-limit
 import { quoteText } from '../graph-write-text.ts';
 import { autoApproveCategoryOf } from './approval-policy.ts';
 import { AbortedApply } from './batch-apply.ts';
+import { OutdatedChange } from './live-check.ts';
 
 const CHANGE_NOUN = { writes: 'changes', edits: 'edits', deletes: 'deletions' } as const;
 
@@ -33,7 +34,19 @@ export function rejection(decision: ApprovalDecision): UnappliedChange {
   };
 }
 
+function outdatedChange({ message, uuids }: OutdatedChange): UnappliedChange {
+  return {
+    outcome: 'failed',
+    detail: `${message}, so nothing was changed`,
+    message:
+      `Nothing was changed: ${message}. Read ${uuids.length === 1 ? 'it' : 'these notes'} again ` +
+      `(${uuids.map((uuid) => `[id:${uuid}]`).join(', ')}) and propose the change once more if it still makes sense.`,
+  };
+}
+
 export function applyFailure(toolName: string, error: Error): UnappliedChange {
+  if (error instanceof OutdatedChange) return outdatedChange(error);
+
   if (!(error instanceof AbortedApply)) {
     return { outcome: 'failed', detail: error.message, message: `Logseq refused the change: ${error.message}` };
   }

@@ -1,5 +1,6 @@
 import { chainOf } from '../../graph/graph-entities/index.ts';
 import type { GNode, PropertyInfo } from '../../graph/graph-entities/index.ts';
+import { STATUS_IDENT } from '../../graph/graph-idents.ts';
 import { CARRIAGE_RETURN_LINE_BREAK } from '../../../../core/src/shared/text-patterns.ts';
 import { MAX_QUOTED_TEXT_CHARS } from '../../../../core/src/shared/text-limits.ts';
 import { SETTABLE_TYPES } from '../graph-properties.ts';
@@ -20,7 +21,6 @@ import type { WriteToolDeps } from './types.ts';
 import type { NoteEntry } from './visible-notes.ts';
 import { addMissingWarnings, refuseLooseningTags, textWarnings } from './written-content.ts';
 
-const STATUS_IDENT = 'logseq.property/status';
 const STATUS_WORD_SEPARATOR = /[ _]+/g;
 
 type BlockEditRequest = {
@@ -99,6 +99,11 @@ function changesNothing({ content, addTags, removeTags, sets, removals, status, 
   return content === null && status === null && access === null && changes.every((list) => list.length === 0);
 }
 
+/** The word that `upsert task` takes for a status. */
+export function statusToken(title: string): string {
+  return title.toLowerCase().replace(STATUS_WORD_SEPARATOR, '-');
+}
+
 /** Status is set by its own command, so it leaves the ordinary property changes. */
 function separateStatus(changes: PropertyChanges): PropertyChanges & Pick<BlockEdit, 'status'> {
   const title = changes.sets.find((set) => set.info.ident === STATUS_IDENT)?.shown;
@@ -107,7 +112,7 @@ function separateStatus(changes: PropertyChanges): PropertyChanges & Pick<BlockE
     ...changes,
     sets: changes.sets.filter((set) => set.info.ident !== STATUS_IDENT),
     clearFirst: changes.clearFirst.filter((ident) => ident !== STATUS_IDENT),
-    status: title === undefined ? null : { title, token: title.toLowerCase().replace(STATUS_WORD_SEPARATOR, '-') },
+    status: title === undefined ? null : { title, token: statusToken(title) },
   };
 }
 

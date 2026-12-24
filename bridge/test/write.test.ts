@@ -288,7 +288,7 @@ test('remove_blocks: a block gone since the card means nothing is deleted, thoug
     return approve(req);
   };
   const out = await tool('remove_blocks').run({ uuids: [APPLES, LINK] }, c);
-  assert.match(out.text, /1 of these blocks are already gone, so nothing was deleted/);
+  assert.match(out.text, /Nothing was changed: this note was deleted, moved or hidden/);
   assert.match(outcomes[0] as string, /^failed:/);
   assert.equal(fake.writes.length, 0);
   assert.equal(fake.byId.has(198), true);
@@ -982,7 +982,7 @@ test('a connected app renames through the Connected apps channel, never a chat s
   c.emit = () => assert.fail('an app call never uses a chat stream');
   const out = await rename.run({ page: 'AI Test 2', new_title: 'Planning' }, c);
   assert.match(out.text, /renamed "AI Test 2" to "Planning"/);
-  assert.equal(cards[0]?.alwaysAsk, true, 'the card still shows in the panel');
+  assert.notEqual(cards[0]?.auto, true, 'an app asks until Settings → Connected apps says Allow');
   assert.equal(appEvents[0]?.type, 'editor.rename_page');
   assert.equal(appEvents[0]?.data.graph, 'AI Sandbox', 'a Logseq window showing another graph can ignore it');
 });

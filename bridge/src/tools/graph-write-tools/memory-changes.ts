@@ -1,6 +1,7 @@
 import type { GNode } from '../../graph/graph-entities/index.ts';
 import { tagsEdn } from '../graph-write-text.ts';
 import type { WriteCall } from './approval-flow.ts';
+import { currentNotes, OutdatedChange } from './live-check.ts';
 import { MemoryEntries } from './memory-entries.ts';
 import type { Applied } from './types.ts';
 
@@ -33,6 +34,7 @@ export async function applyMemory(call: WriteCall, change: MemoryChange): Promis
 
 async function replaceMemory({ writer, notes }: WriteCall, change: MemoryChange, existing: GNode): Promise<Applied> {
   const uuid = (existing.uuid as string).toLowerCase();
+  await requireSameMemory(notes, existing);
   await writer.apply(['upsert', 'block'], { uuid, content: change.content, ...change.access });
   const saved = await savedText(notes, uuid);
 
@@ -47,19 +49,28 @@ async function replaceMemory({ writer, notes }: WriteCall, change: MemoryChange,
   };
 }
 
+/** You may have edited or moved the memory while its card waited. */
+export async function requireSameMemory(notes: WriteCall['notes'], { uuid, title }: GNode): Promise<void> {
+  const uuids = [(uuid as string).toLowerCase()];
+  const [live] = await currentNotes(notes, uuids);
+  if (live?.node.title !== title) throw new OutdatedChange(uuids);
+}
+
+/** The page carries the AI tag once; its memories don't each need it. */
+async function createMemoryPage({ writer, aiTag }: WriteCall, title: string): Promise<void> {
+  await writer.apply(
+    ['upsert', 'page'],
+    { page: title, ...(aiTag ? { 'update-tags': tagsEdn([aiTag.title]) } : {}) },
+    "couldn't create the memory page: ",
+  );
+}
+
 async function addMemory(call: WriteCall, change: MemoryChange): Promise<Applied> {
-  const { writer, notes, aiTag } = call;
+  const { writer, notes } = call;
   // Read again: the card may have waited, or another memory may just have created the topic.
   const entries = await MemoryEntries.read(notes, change.entries.title);
 
-  if (!entries.page) {
-    // The page carries the AI tag once; its memories don't each need it.
-    await writer.apply(
-      ['upsert', 'page'],
-      { page: entries.title, ...(aiTag ? { 'update-tags': tagsEdn([aiTag.title]) } : {}) },
-      "couldn't create the memory page: ",
-    );
-  }
+  if (!entries.page) await createMemoryPage(call, entries.title);
 
   const topic = change.topic === null ? null : await ensureTopic(call, change, entries);
   const place = topic ? { 'target-uuid': topic.uuid } : { 'target-page': entries.title };

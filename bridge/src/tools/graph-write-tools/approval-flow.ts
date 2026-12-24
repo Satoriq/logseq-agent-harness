@@ -1,7 +1,8 @@
 import { applyFailure, rejection } from './approval-outcome.ts';
 import { plainOutput } from '../../../../core/src/tools/plain-output.ts';
-import { approvalPolicy, autoApproveCategoryOf } from './approval-policy.ts';
+import { appCategoryOf, appMayApply, approvalPolicy, autoApproveCategoryOf } from './approval-policy.ts';
 import type { ApprovalView } from '../../approvals/approval-queue/index.ts';
+import { ASK_FOR_ALL } from '../../../../core/src/contracts/bridge-settings.ts';
 import { UNDONE_DETAIL } from '../../../../core/src/contracts/approval.ts';
 import type { ApprovalDecision } from '../../../../core/src/contracts/approval.ts';
 import { TOOL_ERROR } from '../../../../core/src/tools/tool-errors.ts';
@@ -9,7 +10,9 @@ import { ToolInputError } from '../tool-contracts/index.ts';
 import type { ToolContext, ToolDef, ToolOutput } from '../tool-contracts/index.ts';
 import type { AiTag } from './ai-tag.ts';
 import { AbortedApply } from './batch-apply.ts';
+import { guardFollowedNotes } from './followed-notes-guard.ts';
 import { GraphWriter } from './graph-writer.ts';
+import { guardProjectReaders } from './project-audience.ts';
 import type { Applied, Prepared, WriteToolDeps } from './types.ts';
 import { VisibleNotes } from './visible-notes.ts';
 
@@ -21,8 +24,12 @@ const MAX_UNDOS = 200;
 /** These flows actually write #ai. Deletes and privacy marks must not create an unrelated tag. */
 const AI_TAG_WRITES = new Set([
   'insert_blocks',
+  'record_in_project',
+  'save_image',
+  'start_investigation',
   'update_blocks',
   'create_task',
+  'start_plan',
   'create_page',
   'remember',
   'save_chat',
@@ -66,16 +73,19 @@ export class ApprovalFlow {
 
       await this.#dependencies.ensureGraph();
       const writer = GraphWriter.forOpenGraph(this.#dependencies);
+      this.#aiTag.track(writer);
       const aiTag = AI_TAG_WRITES.has(toolName) ? await this.#aiTag.forWrite(writer) : null;
 
-      const notes = new VisibleNotes(this.#dependencies, toolContext.locality);
+      const notes = await this.#notesFor(toolContext);
       const call: WriteCall = { toolArguments, toolContext, writer, notes, aiTag };
-      const prepared = await prepareWrite(call);
+      const checked = await guardProjectReaders(await prepareWrite(call), call);
+      const prepared = guardFollowedNotes(checked, notes, { isApp: toolContext.client !== undefined });
 
       try {
         const isAutoApproved = await this.#isAutoApproved(toolName, prepared, toolContext);
         const { view, decision } = await toolContext.approve({
           ...prepared.approval,
+          ...(prepared.asksInChats && !toolContext.client ? { alwaysAsk: true } : {}),
           // Edits/deletes get a short window to Abort when they're applied without a click.
           graceMs: autoApproveCategoryOf(toolName) === 'writes' || prepared.isSilent ? 0 : AUTO_GRACE_MS,
           ...(isAutoApproved ? { auto: true } : {}),
@@ -85,6 +95,12 @@ export class ApprovalFlow {
         await prepared.cleanup?.();
       }
     };
+  }
+
+  /** A connection tied to one project can change only what is in it. */
+  async #notesFor({ project, locality }: ToolContext): Promise<VisibleNotes> {
+    const limit = project?.isLimit ? await project.members() : undefined;
+    return new VisibleNotes(this.#dependencies, locality, limit);
   }
 
   /** Takes back a change that offered Undo, and says so on its card. False when it isn't known any more. */
@@ -104,7 +120,7 @@ export class ApprovalFlow {
   }
 
   #keepUndo(card: ShownCard, { undo, targetUuids }: Applied): void {
-    if (!undo || card.prepared.isSilent !== true) return;
+    if (!undo) return;
 
     const [oldest] = this.#undos.keys();
     if (this.#undos.size >= MAX_UNDOS && oldest !== undefined) this.#undos.delete(oldest);
@@ -112,8 +128,11 @@ export class ApprovalFlow {
     this.#undos.set(card.view.id, async () => {
       await this.#requireSameGraph(card.call.writer);
       await undo();
+      this.#dependencies.onApplied?.();
       this.#record(card, { outcome: 'aborted', detail: UNDONE_DETAIL, targetUuids });
     });
+    // A memory saved without asking has had its Undo on the card from the start.
+    if (card.prepared.approval.undoable !== true) card.call.toolContext.undoable?.(card.view);
   }
 
   /** A card can wait while you switch graphs, and it was made for the graph it came from. */
@@ -130,18 +149,28 @@ export class ApprovalFlow {
    * card only for what the user typed (memory-saving). A warning always gets the card.
    */
   async #isAutoApproved(toolName: string, prepared: Prepared, toolContext: ToolContext): Promise<boolean> {
+    if (toolContext.requireMemoryApproval) return false;
     if (prepared.isSilent) return true;
+
+    const hasWarnings = prepared.approval.warnings.length > 0;
+
+    if (toolContext.client) return this.#appMayApply(toolName, prepared);
 
     const autoApprove = toolContext.auto ?? (await this.#dependencies.autoApprove?.()) ?? null;
     const decision = approvalPolicy({
       toolName,
-      hasWarnings: prepared.approval.warnings.length > 0,
+      hasWarnings,
       panel: autoApprove,
       mode: this.#dependencies.autoApply,
     });
     if (decision === 'check-ownership') return this.#touchesOnlyOwnBlocks(prepared, toolContext.chatId);
 
     return decision;
+  }
+
+  async #appMayApply(toolName: string, { appCategory, approval }: Prepared): Promise<boolean> {
+    const access = (await this.#dependencies.appAccess?.()) ?? ASK_FOR_ALL;
+    return appMayApply(appCategory ?? appCategoryOf(toolName), approval.warnings.length > 0, access);
   }
 
   /** "own": edits/deletes skip the card too, if every block they touch was added by the AI in this chat. */
@@ -160,9 +189,9 @@ export class ApprovalFlow {
     }
 
     try {
-      const applied = await this.#apply(card, decision.signal);
-      this.#keepUndo(card, applied);
+      const applied = await this.#apply(card, decision);
       this.#record(card, { outcome: 'applied', detail: applied.short, targetUuids: applied.targetUuids });
+      this.#keepUndo(card, applied);
       return plainOutput(`Applied: ${applied.summary}`);
     } catch (error) {
       const { message, ...result } = applyFailure(card.toolName, error as Error);
@@ -171,16 +200,19 @@ export class ApprovalFlow {
     }
   }
 
-  async #apply({ prepared, call, view }: ShownCard, signal: AbortSignal | undefined): Promise<Applied> {
-    if (signal?.aborted) throw new AbortedApply(0, 1);
+  async #apply({ prepared, call, view }: ShownCard, decision: ApprovalDecision): Promise<Applied> {
+    if (decision.signal?.aborted) throw new AbortedApply(0, 1);
 
     const { toolContext, writer } = call;
     await this.#requireSameGraph(writer);
 
     const applied = await prepared.apply({
-      ...(signal ? { signal } : {}),
+      ...(decision.signal ? { signal: decision.signal } : {}),
+      isUnreviewed: decision.reason === 'auto',
       progress: (completedCount, totalCount) => toolContext.progress?.(view, completedCount, totalCount),
     });
+
+    this.#dependencies.onApplied?.();
 
     if (applied.created?.length && toolContext.chatId && this.#dependencies.own) {
       await this.#dependencies.own.add(toolContext.chatId, applied.created);

@@ -5,12 +5,16 @@ import { ToolInputError } from '../tool-contracts/index.ts';
 import type { ToolDef } from '../tool-contracts/index.ts';
 import type { ApprovalFlow, WriteCall } from './approval-flow.ts';
 import { applyInSteps } from './batch-apply.ts';
+import { applyEditBatch, editUuid, isOutdated } from './block-batch.ts';
 import { BlockEditPlanner, type BlockEdit } from './block-edit.ts';
+import { prepareEditUndo } from './change-undo.ts';
 import type { GraphWriter } from './graph-writer.ts';
 import { MAX_BLOCK_EDITS } from './graph-write-tools-constants.ts';
+import { currentNotes, OutdatedChange, waitWhileTyping } from './live-check.ts';
 import { propertyLines, tagsAfter, tagSuffix } from './metadata-preview.ts';
 import { metadataOptions } from './property-changes.ts';
 import type { Applied, ApplyOpts, Prepared } from './types.ts';
+import type { NoteEntry } from './visible-notes.ts';
 
 const TOOL_NAME = 'update_blocks';
 
@@ -56,10 +60,6 @@ function readEdits(rawEdits: unknown): unknown[] {
   return rawEdits;
 }
 
-function blockUuidOf({ node }: BlockEdit): string {
-  return (node.uuid as string).toLowerCase();
-}
-
 function editDiff(edit: BlockEdit): { before: string; after: string } {
   const { node, content, status, addTags, removeTags } = edit;
   const nextTags = tagsAfter(
@@ -98,7 +98,7 @@ function cardTarget(edits: readonly BlockEdit[]): string {
 }
 
 async function applyEdit(writer: GraphWriter, edit: BlockEdit, failurePrefix: string): Promise<void> {
-  const uuid = blockUuidOf(edit);
+  const uuid = editUuid(edit);
   const changes: Record<string, string> = {
     ...(edit.content === null ? {} : { content: edit.content }),
     ...(await metadataOptions(writer, edit)),
@@ -113,16 +113,45 @@ async function applyEdit(writer: GraphWriter, edit: BlockEdit, failurePrefix: st
   }
 }
 
-async function applyEdits(writer: GraphWriter, edits: readonly BlockEdit[], applyOptions: ApplyOpts): Promise<Applied> {
+/** Through the `logseq` command, one after another. Each note is checked again just before its own edit. */
+async function applyOneByOne(
+  { writer, notes }: WriteCall,
+  edits: readonly BlockEdit[],
+  { needsCheck, ...applyOptions }: ApplyOpts & { needsCheck: boolean },
+): Promise<void> {
+  await applyInSteps(edits, applyOptions, async (edit, doneCount) => {
+    if (needsCheck) await requireAsOnCard(notes, [edit]);
+
+    await applyEdit(writer, edit, `${doneCount} of ${edits.length} edits applied, then`);
+  });
+}
+
+async function requireAsOnCard(notes: WriteCall['notes'], edits: readonly BlockEdit[]): Promise<void> {
+  const live = await currentNotes(notes, edits.map(editUuid));
+  const outdated = edits.filter((edit, index) => isOutdated(edit, (live[index] as NoteEntry).node));
+  if (outdated.length > 0) throw new OutdatedChange(outdated.map(editUuid));
+}
+
+export async function applyEdits(
+  call: WriteCall,
+  edits: readonly BlockEdit[],
+  applyOptions: ApplyOpts,
+): Promise<Applied> {
+  const { writer, notes } = call;
   const total = edits.length;
-  await applyInSteps(edits, applyOptions, (edit, doneCount) =>
-    applyEdit(writer, edit, `${doneCount} of ${total} edits applied, then`),
-  );
-  const targetUuids = edits.map(blockUuidOf);
+  const targetUuids = edits.map(editUuid);
+  await waitWhileTyping(writer, targetUuids, applyOptions);
+  await requireAsOnCard(notes, edits);
+  const undoAfter = await prepareEditUndo(call, edits);
+  const result = await applyEditBatch(call, edits);
+  if (result !== 'written') await applyOneByOne(call, edits, { ...applyOptions, needsCheck: result === 'not-written' });
+
+  const undo = await undoAfter();
   return {
     summary: `edited ${total} block(s): ${targetUuids.map((uuid) => `[id:${uuid}]`).join(', ')}`,
     short: `edited ${total} ${plural(total, 'block')}`,
     targetUuids,
+    ...(undo ? { undo } : {}),
   };
 }
 
@@ -130,7 +159,7 @@ async function prepareEdits(call: WriteCall): Promise<Prepared> {
   const rawEdits = readEdits(call.toolArguments.edits);
   const planner = new BlockEditPlanner(call, await call.notes.reader.properties());
   const edits = await planner.planAll(rawEdits);
-  const targetUuids = edits.map(blockUuidOf);
+  const targetUuids = edits.map(editUuid);
   return {
     approval: {
       tool: TOOL_NAME,
@@ -141,7 +170,7 @@ async function prepareEdits(call: WriteCall): Promise<Prepared> {
     },
     targetUuids,
     ownTargets: targetUuids,
-    apply: (applyOptions) => applyEdits(call.writer, edits, applyOptions),
+    apply: (applyOptions) => applyEdits(call, edits, applyOptions),
   };
 }
 

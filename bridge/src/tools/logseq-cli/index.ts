@@ -1,18 +1,24 @@
 import { GraphDiagnostics } from './diagnostics.ts';
+import type { CliRun } from './diagnostics.ts';
 import { graphReadScope, retryGraphRead } from './retry.ts';
-import { execFile } from 'node:child_process';
-import { homedir } from 'node:os';
-import { isAbsolute } from 'node:path';
-import { createLimitedProcessEnvironment } from '../../runtime/process-environment.ts';
+import { basename, isAbsolute } from 'node:path';
+import { UUID_PATTERN } from '../../../../core/src/shared/guards.ts';
+import { GraphServerReads } from './graph-server-reads.ts';
+import { sendGraphBatch } from './graph-server-batch.ts';
+import type { BatchOutcome, GraphBatch } from './graph-server-batch.ts';
+import type { GraphQuery } from './graph-server-client.ts';
+import { runCliProgram } from './cli-process.ts';
 import { resolveCliProgram } from './windows-launcher.ts';
-import type { CliProgram } from './windows-launcher.ts';
 import type { CliRequest, CliResult, LogseqCliOptions } from './types.ts';
-import { MS_PER_SECOND, toBytes } from '../../../../core/src/shared/units.ts';
+import { MS_PER_SECOND } from '../../../../core/src/shared/units.ts';
 
+export type { BatchOutcome, BlockGuard, BlockOperation, GraphBatch, OperationValue } from './graph-server-batch.ts';
 export type { CliRequest, CliResult, CliValue, LogseqCliOptions } from './types.ts';
 
 /**
- * The ONLY code in the bridge that runs the `logseq` CLI.
+ * The ONLY code in the bridge that runs the `logseq` CLI, through `cli-process.ts`. Fixed queries marked `viaServer`
+ * may skip it and ask the same local server that the CLI asks (`graph-server-reads.ts`). Approved edits and deletions
+ * go there as one guarded batch (`graph-server-batch.ts`), or through the CLI when that isn't possible.
  *
  * Safety rules:
  * - execFile with an argument array, never a shell.
@@ -30,8 +36,6 @@ export type { CliRequest, CliResult, CliValue, LogseqCliOptions } from './types.
 /** The CLI's own timeout ends this much before ours, so it can report the failure itself. */
 const CLI_TIMEOUT_MARGIN_MS = MS_PER_SECOND;
 const MIN_CLI_TIMEOUT_MS = MS_PER_SECOND;
-const MAX_STDOUT_BYTES = toBytes({ mebibytes: 32 });
-const MAX_STDERR_CHARS = 8_000;
 
 export class CliError extends Error {}
 
@@ -100,6 +104,7 @@ const WRITE_COMMANDS: Record<string, readonly string[]> = {
     'remove-tags',
     'remove-properties',
   ],
+  'upsert asset': ['path', 'target-uuid', 'target-page', 'pos', 'content'],
   'upsert page': ['id', 'page', 'update-tags', 'update-properties', 'remove-tags', 'remove-properties'],
   'upsert task': [
     'id',
@@ -130,6 +135,8 @@ const WRITE_COMMANDS: Record<string, readonly string[]> = {
 const DOCTOR_COMMANDS = new Set(['--version', 'graph list', 'server list', 'server list --output=json']);
 
 const OPTION_KEY_RE = /^[a-z][a-z0-9-]{0,40}$/;
+/** Logseq copies the file into the graph, so it may only be one that the Bridge wrote for this. */
+const BRIDGE_IMAGE_FILE = new RegExp(`^image-${UUID_PATTERN}-\\d+\\.(?:jpg|png|gif|webp)$`, 'i');
 const MAX_VALUE_LENGTH = 200_000;
 
 export function isWriteCommand(command: readonly string[]): boolean {
@@ -149,7 +156,13 @@ function checkValue(key: string, value: string): void {
   if (value.includes('\0')) throw new CliError(`option --${key} contains a NUL byte`);
 }
 
-function requireApprovedWrite(request: CliRequest, writeGraphs: readonly string[]): void {
+function requireBridgeImage(path: string): void {
+  if (!isAbsolute(path) || !BRIDGE_IMAGE_FILE.test(basename(path))) {
+    throw new CliError('option --path must be an image that the Bridge wrote');
+  }
+}
+
+function requireApprovedWrite(request: Pick<CliRequest, 'allowWrite' | 'graph'>, writeGraphs: readonly string[]): void {
   if (request.allowWrite !== true) throw new CliError('write commands need an approved write');
 
   if (request.graph === null || !writeGraphs.includes(request.graph)) {
@@ -169,6 +182,8 @@ function optionArguments({ command, options }: CliRequest, allowedKeys: readonly
 
     const text = String(value);
     checkValue(key, text);
+    if (key === 'path') requireBridgeImage(text);
+
     optionList.push(`--${key}=${text}`);
   }
 
@@ -194,7 +209,14 @@ export function buildArgv(request: CliRequest, writeGraphs: readonly string[]): 
   ];
 }
 
-const LOGSEQ_CLI_PROCESS_ENVIRONMENT_KEYS = ['HOME', 'PATH', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'TMPDIR'] as const;
+const SERVER_LIST = 'server list';
+
+/** The name a diagnostic command has in the log. Its arguments stay out. */
+function diagnosticOperation(command: string): string {
+  if (command === 'graph list') return command;
+
+  return command.startsWith(SERVER_LIST) ? SERVER_LIST : 'diagnostic';
+}
 
 /** Small semaphore so the CLI (an Electron-as-Node process) never runs many copies at once. */
 class Limiter {
@@ -229,6 +251,7 @@ export class LogseqCli {
   #timeoutMs: number;
   #limiter: Limiter;
   readonly #limits: LogseqCliOptions['limits'];
+  readonly #serverReads = new GraphServerReads();
 
   constructor(options: LogseqCliOptions) {
     if (!isAbsolute(options.bin)) throw new CliError('logseqBin must be an absolute path');
@@ -257,13 +280,51 @@ export class LogseqCli {
     );
     const operation = request.command.join(' ');
     let attempt = 0;
-    const run = () => this.#limiter.run(() => this.#exec(commandArguments, timeoutMs, operation, ++attempt));
+    const run = () =>
+      this.#limiter.run(
+        async () =>
+          (await this.#readViaServer(request, timeoutMs)) ??
+          (await this.#exec(commandArguments, timeoutMs, { operation, attempt: ++attempt })),
+      );
     return isWriteCommand(request.command) ? run() : retryGraphRead(run, limits?.retryAttempts ?? 0);
   }
 
+  /** Runs inside a place of the limiter, so its own command must not wait for another one. */
+  async #readViaServer(request: CliRequest, timeoutMs: number): Promise<CliResult | null> {
+    if (!request.viaServer || isWriteCommand(request.command)) return null;
+
+    return this.#serverReads.read(request, timeoutMs, this.#queryCommand(request.graph, timeoutMs));
+  }
+
+  #queryCommand(graph: string | null, timeoutMs: number): (query: GraphQuery) => Promise<CliResult> {
+    return ({ query, inputs }) =>
+      this.#exec(buildArgv({ command: ['query'], graph, options: { query, inputs } }, this.#writeGraphs), timeoutMs, {
+        operation: 'query',
+        attempt: 1,
+      });
+  }
+
+  /** Approved changes as one guarded batch. The same rules as for a write command: approved, and a graph you allow. */
+  async applyBatch(batch: GraphBatch): Promise<BatchOutcome> {
+    requireApprovedWrite(batch, this.#writeGraphs);
+    const timeoutMs = this.#timeoutMs;
+    return this.#limiter.run(async () => {
+      const server = await this.#serverReads.checkedServer(
+        batch.graph,
+        timeoutMs,
+        this.#queryCommand(batch.graph, timeoutMs),
+      );
+      return server ? sendGraphBatch(server, batch, timeoutMs) : 'unavailable';
+    });
+  }
+
   /** `logseq server list` as JSON: which process serves each graph. */
-  serverList(): Promise<CliResult> {
-    return this.#limiter.run(() => this.#exec(['server', 'list', '--output=json'], this.#timeoutMs, 'server list'));
+  async serverList(): Promise<CliResult> {
+    const run = { operation: SERVER_LIST, attempt: 1 };
+    const result = await this.#limiter.run(() => this.#exec(['server', 'list', '--output=json'], this.#timeoutMs, run));
+    if (result.ok) this.#serverReads.learn(result.json);
+
+    return result;
   }
 
   /** For `doctor` only: a few fixed read-only commands and `--help` of allowed commands. */
@@ -279,88 +340,29 @@ export class LogseqCli {
       throw new CliError(`diagnostic command not allowed: ${joined}`);
     }
 
-    return this.#limiter.run(() =>
-      this.#exec(
-        [...commandArguments],
-        this.#timeoutMs,
-        joined === 'graph list' ? joined : joined.startsWith('server list') ? 'server list' : 'diagnostic',
-      ),
-    );
+    const run = { operation: diagnosticOperation(joined), attempt: 1 };
+    return this.#limiter.run(() => this.#exec([...commandArguments], this.#timeoutMs, run));
   }
 
-  async #exec(commandArguments: string[], timeoutMs: number, operation: string, attempt = 1): Promise<CliResult> {
+  async #exec(
+    commandArguments: string[],
+    timeoutMs: number,
+    run: Pick<CliRun, 'operation' | 'attempt'>,
+  ): Promise<CliResult> {
     const started = Date.now();
     let result: CliResult | undefined;
+
     try {
       const program = await resolveCliProgram(this.bin);
-      if (!program)
-        throw new CliError(`${this.bin} is not the command Logseq installs. Open Logseq once to repair it.`);
 
-      result = await this.#execProgram(program, commandArguments, timeoutMs);
+      if (!program) {
+        throw new CliError(`${this.bin} is not the command Logseq installs. Open Logseq once to repair it.`);
+      }
+
+      result = await runCliProgram(program, commandArguments, timeoutMs);
       return result;
     } finally {
-      this.#diagnostics.record(operation, result, timeoutMs, attempt, Date.now() - started);
+      this.#diagnostics.record({ ...run, result, timeoutMs, elapsedMs: Date.now() - started });
     }
-  }
-
-  #execProgram(program: CliProgram, commandArguments: string[], timeoutMs: number): Promise<CliResult> {
-    const started = Date.now();
-    return new Promise((resolve) => {
-      execFile(
-        program.file,
-        [...program.fixedArguments, ...commandArguments],
-        {
-          // Plugin builds replace the running Bridge's working directory.
-          cwd: homedir(),
-          shell: false,
-          windowsHide: true,
-          timeout: timeoutMs,
-          maxBuffer: MAX_STDOUT_BYTES,
-          env: createLimitedProcessEnvironment(LOGSEQ_CLI_PROCESS_ENVIRONMENT_KEYS, program.environment),
-          encoding: 'utf8',
-        },
-        (error, stdout, processStderr) => {
-          const failureCode = typeof error?.code === 'number' ? error.code : -1;
-          const exitCode = error ? failureCode : 0;
-          let stderr = processStderr;
-
-          if (error && typeof error.code !== 'number') {
-            // Spawn failure (e.g. ENOENT) or killed by the timeout.
-            stderr = `${error.killed ? `timed out after ${timeoutMs} ms` : error.message}\n${stderr}`;
-          }
-
-          let parsedJson: unknown = null;
-          const trimmed = stdout.trim();
-
-          if (trimmed !== '') {
-            try {
-              parsedJson = JSON.parse(trimmed);
-            } catch {
-              parsedJson = null;
-            }
-          }
-
-          resolve({
-            ...(error && typeof error.code !== 'number'
-              ? {
-                  processError:
-                    error.code === 'ENOENT' ||
-                    error.code === 'EACCES' ||
-                    error.code === 'EPERM' ||
-                    error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'
-                      ? error.code
-                      : 'process-error',
-                }
-              : {}),
-            ok: exitCode === 0,
-            exitCode,
-            json: parsedJson,
-            stdout,
-            stderr: stderr.slice(0, MAX_STDERR_CHARS),
-            durationMs: Date.now() - started,
-          });
-        },
-      );
-    });
   }
 }

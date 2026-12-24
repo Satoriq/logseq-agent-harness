@@ -8,6 +8,7 @@ import { LEADING_HASH, PAGE_LINK_WRAPPER } from '../../../../core/src/shared/tex
 import { cliMessage } from '../cli-result-utils.ts';
 import { ednKeyword } from '../graph-write-properties.ts';
 import { ToolInputError } from '../tool-contracts/index.ts';
+import type { WriteCall } from './approval-flow.ts';
 import type { GraphWriter } from './graph-writer.ts';
 import { MAX_TAG_CANDIDATES } from './graph-write-tools-constants.ts';
 import type { WriteToolDeps } from './types.ts';
@@ -66,6 +67,23 @@ export async function ensureAccessEntryEdn(writer: GraphWriter, value: string): 
   return accessEntryEdn(accessProperty, value);
 }
 
+/** CLI options that keep a new block or page from cloud models. In the command that writes it, so it is never open. */
+export async function localOnlyOptions(writer: GraphWriter): Promise<Record<string, string>> {
+  return { 'update-properties': `{${await ensureAccessEntryEdn(writer, 'local-only')}}` };
+}
+
+type WrittenBy = Pick<WriteCall, 'writer' | 'toolContext'>;
+
+/** What a local model writes can come from notes that cloud models may not see, so it is kept from them too. */
+export async function accessOptions({ writer, toolContext }: WrittenBy): Promise<Record<string, string>> {
+  return toolContext.locality === 'local' ? localOnlyOptions(writer) : {};
+}
+
+/** The card's target line, which says so. */
+export function targetWithAccess({ toolContext }: Pick<WriteCall, 'toolContext'>, target: string): string {
+  return toolContext.locality === 'local' ? `${target}, for local models only` : target;
+}
+
 function withoutTagSyntax(text: string): string {
   return text.trim().replace(LEADING_HASH, '').replace(PAGE_LINK_WRAPPER, '$1');
 }
@@ -98,7 +116,7 @@ export function requireTagPermission(policy: WriteToolDeps['policy'], name: stri
   }
 }
 
-async function findTag(reader: WriteToolDeps['reader'], name: string): Promise<GNode | undefined> {
+export async function findTag(reader: WriteToolDeps['reader'], name: string): Promise<GNode | undefined> {
   const tagIds = await reader.searchTags(name);
   return (await reader.byIds(tagIds.slice(0, MAX_TAG_CANDIDATES))).find(
     (node) => node.title.toLowerCase() === name.toLowerCase() && node.ident?.includes('.class/'),

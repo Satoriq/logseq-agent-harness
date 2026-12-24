@@ -1,15 +1,20 @@
 import { BRIDGE_EVENT, type BridgeEventEmitter } from '../../../core/src/contracts/bridge-events.ts';
 import { randomUUID } from 'node:crypto';
+import { isUuid } from '../../../core/src/shared/guards.ts';
 import { ToolInputError } from './tool-contracts/index.ts';
 import type { ToolContext } from './tool-contracts/index.ts';
 import { MAX_FAILURE_DETAIL_CHARS } from '../../../core/src/shared/text-limits.ts';
 
 const DEFAULT_TIMEOUT_MS = 30_000;
+/** Without an answer the change goes on: the plugin may be closed, and then nobody is typing in Logseq either. */
+const EDITING_TIMEOUT_MS = 1_500;
 
 export type EditorActionsOptions = {
   timeoutMs?: number;
   /** Sends an event on the Connected apps channel, which the plugin follows while Logseq runs. */
   appEvents?: BridgeEventEmitter;
+  /** Whether a plugin follows that channel now. */
+  isWatched?: () => boolean;
   /** The graph the Bridge reads. A Logseq window showing another graph ignores the request. */
   graph?: () => string | null;
 };
@@ -27,12 +32,41 @@ export class EditorActions {
   readonly timeoutMs: number;
   readonly #appEvents: EditorActionsOptions['appEvents'];
   readonly #graph: EditorActionsOptions['graph'];
+  readonly #isWatched: () => boolean;
+  readonly #editingQuestions = new Map<string, (uuid: string | null) => void>();
   #pending = new Map<string, { resolve: () => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>();
 
   constructor(options: EditorActionsOptions = {}) {
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.#appEvents = options.appEvents;
     this.#graph = options.graph;
+    this.#isWatched = options.isWatched ?? (() => false);
+  }
+
+  /** The id of the block that has the cursor, null when none does or when no plugin answers. */
+  editingBlock(): Promise<string | null> {
+    if (!this.#appEvents || !this.#isWatched()) return Promise.resolve(null);
+
+    const id = randomUUID();
+    const answer = new Promise<string | null>((resolve) => {
+      const finish = (uuid: string | null): void => {
+        clearTimeout(timer);
+        this.#editingQuestions.delete(id);
+        resolve(uuid);
+      };
+
+      const timer = setTimeout(() => finish(null), EDITING_TIMEOUT_MS);
+      this.#editingQuestions.set(id, finish);
+    });
+    const graph = this.#graph?.() ?? null;
+    this.#appEvents(BRIDGE_EVENT.editorEditing, { id, ...(graph ? { graph } : {}) });
+    return answer;
+  }
+
+  #answerEditing(id: string, message: string | undefined): boolean {
+    const finish = this.#editingQuestions.get(id);
+    finish?.(message && isUuid(message) ? message.toLowerCase() : null);
+    return finish !== undefined;
   }
 
   /** Connected apps can rename only when the Bridge has their channel. */
@@ -64,8 +98,10 @@ export class EditorActions {
     return done;
   }
 
-  /** Called only by the panel-token HTTP route after it calls Logseq.Editor.renamePage. */
+  /** Called only by the panel-token HTTP route. `message`: why a rename failed, or which block has the cursor. */
   complete(id: string, ok: boolean, message?: string): boolean {
+    if (this.#answerEditing(id, message)) return true;
+
     const pending = this.#pending.get(id);
     if (!pending) return false;
 
