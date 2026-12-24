@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { guardedRead } from '../../../core/src/tools/graph-read-guard.ts';
 import { splitTextUnits } from '../policy/banned-words/index.ts';
 import { chainOf, isPage } from '../graph/graph-entities/index.ts';
 import type { GNode } from '../graph/graph-entities/index.ts';
@@ -7,13 +8,14 @@ import {
   GraphReadCollector,
   hiddenRefTargets,
   nodeIdTag,
+  outlineLines,
   propertyLines,
-  renderOutline,
   tagSuffix,
   timestampLines,
+  titleOf,
   visibleOutline,
 } from '../tools/graph-read-rendering.ts';
-import type { GraphReadSession } from '../tools/graph-read-rendering.ts';
+import type { GraphReadSession, OutlineItem, OutlineRoot } from '../tools/graph-read-rendering.ts';
 import type { PropertyView, ReadToolDeps } from '../tools/graph-read-contracts.ts';
 import type { ToolOutput } from '../tools/tool-contracts/index.ts';
 import type { ContextItem, Locality } from './chat-store/index.ts';
@@ -23,6 +25,7 @@ const TRUNCATION_NOTE_CHARS = 55;
 
 /** A deliberate "full page" still needs a bounded prompt; tools remain available for more. */
 const FULL_TEXT_DEPTH = 20;
+const FULL_TEXT = { includeIds: false, fullText: true } as const;
 export const MAX_CONTEXT_CHARS = 30_000;
 const PART_SEPARATOR = '\n\n';
 
@@ -43,6 +46,8 @@ export type IncrementalAttachedContext = {
   removals: string[];
   /** Selected items omitted because this recipient already has the identical rendered view. */
   unchanged: number;
+  /** Selected items that the user's privacy settings keep from this recipient. For the user only, never the model. */
+  withheld: ContextItem[];
   truncated?: boolean;
 };
 
@@ -114,29 +119,39 @@ function fullPropertyView(dependencies: ReadToolDeps): PropertyView {
   return dependencies.propertyMode ?? 'names';
 }
 
+async function fullOutline(
+  { dependencies, collector }: GraphReadSession,
+  page: GNode,
+  root: Pick<OutlineRoot, 'id' | 'chain'>,
+): Promise<OutlineItem[]> {
+  const tree = buildTree(page, await dependencies.reader.pageBlocks(page.id));
+  return visibleOutline(tree, { ...root, maxDepth: FULL_TEXT_DEPTH }, collector);
+}
+
+/** Reads like a note that doesn't exist, and is counted as hidden. */
+function withheld(collector: GraphReadCollector): string {
+  collector.markHidden();
+  return '';
+}
+
 async function renderPage(session: GraphReadSession, page: GNode, item: ContextItem): Promise<string> {
   const { dependencies, collector } = session;
-  if (!collector.isVisible(page, [])) return '';
+  if (!collector.isVisible(page, [])) return withheld(collector);
 
   collector.markSent(page);
-  const refs = await hiddenRefTargets(dependencies, collector, [page]);
+  const outline = item.text ? await fullOutline(session, page, { id: page.id, chain: [page] }) : [];
+  const refs = await hiddenRefTargets(dependencies, collector, [page, ...outline.map(({ node }) => node)]);
   const lines: string[] = [];
 
   if (item.metadata) {
-    lines.push(`Page "${page.title}"${tagSuffix(page, refs)}${nodeIdTag(page, false)}`);
+    lines.push(`Page "${titleOf(page, refs)}"${tagSuffix(page, refs)}${nodeIdTag(page, false)}`);
     lines.push(...propertyLines(page, '', refs), ...timestampLines(page, ''));
   }
 
   if (!item.text) return lines.join('\n');
-  if (!item.metadata) lines.push(`Page text "${page.title}"${nodeIdTag(page, false)}`);
+  if (!item.metadata) lines.push(`Page text "${titleOf(page, refs)}"${nodeIdTag(page, false)}`);
 
-  const tree = buildTree(page, await dependencies.reader.pageBlocks(page.id));
-  const outline = visibleOutline(tree, { id: page.id, chain: [page], maxDepth: FULL_TEXT_DEPTH }, collector);
-  const body = await renderOutline(session, outline, {
-    view: fullPropertyView(dependencies),
-    includeIds: false,
-    fullText: true,
-  });
+  const body = outlineLines(outline, refs, { ...FULL_TEXT, view: fullPropertyView(dependencies) });
   lines.push(...(body.length > 0 ? body : ['(no visible blocks)']));
   return lines.join('\n');
 }
@@ -144,37 +159,33 @@ async function renderPage(session: GraphReadSession, page: GNode, item: ContextI
 async function renderBlock(session: GraphReadSession, block: GNode, item: ContextItem): Promise<string> {
   const { dependencies, collector } = session;
   const parents = chainOf(block);
-  if (!collector.isVisible(block, parents)) return '';
+  if (!collector.isVisible(block, parents)) return withheld(collector);
 
   const page = parents.at(-1);
   if (!page || !isPage(page)) return '';
 
   collector.markSent(block);
-  const refs = await hiddenRefTargets(dependencies, collector, [block, ...parents]);
+  const root = { id: block.id, chain: [block, ...parents] };
+  const children = item.text ? await fullOutline(session, page, root) : [];
+  const shown = [block, ...parents, ...children.map(({ node }) => node)];
+  const refs = await hiddenRefTargets(dependencies, collector, shown);
   const lines: string[] = [];
 
   if (item.metadata) {
-    lines.push(`Block on page "${page.title}"${tagSuffix(block, refs)}${nodeIdTag(block, false)}`);
+    lines.push(`Block on page "${titleOf(page, refs)}"${tagSuffix(block, refs)}${nodeIdTag(block, false)}`);
     lines.push(...propertyLines(block, '', refs), ...timestampLines(block, ''));
   }
 
   if (!item.text) return lines.join('\n');
-  if (!item.metadata) lines.push(`Block text on page "${page.title}"${nodeIdTag(block, false)}`);
+  if (!item.metadata) lines.push(`Block text on page "${titleOf(page, refs)}"${nodeIdTag(block, false)}`);
 
-  const tree = buildTree(page, await dependencies.reader.pageBlocks(page.id));
-  const root = { id: block.id, chain: [block, ...parents], maxDepth: FULL_TEXT_DEPTH };
-  const children = visibleOutline(tree, root, collector);
   // The selected block always has its property values, matching get_block. Its descendants use
   // the configured normal property view, matching a page read.
   const view = fullPropertyView(dependencies);
   lines.push(
-    ...(await renderOutline(session, [{ node: block, depth: 0 }], {
-      view: 'values',
-      includeIds: false,
-      fullText: true,
-    })),
+    ...outlineLines([{ node: block, depth: 0 }], refs, { ...FULL_TEXT, view: 'values' }),
+    ...outlineLines(children, refs, { ...FULL_TEXT, view, indent: '  ' }),
   );
-  lines.push(...(await renderOutline(session, children, { view, includeIds: false, fullText: true, indent: '  ' })));
   return lines.join('\n');
 }
 
@@ -233,16 +244,17 @@ export async function renderAttachedContext(
   items: readonly ContextItem[],
   locality: Locality,
 ): Promise<ToolOutput> {
-  await dependencies.ensureGraph();
-  const collector = new GraphReadCollector(dependencies.policy, locality);
-  const budget = new ContextBudget(MAX_CONTEXT_CHARS);
+  return guardedRead(dependencies, async () => {
+    const collector = new GraphReadCollector(dependencies.policy, locality);
+    const budget = new ContextBudget(MAX_CONTEXT_CHARS);
 
-  for (const item of items) {
-    const rendered = await renderItem({ dependencies, collector }, item);
-    if (rendered !== '' && budget.add(rendered) !== 'added') break;
-  }
+    for (const item of items) {
+      const rendered = await renderItem({ dependencies, collector }, item);
+      if (rendered !== '' && budget.add(rendered) !== 'added') break;
+    }
 
-  return collector.output(budget.text);
+    return collector.output(budget.text);
+  });
 }
 
 /** What to send for one item compared with what this recipient already has. */
@@ -257,6 +269,7 @@ function itemChange(item: ContextItem, rendered: string, earlier: AttachedContex
 
   const pieces = contextPieces(rendered);
   const version = versionFor(item, pieces);
+
   // Open pages are metadata-only unless the user explicitly requests text for this turn.
   if (!earlier || item.source === 'main' || item.source === 'sidebar') {
     return { kind: 'changed', text: rendered, version };
@@ -280,7 +293,9 @@ class ContextUpdateCollector {
   readonly #sentUuids = new Set<string>();
   readonly #updates: AttachedContextVersion[] = [];
   readonly #removals: string[] = [];
+  readonly #withheld: ContextItem[] = [];
   #unchanged = 0;
+  #hiddenCount = 0;
 
   /** False when the prompt limit is reached and later items must be left out. */
   add(item: ContextItem, change: ItemChange): boolean {
@@ -305,17 +320,36 @@ class ContextUpdateCollector {
     return result === 'added';
   }
 
-  result({ header, hiddenCount }: { header: string; hiddenCount: number }): IncrementalAttachedContext {
+  /** Counts what privacy rules took out of one item. When that left nothing, the whole item is withheld. */
+  addHidden(item: ContextItem, rendered: string, count: number): void {
+    this.#hiddenCount += count;
+    if (rendered === '' && count > 0) this.#withheld.push(item);
+  }
+
+  result(header: string): IncrementalAttachedContext {
     const body = this.#budget.text;
     return {
-      output: { text: body === '' ? '' : `${header}${body}`, sentUuids: [...this.#sentUuids], hiddenCount },
+      output: {
+        text: body === '' ? '' : `${header}${body}`,
+        sentUuids: [...this.#sentUuids],
+        hiddenCount: this.#hiddenCount,
+      },
       updates: this.#updates,
       removals: this.#removals,
       unchanged: this.#unchanged,
+      withheld: this.#withheld,
       ...(this.#truncated ? { truncated: true } : {}),
     };
   }
 }
+
+/** Who gets the update and what it already has. */
+export type ContextRecipient = {
+  locality: Locality;
+  maxChars?: number;
+  known: readonly AttachedContextVersion[];
+  stage?: (stage: 'ensure-graph' | 'render-item' | 'collect-updates') => void;
+};
 
 /**
  * Renders only page/block views that are new or changed since this recipient last saw them.
@@ -324,19 +358,25 @@ class ContextUpdateCollector {
 export async function renderAttachedContextUpdates(
   dependencies: ReadToolDeps,
   items: readonly ContextItem[],
-  recipient: {
-    locality: Locality;
-    maxChars?: number;
-    known: readonly AttachedContextVersion[];
-    stage?: (stage: 'ensure-graph' | 'render-item' | 'collect-updates') => void;
-  },
+  recipient: ContextRecipient,
 ): Promise<IncrementalAttachedContext> {
   recipient.stage?.('ensure-graph');
-  await dependencies.ensureGraph();
+  return guardedRead(dependencies, () => contextUpdates(dependencies, items, recipient));
+}
+
+/** Pages open in Logseq change on their own; anything else that was seen before was sent on purpose. */
+function wasAttachedBefore(item: ContextItem, earlier: AttachedContextVersion | undefined): boolean {
+  return earlier !== undefined && item.source !== 'main' && item.source !== 'sidebar';
+}
+
+async function contextUpdates(
+  dependencies: ReadToolDeps,
+  items: readonly ContextItem[],
+  recipient: ContextRecipient,
+): Promise<IncrementalAttachedContext> {
   recipient.stage?.('collect-updates');
   const knownByKey = new Map(recipient.known.map((entry) => [versionKey(entry), entry]));
   const updates = new ContextUpdateCollector(recipient.maxChars);
-  let hiddenCount = 0;
   let hasKnownItem = false;
 
   for (const item of items) {
@@ -344,13 +384,13 @@ export async function renderAttachedContextUpdates(
 
     const collector = new GraphReadCollector(dependencies.policy, recipient.locality);
     const earlier = knownByKey.get(versionKey(item));
-    hasKnownItem ||= earlier !== undefined && item.source !== 'main' && item.source !== 'sidebar';
+    hasKnownItem ||= wasAttachedBefore(item, earlier);
     recipient.stage?.('render-item');
     const rendered = await renderItem({ dependencies, collector }, item);
     recipient.stage?.('collect-updates');
-    hiddenCount += collector.hidden;
+    updates.addHidden(item, rendered, collector.hidden);
     if (!updates.add(item, itemChange(item, rendered, earlier))) break;
   }
 
-  return updates.result({ header: hasKnownItem ? UPDATE_HEADER : '', hiddenCount });
+  return updates.result(hasKnownItem ? UPDATE_HEADER : '');
 }
