@@ -99,7 +99,7 @@ function readLine(line: string, outline: OutlineBuilder): void {
 
 /** Headings and lists become the outline. Code stays one block, a table one block per row. */
 export function readMarkdown(source: string): ImportBlock[] {
-  const lines = source.replace(TAB, '  ').replace(LOCAL_FILE_LINK, '$1').split(LINE_BREAK);
+  const lines = source.split(LINE_BREAK);
   const outline = new OutlineBuilder();
   let index = 0;
 
@@ -109,7 +109,7 @@ export function readMarkdown(source: string): ImportBlock[] {
     if (FENCE.test(line)) {
       index = readCode(lines, index, outline);
     } else {
-      readLine(line, outline);
+      readLine(line.replace(TAB, '  ').replace(LOCAL_FILE_LINK, '$1'), outline);
       index += 1;
     }
   }

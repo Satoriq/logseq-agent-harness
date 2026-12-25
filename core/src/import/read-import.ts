@@ -1,3 +1,4 @@
+import { CARRIAGE_RETURN_LINE_BREAK } from '../shared/text-patterns.ts';
 import { readDay } from '../projects/project-records.ts';
 import type { Day } from '../projects/project-records.ts';
 import { inertLine } from './import-outline.ts';
@@ -6,6 +7,7 @@ import type { ImportBlock, ImportedItem, ImportFile, ImportKind } from './import
 import { readMarkdown } from './markdown-document.ts';
 import { readCues, readSpokenText } from './transcript.ts';
 
+const BYTE_ORDER_MARK = /^\uFEFF/u;
 const CUE_FILE = /\.(?:vtt|srt)$/iu;
 const FILE_EXTENSION = /\.[a-z\d]{1,8}$/iu;
 /** Notion puts the page's id at the end of the name. */
@@ -36,19 +38,23 @@ function titleFromName(name: string): string {
   return withoutDay === '' ? plain.trim() : withoutDay;
 }
 
-/** A file often starts with its own title. Then what is under it moves up. */
+/** A file often starts with its own title. Then what is under it moves up. A title alone is the text itself. */
 function withoutTitle(sections: readonly ImportBlock[], title: string | undefined): [string | null, ImportBlock[]] {
   const [first, ...rest] = sections;
-  const isWhole = first !== undefined && !first.code && first.children.length > 0 && rest.length === 0;
-  const isTitle = first !== undefined && title !== undefined && first.text.toLowerCase() === title.toLowerCase();
+  if (first === undefined || (first.children.length === 0 && rest.length === 0)) return [null, [...sections]];
+
+  const isWhole = !first.code && rest.length === 0;
+  const isTitle = !first.code && first.text.toLowerCase() === title?.toLowerCase();
   return isWhole || isTitle ? [first.text, [...first.children, ...rest]] : [null, [...sections]];
 }
 
 function contentOf({ name, text, kind }: ImportFile): { sections: ImportBlock[]; people: string[]; isSpeech: boolean } {
-  if (CUE_FILE.test(name)) return { ...readCues(text), isSpeech: true };
+  const cues = CUE_FILE.test(name);
+  const readSpeech = cues ? readCues : readSpokenText;
+  const spoken = cues || kind === 'meeting' ? readSpeech(text) : null;
+  if (spoken?.sections.length) return { ...spoken, isSpeech: true };
 
-  const spoken = kind === 'meeting' ? readSpokenText(text) : null;
-  return spoken ? { ...spoken, isSpeech: true } : { sections: readMarkdown(text), people: [], isSpeech: false };
+  return { sections: readMarkdown(text), people: [], isSpeech: false };
 }
 
 function factsOf(date: Day | null, people: readonly string[]): string[] {
@@ -69,7 +75,10 @@ export function readImport(file: ImportFile): ImportedItem {
   const { name, text, kind, title: givenTitle } = file;
   if (text.length > MAX_IMPORT_CHARACTERS) throw new ImportError(IMPORT_ERROR.tooLong(name));
 
-  const content = contentOf(file);
+  const content = contentOf({
+    ...file,
+    text: text.replace(BYTE_ORDER_MARK, '').replace(CARRIAGE_RETURN_LINE_BREAK, '\n'),
+  });
   const title = givenTitle ?? titleFromName(name);
   const [ownTitle, sections] = content.isSpeech ? [null, content.sections] : withoutTitle(content.sections, title);
   if (sections.length === 0) throw new ImportError(IMPORT_ERROR.empty(name));

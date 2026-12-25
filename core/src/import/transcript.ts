@@ -15,7 +15,9 @@ const SPEAKER_AND_TIME = new RegExp(String.raw`^\s*(\p{L}[^:[\]()]{0,60}?)\s*[[(
 const SPEAKER = /^\s*(\p{L}[\p{L}\p{M}\d.'’() -]{0,50}):\s+(\S.*)$/u;
 const VOICE_TAG = /<v(?:\.[^\s>]+)*\s+([^>]+)>/iu;
 const CUE_TAG = /<\/?[a-z\d][^>]*>/giu;
-const CUE_NUMBER = /^\s*\d+\s*$/u;
+const CUE_NUMBER = /^\d+$/u;
+const VTT_HEADER = /^WEBVTT(?:\s|$)/u;
+const MARKDOWN_STRUCTURE = /^\s*(?:#{1,6}\s|`{3,}|~{3,}|[|>]|[-*+]\s)/u;
 const CUE_BLOCK_BREAK = /\n\s*\n/u;
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
@@ -51,7 +53,7 @@ function cueTurns(source: string): Turn[] {
     if (index === -1) return [];
 
     const seconds = secondsOf((CUE_TIMING.exec(lines[index] ?? '') ?? []).slice(1));
-    const said = lines.slice(index + 1).filter((line) => !CUE_NUMBER.test(line));
+    const said = lines.slice(index + 1);
     const voice = VOICE_TAG.exec(said.join(' '))?.[1]?.trim() ?? null;
     const words = said.join(' ').replace(CUE_TAG, '').trim();
     if (words === '') return [];
@@ -129,11 +131,25 @@ export function readCues(text: string): Transcript {
   return transcriptOf(cueTurns(text.split(LINE_BREAK).join('\n')));
 }
 
+function looksLikeCaptions(source: string): boolean {
+  return source
+    .trim()
+    .split(CUE_BLOCK_BREAK)
+    .every((block) => {
+      const [first = '', second = ''] = block.split('\n', 2);
+      return (
+        VTT_HEADER.test(first) || CUE_TIMING.test(first) || (CUE_NUMBER.test(first.trim()) && CUE_TIMING.test(second))
+      );
+    });
+}
+
 /** Null when the text doesn't look like one, so that a meeting's written notes keep their headings. */
 export function readSpokenText(text: string): Transcript | null {
   const lines = text.split(LINE_BREAK);
   const source = lines.join('\n');
-  if (lines.some((line) => CUE_TIMING.test(line))) return readCues(text);
+  // A subtitle example in a README must not replace the surrounding document.
+  if (lines.some((line) => MARKDOWN_STRUCTURE.test(line))) return null;
+  if (lines.some((line) => CUE_TIMING.test(line))) return looksLikeCaptions(source) ? readCues(text) : null;
 
   const timed = lines.filter((line) => LEADING_TIME.test(line) || SPEAKER_AND_TIME.test(line)).length;
   const turns = lineTurns(source);

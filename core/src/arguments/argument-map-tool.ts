@@ -1,9 +1,10 @@
 import type { ToolDef } from '../contracts/tool.ts';
 import { chainOf } from '../graph/graph-entities.ts';
 import type { GNode } from '../graph/graph-entities.ts';
+import { pageByTitleOrDay } from '../graph/page-lookup.ts';
 import { isUuid } from '../shared/guards.ts';
 import type { ReadToolDeps } from '../tools/graph-read-contracts.ts';
-import { quotedArgument, readRun } from '../tools/graph-read-request.ts';
+import { PAGE_NAME_ARG, quotedArgument, readRun } from '../tools/graph-read-request.ts';
 import type { ReadRequest } from '../tools/graph-read-request.ts';
 import { hiddenRefTargets } from '../tools/graph-read-rendering.ts';
 import { objectInput } from '../tools/input-schema.ts';
@@ -20,8 +21,8 @@ const NO_ARGUMENTS =
 const NOT_FOUND = 'There is no such page or block.';
 
 async function pageClaims({ dependencies, collector }: ReadRequest, title: string): Promise<GNode[]> {
-  const page = await dependencies.reader.pageByTitle(title);
-  if (!page || !collector.canOpen(page, [])) return [];
+  const page = await pageByTitleOrDay(dependencies.reader, title, (found) => collector.canOpen(found, []));
+  if (!page) return [];
 
   return claimsOn(page, await dependencies.reader.pageBlocksWithChains(page.id)).filter((node) =>
     collector.canOpen(node, chainOf(node)),
@@ -48,10 +49,11 @@ export function argumentMapTool(dependencies: ReadToolDeps): ToolDef {
     name: ARGUMENT_MAP,
     kind: 'read',
     description:
-      'Shows claims in the notes with the notes that support or oppose them, starting from a page or from one block, and follows them to further claims. The result has a Mermaid diagram that you can copy into your answer.',
+      'Show the claims of a page, or one claim, with the notes that support or oppose them, and on to further claims. ' +
+      'The result has a Mermaid diagram that you can copy into your answer.',
     inputSchema: objectInput({
-      page: { type: 'string', description: 'Page title' },
-      uuid: { type: 'string', description: 'Block uuid of a claim or of a note used as evidence' },
+      page: PAGE_NAME_ARG,
+      uuid: { type: 'string', description: 'Block id of a claim, or of a note used as evidence' },
     }),
     label: ({ page, uuid }) => `reading the arguments around ${quotedArgument(page ?? uuid)}`,
     run: readRun(dependencies, async (request) => {

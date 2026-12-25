@@ -49,6 +49,13 @@ function rejectionNote(note: string | undefined): { note?: string } {
   return note ? { note: note.slice(0, MAX_NOTE_CHARS) } : {};
 }
 
+/** Whether the card has a button for this answer. */
+function isOffered({ tool, offersChat, offersLinks }: ApprovalView, decision: ApprovalUserDecision): boolean {
+  if (decision === 'apply-chat') return offersChat === true || offersLinks === true;
+
+  return decision !== 'apply-all' || !isLimitAction(tool);
+}
+
 function defaultCreateId(): string {
   const id = globalThis.crypto?.randomUUID?.();
   if (typeof id !== 'string') throw new Error('secure UUID generation is unavailable for approval cards');
@@ -178,7 +185,7 @@ export class ApprovalQueue {
 
   #decideAction(entry: ApprovalQueueEntry, decision: ApprovalUserDecision, details: ApprovalDecisionDetails): boolean {
     const { id } = entry.view;
-    if (decision === 'apply-all' && isLimitAction(entry.view.tool)) return false;
+    if (!isOffered(entry.view, decision)) return false;
     if (decision === 'abort') return this.#abort(entry);
     if (entry.phase !== 'waiting') return false;
 
@@ -190,7 +197,11 @@ export class ApprovalQueue {
       return this.#settle(id, { decision: 'reject', reason: 'user', ...rejectionNote(details.note) });
     }
 
-    return this.#start(id, { decision: 'apply', reason: 'user' });
+    return this.#start(id, {
+      decision: 'apply',
+      reason: 'user',
+      ...(decision === 'apply-chat' ? { isForChat: true } : {}),
+    });
   }
 
   /** One review answer never covers text the user has not seen. */

@@ -13,8 +13,8 @@ dependencies, lockfile or runtime installation.
   browser storage or a Logseq global. `bridge/test/core-boundary.test.ts` enforces this.
 - Runtime-specific work goes behind the ports in `src/contracts/` (graph, storage, runtime, provider,
   audit, tool), which each engine implements.
-- Behavior changes here affect both engines. The Bridge tests are the behavior oracle; the plugin has
-  matching `core-*.test.ts` tests.
+- Run `npm run test:core` from the repository root for shared tests. Check behavior in both
+  engines with the Bridge tests and the plugin’s `core-*.test.ts` tests.
 - The plugin bundles whatever core source it imports. `plugin/scripts/stage-bridge.mjs` copies this
   folder to `plugin/core/` because the staged Bridge imports it directly.
 
@@ -30,12 +30,15 @@ dependencies, lockfile or runtime installation.
 | `src/rag/`                                                    | The contextual chunker used by the browser note index                                                                                                                                                                                                                                                       |
 | `src/prompts/`, `src/memory/`                                 | Custom-instruction and rule-override normalizers, memory-page parsing and prompt framing                                                                                                                                                                                                                    |
 | `src/skills/`                                                 | The "AI skills" page: listing it, reading picked skills under the privacy rules, and their prompt framing                                                                                                                                                                                                   |
-| `src/projects/`                                               | The "AI Projects" page: listing it, reading one project's page as a short brief and its instructions under the privacy rules, their prompt framing, what belongs to a project, and its decisions over time                                                                                                  |
+| `src/projects/`                                               | The "AI Projects" page: listing it, project membership, privacy-filtered briefs, project and field instructions, prompt framing and decision history                                                                                                  |
 | `src/jobs/`                                                   | Jobs that start by themselves: checking their settings, the next run in local time, the rules for notes that start them, `condition/`, the interpreter for conditions that a model writes, and `task-jobs.ts`, which tasks with `#job` count                                                                |
 | `src/goals/`, `src/journal/`, `src/arguments/`, `src/pinned/` | The "AI Goals" page, weeks and months of the journal with their summaries, links that support or oppose a claim, and answers split into sentences with their sources                                                                                                                                        |
 | `src/import/`                                                 | Turns transcripts and Markdown documents into outlines whose text can't act in Logseq                                                                                                                                                                                                                       |
 | `src/observability/`                                          | Content-free turn traces                                                                                                                                                                                                                                                                                    |
 | `src/shared/`                                                 | Small string helpers and local-model context math                                                                                                                                                                                                                                                           |
+
+[Paused features](src/contracts/paused-features.ts) disables journal summaries, pinned answers
+and raw graph tools. The shared code remains available for existing data and tests.
 
 The Bridge reaches most of this through thin compatibility modules under `bridge/src/` (for example
 `bridge/src/policy/privacy-rules/index.ts`), so its import paths stayed stable while code moved here.

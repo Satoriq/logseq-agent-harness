@@ -2,10 +2,7 @@ import { isRecord } from '../shared/guards.ts';
 import { conditionProblem } from './condition/index.ts';
 import { MAX_TRIGGER_ABOUT_CHARS, MAX_TRIGGER_NAME_CHARS, TRIGGER_TEXT } from './trigger-constants.ts';
 
-/**
- * When a job starts because of a note. For what the simple rules can't say, a model writes a condition as code from the
- * user's own sentence. The user can read and change it, and it runs in the small interpreter of `condition/`.
- */
+/** New jobs use conditions written by a model or by the user. Saved fixed rules keep their original semantics. */
 
 /** What a condition is asked about: each changed note, or each page on which something changed. */
 export const CONDITION_SCOPES = ['note', 'page'] as const;

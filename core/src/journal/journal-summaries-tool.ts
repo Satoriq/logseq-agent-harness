@@ -98,11 +98,13 @@ export function journalSummariesTool(dependencies: ReadToolDeps): ToolDef {
     name: JOURNAL_SUMMARIES,
     kind: 'read',
     description:
-      'Short summaries of finished weeks and months of the journal. Start here for questions about a longer time, such as "what did I work on this spring": first months, then the weeks that matter, then the days themselves.',
+      'Read the short summaries of finished weeks and months of the journal. Use it after the first searches when a ' +
+      'question covers many weeks or years, such as "what did I work on this spring": first the months, then the weeks ' +
+      'that matter, then the days themselves, because summaries leave things out.',
     inputSchema: objectInput({
       from: { type: 'string', description: 'First day, YYYY-MM-DD. Default: the beginning' },
       to: { type: 'string', description: 'Last day, YYYY-MM-DD. Default: now' },
-      detail: { type: 'string', enum: [...LEVELS], description: 'Default: months' },
+      detail: { type: 'string', enum: [...LEVELS], description: 'Summaries of weeks or of months (default months)' },
     }),
     label: ({ detail }) => `reading the summaries of your journal's ${detail === 'weeks' ? 'weeks' : 'months'}`,
     run: readRun(dependencies, readSummaries),

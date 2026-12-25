@@ -1,6 +1,7 @@
 import type { ModelChoice } from '../contracts/bridge-settings.ts';
-import { JOB_LIMIT, JOB_PERMISSIONS, JOB_PLACES } from '../contracts/scheduled-jobs.ts';
-import type { JobSettings, JobSource, JobStart, RepeatRule } from '../contracts/scheduled-jobs.ts';
+import { JOB_CHECK_SECONDS, JOB_LIMIT, JOB_PERMISSIONS, JOB_PLACES } from '../contracts/scheduled-jobs.ts';
+import type { DailyRunLimit, JobSettings, JobSource, JobStart, RepeatRule } from '../contracts/scheduled-jobs.ts';
+import type { TaskJobRules } from '../contracts/task-jobs.ts';
 import { isRecord, isUuid } from '../shared/guards.ts';
 import { MAX_PAGE_TITLE_CHARS } from '../shared/text-limits.ts';
 import { JOB_PROBLEM, JOB_TEXT } from './job-constants.ts';
@@ -25,6 +26,10 @@ function refuse(problem: string): never {
 function textFrom(value: unknown, maximum: number, problem: string): string {
   const text = typeof value === 'string' ? value.trim() : '';
   return text === '' || text.length > maximum ? refuse(problem) : text;
+}
+
+function dailyLimit(value: unknown): DailyRunLimit {
+  return value === 'unlimited' ? value : numberFrom(value, [1, JOB_LIMIT.runsPerDay], JOB_PROBLEM.maxPerDay);
 }
 
 function numberFrom(value: unknown, [least, most]: readonly [number, number], problem: string): number {
@@ -67,7 +72,7 @@ function repeatFrom(value: unknown): RepeatRule {
   return { unit, day: numberFrom(day, [1, LAST_MONTH_DAY], JOB_PROBLEM.start), time: timeFrom(time) };
 }
 
-function startFrom(value: unknown): JobStart {
+export function parseJobStart(value: unknown): JobStart {
   if (!isRecord(value)) return refuse(JOB_PROBLEM.start);
   if (value['on'] === 'repeat') return { on: 'repeat', repeat: repeatFrom(value['repeat']) };
 
@@ -105,6 +110,10 @@ function modelFrom(value: unknown): ModelChoice {
   };
 }
 
+function effortFrom(value: unknown): JobSettings['effort'] {
+  return textFrom(value, MAX_MODEL_CHARS, JOB_PROBLEM.model) as JobSettings['effort'];
+}
+
 function sourceFrom(value: unknown): JobSource {
   const from = oneOf(isRecord(value) ? value['from'] : undefined, ['nothing', 'journal', 'page']);
   if (from !== 'page') return { from };
@@ -122,7 +131,11 @@ function projectFrom(value: unknown): string | null {
 export function parseJobSettings(value: unknown): JobSettings {
   if (!isRecord(value)) return refuse(JOB_PROBLEM.settings);
 
-  const start = startFrom(value['start']);
+  const interval = value['checkEverySeconds'];
+  const checkEverySeconds = JOB_CHECK_SECONDS.find((seconds) => seconds === interval);
+  if (interval !== undefined && !checkEverySeconds) return refuse('Choose a check interval from the list.');
+
+  const start = parseJobStart(value['start']);
   const place = oneOf(value['place'], JOB_PLACES);
   if (place === 'note' && start.on !== 'change') return refuse(JOB_PROBLEM.place);
 
@@ -130,8 +143,9 @@ export function parseJobSettings(value: unknown): JobSettings {
     name: textFrom(value['name'], JOB_LIMIT.nameChars, JOB_PROBLEM.name),
     instructions: textFrom(value['instructions'], JOB_LIMIT.instructionChars, JOB_PROBLEM.instructions),
     start,
+    ...(checkEverySeconds ? { checkEverySeconds } : {}),
     model: modelFrom(value['model']),
-    effort: textFrom(value['effort'], MAX_MODEL_CHARS, JOB_PROBLEM.model) as JobSettings['effort'],
+    effort: effortFrom(value['effort']),
     source: sourceFrom(value['source']),
     project: projectFrom(value['project']),
     permission: oneOf(value['permission'], JOB_PERMISSIONS),
@@ -140,7 +154,21 @@ export function parseJobSettings(value: unknown): JobSettings {
     place,
     runsMissed: flagFrom(value['runsMissed']),
     onlyAfterChanges: flagFrom(value['onlyAfterChanges']),
-    maxPerDay: numberFrom(value['maxPerDay'], [1, JOB_LIMIT.runsPerDay], JOB_PROBLEM.maxPerDay),
+    maxPerDay: dailyLimit(value['maxPerDay']),
+  };
+}
+
+/** The rules for the user's own tasks with the tag. Throws JobSettingsError with what to correct. */
+export function parseTaskJobRules(value: unknown): TaskJobRules {
+  if (!isRecord(value)) return refuse(JOB_PROBLEM.settings);
+
+  const { allow, web, model, maxPerDay, savesResult } = value;
+  return {
+    allow: allowFrom(allow),
+    web: flagFrom(web),
+    model: model === null ? null : { ...modelFrom(model), effort: effortFrom((model as Raw | undefined)?.['effort']) },
+    maxPerDay: dailyLimit(maxPerDay),
+    savesResult: flagFrom(savesResult),
   };
 }
 

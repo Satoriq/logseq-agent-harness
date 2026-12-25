@@ -18,7 +18,7 @@ import type {
 import type { AuditEntry } from '../contracts/audit.ts';
 import type { DigestPort } from '../contracts/runtime.ts';
 import { plural, truncate } from '../shared/text-format.ts';
-import { ABORTED_TEXT } from './content-review-constants.ts';
+import { ABORTED_TEXT, BANNED_WORDS_TOOL, UNREAD_TITLE } from './content-review-constants.ts';
 import { bytesToHex } from '../shared/hex.ts';
 
 const SHA256_HEX = /^[a-f0-9]{64}$/i;
@@ -45,6 +45,8 @@ export type ReviewPlace = {
   client?: string;
   /** For `[n]` RAG sources: the block UUIDs each source number stands for. */
   sourceUuids?: readonly (readonly string[])[];
+  /** The card's title, when it asks about something other than found words. */
+  title?: string;
 };
 
 /** One reviewable piece, from text splitting or RAG selector candidates. */
@@ -64,6 +66,8 @@ export type ReviewedText = {
   denied: number;
   accepted: number;
 };
+
+export type UnreadAnswer = { isAllowed: boolean; aborted: boolean };
 
 export type ReviewedPieces = {
   /** Indexes of pieces that must not be sent. */
@@ -101,7 +105,8 @@ type ReviewOutcome = ReviewedPieces & { accepted: number };
 type SortedPieces = { denied: Set<number>; accepted: number; toAsk: PieceMatch[] };
 type RememberedAnswer = { decision: 'accept' | 'deny'; matches: readonly string[] };
 
-const BANNED_WORDS_TOOL = 'banned_words';
+/** Stands where the found words are. */
+const UNREAD_MATCH = 'no text to check';
 const REVIEW_INSTRUCTIONS =
   'Deny keeps a block from the model; Accept sends it. Abort stops this question and sends nothing more.';
 const STOPPED_APP_NOTICE = 'You stopped this request at a banned-words card, so the app got nothing from it.';
@@ -145,9 +150,9 @@ function reviewCard(card: {
   pieces: readonly ReviewPiece[];
   shown: readonly PieceMatch[];
   unseen: number;
-  target: string;
+  place: ReviewPlace;
 }): ApprovalRequest {
-  const { pieces, shown, unseen, target } = card;
+  const { pieces, shown, unseen, place } = card;
   const items = shown.map(({ index, matches }) => ({
     id: String(index),
     text: clip(pieces[index]?.text ?? ''),
@@ -155,8 +160,8 @@ function reviewCard(card: {
   }));
   return {
     tool: BANNED_WORDS_TOOL,
-    title: `Review ${shown.length} ${plural(shown.length, 'block')} with banned words`,
-    target,
+    title: place.title ?? `Review ${shown.length} ${plural(shown.length, 'block')} with banned words`,
+    target: place.what,
     body: { kind: 'banned', items },
     warnings: [
       REVIEW_INSTRUCTIONS,
@@ -256,7 +261,7 @@ export class ContentReview {
       return { denied, aborted: false, accepted };
     }
 
-    const card = reviewCard({ pieces, shown, unseen: toAsk.length - shown.length, target: place.what });
+    const card = reviewCard({ pieces, shown, unseen: toAsk.length - shown.length, place });
     const response = await request(place.chatId, place.turnId, card);
 
     if (response.decision.decision === 'reject' && response.decision.reason === 'aborted') {
@@ -355,6 +360,20 @@ export class ContentReview {
         };
       }),
     );
+  }
+
+  /**
+   * Asks about content that nobody can search, such as a scanned page. `id` stands for exactly this content.
+   * Without an answer it is not allowed.
+   */
+  async reviewUnread({ id, text }: { id: string; text: string }, place: ReviewPlace): Promise<UnreadAnswer> {
+    const scope = this.#options.scope?.() ?? '';
+    const key = await hashKey(id, this.#digest);
+    const exactKey = await hashKey(JSON.stringify([scope, id]), this.#digest);
+    const piece = { key, exactKey, text, uuids: [], matches: [UNREAD_MATCH] };
+    const { denied, aborted } = await this.#reviewPieces([piece], { ...place, title: UNREAD_TITLE });
+    this.#checkScope(scope);
+    return { isAllowed: denied.size === 0, aborted };
   }
 
   /** Reviews rendered text unit by unit; denied blocks are replaced by a short marker. */

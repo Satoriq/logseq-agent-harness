@@ -9,13 +9,13 @@ import {
 import type { ProjectSummary } from '../contracts/projects.ts';
 import { isPage } from '../graph/graph-entities.ts';
 import type { GNode } from '../graph/graph-entities.ts';
+import { findsNewProperty } from '../graph/new-properties.ts';
 import type { PageReader } from '../graph/whole-pages.ts';
 import { isUnlisted, visibleTo } from '../policy/privacy-policy.ts';
 import type { Locality } from '../policy/privacy-policy.ts';
 import { truncate } from '../shared/text-format.ts';
-import { blockLines, blockName, NOTHING_HIDDEN, outlineText } from '../tools/block-text.ts';
+import { blockName, NOTHING_HIDDEN, outlineText } from '../tools/block-text.ts';
 import type { HiddenReferences } from '../tools/block-text.ts';
-import { isInstructionsHeading } from '../tools/followed-notes.ts';
 import type { ReadToolDeps } from '../tools/graph-read-contracts.ts';
 import { guardedRead } from '../tools/graph-read-guard.ts';
 import {
@@ -25,19 +25,23 @@ import {
   titleOf,
   visibleOutline,
 } from '../tools/graph-read-rendering.ts';
+import type { OutlineItem } from '../tools/graph-read-rendering.ts';
+import { hasAgentInstruction, instructionTree, projectRuleText, showsAgentInstruction } from './agent-instruction.ts';
 import { draftBrief, draftNodes, writeBrief } from './project-brief.ts';
 import type { BriefPlan, ProjectSection } from './project-brief.ts';
 import { taggedEntries } from './project-lines.ts';
 import type { TaggedEntry } from './project-lines.ts';
-import { PROJECT_ERROR } from './project-constants.ts';
+import { PROJECT_ERROR, WHOLE_PROJECT } from './project-constants.ts';
 
 /** A "[[link]]" in a block's text. A "#[[tag]]" says what a line is, not which project it is. */
 const PAGE_LINK = /(?<!#)\[\[([^[\]]+)\]\]/gu;
 /** A tag page can be a project. Properties and Logseq's own pages can't. */
 const OWN_TAG_IDENT = /^(?:user|plugin)\.class/u;
 
-/** A project that can't be sent as it is. The message is for the user. */
-/** The message is for the user. A tool gives `forModel` instead, which names nothing. */
+/**
+ * A project that can't be sent as it is. The message is for the user. A tool gives `forModel` instead, which names
+ * nothing.
+ */
 export class ProjectError extends Error {
   readonly forModel: string;
 
@@ -129,9 +133,11 @@ export async function projectCandidate(reader: PageReader, page: GNode | undefin
   const projects = (await listedProjects(reader)) ?? [];
   if (projects.some((project) => project.page.id === page.id)) return null;
 
-  const blocks = await reader.pageBlocks(page.id);
-  const topBlocks = blocks.filter(({ parentId }) => parentId === page.id);
-  return { ...summaryOf(page), hasInstructions: topBlocks.some(isInstructionsHeading) };
+  const fields = (await reader.pageBlocks(page.id)).filter(({ parentId }) => parentId === page.id);
+  return {
+    ...summaryOf(page),
+    hasInstructions: [page, ...fields].some(hasAgentInstruction),
+  };
 }
 
 /**
@@ -168,16 +174,35 @@ export async function readSections(
   page: GNode,
   collector: GraphReadCollector,
 ): Promise<ProjectSection[]> {
-  const tree = buildTree(page, await reader.pageBlocks(page.id));
+  return (await readFields(reader, page, collector)).sections;
+}
+
+/** The top-level blocks of a project's page. `rules` has what the user wrote for the AI, about the page and each block. */
+type ProjectFields = { sections: ProjectSection[]; rules: ProjectSection[]; blocks: readonly GNode[] };
+
+async function readFields(reader: PageReader, page: GNode, collector: GraphReadCollector): Promise<ProjectFields> {
+  const blocks = await reader.pageBlocks(page.id);
+  const tree = buildTree(page, blocks);
   const root = { id: page.id, chain: [page], maxDepth: Number.POSITIVE_INFINITY };
-  const sections: { block: GNode; items: { node: GNode; depth: number }[] }[] = [];
+  const sections: { block: GNode; items: OutlineItem[] }[] = [];
 
   for (const { node, depth } of visibleOutline(tree, root, collector)) {
     if (depth === 0) sections.push({ block: node, items: [] });
     else sections.at(-1)?.items.push({ node, depth: depth - 1 });
   }
 
-  return sections;
+  const rules = [page, ...sections.map(({ block }) => block)]
+    .filter(hasAgentInstruction)
+    .map((block) => ({
+      block,
+      items: visibleOutline(
+        instructionTree(tree, block, blocks),
+        { ...root, id: block.id, chain: block === page ? [page] : [block, page] },
+        collector,
+      ),
+    }))
+    .filter(({ items }) => items.some(({ node }) => node.title.trim() !== ''));
+  return { sections, rules, blocks };
 }
 
 /** Puts lines from other pages under the heading they belong to, as if they stood there. */
@@ -200,31 +225,39 @@ export function withTagged(
   return merged;
 }
 
+type SectionsRequest = { page: GNode; projects: readonly ListedProject[]; collector: GraphReadCollector };
+
 /** Every part of a project, with the decisions, questions and experiments noted on other pages. */
-export async function readFullSections(
+export async function readFullSections(dependencies: ProjectDeps, request: SectionsRequest): Promise<ProjectSection[]> {
+  return (await readFullFields(dependencies, request)).sections;
+}
+
+async function readFullFields(
   dependencies: ProjectDeps,
-  { page, projects, collector }: { page: GNode; projects: readonly ListedProject[]; collector: GraphReadCollector },
-): Promise<ProjectSection[]> {
+  { page, projects, collector }: SectionsRequest,
+): Promise<ProjectFields> {
   const projectIds = new Set(projects.map((project) => project.page.id));
-  const [sections, tagged] = await Promise.all([
-    readSections(dependencies.pages ?? dependencies.reader, page, collector),
+  const [{ sections, ...own }, tagged] = await Promise.all([
+    readFields(dependencies.pages ?? dependencies.reader, page, collector),
     taggedEntries(dependencies, { page, projectIds, collector }),
   ]);
-  return withTagged(sections, tagged, page);
+  return { ...own, sections: withTagged(sections, tagged, page) };
 }
 
 function isChatList({ block }: ProjectSection): boolean {
   return isProjectHeading(blockName(block, NOTHING_HIDDEN), PROJECT_HEADING.conversations);
 }
 
-function instructionText({ block, items }: ProjectSection, hidden: HiddenReferences): string {
-  const [, ...details] = blockLines(block, hidden);
-  return [...details, ...items.map((item) => outlineText(item, hidden))].join('\n');
+function ruleText({ block, items }: ProjectSection, hidden: HiddenReferences): string {
+  if (isPage(block)) return `${WHOLE_PROJECT}\n${projectRuleText(items, hidden)}\n`;
+
+  return `Field “${blockName(block, hidden)}”\n${items.map((item) => outlineText(item, hidden)).join('\n')}`;
 }
 
-function instructionsOf(sections: readonly ProjectSection[], hidden: HiddenReferences): string {
-  const text = sections
-    .map((section) => instructionText(section, hidden))
+function instructionsOf(rules: readonly ProjectSection[], hidden: HiddenReferences): string {
+  const text = rules
+    .filter(({ block }) => showsAgentInstruction(block, hidden))
+    .map((rule) => ruleText(rule, hidden))
     .join('\n')
     .trim();
 
@@ -242,36 +275,47 @@ export type ProjectDeps = ReadToolDeps & { pages?: PageReader };
  * Reads a chat's project again, as one model may see it. A model follows the instructions in it, so this
  * takes the page's id only, and accepts only a page that the user's list names.
  */
-export function readProject(
+export function readProject(dependencies: ProjectDeps, request: ProjectRequest): Promise<ProjectText> {
+  return guardedRead(dependencies, async () => {
+    const fields = await readRequested(dependencies, request);
+    const isOld = await findsNewProperty(dependencies.reader, fields.blocks);
+    return projectText(dependencies, request, isOld ? await readRequested(dependencies, request) : fields);
+  });
+}
+
+type RequestedFields = ProjectFields & { page: GNode; collector: GraphReadCollector };
+
+async function readRequested(
   dependencies: ProjectDeps,
   { uuid, locality, plan, withheldPages = [] }: ProjectRequest,
+): Promise<RequestedFields> {
+  const pages = dependencies.pages ?? dependencies.reader;
+  const collector = new GraphReadCollector(dependencies.policy, locality, { withheldPages });
+  const projects = (await listedProjects(pages)) ?? [];
+  const { page } = projectIn(projects, uuid, collector);
+  const fields = plan.isFull
+    ? await readFullFields(dependencies, { page, projects, collector })
+    : await readFields(pages, page, collector);
+  return { ...fields, page, collector };
+}
+
+async function projectText(
+  dependencies: ProjectDeps,
+  { plan, withheldPages = [] }: ProjectRequest,
+  { page, collector, rules, sections: read }: RequestedFields,
 ): Promise<ProjectText> {
-  return guardedRead(dependencies, async () => {
-    const pages = dependencies.pages ?? dependencies.reader;
-    const collector = new GraphReadCollector(dependencies.policy, locality, { withheldPages });
-    const projects = (await listedProjects(pages)) ?? [];
-    const { page } = projectIn(projects, uuid, collector);
-    const read = plan.isFull
-      ? await readFullSections(dependencies, { page, projects, collector })
-      : await readSections(pages, page, collector);
-    const sections = withheldPages.length > 0 ? read.filter((section) => !isChatList(section)) : read;
-    const guides = sections.filter(({ block }) => isInstructionsHeading(block));
-    const draft = draftBrief(
-      page,
-      sections.filter((section) => !guides.includes(section)),
-      plan,
-    );
-    const guideNodes = guides.flatMap(({ block, items }) => [block, ...items.map(({ node }) => node)]);
-    const hidden = await hiddenRefTargets(dependencies, collector, [...draftNodes(draft), ...guideNodes]);
-    const brief = writeBrief(draft, hidden);
-    const shown = [...brief.nodes, ...guideNodes].flatMap((node) => node.uuid ?? []);
-    return {
-      uuid: page.uuid as string,
-      name: truncate(titleOf(page, hidden), MAX_PROJECT_NAME_CHARACTERS),
-      brief: brief.text,
-      instructions: instructionsOf(guides, hidden),
-      sentUuids: [...new Set(shown)],
-      hiddenCount: collector.hidden,
-    };
-  });
+  const sections = withheldPages.length > 0 ? read.filter((section) => !isChatList(section)) : read;
+  const draft = draftBrief(page, sections, plan);
+  const ruleNodes = rules.flatMap(({ block, items }) => [block, ...items.map(({ node }) => node)]);
+  const hidden = await hiddenRefTargets(dependencies, collector, [...draftNodes(draft), ...ruleNodes]);
+  const brief = writeBrief(draft, hidden);
+  const shown = [...brief.nodes, ...ruleNodes].flatMap((node) => node.uuid ?? []);
+  return {
+    uuid: page.uuid as string,
+    name: truncate(titleOf(page, hidden), MAX_PROJECT_NAME_CHARACTERS),
+    brief: brief.text,
+    instructions: instructionsOf(rules, hidden),
+    sentUuids: [...new Set(shown)],
+    hiddenCount: collector.hidden,
+  };
 }

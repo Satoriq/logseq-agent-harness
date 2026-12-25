@@ -48,7 +48,11 @@ export const TRIGGER_SYSTEM_PROMPT = `You write the condition that starts a job 
 
 The object: {"per":"note" or "page","about":"the condition in one plain sentence, in the language of the user's sentence, with every detail that the code checks","code":"the condition"}
 
-The code is asked each time the user changes a note, and every minute after that if it uses the clock. The job starts when the answer turns from false to true, and can start again only after it was false in between. With "per":"note" it is asked for each changed note. With "per":"page" it is asked once for the page on which something changed. Use "page" when the user means a page or everything on it.
+The code is asked each time the user changes a note, and again at the job’s check interval (one minute by default) if it uses the clock. The first observed match starts the job. The same block or page can trigger it again only after a non-match.
+
+Choose "per" by what the job should run on. Keep the current choice when refining a rule unless the user changes the target.
+- "note": one run per matching edited block, even if the rule also checks its page. For a completed task on a project page use note.status === "Done" && has(page.tags, "Project").
+- "page": one run for the whole page. Use page and page.blocks for page-wide checks. A batch of edits can include many blocks, so do not depend on which one is note.
 
 What the code can use:
 - note: text, tags, status, assignees, properties, isPage, createdAt, changedAt, children

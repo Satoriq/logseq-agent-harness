@@ -1,4 +1,4 @@
-import { researchSkill } from './research-skills.ts';
+import { bundledSkill, bundledSkillText } from './bundled-skills.ts';
 import { MAX_SKILL_CHARACTERS, SKILLS_PAGE } from '../contracts/skills.ts';
 import type { SkillRef, SkillSummary } from '../contracts/skills.ts';
 import type { GNode } from '../graph/graph-entities.ts';
@@ -89,7 +89,7 @@ export function readSkills(
   { uuids, locality }: SkillRequest,
 ): Promise<PickedSkills> {
   return guardedRead(dependencies, async () => {
-    const custom = uuids.filter((uuid) => !researchSkill(uuid));
+    const custom = uuids.filter((uuid) => !bundledSkill(uuid));
     const page = custom.length ? await readSkillPage(dependencies.skillPage ?? dependencies.reader) : null;
     const collector = new GraphReadCollector(dependencies.policy, locality);
     const outlines = custom.map((uuid) => outlineOf(page, uuid, collector));
@@ -101,10 +101,10 @@ export function readSkills(
       text: skillText(outline, hidden),
     }));
     const picked = uuids.map((uuid) => {
-      const builtin = researchSkill(uuid);
+      const builtin = bundledSkill(uuid);
 
       if (builtin) {
-        return { uuid: builtin.uuid, name: builtin.name, text: `# ${builtin.name}\n${builtin.instructions}` };
+        return { uuid: builtin.uuid, name: builtin.name, text: bundledSkillText(builtin) };
       }
 
       const skill = resolved.shift();

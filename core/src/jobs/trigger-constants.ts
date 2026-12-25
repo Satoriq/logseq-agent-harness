@@ -11,6 +11,6 @@ export const TRIGGER_TEXT = {
   page: (page: string) => `When something changes on the page “${page}”.`,
   journal: "When you first write in today's journal.",
   assigned: (to: string) => `When a task is assigned to “${to}”.`,
-  code: { note: 'When your condition holds for a note.', page: 'When your condition holds for a page.' },
+  code: { note: 'Custom rule for each changed block.', page: 'Custom rule for the whole page.' },
   notUnderstood: "I couldn't turn that into a trigger. Say which notes to watch, and what has to be true for them.",
 } as const;

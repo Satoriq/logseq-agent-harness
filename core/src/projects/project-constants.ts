@@ -1,27 +1,38 @@
-import { MAX_PROJECT_INSTRUCTION_CHARACTERS, PROJECT_HEADING, PROJECTS_PAGE } from '../contracts/projects.ts';
+import {
+  AGENT_INSTRUCTION_PROPERTY,
+  MAX_PROJECT_INSTRUCTION_CHARACTERS,
+  PROJECTS_PAGE,
+} from '../contracts/projects.ts';
 import type { Locality } from '../policy/privacy-policy.ts';
 import { plural } from '../shared/text-format.ts';
 
 const HIDDEN_ADVICE: Record<Locality, string> = {
-  cloud: 'Choose a local model, change the privacy of the project, or choose "No project".',
-  local: 'Change the privacy of the project to use it, or choose "No project".',
+  cloud:
+    'Choose a local model, change the privacy of the project, or take the chat out of it with the ✕ beside its name.',
+  local: 'Change the privacy of the project to use it, or take the chat out of it with the ✕ beside its name.',
 };
 
 export const PROJECT_ERROR = {
-  missing: `The project of this chat is not on the page "${PROJECTS_PAGE}" any more, or its page was deleted, so nothing was sent. Choose another project or "No project".`,
+  missing: `The project of this chat is not on the page "${PROJECTS_PAGE}" any more, or its page was deleted, so nothing was sent. Choose another project, or take the chat out of it with the ✕ beside its name.`,
+  /** For what the user does with a project, where nothing is sent to a model. */
+  notOpen:
+    'This project is not in the graph that the Bridge has open. Open its graph in Logseq and try again. If another Logseq has a graph with the same name, the Bridge may be reading that one.',
   hidden: (name: string, locality: Locality) =>
     `Your privacy settings hide the project "${name}" from ${locality} models, so nothing was sent. ${HIDDEN_ADVICE[locality]}`,
   /** For a model: hidden and missing read the same, and a hidden project's name stays out. */
   unavailable:
     "This project can't be opened. It may be deleted, or hidden from this model. The user can check it in Logseq.",
   longInstructions: (length: number) =>
-    `"${PROJECT_HEADING.instructions}" has ${length.toLocaleString('en-US')} characters. The limit is ${MAX_PROJECT_INSTRUCTION_CHARACTERS.toLocaleString('en-US')}, so nothing was sent. Make it shorter.`,
+    `The instructions of this project and the "${AGENT_INSTRUCTION_PROPERTY}" of each field have ${length.toLocaleString('en-US')} characters together. The limit is ${MAX_PROJECT_INSTRUCTION_CHARACTERS.toLocaleString('en-US')}, so nothing was sent. Make them shorter.`,
   unreadable: 'Could not read the project of this chat, so nothing was sent. Check that this graph is open in Logseq.',
 } as const;
 
 /** What the chat says when a project was sent without some of its blocks. */
 export const PROJECT_PARTLY_HIDDEN =
   'Your privacy settings hide a part of this project, so the model got it without that part.';
+
+/** Before the instructions that are not for one field. */
+export const WHOLE_PROJECT = 'For the whole project:';
 
 /** What a model reads in place of lines that are not there. */
 export const BRIEF_TEXT = {

@@ -174,15 +174,19 @@ export function openProjectTool(dependencies: ProjectDeps): ToolDef {
     name: OPEN_PROJECT_TOOL,
     kind: 'read',
     description:
-      "Read one of the user's projects: goals, current state, decisions, open questions and what else is on its page. " +
-      'Without "project" it opens the project of this chat or connection, or lists the projects when there is none. ' +
-      `"part" gives everything under one heading, such as "${PROJECT_HEADING.decisions}" or "${PROJECT_HEADING.meetings}". ` +
-      '"as_of" (YYYY-MM-DD) gives the decisions and state of that day: what was known then, and what is known about it today. ' +
-      "Use the search tools for the project's other notes.",
+      "Read one of the user's projects: goals, current state, decisions, open questions and the rest of its page. " +
+      'Without "project": the one of this chat or connection, or the list of projects when there is none. The search ' +
+      'tools find its other notes.',
     inputSchema: objectInput({
       project: { type: 'string', description: 'Name of the project' },
-      part: { type: 'string', description: 'A heading on its page' },
-      as_of: { type: 'string', description: 'A day, YYYY-MM-DD' },
+      part: {
+        type: 'string',
+        description: `Everything under one heading, such as "${PROJECT_HEADING.decisions}" or "${PROJECT_HEADING.meetings}"`,
+      },
+      as_of: {
+        type: 'string',
+        description: 'Decisions and state on this day (YYYY-MM-DD), as known then and as known today',
+      },
     }),
     label: ({ project }) => (project ? `opening project ${quotedArgument(project)}` : 'opening the project'),
     run: async (args, toolContext) => {

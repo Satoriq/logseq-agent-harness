@@ -7,6 +7,7 @@ import { blockLines, blockName, NOTHING_HIDDEN } from '../tools/block-text.ts';
 import type { HiddenReferences } from '../tools/block-text.ts';
 import { nodeIdTag, propertyLines, statusNote, tagSuffix, titleOf } from '../tools/graph-read-rendering.ts';
 import type { OutlineItem } from '../tools/graph-read-rendering.ts';
+import { withoutInstructions } from './agent-instruction.ts';
 import { BRIEF_TEXT, FINISHED_STATUSES } from './project-constants.ts';
 import { currentEntries, dueReview, entriesOf, today } from './project-entries.ts';
 import type { Entry } from './project-entries.ts';
@@ -127,7 +128,7 @@ export function draftBrief(page: GNode, sections: readonly ProjectSection[], pla
     : [];
   return {
     plan,
-    page,
+    page: withoutInstructions(page),
     parts: chosen.map(({ kind, section }) => draftPart(kind, section)),
     others: others.slice(0, MAX_OTHER_BLOCKS),
     omittedOthers: Math.max(0, others.length - MAX_OTHER_BLOCKS),

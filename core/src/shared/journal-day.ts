@@ -12,6 +12,12 @@ export function toJournalDay({ year, month, day }: JournalDayParts): number {
   return year * YEAR_PLACE + month * MONTH_PLACE + day;
 }
 
+/** The day on which this moment falls here. */
+export function journalDayAt(timestamp: number): number {
+  const date = new Date(timestamp);
+  return toJournalDay({ year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate() });
+}
+
 export function journalDayParts(journalDay: number): JournalDayParts {
   return {
     year: Math.floor(journalDay / YEAR_PLACE),

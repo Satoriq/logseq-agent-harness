@@ -156,8 +156,13 @@ async function pagesInside(reader: ChildReader, pageIds: readonly number[]): Pro
 }
 
 /** The ids of the lines on other pages and of every block under them, for an index that knows blocks by uuid. */
-export async function lineUuids(reader: ChildReader, { sets }: ProjectMembers): Promise<Set<string>> {
-  const found = new Set(sets.lineIds);
+export function lineUuids(reader: ChildReader, { sets }: ProjectMembers): Promise<Set<string>> {
+  return uuidsUnder(reader, sets.lineIds);
+}
+
+/** The ids of these blocks and of every block under them. */
+export async function uuidsUnder(reader: ChildReader, ids: Iterable<number>): Promise<Set<string>> {
+  const found = new Set(ids);
   let level = [...found];
 
   while (level.length > 0) {
