@@ -3,15 +3,18 @@ import { isRecord } from '../shared/guards.ts';
 /**
  * What the chat panel in Logseq and the one in the Logseq AI app share through the Bridge: the open tabs
  * (both ways) and the plugin's chat preferences (Logseq to the app only; the app has no settings page and
- * must not change approval rules).
+ * must not change approval rules). What a reply shows is not among them: each panel has a gear for that.
  */
 
 /** The plugin's stored preferences the app follows, under the names Logseq stores them by. */
 export const SHARED_PREFERENCE_KEYS = [
-  'showTurnInspector',
-  'activityDetail',
   'appearanceFont',
   'appearanceSize',
+  'appearanceFloatingFont',
+  'appearanceFloatingSize',
+  'appearanceFloatingLabelSize',
+  'appearanceAppSize',
+  'appearanceAppLabelSize',
   'appearanceLightBackground',
   'appearanceLightText',
   'appearanceDarkBackground',
@@ -19,7 +22,16 @@ export const SHARED_PREFERENCE_KEYS = [
   'defaultEffort',
   'prefDefaultProvider',
   'prefDefaultModel',
+  'prefIncludePage',
   'prefContext',
+  'prefSearchModes',
+  'maxFoundPictures',
+  'allowInternetImages',
+  'chatAnswersPerSearch',
+  'krakenLevelsUp',
+  'krakenLevelsDown',
+  'krakenReportTokens',
+  'krakenWeb',
   'chatAutoWrites',
   'chatAutoEdits',
   'chatAutoDeletes',
@@ -48,7 +60,8 @@ export type PanelState = { layout: SharedLayout | null; preferences: SharedPrefe
 
 /** A layout is a few kilobytes; this keeps a bad client from filling the Bridge's disk. */
 export const MAX_SHARED_LAYOUT_CHARS = 200_000;
-const MAX_PREFERENCE_CHARS = 4_000;
+/** The longest is the list of the user's search modes. */
+const MAX_PREFERENCE_CHARS = 16_000;
 
 function preferenceValue(value: unknown): string | number | boolean | undefined {
   if (typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))) return value;

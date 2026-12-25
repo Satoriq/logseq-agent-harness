@@ -37,6 +37,7 @@ export type CodexLogin = 'chatgpt' | 'api-key' | 'signed-out' | 'unknown';
 
 export type CodexStatus = ExtraPrograms & {
   login?: CodexLogin;
+  plan?: string;
   /** The source in use: the one you picked, or the one found first when you never picked. */
   source: CodexSource;
   /** True once you picked a source; until then the bridge picks for you on every check. */

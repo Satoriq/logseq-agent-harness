@@ -21,17 +21,26 @@ export const PROJECT_HEADING = {
   investigations: 'Investigations',
   /** Links to other projects, whose notes belong to this one too. */
   subprojects: 'Sub-projects',
-  /** What stands under this one is followed in every chat of the project, like a skill. */
-  instructions: 'Instructions for the AI',
 } as const;
 
+/**
+ * The user's rules for the AI are values of properties. Only a real property counts, never text. This one is on a
+ * field of a project, where the user sees it.
+ */
+export const AGENT_INSTRUCTION_PROPERTY = 'Agent instruction';
+/** This one is on the project's page, for all of the project. Logseq hides it: the panel has an editor for it. */
+export const PROJECT_INSTRUCTIONS_PROPERTY = 'Project instructions';
+
 /** What a new project's page starts with, in this order. The user can delete the ones they don't need. */
-export const NEW_PROJECT_HEADINGS: readonly string[] = Object.values(PROJECT_HEADING);
+export const NEW_PROJECT_HEADINGS: readonly (typeof PROJECT_HEADING)[keyof typeof PROJECT_HEADING][] =
+  Object.values(PROJECT_HEADING);
 
 /** About 1,500 tokens. A longer page is shortened, with a note where something was left out. */
 export const MAX_PROJECT_BRIEF_CHARACTERS = 6_000;
 /** About 2,000 tokens, like the user's instructions for every chat. Longer ones are refused, never cut. */
 export const MAX_PROJECT_INSTRUCTION_CHARACTERS = 8_000;
+/** What the user may write for all of the project. The rest is for its fields, whose default rules have about 2,400. */
+export const MAX_WHOLE_PROJECT_CHARACTERS = 5_000;
 export const MAX_PROJECT_NAME_CHARACTERS = 80;
 
 /** A project as the panel lists it. Chats keep only the id of its page, so they follow a new name. */

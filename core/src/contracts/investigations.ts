@@ -1,6 +1,6 @@
 import type { ModelChoice } from './bridge-settings.ts';
 
-/** Where an investigation looks: the notes of its project, or every note with the words the user gave. */
+/** An investigation can cover its project or the whole graph. Both respect the model's access. */
 export type InvestigationScope = 'project' | 'graph';
 export type InvestigationState = 'running' | 'stopped' | 'done';
 
@@ -24,7 +24,7 @@ export type InvestigationSummary = {
 export type InvestigationRequest = {
   question: string;
   scope: InvestigationScope;
-  /** Words or phrases, separated by commas. Needed for the whole graph. */
+  /** Comma-separated words or phrases. Leave empty to include every readable note in scope. */
   words: string;
   choice: ModelChoice;
   /** Stop after this many notes. Without it, all are read. */

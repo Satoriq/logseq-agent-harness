@@ -1,3 +1,4 @@
+import type { DefaultModel } from './default-model.ts';
 import type { ImportKind } from '../import/import-types.ts';
 
 /** A file that the user picked in the panel. A PDF comes as base64, any other file as its text. */
@@ -25,3 +26,11 @@ export type ImportResult = {
 
 export const MAX_IMPORT_FILES = 50;
 export const IMPORT_FILE_TYPES = '.vtt,.srt,.txt,.md,.markdown,.pdf';
+
+export const MEETING_PROMPT_LIMIT = 8000;
+export type MeetingRequest = {
+  uuid: string;
+  prompt: string;
+  choice: DefaultModel;
+  saveChat: boolean;
+};

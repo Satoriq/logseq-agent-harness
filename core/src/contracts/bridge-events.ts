@@ -28,6 +28,7 @@ export const BRIDGE_EVENT = {
   modelEnd: 'model.end',
   ragContext: 'rag.context',
   textDelta: 'text.delta',
+  textPreview: 'text.preview',
   thinkingDelta: 'thinking.delta',
   status: 'status',
   notice: 'notice',
@@ -47,6 +48,7 @@ export const BRIDGE_EVENT = {
   editorEditing: 'editor.editing',
   notesSearch: 'notes.search',
   memorySuggestions: 'memory.suggestions',
+  chatNotSaved: 'memory.chat_not_saved',
   inboxChanged: 'inbox.changed',
   jobsChanged: 'jobs.changed',
 } as const;
@@ -125,12 +127,13 @@ export type BridgeEventPayloads = {
     message?: string;
   };
   [BRIDGE_EVENT.textDelta]: { text: string };
+  [BRIDGE_EVENT.textPreview]: { text: string };
   [BRIDGE_EVENT.thinkingDelta]: { text: string };
   [BRIDGE_EVENT.status]: { text?: string };
   [BRIDGE_EVENT.notice]: { message: string; code?: WarningCode };
   [BRIDGE_EVENT.error]: { message?: string };
   [BRIDGE_EVENT.toolStart]: { callId: string; name: string; label?: string };
-  [BRIDGE_EVENT.toolEnd]: { callId: string; ok: boolean; summary?: string; hiddenCount?: number };
+  [BRIDGE_EVENT.toolEnd]: { callId: string; label?: string; ok: boolean; summary?: string; hiddenCount?: number };
   [BRIDGE_EVENT.toolWaiting]: { callId: string; label?: string };
   [BRIDGE_EVENT.planUsage]: PlanUsage;
   [BRIDGE_EVENT.approvalRequest]: ApprovalView;
@@ -151,6 +154,8 @@ export type BridgeEventPayloads = {
   /** Which block has the cursor? The answer is its id. */
   [BRIDGE_EVENT.editorEditing]: { id: string; graph?: string };
   [BRIDGE_EVENT.notesSearch]: {
+    lexical?: { offset: number; limit: number; include: string[] };
+    policyDigest?: string;
     id: string;
     query: string;
     locality: Locality;
@@ -158,8 +163,32 @@ export type BridgeEventPayloads = {
     purpose?: NoteSearchPurpose;
     /** Search only what belongs to this project. */
     project?: string;
+    /** Look for saved chats too. The Bridge still decides which of them the model gets. */
+    pastChats?: true;
+    /** The block that starts the saved copy of the asking chat: that one is left out. */
+    askingChat?: string;
+    /** The blocks that start the only saved chats to search. With `project` and without this, none is searched. */
+    projectChats?: string[];
+    /** How many notes and pictures to find. Left out: as every search does. */
+    hybridWords?: number;
+    hybridVectors?: number;
+    bm25Cutoff?: number;
+    gemmaCutoff?: number;
+    rrf?: boolean;
+    notes?: number;
+    pictures?: number;
   };
   [BRIDGE_EVENT.memorySuggestions]: { count: number };
+  /**
+   * Banned words kept chats out of Logseq. `title` names a single chat, unless the word is in the title itself;
+   * `removed` counts the chats whose earlier copy was deleted.
+   */
+  [BRIDGE_EVENT.chatNotSaved]: {
+    count: number;
+    removed: number;
+    title?: string;
+    chats?: { id: string; graph: string; title?: string }[];
+  };
   [BRIDGE_EVENT.inboxChanged]: { state: string };
   /** A job was changed, started or ended. */
   [BRIDGE_EVENT.jobsChanged]: { id: string };

@@ -14,6 +14,8 @@ export const HTTP_STATUS = {
   conflict: 409,
   payloadTooLarge: 413,
   unsupportedMediaType: 415,
+  /** The Bridge works for another Logseq window. */
+  locked: 423,
   tooManyRequests: 429,
   internalServerError: 500,
   badGateway: 502,

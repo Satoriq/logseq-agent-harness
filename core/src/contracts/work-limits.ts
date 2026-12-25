@@ -1,3 +1,5 @@
+import { MAX_FOUND_CHAT_ANSWERS } from './found-notes.ts';
+
 /** Shared by the Logseq settings form and Bridge validation. Zero has a field-specific meaning. */
 export const WORK_DEFAULTS = {
   apiToolRounds: 20,
@@ -20,6 +22,7 @@ export const WORK_DEFAULTS = {
   krakenLevelsDown: 2,
   krakenReportTokens: 100_000,
   krakenWeb: true,
+  chatAnswersPerSearch: MAX_FOUND_CHAT_ANSWERS,
 };
 
 export type WorkLimits = typeof WORK_DEFAULTS;
@@ -34,7 +37,7 @@ const SWITCH_ERRORS: Record<SwitchKey, string> = {
 const DAY_MINUTES = 1440;
 const MAX_TIMER_SECONDS = 2_147_483;
 const PERCENT = 100;
-const MAX_KRAKEN_LEVELS = 10;
+export const MAX_KRAKEN_LEVELS = 10;
 /** Follow links until none are left. A number, because the panel sends the limits as JSON, which has no Infinity. */
 export const KRAKEN_ALL_LEVELS = -1;
 const KRAKEN_ALL_LEVELS_CHOICE = 'Infinite';
@@ -52,6 +55,11 @@ export function krakenLevelChoice(level: number): string {
   return level === KRAKEN_ALL_LEVELS ? KRAKEN_ALL_LEVELS_CHOICE : String(level);
 }
 
+/** The level behind one of KRAKEN_LEVEL_CHOICES. */
+export function levelOfChoice(choice: string): number {
+  return choice === KRAKEN_ALL_LEVELS_CHOICE ? KRAKEN_ALL_LEVELS : Number(choice);
+}
+
 export function isLimitSwitch(key: LimitKey): key is SwitchKey {
   return Object.hasOwn(SWITCH_ERRORS, key);
 }
@@ -61,6 +69,7 @@ function highest(key: LimitKey): number {
   if (key.endsWith('Seconds')) return MAX_TIMER_SECONDS;
   if (key.endsWith('Percent')) return PERCENT;
   if (isKrakenLevel(key)) return MAX_KRAKEN_LEVELS;
+  if (key === 'chatAnswersPerSearch') return MAX_FOUND_CHAT_ANSWERS;
 
   return Number.MAX_SAFE_INTEGER;
 }

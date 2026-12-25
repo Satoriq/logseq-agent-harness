@@ -45,7 +45,14 @@ export type JobPlace = (typeof JOB_PLACES)[number];
 /** What the job reads first. */
 export type JobSource = { from: 'nothing' } | { from: 'journal' } | { from: 'page'; title: string };
 
+export type DailyRunLimit = number | 'unlimited';
+
+export const JOB_CHECK_SECONDS = [1, 5, 15, 30, 60, 300, 900, 1800, 3600] as const;
+export type JobCheckSeconds = (typeof JOB_CHECK_SECONDS)[number];
+
 export type JobSettings = {
+  /** Omitted for the original scheduler and condition check defaults. */
+  checkEverySeconds?: JobCheckSeconds;
   name: string;
   instructions: string;
   start: JobStart;
@@ -66,7 +73,7 @@ export type JobSettings = {
   runsMissed: boolean;
   /** Skip a run when no note has changed since the last one. */
   onlyAfterChanges: boolean;
-  maxPerDay: number;
+  maxPerDay: DailyRunLimit;
 };
 
 export type JobRunState = 'working' | 'waiting' | 'done' | 'nothing' | 'skipped' | 'stopped' | 'failed';

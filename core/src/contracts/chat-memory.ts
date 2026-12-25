@@ -6,9 +6,16 @@ import type { ModelChoice } from './bridge-settings.ts';
 /** Where lasting memories go unless config.json names another page. */
 export const DEFAULT_MEMORY_PAGE = 'AI Memory';
 export const CHAT_PAGE = 'AI chats memory';
+/** Two headings on that page: over the topics of all chats, and over the messages of one chat. */
+export const CHAT_TOPICS_HEADING = 'What was covered';
+export const FULL_CHAT_HEADING = 'Full chat';
+/** Stands before each message of the user there. Before an answer stands the name of its provider. */
+export const USER_MESSAGE_LABEL = 'You: ';
 /** Chat history, goals, skill instructions and the list of projects enter a turn through their dedicated paths. */
 export const EXCLUDED_NOTE_PAGES: readonly string[] = [CHAT_PAGE, GOALS_PAGE, SKILLS_PAGE, PROJECTS_PAGE];
-/** The panel's own memory and saved chats. Connected apps can't read these pages. */
+/** What a search for past chats leaves out: the same pages, but not the one with the chats. */
+export const PAGES_WITHHELD_FROM_CHATS: readonly string[] = EXCLUDED_NOTE_PAGES.filter((page) => page !== CHAT_PAGE);
+/** The panel's own memory and saved chats. Of the connected apps, only one that reads like a chat gets them. */
 export const PANEL_ONLY_PAGES: readonly string[] = [DEFAULT_MEMORY_PAGE, CHAT_PAGE];
 /** Pages the AI features keep for themselves. None of them can be a project. */
 export const AI_PAGES: readonly string[] = [

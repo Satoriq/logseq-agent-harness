@@ -29,6 +29,10 @@ export type HelperSettings = {
   autoStart: boolean;
   /** Electron accelerator that shows and hides the window from any app. Empty: none. */
   shortcut: string;
+  /** Accelerator that opens the window with the mic on, and stops the mic when pressed again. Empty: none. */
+  voiceShortcut: string;
+  /** `shortcut` goes through a whole voice message: open, mic on, mic off, send, hide. */
+  shortcutCombination: boolean;
   /** Percent, while the window has no focus. */
   idleOpacity: number;
   /** Above other apps' windows, on every desktop. */
@@ -44,6 +48,8 @@ export const HELPER_SHORTCUT_MAX_CHARS = 64;
 export const DEFAULT_HELPER_SETTINGS: HelperSettings = {
   autoStart: true,
   shortcut: 'CommandOrControl+Shift+Space',
+  voiceShortcut: 'Alt+Shift+Space',
+  shortcutCombination: false,
   idleOpacity: HELPER_OPACITY.max,
   alwaysOnTop: true,
 };
@@ -96,6 +102,9 @@ export type ShortcutState = 'registered' | 'failed' | 'none';
 export type HelperReport = {
   shortcut: ShortcutState;
   shortcutProblem?: string;
+  /** The same for the voice shortcut; an app from before it says nothing. */
+  voiceShortcut?: ShortcutState;
+  voiceShortcutProblem?: string;
   /** The user quit it from its menu: the Bridge does not start it again until asked. */
   quitting?: boolean;
 };
@@ -103,18 +112,29 @@ export type HelperReport = {
 const SHORTCUT_STATES: readonly ShortcutState[] = ['registered', 'failed', 'none'];
 const REPORT_PROBLEM_MAX_CHARS = 300;
 
+function shortcutStateFrom(value: unknown): ShortcutState | undefined {
+  return SHORTCUT_STATES.find((state) => state === value);
+}
+
+function problemFrom(value: unknown): string {
+  return typeof value === 'string' ? value.slice(0, REPORT_PROBLEM_MAX_CHARS) : '';
+}
+
 /** A report from the helper, or null when the body is not one. */
 export function parseHelperReport(value: unknown): HelperReport | null {
   if (!isRecord(value)) return null;
 
-  const shortcut = SHORTCUT_STATES.find((state) => state === value.shortcut);
+  const shortcut = shortcutStateFrom(value.shortcut);
   if (!shortcut) return null;
 
-  const problem =
-    typeof value.shortcutProblem === 'string' ? value.shortcutProblem.slice(0, REPORT_PROBLEM_MAX_CHARS) : '';
+  const problem = problemFrom(value.shortcutProblem);
+  const voiceShortcut = shortcutStateFrom(value.voiceShortcut);
+  const voiceProblem = problemFrom(value.voiceShortcutProblem);
   return {
     shortcut,
     ...(problem ? { shortcutProblem: problem } : {}),
+    ...(voiceShortcut ? { voiceShortcut } : {}),
+    ...(voiceProblem ? { voiceShortcutProblem: voiceProblem } : {}),
     ...(value.quitting === true ? { quitting: true } : {}),
   };
 }
@@ -139,19 +159,24 @@ function opacityFrom(value: unknown): number {
   return Math.min(HELPER_OPACITY.max, Math.max(HELPER_OPACITY.min, Math.round(value)));
 }
 
-function shortcutFrom(value: unknown): string {
-  if (typeof value !== 'string') return DEFAULT_HELPER_SETTINGS.shortcut;
+function shortcutFrom(value: unknown, fallback: string): string {
+  if (typeof value !== 'string') return fallback;
 
   const shortcut = value.trim();
-  return shortcut === '' || acceleratorProblem(shortcut, 'any') === null ? shortcut : DEFAULT_HELPER_SETTINGS.shortcut;
+  return shortcut === '' || acceleratorProblem(shortcut, 'any') === null ? shortcut : fallback;
 }
 
 /** Settings from a file or a request: anything missing or wrong takes its default. */
 export function parseHelperSettings(value: unknown): HelperSettings {
   const record = isRecord(value) ? value : {};
+  const shortcut = shortcutFrom(record.shortcut, DEFAULT_HELPER_SETTINGS.shortcut);
+  const voiceShortcut = shortcutFrom(record.voiceShortcut, DEFAULT_HELPER_SETTINGS.voiceShortcut);
   return {
     autoStart: typeof record.autoStart === 'boolean' ? record.autoStart : DEFAULT_HELPER_SETTINGS.autoStart,
-    shortcut: shortcutFrom(record.shortcut),
+    shortcut,
+    // One combination can do only one thing, and showing the window came first.
+    voiceShortcut: voiceShortcut === shortcut ? '' : voiceShortcut,
+    shortcutCombination: record.shortcutCombination === true,
     idleOpacity: opacityFrom(record.idleOpacity),
     alwaysOnTop: typeof record.alwaysOnTop === 'boolean' ? record.alwaysOnTop : DEFAULT_HELPER_SETTINGS.alwaysOnTop,
   };

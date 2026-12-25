@@ -1,6 +1,6 @@
 import { readWarningCode } from './warning-codes.ts';
 import { readFiniteNumber, readBoolean, requiredText, readText, type Data } from '../shared/field-readers.ts';
-import { isRecord } from '../shared/guards.ts';
+import { isRecord, isUuid } from '../shared/guards.ts';
 import { omitUndefined } from '../shared/objects.ts';
 import { readTurnTrace } from '../observability/turn-trace-reader.ts';
 import type { ApprovalOutcome } from './approval.ts';
@@ -12,6 +12,7 @@ import {
   type BridgeEventPayloads,
   type BridgeEventType,
 } from './bridge-events.ts';
+import { isSearchCutoff, searchNumber } from './search-settings.ts';
 import type { PlanUsage } from './provider.ts';
 import type { Locality } from '../policy/privacy-policy.ts';
 import type { RagSource } from '../rag/rag-chunker.ts';
@@ -21,6 +22,7 @@ type PayloadReader<Type extends BridgeEventType> = (
   envelope: BridgeEventEnvelope,
 ) => BridgeEventPayloads[Type] | null;
 
+const CHAT_IDENTIFIER = /^[a-zA-Z0-9_-]+$/;
 const APPROVAL_OUTCOMES: ReadonlySet<string> = new Set<ApprovalOutcome>(['applied', 'rejected', 'failed', 'aborted']);
 
 /** Events about one job (a card, a queued turn) are useless without its id. */
@@ -37,6 +39,22 @@ function ragSource(value: unknown): RagSource | undefined {
   if (!isRecord(value)) return undefined;
 
   return requiredText(value, ['uuid', 'label']) ?? undefined;
+}
+
+function optionalCutoff(value: unknown) {
+  return isSearchCutoff(value) ? value : undefined;
+}
+
+function lexicalPage(raw: unknown) {
+  if (!isRecord(raw)) return undefined;
+
+  const { offset, limit } = raw;
+  if (typeof offset !== 'number' || typeof limit !== 'number') return undefined;
+
+  const include = Array.isArray(raw.include)
+    ? raw.include.filter((item): item is string => typeof item === 'string')
+    : [];
+  return { offset, limit, include };
 }
 
 function planUsage(data: Data): PlanUsage {
@@ -143,6 +161,7 @@ const READERS: { [Type in BridgeEventType]: PayloadReader<Type> } = {
       partial: readBoolean(data.partial),
     }),
   }),
+  [BRIDGE_EVENT.textPreview]: (data) => ({ text: readText(data.text) ?? '' }),
   [BRIDGE_EVENT.textDelta]: (data) => ({ text: readText(data.text) ?? '' }),
   [BRIDGE_EVENT.thinkingDelta]: (data) => ({ text: readText(data.text) ?? '' }),
   [BRIDGE_EVENT.status]: (data) => omitUndefined({ text: readText(data.text) }),
@@ -159,7 +178,11 @@ const READERS: { [Type in BridgeEventType]: PayloadReader<Type> } = {
   [BRIDGE_EVENT.toolEnd]: (data) => ({
     callId: readText(data.callId) ?? '',
     ok: data.ok === true,
-    ...omitUndefined({ summary: readText(data.summary), hiddenCount: readFiniteNumber(data.hiddenCount) }),
+    ...omitUndefined({
+      label: readText(data.label),
+      summary: readText(data.summary),
+      hiddenCount: readFiniteNumber(data.hiddenCount),
+    }),
   }),
   [BRIDGE_EVENT.toolWaiting]: (data) => ({
     callId: readText(data.callId) ?? '',
@@ -189,10 +212,51 @@ const READERS: { [Type in BridgeEventType]: PayloadReader<Type> } = {
   [BRIDGE_EVENT.notesSearch]: (data) => {
     const fields = requiredText(data, ['id', 'query', 'graph']);
     const automatic = data.purpose === 'automatic' ? { purpose: 'automatic' as const } : {};
-    const project = omitUndefined({ project: readText(data.project) });
-    return fields && { ...fields, locality: readLocality(data.locality) ?? 'cloud', ...automatic, ...project };
+    const ids = omitUndefined({ project: readText(data.project), askingChat: readText(data.askingChat) });
+    const pastChats = data.pastChats === true ? { pastChats: true as const } : {};
+    const projectChats = Array.isArray(data.projectChats)
+      ? {
+          projectChats: data.projectChats.flatMap((id: unknown) =>
+            typeof id === 'string' && isUuid(id) ? id.toLowerCase() : [],
+          ),
+        }
+      : {};
+    const locality = readLocality(data.locality) ?? 'cloud';
+    const counts = omitUndefined({
+      lexical: lexicalPage(data.lexical),
+      policyDigest: readText(data.policyDigest),
+      hybridWords: searchNumber('hybridWords', data.hybridWords) ?? undefined,
+      hybridVectors: searchNumber('hybridVectors', data.hybridVectors) ?? undefined,
+      bm25Cutoff: optionalCutoff(data.bm25Cutoff),
+      gemmaCutoff: optionalCutoff(data.gemmaCutoff),
+      rrf: readBoolean(data.rrf),
+      notes: searchNumber('notes', data.notes) ?? undefined,
+      pictures: searchNumber('pictures', data.pictures) ?? undefined,
+    });
+    return fields && { ...fields, locality, ...automatic, ...ids, ...pastChats, ...projectChats, ...counts };
   },
   [BRIDGE_EVENT.memorySuggestions]: (data) => (typeof data.count === 'number' ? { count: data.count } : null),
+  [BRIDGE_EVENT.chatNotSaved]: (data) => {
+    if (typeof data.count !== 'number') return null;
+
+    const removed = typeof data.removed === 'number' ? data.removed : 0;
+    const chats = Array.isArray(data.chats)
+      ? data.chats.flatMap((chat: unknown) => {
+          if (!isRecord(chat)) return [];
+
+          const id = readText(chat.id);
+          const graph = readText(chat.graph);
+          if (!id || !CHAT_IDENTIFIER.test(id) || !graph) return [];
+
+          return [{ id, graph, ...omitUndefined({ title: readText(chat.title) }) }];
+        })
+      : undefined;
+    return {
+      count: data.count,
+      removed,
+      ...omitUndefined({ title: readText(data.title), chats: chats?.length === data.count ? chats : undefined }),
+    };
+  },
   [BRIDGE_EVENT.inboxChanged]: (data) => requiredText(data, ['state']),
   [BRIDGE_EVENT.jobsChanged]: (data) => requiredText(data, ['id']),
 };

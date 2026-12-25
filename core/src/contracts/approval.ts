@@ -42,6 +42,10 @@ export type ApprovalRequest = {
   graceMs?: number;
   /** Always requires this card; Apply all cannot cover or start from it. */
   alwaysAsk?: boolean;
+  /** Its warning, or its MCP server, can be allowed for the rest of the chat ("apply-chat"). */
+  offersChat?: boolean;
+  /** Only standalone web link additions in this graph and chat. */
+  offersLinks?: boolean;
   /** Saved without asking; the card offers Undo instead. */
   undoable?: boolean;
 };
@@ -57,13 +61,23 @@ export type ApprovalView = ApprovalRequest & {
 /** The `detail` of a change that was applied and then taken back with Undo. */
 export const UNDONE_DETAIL = 'undone';
 
-export type ApprovalUserDecision = 'apply' | 'reject' | 'apply-all' | 'abort';
+export type ApprovalUserDecision = 'apply' | 'reject' | 'apply-all' | 'apply-chat' | 'abort';
+/** What a panel may answer. "apply-chat" allows this card, and the same warning or MCP server isn't asked about again in the chat. */
+export const APPROVAL_USER_DECISIONS: readonly ApprovalUserDecision[] = [
+  'apply',
+  'reject',
+  'apply-all',
+  'apply-chat',
+  'abort',
+];
 export type ApprovalOutcome = 'applied' | 'rejected' | 'failed' | 'aborted';
 
 /** A decision resolves a card; an applying write may retain the abort signal. */
 export type ApprovalDecision = {
   decision: 'apply' | 'reject';
   note?: string;
+  /** The user allowed the card's warning or MCP server for the rest of the chat. */
+  isForChat?: boolean;
   /** A banned-words card: the item ids the user accepted. */
   accepted?: string[];
   reason?: 'user' | 'timeout' | 'cancelled' | 'auto' | 'no-panel' | 'aborted';

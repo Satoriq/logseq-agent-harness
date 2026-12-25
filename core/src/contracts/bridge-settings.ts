@@ -4,6 +4,9 @@ export type AutoApprove = { writes: boolean; edits: boolean; deletes: boolean };
 /** The changes a connected app (Claude Desktop, Codex, Claude Code) makes without a card. Each starts at false: ask. */
 export type AppAccess = { add: boolean; edit: boolean; delete: boolean; import: boolean };
 
+/** Whether replies to @ai and jobs may read the saved chats. */
+export type ChatHistoryAccess = { mentions: boolean; jobs: boolean };
+
 export const ASK_FOR_ALL: AppAccess = { add: false, edit: false, delete: false, import: false };
 
 /** Deliberately powerful graph reads. Kept per graph, disabled unless the user opts in. */

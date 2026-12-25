@@ -1,9 +1,7 @@
 /** The Logseq page with the user's skills. Each top-level block is one skill: its name, with the instructions under it. */
 export const SKILLS_PAGE = 'AI skills';
-/** Skills go with one message each time they are picked, so a few are enough. */
-export const MAX_SKILLS_PER_MESSAGE = 3;
-/** About 4,000 tokens for all the picked skills together. A longer text is refused, never cut. */
-export const MAX_SKILL_CHARACTERS = 16_000;
+/** About 25,000 tokens for all the picked skills together. A longer text is refused, never cut. */
+export const MAX_SKILL_CHARACTERS = 100_000;
 
 /** A skill as chats remember it. */
 export type SkillRef = { uuid: string; name: string };

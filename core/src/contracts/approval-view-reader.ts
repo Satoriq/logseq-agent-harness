@@ -71,6 +71,8 @@ export function readApprovalView(data: unknown): ApprovalView | null {
       auto: readBoolean(data.auto),
       graceMs: readFiniteNumber(data.graceMs),
       alwaysAsk: readBoolean(data.alwaysAsk),
+      offersChat: readBoolean(data.offersChat),
+      offersLinks: readBoolean(data.offersLinks),
       undoable: readBoolean(data.undoable),
     }),
   };

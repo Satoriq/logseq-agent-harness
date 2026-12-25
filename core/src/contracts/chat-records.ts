@@ -1,8 +1,10 @@
+import type { Effort } from './provider.ts';
 import type { Locality } from '../policy/privacy-policy.ts';
 import type { RagSource } from '../rag/rag-chunker.ts';
 import type { ProjectChoice } from './projects.ts';
 import type { SkillRef } from './skills.ts';
 import type { AutoApprove } from './bridge-settings.ts';
+import type { SearchChoice } from './search-settings.ts';
 
 /**
  * Chats as the Bridge stores them and serves them to the panel (`GET /v1/chats/:id`). The Bridge's
@@ -66,6 +68,8 @@ export type MessageMeta = {
   display?: string;
   /** Claude really answered in fast mode, which is more than asking for it. */
   fast?: boolean;
+  /** Written in a session beside the chat's own, which has not seen this reply. */
+  separate?: true;
   /** Came from a read-only @ai answer in your notes. */
   mode?: UnattendedMode;
 };
@@ -87,23 +91,61 @@ export const COMPACT_SIZES = ['auto', '200k', '500k', '1M'] as const;
 /** For a chat without a choice. Claude Code and Codex both lower it to what a smaller model can hold. */
 export const DEFAULT_COMPACT_SIZE: (typeof COMPACT_SIZES)[number] = '500k';
 
-/** Claude's settings for one chat. */
+/** What one chat asks of its model. */
 export type ChatOptions = {
-  /** Another Claude model, for when the chosen one is overloaded. */
-  fallback?: string;
   compact?: (typeof COMPACT_SIZES)[number];
   /** Added after the built-in rules, for this chat only. */
   instructions?: string;
   /** Remembered with the chat. Each message still asks for it itself. */
   web?: boolean;
-  /** Claude Code's fast mode, for Opus only. It's paid from usage credits, never from the plan. */
+  /** Paid Claude Opus chat speed or priority processing on supported Codex @ai models. */
   fast?: boolean;
-  /** This chat's own Auto-approve boxes, in place of the ones in the settings. */
+  /** What the plugin settings let chats change without a card, as they stood when the message was sent. */
   auto?: AutoApprove;
+  /** How this chat searches. Left out: as every chat does. */
+  search?: SearchChoice;
+};
+
+export type ContinueStatus = {
+  id: string;
+  title: string;
+  /** `warning` needs the user. `error` failed, or found a banned word. */
+  state: 'running' | 'warning' | 'error' | 'finished';
+  summary: string;
+  limited?: boolean;
+};
+/** A model of the CLI provider that does not answer this chat. */
+export type OtherModel = { provider: 'claude' | 'codex'; model: string; effort: Effort };
+
+export type ContinueMode = {
+  /** Checks each answer. Left out, the model that wrote the answer does. */
+  checker?: OtherModel;
+  /** Takes over the work on a usage limit. */
+  second?: OtherModel & { shareContext: boolean };
+};
+
+/** One result the user asked for, as the completion check listed it. */
+export type ChecklistItem = { text: string; isDone: boolean };
+
+/** A Continue run, kept with its chat so that a restart of the Bridge does not lose a wait. */
+export type SavedContinue = {
+  /** The message as it was sent. Its id is the turn id. Attachments stay in the transcript only. */
+  request: QueuedTurn;
+  /** Requests made so far. */
+  attempts: number;
+  /** The provider that goes next and when, in ms. Absent while a model works. */
+  wait?: { provider: string; at: number };
+  /** When each limited provider may be asked again, in ms. */
+  limits: Record<string, number>;
+  /** By provider: a list never goes to the other one. */
+  checklists: Record<string, ChecklistItem[]>;
+  /** The label of the provider that worked last. */
+  previous?: string;
 };
 
 /** A request waiting for the reply before it. */
 export type QueuedTurn = {
+  continueMode?: ContinueMode;
   /** A queued request belongs to the graph where the user submitted it. */
   graph?: string | null;
   /** Also becomes the turn id once this request starts. */
@@ -122,7 +164,6 @@ export type QueuedTurn = {
   skills?: string[];
   project?: ProjectChoice;
   web?: boolean;
-  kraken?: boolean;
   planner?: string;
   options?: ChatOptions;
   mode?: UnattendedMode;
@@ -170,6 +211,8 @@ export type ChatMeta = {
   aiCreated?: string[];
   /** Per website, for the rest of this chat. */
   webSites?: Record<string, SiteAnswer>;
+  /** Scope of explicit permission to add standalone web links in this chat. */
+  linkAdditionScope?: string;
   /** Per provider id. */
   shares?: Record<string, ChatShare>;
   options?: ChatOptions;
@@ -177,6 +220,8 @@ export type ChatMeta = {
   project?: string | undefined;
   /** Requests that have been accepted but have not started yet. */
   queue?: QueuedTurn[];
+  /** The Continue run of this chat, until it ends or the user stops it. */
+  continuing?: SavedContinue | undefined;
   /** The page this chat was saved to, and how many messages are on it. */
   saved?: { page: string; upTo: number };
 };

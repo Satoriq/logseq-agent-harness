@@ -1,8 +1,9 @@
 import type { WarningCode } from './warning-codes.ts';
 /** Picker levels shared by provider catalogs in the Companion and future plugin engine. */
-export type Effort = 'auto' | 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
+export type Effort = 'auto' | 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra' | 'ultracode';
 
 export type ModelInfo = {
+  supportsFast?: boolean;
   contextWindowTokens?: number;
   id: string;
   label: string;
@@ -28,6 +29,8 @@ export type PlanUsage = {
  */
 export type ProviderEvent<TUsage = Record<string, number>> =
   | { type: 'text.delta'; text: string }
+  /** Live only. An empty delta clears the draft when its destination is known. */
+  | { type: 'text.preview'; text: string }
   | { type: 'thinking.delta'; text: string }
   | {
       type: 'model.start';
@@ -49,7 +52,7 @@ export type ProviderEvent<TUsage = Record<string, number>> =
       error?: string;
     }
   | { type: 'tool.start'; callId: string; name: string; label: string }
-  | { type: 'tool.end'; callId: string; ok: boolean; summary: string; hiddenCount?: number }
+  | { type: 'tool.end'; callId: string; label?: string; ok: boolean; summary: string; hiddenCount?: number }
   | { type: 'notice'; message: string; code?: WarningCode }
   | { type: 'status'; text: string }
   | ({ type: 'plan.usage' } & PlanUsage);

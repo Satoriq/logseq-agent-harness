@@ -8,6 +8,7 @@ import type {
   ApprovalUndoablePort,
 } from './approval.ts';
 import type { Locality } from '../policy/privacy-policy.ts';
+import type { FoundLimits } from './search-settings.ts';
 import type { BridgeEventEmitter } from './bridge-events.ts';
 
 /** The project a request is about. */
@@ -16,6 +17,8 @@ export type ProjectAccess = {
   /** True for a connection that may not leave its project. A chat only searches inside it, and can open other notes. */
   isLimit: boolean;
   members: () => Promise<ProjectMembers>;
+  /** The saved chats of the project and its sub-projects, by the block each starts with. */
+  chats?: () => Promise<ReadonlySet<string>>;
 };
 
 /** Per-turn override for which reviewed graph changes may skip a card. */
@@ -25,7 +28,7 @@ export type ToolAutoApprove = { writes: boolean; edits: boolean; deletes: boolea
  * A run with fewer tools than a chat reply: `worker` answers an @ai note, `kraken` follows links for
  * another agent and can only read, and so does `plan` for the model that does the work. A job runs at its own time: `job` may propose changes, `report` only reads.
  */
-export type ToolTurnMode = 'worker' | 'kraken' | 'plan' | 'job' | 'report';
+export type ToolTurnMode = 'worker' | 'kraken' | 'plan' | 'plan-only' | 'job' | 'report';
 
 /** Provider-neutral tool definition. */
 export type ToolKind = 'read' | 'write' | 'editor';
@@ -36,13 +39,24 @@ export type ToolImage = { data: string; mimeType: 'image/jpeg' | 'image/png' | '
 /** A tool-specific approval request already bound to the caller's chat and turn. */
 export type ToolApproveFn = (request: ApprovalRequest) => Promise<ApprovalResponse>;
 
+export type SearchReview = (input: {
+  query: string;
+  sources: readonly { text: string; uuids: string[] }[];
+  locality: Locality;
+  check: () => void;
+  signal?: AbortSignal | undefined;
+}) => Promise<ReadonlySet<number> | undefined>;
+
 export type ToolContext = {
+  reviewSearch?: SearchReview | undefined;
   requireMemoryApproval?: boolean;
   searchScope?: SearchScope | undefined;
   project?: ProjectAccess | undefined;
   /** The project of the chat or connection, also when its searches go further. */
   homeProject?: string | undefined;
   toolChars?: number;
+  /** How much one search may bring, when the chat has settings of its own. */
+  searchLimits?: FoundLimits | undefined;
   /** Who will see the result. Cloud hides #private / local-only material. */
   locality: Locality;
   signal?: AbortSignal;
@@ -50,6 +64,14 @@ export type ToolContext = {
   turnId?: string;
   /** Connected app identity, if this request did not originate in a panel chat. */
   client?: string;
+  /** The user's own chat in the panel, or Kraken or a planner that works on a message of it. */
+  isPanelChat?: boolean;
+  /** A connected app that may read what a cloud model in the panel reads, memory and saved chats included. */
+  readsLikeChat?: boolean;
+  /** For an app that is tied to a project: the only saved chats it finds, by the block each starts with. */
+  ownChats?: () => Promise<ReadonlySet<string>>;
+  /** The user's switch for @ai, jobs or browser-local models. Without it the rules of the caller's kind count. */
+  readsChats?: boolean | undefined;
   /** Per-turn auto-approve choices in place of persisted runtime settings. */
   auto?: ToolAutoApprove;
   /** Shows an approval card and waits. Write tools must refuse without it. */
@@ -67,7 +89,6 @@ export type ToolContext = {
 };
 
 export type ToolOutput = {
-  resultLimit?: number;
   /** What a model may see after the runner's review boundary. */
   text: string;
   /** UUIDs whose visible content appears in text, for a content-free audit receipt. */
@@ -96,7 +117,7 @@ export type ToolDef = {
   /** Its result holds text from outside, so the banned-words review covers it like a read. */
   reviewsOutput?: boolean;
   /** Runtime feature switch. Disabled tools must not enter a model's tool list. */
-  isEnabled?: (locality: Locality) => boolean | Promise<boolean>;
+  isEnabled?: (locality: Locality, mode?: ToolTurnMode) => boolean | Promise<boolean>;
   /** Short content-free activity label. */
   label: (args: Record<string, unknown>) => string;
   run: (args: Record<string, unknown>, context: ToolContext) => Promise<ToolOutput>;
