@@ -4,6 +4,7 @@ import type { TurnRequest } from '../provider-types.ts';
 import {
   APPROVAL_TARGET,
   APPROVAL_TITLES,
+  CARD_ANSWER,
   CHAT_ACTIONS,
   MAX_ACTION_TEXT_CHARS,
   MAX_POPUP_CHARS,
@@ -12,8 +13,8 @@ import {
 } from './chat-actions-constants.ts';
 import { cronMatcher } from './chat-schedules.ts';
 import type { ChatSchedules, NewSchedule } from './chat-schedules.ts';
-import { WEB_PAGE_PERMISSION } from './web-page-review-constants.ts';
-import type { WebPageReview } from './web-page-review.ts';
+import { PERMISSION_TOOL } from './permission-tool.ts';
+import type { PermissionReview } from './permission-tool.ts';
 
 export { CHAT_ACTIONS } from './chat-actions-constants.ts';
 
@@ -25,8 +26,8 @@ export type ChatActionLinks = {
   sessionId: string;
   approvals: ToolApprovalPort;
   schedules: ChatSchedules;
-  /** Only when Claude may open web pages this turn. */
-  webPages?: WebPageReview | undefined;
+  /** Only when Claude Code has to ask about a tool this turn. */
+  permissions?: PermissionReview | undefined;
 };
 
 /** The chat's own tools for one Claude turn: popups, questions, planning, artifacts and schedules. */
@@ -39,7 +40,7 @@ export class ChatActions {
   constructor(turn: TurnRequest, links: ChatActionLinks) {
     this.#turn = turn;
     this.#links = links;
-    this.definitions = links.webPages ? [...CHAT_ACTIONS, WEB_PAGE_PERMISSION] : CHAT_ACTIONS;
+    this.definitions = links.permissions ? [...CHAT_ACTIONS, PERMISSION_TOOL] : CHAT_ACTIONS;
   }
 
   planning(): boolean {
@@ -49,8 +50,8 @@ export class ChatActions {
   async run(name: string, input: ActionArguments): Promise<string> {
     if (this.#turn.signal.aborted) throw new Error('Cancelled');
 
-    const { webPages } = this.#links;
-    if (webPages && name === WEB_PAGE_PERMISSION.name) return webPages.answer(this.#turn, input);
+    const { permissions } = this.#links;
+    if (permissions && name === PERMISSION_TOOL.name) return permissions(input);
 
     const answer = this.#runWithoutText(name, input);
     if (answer !== null) return answer;
@@ -104,7 +105,7 @@ export class ChatActions {
     const { schedules, sessionId } = this.#links;
     const description = `${repeat ? 'Recurring' : 'Once'} · ${timing}\n${prompt}`;
     const question = { title: APPROVAL_TITLES.schedule, text: description, warnings: [SCHEDULE_WARNING] };
-    if (!(await this.#approved(name, question))) return 'No. Do not proceed.';
+    if (!(await this.#approved(name, question))) return CARD_ANSWER.notScheduled;
 
     return `Scheduled ${schedules.add(this.#turn, { sessionId, prompt, description, when, repeat })}`;
   }
@@ -112,10 +113,10 @@ export class ChatActions {
   async #ask(name: string, text: string): Promise<string> {
     const isPlan = name === 'ExitPlanMode';
     const title = isPlan ? APPROVAL_TITLES.plan : APPROVAL_TITLES.question;
-    if (!(await this.#approved(name, { title, text }))) return 'No. Do not proceed.';
+    if (!(await this.#approved(name, { title, text }))) return isPlan ? CARD_ANSWER.planRefused : CARD_ANSWER.no;
     if (isPlan) this.#isPlanning = false;
 
-    return 'Yes';
+    return CARD_ANSWER.yes;
   }
 
   async #approved(name: string, { title, text, warnings = [] }: Question): Promise<boolean> {

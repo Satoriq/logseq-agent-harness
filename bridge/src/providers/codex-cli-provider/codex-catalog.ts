@@ -23,6 +23,9 @@ export function modelsFromCatalog(catalogJson: string): ModelInfo[] {
       id: slug,
       label: modelLabel(name) ?? slug,
       efforts: effortsFrom(levels),
+      ...(readList(catalogEntry.service_tiers).some((tier) => readRecord(tier).id === 'priority')
+        ? { supportsFast: true }
+        : {}),
       ...(typeof window === 'number' && Number.isSafeInteger(window) && window > 0
         ? { contextWindowTokens: window }
         : {}),

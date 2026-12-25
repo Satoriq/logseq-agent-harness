@@ -1,3 +1,5 @@
+import { checkApiKey } from '../api-key-check.ts';
+import type { ApiKeyCheck } from '../api-key-check.ts';
 import { catalogPage } from '../catalog-request.ts';
 import type { Effort, ModelInfo } from '../provider-types.ts';
 import type { CatalogModel, CatalogReasoning, ModelCatalog } from './types.ts';
@@ -8,6 +10,8 @@ export type { ModelCatalog } from './types.ts';
 
 /** The fixed public catalog endpoint. It is deliberately not configurable beside an API key. */
 export const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
+/** The model list is public and answers any key, so a key is checked here. */
+const OPENROUTER_KEY_URL = 'https://openrouter.ai/api/v1/key';
 
 const CATALOG_TIMEOUT_MS = 10_000;
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]*$/;
@@ -68,10 +72,16 @@ function canRun({ architecture, supported_parameters: parameters, endpoints }: C
 
 /** Reads OpenRouter's catalog with a bounded response and never includes a key in an error. */
 export class OpenRouterModelCatalog implements ModelCatalog {
-  #url: string;
+  readonly #url: string;
+  readonly #keyUrl: string;
 
-  constructor(url = OPENROUTER_MODELS_URL) {
+  constructor(url = OPENROUTER_MODELS_URL, keyUrl = OPENROUTER_KEY_URL) {
     this.#url = url;
+    this.#keyUrl = keyUrl;
+  }
+
+  async checkKey(apiKey: string): Promise<ApiKeyCheck> {
+    return checkApiKey(this.#keyUrl, { authorization: `Bearer ${apiKey}` });
   }
 
   async listModels(apiKey: string, signal: AbortSignal, timeoutMs = CATALOG_TIMEOUT_MS): Promise<ModelInfo[]> {

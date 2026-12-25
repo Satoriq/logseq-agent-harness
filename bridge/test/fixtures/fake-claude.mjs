@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Test stand-in for `claude -p`: records its argv/env/prompt, speaks stream-json, and (on request)
 // calls the bridge's MCP endpoint like the real CLI would. Behaviour is selected by markers in the prompt.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 const argv = process.argv.slice(2);
 const get = (name) => {
@@ -10,6 +10,50 @@ const get = (name) => {
 };
 if (argv.includes('--no-session-persistence') && get('--input-format') === 'stream-json') {
   const { createInterface } = await import('node:readline');
+  if (get('--system-prompt')?.includes('@ai note question') || get('--system-prompt-file')) {
+    if (get('--system-prompt-file')) writeFileSync('fake-mention-system.md', readFileSync(get('--system-prompt-file')));
+    const log = (event) => appendFileSync('claude-warm.log', JSON.stringify({ pid: process.pid, event }) + '\n');
+    const send = (o) => console.log(JSON.stringify(o));
+    if (
+      process.env.LOGSEQ_AI_MCP_TOKEN ||
+      process.env.ANTHROPIC_API_KEY ||
+      get('--tools') !== '' ||
+      !argv.includes('--strict-mcp-config') ||
+      get('--mcp-config')
+    )
+      process.exit(1);
+    process.on('SIGTERM', () => {
+      log('stop');
+      process.exit(0);
+    });
+    for await (const line of createInterface({ input: process.stdin })) {
+      const message = JSON.parse(line);
+      if (message.request?.subtype === 'initialize') {
+        if (
+          JSON.stringify(message) !==
+          JSON.stringify({ type: 'control_request', request_id: 'warm', request: { subtype: 'initialize' } })
+        )
+          process.exit(1);
+        log('ready');
+        send({ type: 'control_response', response: { request_id: message.request_id, subtype: 'success' } });
+        continue;
+      }
+      const text = message.message.content;
+      log('asked');
+      send({ type: 'system', subtype: 'init', tools: text === 'badtool' ? ['Bash'] : [] });
+      if (text === 'hang') await new Promise((resolve) => setTimeout(resolve, 15000));
+      send({
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        result: 'Answer to: ' + text,
+        usage: { input_tokens: 3 },
+      });
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      log('exit');
+    }
+    process.exit(0);
+  }
   for await (const line of createInterface({ input: process.stdin })) {
     const request = JSON.parse(line);
     if (request.request?.subtype !== 'initialize' || get('--tools') !== '') process.exit(1);
@@ -49,7 +93,8 @@ if (argv.includes('--no-session-persistence')) {
     tools: prompt.includes('FAKE:force-task') ? [...allowed, 'Task'] : prompt.includes('FAKE:badtool') ? ['Bash'] : [],
   });
   if (prompt.includes('FAKE:badtool')) await new Promise((r) => setTimeout(r, 10_000));
-  say({ type: 'result', subtype: 'success', is_error: false, result: `Answer to: ${prompt}` });
+  const result = prompt.includes('FAKE:limit-') ? 'DONE\nAll done. Checked.' : `Answer to: ${prompt}`;
+  say({ type: 'result', subtype: 'success', is_error: false, result });
   process.exit(0);
 }
 if (prompt.trim() === '/compact') {
@@ -107,7 +152,9 @@ out({
     ? [...allowed, 'Task']
     : prompt.includes('FAKE:badtool')
       ? [...allowed, 'Bash']
-      : allowed,
+      : prompt.includes('FAKE:no-workflows')
+        ? allowed.filter((name) => name !== 'Workflow')
+        : allowed,
   mcp_servers: [{ name: 'lsq', status: 'connected' }],
   apiKeySource: prompt.includes('FAKE:apikey') ? 'ANTHROPIC_API_KEY' : 'none',
   model: get('--model'),
@@ -128,11 +175,35 @@ if (prompt.includes('FAKE:helpers') || prompt.includes('FAKE:late-tool')) {
     out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'PRIVATE' }] } });
   }
 }
+if (prompt.includes('FAKE:blocked-fetch')) {
+  const id = 'PRIVATE-fetch';
+  const input = { subagent_type: 'web-fetch', run_in_background: true, prompt: 'PRIVATE' };
+  out({ type: 'assistant', message: { content: [{ type: 'tool_use', name: agentName, id, input }] } });
+  if (!prompt.includes('no-result')) {
+    const result = { type: 'tool_result', tool_use_id: id, is_error: !prompt.includes('accepted'), content: 'PRIVATE' };
+    out({ type: 'user', message: { content: [result] } });
+  }
+  if (prompt.includes('late-child')) {
+    out({ type: 'assistant', parent_tool_use_id: id, message: { content: [{ type: 'text', text: 'PRIVATE' }] } });
+  }
+}
 if (prompt.includes('FAKE:unknown-agent')) {
   out({
     type: 'assistant',
     message: { content: [{ type: 'tool_use', name: agentName, id: 'x', input: { subagent_type: 'PRIVATE' } }] },
   });
+}
+if (prompt.includes('FAKE:fetch-pages')) {
+  const agent = { type: 'tool_use', name: agentName, id: 'agent', input: { subagent_type: 'logseq-assistant' } };
+  out({ type: 'assistant', message: { content: [agent] } });
+  for (const parent_tool_use_id of [null, 'agent']) {
+    const url = 'https://PRIVATE:PRIVATE@example.org/' + (parent_tool_use_id ?? 'main') + '?token=PRIVATE#PRIVATE';
+    const fetch = { type: 'tool_use', name: 'WebFetch', id: 'same', input: { url, prompt: 'PRIVATE' } };
+    out({ type: 'assistant', parent_tool_use_id, message: { content: [fetch] } });
+    const result = { type: 'tool_result', tool_use_id: 'same', is_error: !!parent_tool_use_id, content: 'PRIVATE' };
+    out({ type: 'user', parent_tool_use_id, message: { content: [result] } });
+  }
+  out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'agent', content: 'PRIVATE' }] } });
 }
 if (prompt.includes('FAKE:agents')) {
   const id = 'PRIVATE';
@@ -164,6 +235,19 @@ if (prompt.includes('FAKE:agents')) {
     },
   });
   out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'PRIVATE' }] } });
+}
+if (prompt.includes('FAKE:workflow')) {
+  // As claude 2.1.317 reports a workflow: the call returns at once, a first result, and the real answer afterwards.
+  const id = 'PRIVATE-workflow';
+  out({
+    type: 'assistant',
+    message: { content: [{ type: 'tool_use', name: 'Workflow', id, input: { script: 'PRIVATE' } }] },
+  });
+  out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'PRIVATE' }] } });
+  out({ type: 'system', subtype: 'task_progress', tool_use_id: id, description: 'PRIVATE' });
+  out({ type: 'result', subtype: 'success', is_error: false, result: 'Started.', session_id: session });
+  const status = prompt.includes('FAKE:workflow-fails') ? 'failed' : 'completed';
+  out({ type: 'system', subtype: 'task_notification', tool_use_id: id, status, summary: 'PRIVATE' });
 }
 if (prompt.includes('FAKE:hangtext')) {
   process.stdout.write(
@@ -244,10 +328,31 @@ if (prompt.includes('FAKE:pages')) {
   const answers = [];
   for (let page = 1; page <= 5; page += 1) {
     const input = { url: `https://example.com/${page}`, prompt: 'read' };
-    const answer = await call('web_page_permission', { tool_name: 'WebFetch', input }, 40 + page);
+    const answer = await call('tool_permission', { tool_name: 'WebFetch', input }, 40 + page);
     answers.push(answer.startsWith('{') ? JSON.parse(answer).behavior : 'refused');
   }
   text += ` pages=${answers.join(',')}.`;
+}
+// The first request is refused, as when a limit ends. "gone" also loses the session, as when its file was deleted.
+const isGone = prompt.includes('FAKE:limit-gone');
+if (isGone && argv.includes('--resume')) {
+  out({ type: 'result', subtype: 'error_during_execution', is_error: true, errors: ['No conversation found'] });
+  process.exit(1);
+}
+if ((isGone || prompt.includes('FAKE:limit-once')) && !argv.includes('--resume')) {
+  const mark = `fake-claude-limited-${isGone ? 'gone' : 'once'}`;
+  if (!existsSync(mark)) {
+    writeFileSync(mark, session);
+    const resetsAt = Math.ceil(Date.now() / 1000) + 1;
+    out({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt } });
+    out({ type: 'result', subtype: 'success', is_error: true, result: 'limit', session_id: session });
+    process.exit(1);
+  }
+}
+if (prompt.includes('FAKE:quota')) {
+  out({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt: 2000000000 } });
+  out({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'limit', session_id: session });
+  process.exit(1);
 }
 if (prompt.includes('FAKE:error')) {
   out({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'boom', session_id: session });
@@ -278,6 +383,18 @@ if (prompt.includes('FAKE:web')) {
     });
     text += ' web=searched';
   }
+}
+if (prompt.includes('FAKE:progress-blocks')) {
+  for (const [id, text] of [['a', 'Checking the plan.'], ['b', 'Reading the tasks.']]) {
+    out({ type: 'assistant', message: { content: [
+      { type: 'text', text },
+      { type: 'tool_use', name: 'ToolSearch', id, input: {} },
+    ] } });
+    out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id }] } });
+  }
+  out({ type: 'assistant', message: { content: [{ type: 'text', text: 'All done.' }] } });
+  out({ type: 'result', subtype: 'success', is_error: false, result: 'All done.', session_id: session });
+  process.exit(0);
 }
 if (prompt.includes('FAKE:split')) {
   // Like real claude: a text block, a tool call, then a new message with another text block.

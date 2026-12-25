@@ -5,6 +5,7 @@ import type { ContextItem } from '../../chats/chat-store/index.ts';
 import type { SandboxChoice } from '../../configuration/bridge-settings/index.ts';
 import type { McpSessions } from '../../mcp/mcp-endpoint/index.ts';
 import type { Effort, TurnInfo, TurnMode } from '../provider-types.ts';
+import type { NotePassages } from '../note-passages.ts';
 
 export type UsageWindow = { status?: unknown; utilization?: unknown; resetsAt?: unknown };
 export type RetryNotice = { kind: string; message: string };
@@ -28,6 +29,7 @@ export type ClaudeCliOptions = {
   toolNames: (mode?: TurnMode, subagents?: boolean) => string[];
   store: ChatStore;
   /** Built-in prompt, your instructions and the memory page, read fresh for every turn. */
+  mentionPrompt?: () => Promise<string>;
   systemPrompt: (turnInfo: TurnInfo) => Promise<string>;
   /** --restricted (default true). Turn off only if your claude version rejects it. */
   restricted: boolean;
@@ -52,7 +54,6 @@ export type ClaudeArgsOptions = {
   restricted: boolean;
   /** Turn on claude's WebSearch tool for this turn. */
   web?: boolean;
-  fallback?: string | undefined;
   compact?: string | undefined;
   fast?: boolean | undefined;
   /** Your choice in the plugin settings. */
@@ -62,3 +63,11 @@ export type ClaudeArgsOptions = {
 };
 
 export type ClaudeEvent = Record<string, unknown> & { type?: string; subtype?: string };
+
+/** What a turn's MCP session may reach, and the passages already sent with the prompt. */
+export type McpAccess = {
+  sessionId: string;
+  allowedTools: readonly string[];
+  subagents: boolean;
+  passages: NotePassages;
+};

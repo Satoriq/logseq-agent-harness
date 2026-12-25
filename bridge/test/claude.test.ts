@@ -1,3 +1,5 @@
+import { PAUSED_FEATURES } from '../../core/src/contracts/paused-features.ts';
+import { KRAKEN_SEARCH } from '../../core/src/contracts/search-settings.ts';
 import { Settings } from '../src/configuration/bridge-settings/index.ts';
 import { parseChatAttachments } from '../src/http/attachment-parser.ts';
 import assert from 'node:assert/strict';
@@ -29,9 +31,20 @@ import { GraphGuard, readTools } from '../src/tools/graph-read-tools.ts';
 import { FakeLogseq } from './fixtures/fake-graph.ts';
 import { MemoryPage } from '../src/memory/memory-page/index.ts';
 import type { ToolDef } from '../src/tools/tool-contracts/index.ts';
+import type { Effort } from '../src/providers/provider-types.ts';
+import { effortArguments } from '../src/providers/claude-cli-provider/claude-effort.ts';
 
 const CHAT_BUILTINS =
-  'Agent,ToolSearch,WaitForMcpServers,TaskStop,TaskCreate,TaskGet,TaskList,TaskUpdate,TodoWrite,SendMessage,ListAgents';
+  'Agent,ToolSearch,WaitForMcpServers,TaskStop,TaskCreate,TaskGet,TaskList,TaskUpdate,TodoWrite,SendMessage';
+/** What only the main agent gets of this turn's tools: session tasks, the chat and the user's window. */
+const MAIN_AGENT_ONLY = [
+  ...'TaskStop,TaskCreate,TaskGet,TaskList,TaskUpdate,TodoWrite'.split(','),
+  ...'PushNotification,AskUserQuestion,EnterPlanMode,ExitPlanMode,Artifact,ReportFindings,CronCreate,CronList,CronDelete,ScheduleWakeup'
+    .split(',')
+    .map((name) => `mcp__lsq__${name}`),
+];
+/** They come back with the raw graph tools. */
+const RAW_TOOLS = { skip: PAUSED_FEATURES.rawGraphTools };
 const FAKE_CLAUDE = fileURLToPath(new URL('./fixtures/fake-claude.mjs', import.meta.url));
 let rt: Runtime;
 let paths: DataPaths;
@@ -73,7 +86,7 @@ after(async () => {
 async function turn(
   chatId: string,
   text: string,
-  opts: { provider?: string; context?: string[]; web?: boolean; kraken?: boolean } = {},
+  opts: { provider?: string; context?: string[]; web?: boolean; kraken?: boolean; effort?: Effort } = {},
 ): Promise<BridgeEvent[]> {
   const events: BridgeEvent[] = [];
   const off = rt.turns.eventLog(chatId).subscribe((e) => events.push(e));
@@ -83,10 +96,10 @@ async function turn(
     text,
     providerId,
     model: isClaude ? 'sonnet' : 'echo',
-    effort: isClaude ? 'medium' : 'auto',
+    effort: opts.effort ?? (isClaude ? 'medium' : 'auto'),
     contextUuids: opts.context ?? [],
     ...(opts.web ? { web: true } : {}),
-    ...(opts.kraken ? { kraken: true } : {}),
+    ...(opts.kraken ? { options: { search: { mode: 'kraken', settings: KRAKEN_SEARCH } } } : {}),
   });
   await done;
   off();
@@ -134,7 +147,8 @@ test('claude turn: exact flags, filtered tools over MCP, session saved, nothing 
   const events = await turn(chat.id, 'hello FAKE:tool');
   const text = textOf(events);
   assert.match(text, /Hello from fake claude \(new\)/);
-  assert.match(text, /tools=27/); // 17 graph tools plus ten chat-only tools
+  // 17 graph tools, ten chat-only tools and the one that answers Claude Code's permission questions.
+  assert.match(text, /tools=28/);
   assert.match(text, /Apples are red/);
   assert.ok(!text.includes('secret'), 'claude is cloud: #private content must not come through MCP');
   assert.ok(!text.includes('Local only note'));
@@ -160,19 +174,29 @@ test('claude turn: exact flags, filtered tools over MCP, session saved, nothing 
   for (const tool of ['Read', 'Write', 'Edit', 'Bash', 'PowerShell'])
     assert.ok(after_('--disallowedTools')?.split(',').includes(tool));
   const delegate = JSON.parse(String(after_('--agents')))['logseq-assistant'];
-  assert.ok(delegate.tools.includes('mcp__lsq__get_page'));
-  assert.ok(delegate.tools.includes('mcp__lsq__list_yesterday_blocks'));
+  const allowed = after_('--allowedTools')?.split(',') ?? [];
+  assert.ok(allowed.includes('mcp__lsq__get_page') && allowed.includes('mcp__lsq__list_yesterday_blocks'));
+  // Exact names and no pattern. Everything left out for a subagent is a tool that this turn does have.
+  assert.ok(MAIN_AGENT_ONLY.every((name) => allowed.includes(name)));
+  // Offered, never approved in advance: the Bridge looks at who gets each message.
+  assert.ok(after_('--tools')?.split(',').includes('SendMessage') && !allowed.includes('SendMessage'));
   assert.deepEqual(
     delegate.tools,
-    after_('--allowedTools')
-      ?.split(',')
-      .filter((name) => !name.startsWith('Agent(')),
+    allowed.filter((name) => !name.startsWith('Agent(') && !MAIN_AGENT_ONLY.includes(name)),
   );
+  for (const other of ['claude', 'Explore', 'general-purpose', 'Plan', 'web-fetch'])
+    assert.ok(after_('--disallowedTools')?.split(',').includes(`Agent(${other})`), `${other} is not described`);
   assert.ok(!delegate.tools.includes('WebSearch') && !delegate.tools.includes('WebFetch'));
   assert.ok(after_('--allowedTools')?.split(',').includes('Agent(logseq-assistant)'));
   assert.equal(after_('--output-format'), 'stream-json');
-  assert.equal(after_('--permission-mode'), 'dontAsk');
-  assert.equal(after_('--permission-prompts'), 'none');
+  // A message to an agent is left off the list: claude has to ask the Bridge who gets it.
+  assert.equal(after_('--permission-mode'), 'manual');
+  assert.equal(after_('--permission-prompts'), 'host');
+  assert.equal(after_('--permission-prompt-tool'), 'mcp__lsq__tool_permission');
+  assert.deepEqual(JSON.parse(String(after_('--settings'))), {
+    crossSessionInbound: 'refuse',
+    permissions: { ask: ['SendMessage'] },
+  });
   assert.equal(after_('--model'), 'sonnet');
   assert.equal(after_('--effort'), 'medium');
   assert.ok(
@@ -180,7 +204,7 @@ test('claude turn: exact flags, filtered tools over MCP, session saved, nothing 
       ?.split(',')
       .every(
         (t) =>
-          'Agent(logseq-assistant),ToolSearch,WaitForMcpServers,TaskStop,TaskCreate,TaskGet,TaskList,TaskUpdate,TodoWrite,SendMessage,ListAgents'
+          'Agent(logseq-assistant),ToolSearch,WaitForMcpServers,TaskStop,TaskCreate,TaskGet,TaskList,TaskUpdate,TodoWrite'
             .split(',')
             .includes(t) || t.startsWith('mcp__lsq__'),
       ),
@@ -423,12 +447,42 @@ test('your instructions: saved over HTTP (0600), added after the built-in rules,
   assert.ok(!audit.includes('Be brief'), 'no instruction text in the audit log');
 });
 
-test('text before and after a tool call stays apart (no "pages.Done")', async () => {
+test('Claude progress stays in activity and only the answer reaches the transcript', async () => {
   const chat = await rt.store.create('split');
   const events = await turn(chat.id, 'FAKE:split');
-  assert.equal(textOf(events), 'I will create the pages.\n\nDone: 10 pages.');
+  assert.equal(textOf(events), 'Done: 10 pages.');
+  const progress = 'I will create the pages.';
+  assert.ok(events.some((e) => e.type === 'text.preview' && e.data.text === progress));
+  assert.deepEqual(events.filter((e) => e.type === 'thinking.delta').map((e) => e.data.text), [progress]);
   const stored = (await rt.store.messages(chat.id)).at(-1);
-  assert.match(JSON.stringify(stored?.parts), /pages\.\\n\\nDone/);
+  assert.deepEqual(stored?.parts, [{ type: 'text', text: 'Done: 10 pages.' }]);
+  const activity = await rt.store.activities(chat.id);
+  assert.ok(activity.some((e) => e.type === 'thinking.delta' && e.data.text === progress));
+  assert.ok(!activity.some((e) => e.type === 'text.preview'));
+});
+
+test('Claude assistant blocks without streaming keep progress in order and never duplicate the result', async () => {
+  const chat = await rt.store.create('blocks');
+  const events = await turn(chat.id, 'FAKE:progress-blocks');
+  assert.equal(textOf(events), 'All done.');
+  assert.deepEqual(
+    events.flatMap((e) => e.type === 'thinking.delta' ? [e.data.text] : e.type === 'tool.start' ? [e.data.name] : []),
+    ['Checking the plan.', 'ToolSearch', 'Reading the tasks.', 'ToolSearch'],
+  );
+});
+
+test('stopping Claude during a draft keeps the partial reply exactly once', async () => {
+  const chat = await rt.store.create('partial');
+  const events = rt.turns.eventLog(chat.id);
+  const off = events.subscribe((event) => {
+    if (event.type === 'text.preview' && event.data.text) rt.turns.cancel(chat.id);
+  });
+  const received = await turn(chat.id, 'FAKE:hangtext');
+  off();
+  assert.equal(textOf(received), 'A part of a reply');
+  assert.equal(received.filter(isEventType('turn.end')).at(-1)?.data.stopReason, 'cancelled');
+  const stored = (await rt.store.messages(chat.id)).at(-1);
+  assert.deepEqual(stored?.parts, [{ type: 'text', text: 'A part of a reply' }]);
 });
 
 test('a Claude turn reports its context: the last call read, out of the window in modelUsage', async () => {
@@ -587,7 +641,7 @@ test('web search: WebSearch and WebFetch only when asked for the message; shown 
   assert.ok(!allowed.includes('WebFetch'));
   assert.equal(argv[argv.indexOf('--permission-mode') + 1], 'manual');
   assert.equal(argv[argv.indexOf('--permission-prompts') + 1], 'host');
-  assert.equal(argv[argv.indexOf('--permission-prompt-tool') + 1], 'mcp__lsq__web_page_permission');
+  assert.equal(argv[argv.indexOf('--permission-prompt-tool') + 1], 'mcp__lsq__tool_permission');
   assert.ok(!allowed.includes('Bash'));
   assert.match(await fakeFile('fake-claude-prompt.txt'), /Web search: on for this message/);
   const start = events.filter(isEventType('tool.start')).find((e) => e.data.name === 'web_search');
@@ -613,9 +667,9 @@ test('web search: WebSearch and WebFetch only when asked for the message; shown 
   );
 });
 
-test('web pages: the fifth in a row on a site stays closed without an answer, and the question exists only with web on', async () => {
+test('web pages: the fifth in a row on a site stays closed without an answer, and none opens with web off', async () => {
   const chat = await rt.store.create('pages');
-  assert.match(textOf(await turn(chat.id, 'FAKE:pages')), /pages=refused,refused,refused,refused,refused/);
+  assert.match(textOf(await turn(chat.id, 'FAKE:pages')), /pages=deny,deny,deny,deny,deny/);
   // No panel is open here, so nobody can answer the card.
   assert.match(textOf(await turn(chat.id, 'FAKE:pages', { web: true })), /pages=allow,allow,allow,allow,deny/);
 });
@@ -721,6 +775,88 @@ test('subagent steps are paired and private child messages stay out of chat', as
   assert.equal(events.filter(isEventType('turn.end')).at(-1)?.data.stopReason, 'end');
 });
 
+async function launchFlags(): Promise<(name: string) => string> {
+  const argv = JSON.parse(await fakeFile('fake-claude-argv.json')) as string[];
+  return (name) => (argv.includes(name) ? String(argv[argv.indexOf(name) + 1]) : '');
+}
+
+test('Ultracode turns workflows on for its own turn, and its agents cannot start more', async () => {
+  const chat = await rt.store.create('ultracode');
+  const events = await turn(chat.id, 'FAKE:workflow', { effort: 'ultracode' });
+  const flag = await launchFlags();
+  assert.equal(flag('--effort'), 'ultracode');
+  assert.equal(flag('--tools'), `${CHAT_BUILTINS},Workflow`);
+  assert.ok(flag('--allowedTools').split(',').includes('Workflow'));
+  assert.equal(JSON.parse(flag('--settings')).enableWorkflows, true);
+  assert.ok(!JSON.parse(flag('--agents'))['logseq-assistant'].tools.includes('Workflow'));
+  assert.match(await fakeFile('fake-claude-system.txt'), /agentType: "logseq-assistant"/);
+
+  const types = events.map((event) => event.type);
+  const steps = events.filter(isEventType('tool.end'));
+  assert.deepEqual(
+    steps.map((event) => event.data.ok),
+    [true],
+  );
+  assert.ok(types.indexOf('tool.end') > types.indexOf('tool.start'));
+  assert.match(textOf(events), /Hello from fake claude/);
+  assert.doesNotMatch(JSON.stringify(events), /PRIVATE/);
+  assert.equal(events.filter(isEventType('turn.end')).at(-1)?.data.stopReason, 'end');
+});
+
+test('a workflow that fails shows a failed step, not the successful launch', async () => {
+  const chat = await rt.store.create('failed workflow');
+  const events = await turn(chat.id, 'FAKE:workflow-fails', { effort: 'ultracode' });
+  assert.deepEqual(
+    events.filter(isEventType('tool.end')).map((event) => event.data.ok),
+    [false],
+  );
+});
+
+test('a workflow in a turn without Ultracode stops the turn', async () => {
+  const chat = await rt.store.create('unasked workflow');
+  const events = await turn(chat.id, 'FAKE:workflow');
+  const flag = await launchFlags();
+  assert.ok(!flag('--tools').includes('Workflow'));
+  assert.ok(!flag('--settings').includes('enableWorkflows'));
+  assert.equal(events.filter(isEventType('turn.end')).at(-1)?.data.stopReason, 'error');
+});
+
+test('Ultracode says so when Claude Code offers no workflows', async () => {
+  const chat = await rt.store.create('no workflows');
+  const events = await turn(chat.id, 'FAKE:no-workflows', { effort: 'ultracode' });
+  assert.ok(events.some((event) => event.type === 'notice' && /Extra high/.test(String(event.data.message))));
+  assert.equal(events.filter(isEventType('turn.end')).at(-1)?.data.stopReason, 'end');
+});
+
+test('without workflows Ultracode is Extra high', () => {
+  assert.deepEqual(effortArguments('ultracode'), ['--effort', 'xhigh']);
+  assert.deepEqual(effortArguments('ultracode', true), ['--effort', 'ultracode']);
+  assert.deepEqual(effortArguments('max', true), ['--effort', 'max']);
+  assert.deepEqual(effortArguments('auto', true), []);
+});
+
+test('main and delegated page fetches show distinct safe addresses and outcomes', async () => {
+  const chat = await rt.store.create('fetch pages');
+  const events = await turn(chat.id, 'FAKE:fetch-pages', { web: true });
+  const starts = events.filter(isEventType('tool.start')).filter((e) => e.data.name === 'WebFetch');
+  assert.deepEqual(starts.map((e) => e.data.label), ['Fetch example.org/main', 'Fetch example.org/agent']);
+  const ends = events.filter(isEventType('tool.end'));
+  assert.deepEqual(starts.map((e) => ends.find((end) => end.data.callId === e.data.callId)?.data.ok), [true, false]);
+  assert.doesNotMatch(JSON.stringify(events), /PRIVATE/);
+  assert.equal(events.filter(isEventType('turn.end')).at(-1)?.data.stopReason, 'end');
+});
+
+test('only confirmed web-fetch denials let Claude continue a web turn', async () => {
+  for (const scenario of ['rejected', 'accepted', 'no-result', 'late-child', 'offline']) {
+    const chat = await rt.store.create(scenario);
+    const events = await turn(chat.id, `FAKE:blocked-fetch ${scenario} FAKE:web`, { web: scenario !== 'offline' });
+    const expected = scenario === 'rejected' ? 'end' : 'error';
+    assert.equal(events.filter(isEventType('turn.end')).at(-1)?.data.stopReason, expected, scenario);
+    assert.doesNotMatch(JSON.stringify(events), /PRIVATE/);
+    if (scenario === 'rejected') assert.match(textOf(events), /web=searched/);
+  }
+});
+
 test('unrecognized subagent requests stop the turn without exposing their payload', async () => {
   const chat = await rt.store.create('unexpected delegation');
   const events = await turn(chat.id, 'FAKE:unknown-agent');
@@ -728,7 +864,7 @@ test('unrecognized subagent requests stop the turn without exposing their payloa
   assert.doesNotMatch(JSON.stringify(events), /PRIVATE/);
 });
 
-test('cloud raw access disables delegation and rejects unexpected child events', async () => {
+test('cloud raw access disables delegation and rejects unexpected child events', RAW_TOOLS, async () => {
   const chat = await rt.store.create('raw');
   const settings = new Settings({
     file: paths.settings,
@@ -850,4 +986,57 @@ test("Kraken runs in its own Claude session, and the chat's own session still ge
   const argv = JSON.parse(await fakeFile('fake-claude-argv.json')) as string[];
   assert.equal(argv[argv.indexOf('--resume') + 1], afterKraken?.claudeSessionId);
   assert.ok(!(await fakeFile('fake-claude-prompt.txt')).includes('kraken_report'));
+});
+
+test('Continue waits for a rejected Claude window and lets Stop interrupt it', async () => {
+  const { id } = await rt.store.create('Continue');
+  const log = rt.turns.eventLog(id);
+  const off = log.subscribe((event) => {
+    if (event.type === 'notice' && event.data.message.includes('will retry')) rt.turns.cancel(id);
+  });
+  const started = await rt.turns.start(id, {
+    text: 'FAKE:quota',
+    providerId: 'claude',
+    model: 'sonnet',
+    effort: 'medium',
+    contextUuids: [],
+    continueMode: {},
+  });
+  await started.done;
+  off();
+  const { events } = log.since(0);
+  assert.ok(
+    events.some((e) => e.type === 'notice' && e.data.message.includes(new Date(2000000000000).toLocaleString())),
+  );
+  assert.ok(events.some((e) => e.type === 'turn.end' && e.data.stopReason === 'cancelled'));
+});
+
+async function continueOnce(text: string): Promise<{ id: string; argv: string[]; prompt: string }> {
+  const { id } = await rt.store.create('Continue');
+  const message = { text, providerId: 'claude', model: 'sonnet', effort: 'medium' as const };
+  const context = ['5b2dd2ae-0ea4-4ff9-8ba2-dcbd1eb0ad5b'];
+  await (
+    await rt.turns.start(id, { ...message, contextUuids: context, continueMode: {} })
+  ).done;
+  assert.equal(rt.turns.continuous.get(id)?.state, 'finished');
+  return {
+    id,
+    argv: JSON.parse(await fakeFile('fake-claude-argv.json')),
+    prompt: await fakeFile('fake-claude-prompt.txt'),
+  };
+}
+
+test('Continue resumes the session that the limit refused, so tool results are not lost', async () => {
+  const { id, argv, prompt } = await continueOnce('FAKE:limit-once');
+  const refused = await fakeFile('fake-claude-limited-once');
+  assert.equal(argv[argv.indexOf('--resume') + 1], refused);
+  assert.equal((await rt.store.get(id))?.claudeSessionId, refused);
+  assert.match(prompt, /FAKE:limit-once/);
+});
+
+test('Continue starts a new session when the saved one is gone', async () => {
+  const { id, argv } = await continueOnce('FAKE:limit-gone');
+  const current = argv[argv.indexOf('--session-id') + 1];
+  assert.notEqual(current, await fakeFile('fake-claude-limited-gone'));
+  assert.equal((await rt.store.get(id))?.claudeSessionId, current);
 });

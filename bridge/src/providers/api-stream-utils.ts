@@ -3,7 +3,7 @@ import type { ApiRequestOptions } from './api-protocol-types.ts';
 import { MS_PER_SECOND } from '../../../core/src/shared/units.ts';
 import { MAX_ERROR_TEXT_CHARS } from '../../../core/src/shared/text-limits.ts';
 import { HTTP_STATUS } from '../../../core/src/contracts/http-status.ts';
-import { readRecord } from '../../../core/src/shared/field-readers.ts';
+import { readList, readRecord, readText } from '../../../core/src/shared/field-readers.ts';
 import type { Data } from '../../../core/src/shared/field-readers.ts';
 
 const DATA_FIELD = 'data:';
@@ -14,6 +14,8 @@ function retryBackoffMs(retryAttempt: number): number {
 }
 
 const RETRIES = 2;
+const OUT_OF_CREDIT = 'insufficient_quota';
+const HIDDEN_KEY = '[API key]';
 const MAX_TIMER_MS = 2_147_483_647;
 
 export class ApiError extends Error {
@@ -39,32 +41,34 @@ function waitForRetryDelay(delayMilliseconds: number, signal: AbortSignal): Prom
   });
 }
 
-/** The provider's own words, if it sent any. Never includes the request, so never the key. */
-async function readApiErrorMessage(httpResponse: Response): Promise<string> {
+/** The JSON object of a failed response, or an empty one. */
+async function readErrorBody(httpResponse: Response): Promise<Data> {
   const responseBody = await httpResponse.text().catch(() => '');
 
   try {
     const parsedError = JSON.parse(responseBody) as unknown;
     // Gemini's compatible endpoint wraps its error in a list.
-    const errorEnvelope = (Array.isArray(parsedError) ? parsedError[0] : parsedError) as {
-      error?: { message?: unknown } | string;
-      message?: unknown;
-    };
-    const errorMessage =
-      typeof errorEnvelope.error === 'string'
-        ? errorEnvelope.error
-        : (errorEnvelope.error?.message ?? errorEnvelope.message);
-    if (typeof errorMessage === 'string' && errorMessage !== '') return errorMessage.slice(0, MAX_ERROR_TEXT_CHARS);
+    return readRecord(Array.isArray(parsedError) ? parsedError[0] : parsedError);
   } catch {
     // Not JSON: the status has to do.
+    return {};
   }
+}
 
-  return `status ${httpResponse.status}`;
+/** The provider's own words, if it sent any. Mistral puts them in `detail`, as text or as a list. */
+function errorMessageIn({ error, message, detail }: Data): string | undefined {
+  return (
+    readText(error) ??
+    readText(readRecord(error).message) ??
+    readText(message) ??
+    readText(detail) ??
+    readText(readRecord(readList(detail)[0]).msg)
+  );
 }
 
 /** POSTs and returns the open stream. Rate limits, overloads and lost connections are retried; nothing else is. */
 export async function openApiEventStream(
-  { url, label, signal, retries = RETRIES, onRetry, askLimit }: ApiRequestOptions,
+  { url, label, key, signal, retries = RETRIES, onRetry, askLimit }: ApiRequestOptions,
   requestHeaders: Record<string, string>,
   requestBody: unknown,
 ): Promise<Response> {
@@ -73,6 +77,8 @@ export async function openApiEventStream(
     headers: { 'content-type': 'application/json', ...requestHeaders },
     body: JSON.stringify(requestBody),
     signal,
+    // A redirect could carry the key and the notes to another host.
+    redirect: 'error' as const,
   };
 
   for (let retryAttempt = 0; ; retryAttempt++) {
@@ -81,13 +87,13 @@ export async function openApiEventStream(
     signal.throwIfAborted();
     if (response?.ok) return response;
 
-    await checkFailure(response, label);
+    await checkFailure(response, { label, key });
 
     const delayMs = retryDelayMs(response, Math.min(retryAttempt, retries));
     const reason = `${label} ${failureReason(response)}.`;
 
     if (retryAttempt >= retries) {
-      await retryDecision({ response, label, askLimit }, reason, delayMs);
+      await retryDecision({ response, provider: { label, key }, askLimit }, reason, delayMs);
     } else {
       await response?.body?.cancel();
       onRetry?.(`${reason} Retrying ${retryAttempt + 1} of ${retries} in ${delayMs / MS_PER_SECOND} s.`);
@@ -118,15 +124,23 @@ function failureReason(response: Response | null): string {
   return response ? `returned HTTP ${response.status}` : 'connection failed';
 }
 
+type ProviderAccess = Pick<ApiRequestOptions, 'label' | 'key'>;
+
+type FailedAttempt = {
+  response: Response | null;
+  provider: ProviderAccess;
+  askLimit: ApiRequestOptions['askLimit'];
+};
+
 async function retryDecision(
-  { response, label, askLimit }: { response: Response | null; label: string; askLimit?: ApiRequestOptions['askLimit'] },
+  { response, provider, askLimit }: FailedAttempt,
   reason: string,
   delayMs: number,
 ): Promise<void> {
   if (!askLimit) {
-    if (response) throw await apiErrorFrom(response, label);
+    if (response) throw await apiErrorFrom(response, provider);
 
-    throw new Error(`Could not reach ${label}.`);
+    throw new Error(`Could not reach ${provider.label}.`);
   }
 
   await response?.body?.cancel();
@@ -134,8 +148,19 @@ async function retryDecision(
   if (!(await askLimit({ kind: 'retry', detail }))) throw new LimitDeclined();
 }
 
-async function checkFailure(response: Response | null, label: string): Promise<void> {
-  if (response && !isTemporaryFailure(response.status)) throw await apiErrorFrom(response, label);
+async function checkFailure(response: Response | null, provider: ProviderAccess): Promise<void> {
+  if (!response) return;
+  if (isTemporaryFailure(response.status) && !(await isOutOfCredit(response))) return;
+
+  throw await apiErrorFrom(response, provider);
+}
+
+/** OpenAI answers 429 to an account without credit too, where waiting changes nothing. */
+async function isOutOfCredit(response: Response): Promise<boolean> {
+  if (response.status !== HTTP_STATUS.tooManyRequests) return false;
+
+  const { code, type } = readRecord((await readErrorBody(response.clone())).error);
+  return code === OUT_OF_CREDIT || type === OUT_OF_CREDIT;
 }
 
 function isTemporaryFailure(status: number): boolean {
@@ -146,15 +171,24 @@ function isTemporaryFailure(status: number): boolean {
   );
 }
 
-async function apiErrorFrom(response: Response, label: string): Promise<ApiError> {
+export function refusedKeyError(label: string): ApiError {
+  return new ApiError(
+    HTTP_STATUS.unauthorized,
+    `${label} refused the API key. Add a new one in the plugin settings, under API keys.`,
+  );
+}
+
+async function apiErrorFrom(response: Response, { label, key }: ProviderAccess): Promise<ApiError> {
   const { status } = response;
+  if (status === HTTP_STATUS.unauthorized) return refusedKeyError(label);
 
-  if (status === HTTP_STATUS.unauthorized || status === HTTP_STATUS.forbidden) {
-    const advice = 'Check it, then add it again (see: node bin/logseq-ai-bridge.ts keys).';
-    return new ApiError(status, `${label} refused the API key. ${advice}`);
-  }
-
-  return new ApiError(status, `${label}: ${await readApiErrorMessage(response)}`);
+  // A provider may quote the request, so the key is taken out before the text is cut.
+  const message = (errorMessageIn(await readErrorBody(response)) ?? `status ${status}`)
+    .replaceAll(key, HIDDEN_KEY)
+    .slice(0, MAX_ERROR_TEXT_CHARS);
+  // 403 is about credit, region or permissions as often as about the key, so the provider's reason is shown.
+  const problem = status === HTTP_STATUS.forbidden ? `${label} did not allow this request` : label;
+  return new ApiError(status, `${problem}: ${message}`);
 }
 
 /** The error for a stream that reports a failure, with a bounded part of the provider's own words. */

@@ -15,8 +15,11 @@ import { isRecord } from '../../../core/src/shared/guards.ts';
 const COMPLETED = 'response.completed';
 
 const INCOMPLETE = 'response.incomplete';
+const CONTENT_FILTER = 'content_filter';
+/** The model's answer, or its own words when it declines. Both belong in the reply. */
+const REPLY_TEXT_EVENTS: ReadonlySet<unknown> = new Set(['response.output_text.delta', 'response.refusal.delta']);
 
-type FinishedResponse = { response: Data; isIncomplete: boolean };
+type FinishedResponse = { response: Data; stop: ApiResponseStep['stop'] };
 
 /**
  * The Responses API (OpenAI, xAI). OpenAI's current models need it for tool calling.
@@ -52,13 +55,14 @@ class ResponsesSession implements ApiConversationSession {
       { authorization: `Bearer ${this.#options.key}` },
       this.#requestBody(),
     );
-    const { response, isIncomplete } = await this.#readResponse(httpResponse, handlers);
+    const { response, stop } = await this.#readResponse(httpResponse, handlers);
     const outputItems = readList(response.output).map(readRecord);
     this.#input.push(...outputItems);
     const usage = usageOf(response);
     return {
-      toolCalls: isIncomplete ? [] : toolCallsIn(outputItems),
-      stop: isIncomplete ? 'length' : 'end',
+      toolCalls: stop === 'end' ? toolCallsIn(outputItems) : [],
+      stop,
+      ...(stop === 'refusal' ? { notice: `${this.#options.label} blocked this reply with its content filter.` } : {}),
       inputTokens: usage.inputTokens,
       outputTokens: usage.outputTokens,
       usage,
@@ -102,12 +106,16 @@ class ResponsesSession implements ApiConversationSession {
 }
 
 function passOnDelta({ type, delta }: Data, handlers: ApiStreamHandlers): void {
-  if (type === 'response.output_text.delta') handlers.text(readText(delta) ?? '');
+  if (REPLY_TEXT_EVENTS.has(type)) handlers.text(readText(delta) ?? '');
   if (type === 'response.reasoning_summary_text.delta') handlers.thinking(readText(delta) ?? '');
 }
 
 function finishedResponse({ type, response }: Data): FinishedResponse | null {
-  return isRecord(response) ? { response, isIncomplete: type === INCOMPLETE } : null;
+  if (!isRecord(response)) return null;
+  if (type !== INCOMPLETE) return { response, stop: 'end' };
+
+  const { reason } = readRecord(response.incomplete_details);
+  return { response, stop: reason === CONTENT_FILTER ? 'refusal' : 'length' };
 }
 
 function inputMessage({ role, text, images = [], pdfs = [] }: ApiRequestOptions['messages'][number]): unknown {
@@ -125,8 +133,9 @@ function inputMessage({ role, text, images = [], pdfs = [] }: ApiRequestOptions[
   return { role, content: [{ type: 'input_text', text }, ...imageParts, ...documents] };
 }
 
+/** Left out, `strict` lets OpenAI rewrite the schema, and optional fields become required. */
 function toolDefinition({ name, description, inputSchema }: ApiRequestOptions['tools'][number]): unknown {
-  return { type: 'function', name, description, parameters: inputSchema };
+  return { type: 'function', name, description, parameters: inputSchema, strict: false };
 }
 
 function toolCallsIn(outputItems: readonly Data[]): ApiToolCall[] {

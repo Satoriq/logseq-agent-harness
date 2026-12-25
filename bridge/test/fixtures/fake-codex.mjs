@@ -2,6 +2,7 @@
 // Test stand-in for `codex exec --json`: records the constrained command/env/prompt, emits the
 // documented JSONL lifecycle, and calls the bridge's MCP endpoint when asked.
 import { randomUUID } from 'node:crypto';
+import { createInterface } from 'node:readline';
 import { once } from 'node:events';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -55,6 +56,119 @@ if (argv[0] === 'debug' && argv[1] === 'models' && argv.includes('--bundled')) {
 // Saved sessions, one file each, as the real CLI keeps them. Only when the test owns the folder.
 const sessionFolder = process.env.CODEX_HOME && join(process.env.CODEX_HOME, 'sessions', '2026', '12', '16');
 const sessionPath = (id) => join(sessionFolder, `rollout-2026-12-16T00-00-00-${id}.jsonl`);
+if (argv[0] === 'app-server') {
+  if (process.env.LOGSEQ_AI_MCP_TOKEN || argv.some((arg) => /mcp_servers|model_instructions_file/.test(arg)))
+    process.exit(1);
+  const send = (msg) => console.log(JSON.stringify(msg));
+  let threadId;
+  let firstThread;
+  for await (const line of createInterface({ input: process.stdin })) {
+    const { id, method, params } = JSON.parse(line);
+    if (method === 'initialize') send({ id, result: {} });
+    else if (method === 'initialized') continue;
+    else if (method === 'thread/start') {
+      if (!params.ephemeral || !params.isolatedDynamicTools || params.environments.length || params.dynamicTools.length)
+        process.exit(1);
+      if (
+        process.env.HOME !== process.env.CODEX_HOME ||
+        process.env.OPENAI_API_KEY ||
+        existsSync(join(process.env.CODEX_HOME, 'sessions')) ||
+        existsSync(join(process.env.CODEX_HOME, 'config.toml')) ||
+        !argv.includes('web_search="disabled"') ||
+        !params.baseInstructions ||
+        params.developerInstructions !== '' ||
+        params.input !== undefined
+      )
+        process.exit(1);
+      writeFileSync('fake-mention-system.md', params.baseInstructions);
+      if (firstThread && existsSync('fail-next-thread')) {
+        send({ id, error: { code: -32000, message: 'temporary' } });
+        continue;
+      }
+      const idForThread = existsSync('repeat-thread') ? firstThread : randomUUID();
+      firstThread ??= idForThread;
+      appendFileSync('codex-warm.log', 'ready ' + process.pid + ' ' + idForThread + '\n');
+      send({
+        id,
+        result: {
+          thread: {
+            id: idForThread,
+            ephemeral: true,
+            preview: existsSync('old-preview') ? 'prior note' : '',
+            turns: existsSync('old-turn') ? [{ id: 'prior' }] : [],
+          },
+          isolatedDynamicTools: true,
+          approvalPolicy: 'never',
+          instructionSources: [],
+          activePermissionProfile: { id: 'logseq' },
+          sandbox: { type: 'readOnly', networkAccess: false },
+        },
+      });
+    } else if (method === 'turn/start') {
+      const { threadId, input } = params;
+      const turnId = randomUUID();
+      appendFileSync(
+        'codex-warm.log',
+        'asked ' + process.pid + ' ' + threadId + ' ' + (params.serviceTier ?? 'default') + '\n',
+      );
+      if (input[0].text === 'at once') {
+        // The turn's name and its answer in one write, so that the Bridge reads them together.
+        const item = { type: 'agentMessage', text: input[0].text };
+        const messages = [
+          { id, result: { turn: { id: turnId } } },
+          { method: 'item/completed', params: { threadId, turnId, item } },
+          { method: 'turn/completed', params: { threadId, turn: { id: turnId, status: 'completed' } } },
+        ];
+        process.stdout.write(messages.map((message) => JSON.stringify(message) + '\n').join(''));
+        continue;
+      }
+      send({ id, result: { turn: { id: turnId } } });
+      if (input[0].text === 'hang') continue;
+      if (input[0].text === 'crash') process.exit(2);
+      if (input[0].text === 'untagged') {
+        send({ method: 'item/completed', params: { threadId, item: { type: 'agentMessage', text: 'stale reply' } } });
+        send({ method: 'turn/completed', params: { threadId, turn: { id: turnId, status: 'completed' } } });
+        continue;
+      }
+      setTimeout(
+        () => {
+          send({
+            method: 'item/completed',
+            params: { threadId, turnId, item: { type: 'agentMessage', text: input[0].text } },
+          });
+          send({ method: 'turn/completed', params: { threadId, turn: { id: turnId, status: 'completed' } } });
+        },
+        input[0].text === 'slow' ? 90 : 1,
+      );
+    } else if (method === 'turn/interrupt' || method === 'thread/unsubscribe') {
+      appendFileSync('codex-warm.log', method + ' ' + process.pid + ' ' + params.threadId + '\n');
+      send({ id, result: {} });
+    } else if (method === 'thread/resume') {
+      threadId = params.threadId;
+      if (!existsSync(sessionPath(threadId))) process.exit(1);
+      send({
+        id,
+        result: {
+          thread: { id: threadId },
+          approvalPolicy: 'never',
+          instructionSources: [],
+          activePermissionProfile: { id: 'logseq' },
+          sandbox: { type: 'readOnly', networkAccess: false },
+        },
+      });
+    } else if (method === 'thread/compact/start' && threadId && params.threadId === threadId) {
+      send({ id, result: {} });
+      const notify = (method, fields) => send({ method, params: { threadId, ...fields } });
+      notify('turn/started', { turn: { id: 'compact' } });
+      if (!existsSync(join(sessionFolder, 'incomplete'))) {
+        for (const name of ['item/started', 'item/completed'])
+          notify(name, { turnId: 'compact', item: { id: 'item', type: 'contextCompaction' } });
+      }
+      notify('turn/completed', { turn: { id: 'compact', status: 'completed' } });
+    } else process.exit(1);
+  }
+  process.exit(0);
+}
 if (argv[0] === 'delete') {
   appendFileSync(join(process.env.CODEX_HOME, 'deleted.txt'), `${argv.slice(1).join(' ')}\n`);
   rmSync(sessionPath(argv.at(-1)));
@@ -133,8 +247,6 @@ if (prompt.includes('FAKE:chat-actions')) {
     'message_user.request_user_input_async',
     'send_message_to_user_async',
     'new_context',
-    'list_agent_models',
-    'spawn_agent',
     'clock.sleep',
   ]) {
     const call = item('call-' + tool, 'tool_call', { tool });
@@ -166,19 +278,25 @@ if (prompt.includes('FAKE:badtool')) {
   out({ type: 'item.started', item: item('cmd-1', 'command_execution', { command: 'cat ~/.ssh/id_ed25519' }) });
   await new Promise((resolve) => setTimeout(resolve, 10_000)); // The bridge should end us first.
 }
-if (prompt.includes('FAKE:hang')) await new Promise((resolve) => setTimeout(resolve, 10_000));
-if (prompt.includes('FAKE:error')) {
+if (prompt.includes('FAKE:hang') && !prompt.includes('FAKE:delegate'))
+  await new Promise((resolve) => setTimeout(resolve, 10_000));
+if (prompt.includes('FAKE:error') && !prompt.includes('FAKE:delegate')) {
   out({ type: 'turn.failed', error: { message: 'boom' } });
   process.exit(1);
 }
 
 const message = item('msg-1', 'agent_message', { text: '' });
 out({ type: 'item.started', item: message });
-if (prompt.includes('FAKE:thinking')) {
+if (prompt.includes('FAKE:thinking') && !prompt.includes('FAKE:delegate')) {
   out({ type: 'item.updated', item: item('think-1', 'reasoning', { text: 'I will inspect the page.' }) });
 }
 if (prompt.includes('FAKE:wrapped') || prompt.includes('FAKE:bare')) {
   out({ type: 'item.started', item: item('wrapper', 'tool_call', { tool: 'exec' }) });
+}
+if (prompt.includes('FAKE:web-late')) {
+  out({ type: 'item.started', item: item('late', 'web_search', { query: '' }) });
+  const action = { type: 'search', queries: ['valve   diagram', 'gripper force'] };
+  out({ type: 'item.completed', item: item('late', 'web_search', { action }) });
 }
 if (prompt.includes('FAKE:web') || prompt.includes('FAKE:wrapped')) {
   out({ type: 'item.started', item: item('web-1', 'web_search', { query: 'Logseq news', status: 'in_progress' }) });
@@ -187,22 +305,33 @@ if (prompt.includes('FAKE:web') || prompt.includes('FAKE:wrapped')) {
 if (prompt.includes('FAKE:wrapped') || prompt.includes('FAKE:bare')) {
   out({ type: 'item.completed', item: item('wrapper', 'tool_call', { tool: 'exec' }) });
 }
+const rpc = async (method, params, id) => {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${process.env.LOGSEQ_AI_MCP_TOKEN}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', ...(id === undefined ? {} : { id }), method, params }),
+  });
+  return response.status === 202 ? null : response.json();
+};
 let text = 'Hello from fake Codex.';
-if (prompt.includes('FAKE:tool')) {
+/** Calls the Bridge's subagent tool with the text after "FAKE:delegate", once per "&&", all at the same time. */
+const [, delegated] = prompt.split('FAKE:delegate ');
+if (delegated) {
+  const ask = (task, index) => {
+    const call = item(`ask-${index}`, 'mcp_tool_call', { server: 'lsq', tool: 'ask_logseq_assistant' });
+    out({ type: 'item.started', item: call });
+    return rpc('tools/call', { name: 'ask_logseq_assistant', arguments: { task } }, 50 + index);
+  };
+  const replies = await Promise.all(delegated.split('&&').map((task, index) => ask(task.trim(), index)));
+  writeFileSync('delegate-results.json', JSON.stringify(replies.map((reply) => reply.result.content[0].text)));
+}
+if (prompt.includes('FAKE:tool') && !delegated) {
   if (prompt.includes('FAKE:tool-envelope'))
     out({ type: 'item.started', item: item('envelope', 'tool_call', { tool: 'exec' }) });
   out({
     type: 'item.started',
     item: item('mcp-1', 'mcp_tool_call', { server: 'lsq', tool: 'get_page', status: 'in_progress' }),
   });
-  const rpc = async (method, params, id) => {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${process.env.LOGSEQ_AI_MCP_TOKEN}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', ...(id === undefined ? {} : { id }), method, params }),
-    });
-    return response.status === 202 ? null : response.json();
-  };
   await rpc(
     'initialize',
     { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'fake-codex', version: '0' } },

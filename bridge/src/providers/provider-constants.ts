@@ -10,4 +10,6 @@ export const KILL_GRACE_MS = 3_000;
 export const STDERR_TAIL_LINES = 3;
 
 /** What the prompt says about web search where only the user can turn it on. */
-export const WEB_SEARCH_OFF = 'off; the user can turn it on with the globe button';
+export const WEB_SEARCH_OFF = 'off; the user can turn it on in Search → Web';
+/** And where the model has no web search at all. */
+export const WEB_SEARCH_UNAVAILABLE = 'not available with this model';

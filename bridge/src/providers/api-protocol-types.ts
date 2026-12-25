@@ -43,6 +43,8 @@ export type ApiRequestOptions = {
   extraBody?: Record<string, unknown>;
   /** Tool results carry the tool's name too. */
   namedResults?: boolean;
+  /** Counts tokens in every stream, and has no documented `stream_options` to ask for it. */
+  reportsUsageUnasked?: boolean;
   /** Sends the effort level. Some providers don't take it. */
   sendEffort?: boolean;
 };

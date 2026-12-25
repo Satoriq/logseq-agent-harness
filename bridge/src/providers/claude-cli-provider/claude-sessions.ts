@@ -16,6 +16,12 @@ export function formatHandoff(conversationMessages: StoredMessage[], resumeSessi
   return formatPriorConversation(conversationMessages, startingIndex);
 }
 
+/** Where Claude Code keeps the sessions that ran in a folder. */
+export async function claudeSessionsFolder(cwd: string): Promise<string> {
+  const claudeConfigDirectory = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude');
+  return join(claudeConfigDirectory, 'projects', (await realpath(cwd)).replace(NON_ALPHANUMERIC_CHARACTER, '-'));
+}
+
 /**
  * Claude Code keeps its own copy of every session, one file each, by the folder it ran in. Only
  * the bridge runs in that folder. Anything no chat points at goes: a deleted chat's sessions, and
@@ -28,12 +34,7 @@ export async function removeUnusedSessions(cwd: string, retainedChatMetadata: re
       ...(chatMetadata.claudeSessions ?? []),
     ]),
   );
-  const claudeConfigDirectory = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude');
-  const sessionDirectory = join(
-    claudeConfigDirectory,
-    'projects',
-    (await realpath(cwd)).replace(NON_ALPHANUMERIC_CHARACTER, '-'),
-  );
+  const sessionDirectory = await claudeSessionsFolder(cwd);
   const sessionFileNames = await readdir(sessionDirectory).catch((fileSystemError: NodeJS.ErrnoException) => {
     if (fileSystemError.code === 'ENOENT') return [];
 

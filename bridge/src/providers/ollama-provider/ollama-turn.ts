@@ -1,4 +1,5 @@
 import { localModelPromptCharacterBudget } from '../../../../core/src/shared/local-model-context.ts';
+import { OUTPUT_TRUNCATED_NOTE } from '../../../../core/src/tools/graph-read-rendering.ts';
 import type { ToolCaller, ToolRunner } from '../../tools/tool-runner/index.ts';
 import type { ToolDef } from '../../tools/tool-contracts/index.ts';
 import type { TurnRequest, TurnResult } from '../provider-types.ts';
@@ -157,6 +158,6 @@ export class OllamaTurn {
       code: 'context.window',
       message: `${toolName} reached the Ollama context limit. Request a smaller section or increase the model context.`,
     });
-    return `${output.slice(0, maximumCharacters)}\n[output truncated]`;
+    return `${output.slice(0, maximumCharacters)}\n${OUTPUT_TRUNCATED_NOTE}`;
   }
 }

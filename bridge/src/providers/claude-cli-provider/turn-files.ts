@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
 import { unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { MCP_SERVER_NAME } from '../../mcp/mcp-endpoint/index.ts';
@@ -32,4 +34,13 @@ export async function writeTurnFiles(
 export async function removeTurnFiles({ mcpConfigPath, systemPromptFile }: TurnFiles): Promise<void> {
   await unlink(mcpConfigPath).catch(() => undefined);
   await unlink(systemPromptFile).catch(() => undefined);
+}
+
+/** Keep editable prompts out of process arguments, including for prewarmed sessions. */
+export function isolatedPrompt(runDir: string | undefined, text: string | undefined) {
+  if (!runDir || !text) return undefined;
+
+  const path = turnFilesFor(runDir, randomUUID()).systemPromptFile;
+  writeFileSync(path, text, { mode: 0o600, flag: 'wx' });
+  return { path, remove: () => unlink(path).catch(() => undefined) };
 }

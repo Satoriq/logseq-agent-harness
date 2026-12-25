@@ -1,28 +1,23 @@
 import { deniedCapability } from '../../../../core/src/contracts/capability-policy.ts';
 import { EventPolicy } from '../event-policy.ts';
-import { SubagentSteps } from '../subagents.ts';
-import { AGENT_ACTIONS, CHAT_ACTIONS, namedToolKind, codexItemKind } from './codex-protocol.ts';
-import { WebSearchEvents } from '../web-search-events.ts';
-import { readRecord, readText } from '../../../../core/src/shared/field-readers.ts';
+import { CHAT_ACTIONS, namedToolKind, codexItemKind } from './codex-protocol.ts';
+import { searchLabel, WebSearchEvents } from '../web-search-events.ts';
+import { readList, readRecord, readText } from '../../../../core/src/shared/field-readers.ts';
 import { MCP_SERVER_NAME } from '../../mcp/mcp-endpoint/index.ts';
 import type { ModelCallReporter } from '../model-call-reporter.ts';
 import type { TurnRequest } from '../provider-types.ts';
 import { isSessionId, readNumericUsage } from '../provider-utils.ts';
-import { IMAGE_STEP_LABEL, WEB_SEARCH_STEP_LABEL } from './codex-cli-provider-constants.ts';
+import { CodexText } from './codex-text.ts';
+import { IMAGE_STEP_LABEL } from './codex-cli-provider-constants.ts';
 import type { CodexEvent, CodexItem } from './types.ts';
 
+const MAX_BATCH_QUERIES = 20;
 const FAILED_TURN = 'Codex could not finish this turn.';
-
-// A revised snapshot can replace its prefix. In that case emit the full revision.
-export function snapshotDelta(previous: string, current: string): string {
-  return current.startsWith(previous) ? current.slice(previous.length) : current;
-}
 
 export type CodexEventOptions = {
   version?: string | null;
   request: TurnRequest;
   reporter: ModelCallReporter;
-  subagents: boolean;
   allowedToolNames: readonly string[];
   /** The session this turn runs in, named before any work starts. */
   sessionStarted: (sessionId: string) => void;
@@ -42,11 +37,11 @@ export class CodexEventReader {
   }
 
   readonly #options: CodexEventOptions;
-  readonly #emittedTextByItem = new Map<string, string>();
+  readonly #text: CodexText;
   // Codex may group native searches and Logseq MCP calls under a name-only exec event.
   readonly #wrappers = new Set<string>();
   readonly #images = new Set<string>();
-  readonly #agents: SubagentSteps;
+  readonly #updatedSearches = new Map<string, string>();
   readonly #searches: WebSearchEvents;
   readonly #helpers = new Map<string, { name: string; callId: string; done: boolean }>();
   contextChanged = false;
@@ -58,7 +53,8 @@ export class CodexEventReader {
   constructor(options: CodexEventOptions) {
     this.#policy = new EventPolicy('codex', options.stop, options.version);
     this.#options = options;
-    this.#agents = new SubagentSteps(options.request.emit);
+    const { request, reporter } = options;
+    this.#text = new CodexText({ emit: request.emit, firstToken: () => reporter.firstToken() });
     this.#searches = new WebSearchEvents(options.request.emit);
   }
 
@@ -85,7 +81,7 @@ export class CodexEventReader {
       (event) => {
         if (this.#wrappers.size) this.#policy.report('malformed', 'wrapper', 'Missing exec completion');
 
-        if (this.#images.size || this.#agents.pending || [...this.#helpers.values()].some((step) => !step.done)) {
+        if (this.#images.size || [...this.#helpers.values()].some((step) => !step.done)) {
           this.#policy.report('malformed', 'tool', 'Missing activity completion');
         }
 
@@ -114,6 +110,11 @@ export class CodexEventReader {
     ) {
       this.#policy.report('unknown_executable', 'tool', 'Codex emitted an unknown item event');
     } else this.#policy.report('unknown_informational', 'envelope', 'Unrecognized event');
+  }
+
+  /** Codex has ended, well or not. */
+  finishText(): void {
+    this.#text.finish();
   }
 
   #receiveSession(sessionId: string | undefined): void {
@@ -180,10 +181,10 @@ export class CodexEventReader {
   #route(kind: string, item: CodexItem, eventType: unknown) {
     switch (kind) {
       case 'text':
-        this.#receiveText(item, 'text.delta');
+        this.#text.receiveMessage(item);
         break;
       case 'reasoning':
-        this.#receiveText(item, 'thinking.delta');
+        this.#text.receiveReasoning(item);
         break;
       case 'web':
         this.#receiveWebSearch(item, eventType);
@@ -193,7 +194,7 @@ export class CodexEventReader {
         this.#receiveHelper(item, eventType);
         break;
       case 'agent':
-        this.#receiveAgent(item, eventType);
+        this.#policy.report('prohibited', 'agent', 'Codex requested an unavailable subagent action');
         break;
       case 'image':
         this.#receiveImage(item, eventType);
@@ -251,24 +252,6 @@ export class CodexEventReader {
     }
   }
 
-  #receiveAgent(item: CodexItem, eventType: unknown): void {
-    const id = readText(item.id);
-    const label = agentLabel(item);
-
-    if (!label || !this.#options.subagents) {
-      return this.#policy.report('prohibited', 'agent', 'Codex requested an unavailable subagent action');
-    }
-
-    if (!id?.trim()) return this.#policy.report('malformed', 'agent', 'Missing agent ID');
-
-    this.#agents.start(id, label);
-
-    if (eventType === 'item.completed') {
-      const ok = !item.error && item.kind !== 'interrupted' && (item.status ?? 'completed') === 'completed';
-      this.#agents.finish(id, ok);
-    }
-  }
-
   #receiveImage(item: CodexItem, eventType: unknown): void {
     const { request } = this.#options;
     const id = readText(item.id);
@@ -313,21 +296,6 @@ export class CodexEventReader {
     }
   }
 
-  /** Items repeat their whole text, so only what is new goes to the panel. */
-  #receiveText(item: CodexItem, type: 'text.delta' | 'thinking.delta'): void {
-    const itemId = readText(item.id) ?? type;
-    const fullText = itemText(item);
-    if (fullText === '') return;
-
-    const previousText = this.#emittedTextByItem.get(itemId) ?? '';
-    const text = snapshotDelta(previousText, fullText);
-    this.#emittedTextByItem.set(itemId, fullText);
-    if (text === '') return;
-
-    this.#options.reporter.firstToken();
-    this.#options.request.emit({ type, text });
-  }
-
   /**
    * `codex exec --json` reports native searches as items. Keep their activity visible,
    * audit it through the normal router, and reject one if the globe was turned off.
@@ -342,12 +310,19 @@ export class CodexEventReader {
 
     const callId = readText(item.id) ?? 'web-search';
 
-    if (eventType === 'item.started') {
-      this.#searches.start(callId, WEB_SEARCH_STEP_LABEL);
-    }
+    // Exec supplies query directly. App-server can fill in the search action only at completion.
+    const action = readRecord(item.action);
+    const batch = readList(action.queries).filter((q): q is string => typeof q === 'string' && !!q.trim());
+    const query = readText(action.query)?.trim() || readText(item.query)?.trim();
+    const queries = batch.length ? batch.slice(0, MAX_BATCH_QUERIES) : query ? [query] : [];
+    const label = queries.length ? searchLabel(...queries) : undefined;
 
+    if (eventType === 'item.started') this.#searches.start(callId, label ?? searchLabel());
+    if (eventType === 'item.updated' && label) this.#updatedSearches.set(callId, label);
     if (eventType === 'item.completed') {
-      this.#searches.finish(callId, true, 'search complete');
+      const final = label ?? this.#updatedSearches.get(callId);
+      this.#updatedSearches.delete(callId);
+      this.#searches.finish(callId, true, 'search complete', final);
     }
   }
 
@@ -368,19 +343,6 @@ export class CodexEventReader {
 
     if (!serverName || !toolName) return this.#policy.report('malformed', 'mcp', 'Missing MCP server or tool');
   }
-}
-
-function agentLabel(item: CodexItem): string | undefined {
-  if (item.type === 'sub_agent_activity') return 'Check subagent activity';
-
-  return AGENT_ACTIONS.get(readText(item.tool) ?? '');
-}
-
-function itemText({ text, summary }: CodexItem): string {
-  if (typeof text === 'string') return text;
-  if (typeof summary === 'string') return summary;
-
-  return Array.isArray(summary) ? summary.filter((line) => typeof line === 'string').join('\n') : '';
 }
 
 function errorText({ error, message }: CodexEvent): string {

@@ -18,6 +18,7 @@ import { GraphReader } from '../src/graph/graph-reader/index.ts';
 import { shutdown } from '../src/http/bridge-http-server/index.ts';
 import { Policy } from '../src/policy/privacy-policy/index.ts';
 import { isPlausibleApiKey } from '../src/security/keychain-secrets/index.ts';
+import type { ApiKeyCheck } from '../src/providers/api-key-check.ts';
 import { LogseqCli } from '../src/tools/logseq-cli/index.ts';
 import { GraphGuard, readTools } from '../src/tools/graph-read-tools.ts';
 import { FakeLogseq } from './fixtures/fake-graph.ts';
@@ -25,6 +26,8 @@ import { FakeLogseq } from './fixtures/fake-graph.ts';
 // An in-memory Keychain: these tests never touch the real one.
 const stored = new Map<string, string>();
 let failSaves = false;
+// The answer of the provider, which these tests never ask for real.
+let keyCheck: ApiKeyCheck = 'accepted';
 const secrets = {
   has: async (name: string) => stored.has(name),
   // This fixture exercises presence and storage only. Never use fake credentials for discovery.
@@ -58,7 +61,7 @@ before(async () => {
     guard,
     tools: readTools({ reader, policy, ensureGraph: () => guard.ensureGraphOpen() }),
   };
-  rt = await createRuntime({ config, paths, tokens, graph, secrets });
+  rt = await createRuntime({ config, paths, tokens, graph, secrets, checkApiKey: async () => keyCheck });
   base = `http://127.0.0.1:${await rt.listen(0)}`;
 });
 
@@ -135,6 +138,22 @@ test('bad input is refused without echoing it; only the panel token gets in', as
   failSaves = false;
   assert.equal(failed.status, 502);
   assert.match(failed.json.error ?? failed.text, /didn't save that key/);
+});
+
+test('a key the provider refuses is not saved and does not replace one that works; an unreachable provider does not block saving', async () => {
+  stored.set('openai', 'sk-the-key-that-works');
+  keyCheck = 'refused';
+  const refused = await keys('POST', { provider: 'openai', key: 'sk-mistyped-key-123' });
+  assert.equal(refused.status, 400);
+  assert.match(refused.text, /refused this key/);
+  assert.ok(!refused.text.includes('sk-mistyped'));
+  assert.equal(stored.get('openai'), 'sk-the-key-that-works');
+
+  keyCheck = 'unknown';
+  assert.equal((await keys('POST', { provider: 'openai', key: 'sk-saved-while-offline' })).status, 200);
+  assert.equal(stored.get('openai'), 'sk-saved-while-offline');
+  keyCheck = 'accepted';
+  stored.clear();
 });
 
 test('a plausible key is one line of visible characters, 8 to 512 long', () => {

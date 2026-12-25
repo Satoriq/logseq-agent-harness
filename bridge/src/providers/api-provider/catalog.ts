@@ -1,8 +1,10 @@
 import { readRecord, readText } from '../../../../core/src/shared/field-readers.ts';
+import { checkApiKey } from '../api-key-check.ts';
 import { displayLabel } from '../catalog-label.ts';
 import { catalogPage } from '../catalog-request.ts';
 import type { ModelCatalog } from '../openrouter-catalog/index.ts';
-import type { ModelInfo } from '../provider-types.ts';
+import type { Effort, ModelInfo } from '../provider-types.ts';
+import { API_VERSION } from '../anthropic-wire/anthropic-wire-constants.ts';
 
 const ENDPOINTS = {
   anthropic: 'https://api.anthropic.com/v1/models',
@@ -15,6 +17,7 @@ const ENDPOINTS = {
 type Source = keyof typeof ENDPOINTS;
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]*$/;
 const TIMEOUT = 5000;
+const ANTHROPIC_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const satisfies readonly Effort[];
 const GEMINI_PREFIX = /^models\//;
 const OPENAI_CHAT = /^(gpt-|o\d|chatgpt-|ft:gpt-)/;
 const NON_CHAT =
@@ -28,7 +31,15 @@ function chatModel(source: Source, entry: unknown): ModelInfo | undefined {
   if (!supportsChat(source, id, model)) return;
 
   const label = displayLabel(model.display_name ?? model.displayName, id);
-  return { id, label, efforts: ['auto'] };
+  return { id, label, efforts: ['auto', ...advertisedEfforts(source, model)] };
+}
+
+/** Only Anthropic's list says which effort levels a model takes. */
+function advertisedEfforts(source: Source, model: Record<string, unknown>): Effort[] {
+  if (source !== 'anthropic') return [];
+
+  const effort = readRecord(readRecord(model.capabilities).effort);
+  return ANTHROPIC_EFFORTS.filter((level) => readRecord(effort[level]).supported === true);
 }
 
 function supportsChat(source: Source, id: string, model: Record<string, unknown>): boolean {
@@ -45,7 +56,7 @@ function supportsChat(source: Source, id: string, model: Record<string, unknown>
 }
 
 function authHeaders(source: Source, key: string): Record<string, string> {
-  if (source === 'anthropic') return { 'x-api-key': key, 'anthropic-version': '2023-06-01' };
+  if (source === 'anthropic') return { 'x-api-key': key, 'anthropic-version': API_VERSION };
   if (source === 'gemini') return { 'x-goog-api-key': key };
 
   return { authorization: `Bearer ${key}` };
@@ -53,6 +64,7 @@ function authHeaders(source: Source, key: string): Record<string, string> {
 
 export function apiCatalog(source: Source, endpoint = ENDPOINTS[source]): ModelCatalog {
   return {
+    checkKey: async (key) => checkApiKey(endpoint, authHeaders(source, key)),
     async listModels(key, signal, timeoutMs = TIMEOUT) {
       const deadline = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
       const url = new URL(endpoint);

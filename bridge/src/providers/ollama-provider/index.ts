@@ -144,6 +144,10 @@ export class OllamaProvider implements Provider {
     return { messages, tools, view, info: { ...info, passages } };
   }
 
+  #think({ model, effort = 'auto' }: ConsultRequest) {
+    return thinkFor(effort, this.#thinkingLevelsByModel.get(model) ?? []);
+  }
+
   async complete(request: ConsultRequest): Promise<string> {
     if (isCloudModel(request.model) || !(await this.models()).some((candidate) => candidate.id === request.model)) {
       throw new Error('Memory review requires an installed local Ollama model.');
@@ -154,6 +158,7 @@ export class OllamaProvider implements Provider {
       {
         model,
         stream: false,
+        think: this.#think(request),
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: question },

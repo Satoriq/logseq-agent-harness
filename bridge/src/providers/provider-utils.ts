@@ -1,7 +1,7 @@
 import { isLowercaseUuid } from '../../../core/src/shared/guards.ts';
 import { messageText } from '../chats/chat-store/index.ts';
 import type { StoredMessage } from '../chats/chat-store/index.ts';
-import type { Effort, Provider } from './provider-types.ts';
+import type { Effort, ModelInfo, Provider } from './provider-types.ts';
 
 /** Picker levels. Each model lists the ones it supports (see docs/PLAN.md §2, Q3). */
 export const EFFORTS = [
@@ -14,6 +14,7 @@ export const EFFORTS = [
   'xhigh',
   'max',
   'ultra',
+  'ultracode',
 ] as const satisfies readonly Effort[];
 
 export function isEffort(value: unknown): value is Effort {
@@ -39,16 +40,23 @@ export function firstUnseenIndex(
   providerId: string,
   turnId?: string,
 ): number {
+  // A reply from a session beside the chat's own is news to the chat's.
+  const isSeen = ({ meta }: StoredMessage): boolean => meta?.separate !== true;
+
   if (turnId) {
     // A stopped turn may have no assistant message. Include any steering sent during it.
-    const accepted = conversationMessages.slice(0, -1).findLastIndex((message) => message.meta?.turnId === turnId);
+    const accepted = conversationMessages
+      .slice(0, -1)
+      .findLastIndex((message) => message.meta?.turnId === turnId && isSeen(message));
     if (accepted >= 0) return accepted + 1;
   }
 
   // Claude and older Codex sessions have no saved turn ID.
   const lastReplyIndex = conversationMessages
     .slice(0, -1)
-    .findLastIndex((message) => message.role === 'assistant' && message.meta?.provider === providerId);
+    .findLastIndex(
+      (message) => message.role === 'assistant' && message.meta?.provider === providerId && isSeen(message),
+    );
   return lastReplyIndex + 1;
 }
 
@@ -76,20 +84,37 @@ export function readNumericUsage(usageValue: unknown): Record<string, number> | 
   return Object.keys(numericUsageFields).length > 0 ? numericUsageFields : undefined;
 }
 
+type RequestedModel = { provider: string; model: string; effort?: Effort; fast?: boolean };
+type PickedModel = Omit<RequestedModel, 'provider'> & { provider: Provider };
+
+/** The wanted effort and fast mode apply only where the model offers them. */
+function withOfferedOptions(
+  provider: Provider,
+  model: ModelInfo,
+  { effort, fast }: Pick<RequestedModel, 'effort' | 'fast'> = {},
+): PickedModel {
+  const isFast = provider.id === 'codex' && fast === true && model.supportsFast === true;
+  return {
+    provider,
+    model: model.id,
+    ...(isFast ? { fast: true } : {}),
+    ...(effort && model.efforts.includes(effort) ? { effort } : {}),
+  };
+}
+
 /** The requested model, or the first available non-test model when none is requested. */
 export async function pickModel(
   availableProviders: Provider[],
-  requestedModel?: { provider: string; model: string },
-): Promise<{ provider: Provider; model: string } | null> {
-  for (const provider of availableProviders) {
-    if (provider.id === 'echo' && !requestedModel) continue;
-    if (requestedModel && provider.id !== requestedModel.provider) continue;
+  requestedModel?: RequestedModel,
+): Promise<PickedModel | null> {
+  const candidates = availableProviders.filter(({ id }) =>
+    requestedModel ? id === requestedModel.provider : id !== 'echo',
+  );
 
-    const providerModels = await provider.models();
-    const matchingModel = requestedModel
-      ? providerModels.find((modelInfo) => modelInfo.id === requestedModel.model)
-      : providerModels[0];
-    if (matchingModel) return { provider, model: matchingModel.id };
+  for (const provider of candidates) {
+    const models = await provider.models();
+    const model = requestedModel ? models.find(({ id }) => id === requestedModel.model) : models[0];
+    if (model) return withOfferedOptions(provider, model, requestedModel);
   }
 
   return null;

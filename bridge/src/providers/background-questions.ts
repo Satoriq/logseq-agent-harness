@@ -5,7 +5,7 @@ import { charactersOf } from '../chats/kraken/earlier-chat.ts';
 import type { AuditLog } from '../observability/audit-log/index.ts';
 import type { Policy } from '../policy/privacy-policy/index.ts';
 import { ToolInputError } from '../tools/tool-contracts/index.ts';
-import type { Provider } from './provider-types.ts';
+import type { Provider, Effort } from './provider-types.ts';
 
 const AUDIT_CHAT = 'bridge';
 const TIMEOUT_MS = 300_000;
@@ -39,6 +39,9 @@ export type BackgroundDeps = {
 };
 
 export type BackgroundQuestion<T> = {
+  filter?: true;
+  effort?: Effort;
+  check?: () => void;
   model: BackgroundModel;
   /** What it is about, for the records. */
   about: { id: string; step: string };
@@ -68,8 +71,27 @@ export function jsonIn(reply: string): unknown {
 export class BackgroundQuestions {
   readonly #dependencies: BackgroundDeps;
 
+  #filterRevision = 0;
+
   constructor(dependencies: BackgroundDeps) {
     this.#dependencies = dependencies;
+  }
+
+  /** Warm only the selected CLI, never a model call. Older turns can finish using their own prompt. */
+  async prepareFilter(choice?: ModelChoice & { effort: Effort; prompt: () => Promise<string> }) {
+    const revision = ++this.#filterRevision;
+    const providers = this.#dependencies.providers();
+    const selected = providers.find((provider) => provider.id === choice?.provider);
+    for (const provider of providers) {
+      if (provider !== selected) void provider.prepareFilter?.().catch(() => undefined);
+    }
+
+    if (!choice || !selected?.prepareFilter || selected.locality !== 'cloud') return;
+
+    const [target, systemPrompt] = await Promise.all([this.model(choice), choice.prompt()]);
+    if (revision === this.#filterRevision) {
+      await selected.prepareFilter({ model: target.id, effort: choice.effort, systemPrompt });
+    }
   }
 
   async model({ provider: providerId, model: id }: ModelChoice): Promise<BackgroundModel> {
@@ -104,13 +126,20 @@ export class BackgroundQuestions {
     throw new Error(BACKGROUND_ERROR.format);
   }
 
-  async #send<T>({ model, systemPrompt, sentUuids, signal }: BackgroundQuestion<T>, question: string): Promise<string> {
+  async #send<T>(
+    { model, systemPrompt, sentUuids, signal, effort, check, filter }: BackgroundQuestion<T>,
+    question: string,
+  ): Promise<string> {
     const { limits, audit, tool } = this.#dependencies;
     const { provider, id } = model;
     const { locality } = provider;
+    const work = await limits();
+    signal.throwIfAborted();
+    check?.();
     void audit?.record({ kind: 'tool', chatId: AUDIT_CHAT, tool, locality, sentUuids, hiddenCount: 0 });
     const reply = await provider.complete?.({
-      ...{ model: id, systemPrompt, question, limits: await limits() },
+      ...(filter ? { filter } : {}),
+      ...{ model: id, systemPrompt, question, limits: work, ...(effort ? { effort } : {}) },
       signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]),
     });
     return reply ?? '';

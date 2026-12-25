@@ -1,6 +1,8 @@
+import type { ApiKeyCheck } from '../api-key-check.ts';
 import type { ModelInfo } from '../provider-types.ts';
 
 export type ModelCatalog = {
+  checkKey: (apiKey: string) => Promise<ApiKeyCheck>;
   listModels: (apiKey: string, signal: AbortSignal, timeoutMs?: number) => Promise<ModelInfo[]>;
 };
 

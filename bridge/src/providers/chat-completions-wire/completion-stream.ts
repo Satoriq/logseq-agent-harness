@@ -54,7 +54,7 @@ export class CompletionStream {
   }
 
   #receiveDelta(delta: Data): void {
-    const text = readText(delta.content);
+    const text = contentText(delta.content);
     const reasoning = readText(delta.reasoning_content);
 
     if (text) {
@@ -119,6 +119,16 @@ export class CompletionStream {
       },
     };
   }
+}
+
+/** Mistral's reasoning models send a list of typed chunks instead of text. Only the text is the reply. */
+function contentText(content: unknown): string | undefined {
+  if (!Array.isArray(content)) return readText(content);
+
+  return content
+    .map(readRecord)
+    .map(({ type, text }) => (type === 'text' ? (readText(text) ?? '') : ''))
+    .join('');
 }
 
 function executableCall({ id, function: call }: ChatCompletionToolCall) {

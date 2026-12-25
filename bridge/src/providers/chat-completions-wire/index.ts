@@ -40,13 +40,13 @@ class ChatCompletionsSession implements ApiConversationSession {
   }
 
   #requestBody(): Record<string, unknown> {
-    const { model, tools, extraBody } = this.#options;
+    const { model, tools, extraBody, reportsUsageUnasked } = this.#options;
     return {
       model,
       messages: this.#messages,
       ...(tools.length > 0 ? { tools: tools.map(toolDefinition) } : {}),
       stream: true,
-      stream_options: { include_usage: true },
+      ...(reportsUsageUnasked ? {} : { stream_options: { include_usage: true } }),
       ...this.#reasoningRequest(),
       ...extraBody,
     };

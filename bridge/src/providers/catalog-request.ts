@@ -1,3 +1,4 @@
+import { ApiError } from './api-stream-utils.ts';
 import { MAX_CATALOG_BYTES } from './provider-constants.ts';
 
 /** Read a fixed provider endpoint. Never forward credentials through a redirect. */
@@ -6,7 +7,7 @@ export async function catalogPage(url: string, headers: Record<string, string>, 
 
   if (!response.ok || !response.body || Number(response.headers.get('content-length')) > MAX_CATALOG_BYTES) {
     await response.body?.cancel();
-    throw new Error('Model catalog unavailable.');
+    throw new ApiError(response.status, 'Model catalog unavailable.');
   }
 
   const chunks: Uint8Array[] = [];

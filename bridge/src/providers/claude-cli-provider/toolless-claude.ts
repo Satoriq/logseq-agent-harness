@@ -1,3 +1,5 @@
+import { isolatedPrompt } from './turn-files.ts';
+import { CompletionLimit, claudeLimit, quotaError } from '../usage-limit.ts';
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -6,6 +8,7 @@ import { createLimitedProcessEnvironment } from '../../runtime/process-environme
 import type { CompactRequest, CompactResult, ConsultRequest } from '../provider-types.ts';
 import { claudeCompactArgs, COMPACT_INPUT, consultArgs } from './claude-arguments.ts';
 import type { ClaudeEvent } from './types.ts';
+import { effortArguments } from './claude-effort.ts';
 
 const MAX_RESULT_ERROR_CHARS = 200;
 
@@ -25,7 +28,7 @@ export function createClaudeProcessEnvironment(): NodeJS.ProcessEnv {
   return createLimitedProcessEnvironment(CLAUDE_PROCESS_ENVIRONMENT_KEYS, { DISABLE_AUTOUPDATER: '1' });
 }
 
-export type ClaudeProgram = { bin: string; cwd: string; restricted: boolean };
+export type ClaudeProgram = { runDir?: string; bin: string; cwd: string; restricted: boolean };
 
 type ToollessRun = {
   commandArguments: string[];
@@ -108,22 +111,35 @@ function parseEvent(line: string): ClaudeEvent | null {
 /** One question and its answer: no chat, no notes, no tools and no session kept. */
 export async function consultClaude(
   program: ClaudeProgram,
-  { model, question, signal, systemPrompt }: ConsultRequest,
+  { model, question, signal, systemPrompt, effort }: ConsultRequest,
 ): Promise<string> {
-  const run = new ToollessClaude(program, {
-    commandArguments: consultArgs({ model, systemPrompt, restricted: program.restricted }),
-    input: question,
-    signal,
-  });
-  const resultEvent = (await run.events()).findLast((event) => event.type === 'result');
-  const answer = readText(resultEvent?.result);
-  const isSuccess = resultEvent?.is_error !== true && resultEvent?.subtype === 'success';
+  const file = isolatedPrompt(program.runDir, systemPrompt);
 
-  if (!isSuccess || answer === undefined) {
-    throw new Error(`claude: ${answer === undefined || answer === '' ? 'no answer' : answer}`);
+  try {
+    const run = new ToollessClaude(program, {
+      commandArguments: [
+        ...consultArgs({ model, systemPrompt, systemPromptFile: file?.path, restricted: program.restricted }),
+        ...effortArguments(effort),
+      ],
+      input: question,
+      signal,
+    });
+    const events = await run.events();
+    const resultEvent = events.findLast((event) => event.type === 'result');
+    const answer = readText(resultEvent?.result);
+    const isSuccess = resultEvent?.is_error !== true && resultEvent?.subtype === 'success';
+
+    if (!isSuccess || answer === undefined) {
+      const info = readRecord(events.findLast((event) => event.type === 'rate_limit_event')?.rate_limit_info);
+      const limit = claudeLimit(info);
+      if (limit || (info.errorCode !== 'credits_required' && quotaError(answer))) throw new CompletionLimit(limit);
+      throw new Error(`claude: ${answer === undefined || answer === '' ? 'no answer' : answer}`);
+    }
+
+    return answer;
+  } finally {
+    await file?.remove();
   }
-
-  return answer;
 }
 
 /** Runs the fixed "/compact" in a chat's session, and returns the sizes claude reports. */

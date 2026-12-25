@@ -45,7 +45,13 @@ export function cliBudget(request: TurnRequest, start = 0) {
   const window = limits.cliWindowTokens ? Math.min(detected, limits.cliWindowTokens) : detected;
   const input = request.messages.slice(start).reduce((n, message) => n + messageText(message).length, 0);
   const capacity = window * LOCAL_MODEL_CONTEXT_CHARS_PER_TOKEN;
-  const found = [request.retrievalContext, request.krakenReport, request.plan, request.skills].join('').length;
+  const found = [
+    request.retrievalContext,
+    request.krakenReport,
+    request.plan,
+    request.skills,
+    request.continuing?.progress,
+  ].join('').length;
   const available = Math.max(0, capacity - input - found - (request.project?.length ?? 0));
   const attachedChars = Math.floor((available * limits.attachedPercent) / PERCENT);
   const memoryChars = Math.floor((available * limits.memoryPercent) / PERCENT);

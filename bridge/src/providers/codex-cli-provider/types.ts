@@ -6,6 +6,7 @@ import type { Effort, TurnInfo, TurnMode } from '../provider-types.ts';
 export type CatalogLevel = { effort?: unknown };
 export type CatalogModel = {
   slug?: unknown;
+  service_tiers?: unknown;
   context_window?: unknown;
   display_name?: unknown;
   visibility?: unknown;
@@ -30,6 +31,7 @@ export type CodexCliOptions = {
   toolNames: (mode?: TurnMode, subagents?: boolean) => string[];
   store: ChatStore;
   /** Built-in prompt, user instructions and the filtered memory page. */
+  mentionPrompt?: () => Promise<string>;
   systemPrompt: (turnInfo: TurnInfo) => Promise<string>;
   /** Renders the filtered page/selection attached to the last user message. */
   renderContext: (items: ContextItem[], turnInfo: TurnInfo) => Promise<string>;
@@ -40,9 +42,11 @@ export type CodexCliOptions = {
 export type CodexArgsOptions = {
   bridgeUrl: string;
   allowedTools: string[];
-  subagents?: boolean;
   model: string;
   effort: Effort;
+  compactOnly?: boolean;
+  /** Ephemeral @ai threads use no graph tools or shared prompt files. */
+  toolFree?: boolean;
   compact?: ChatOptions['compact'];
   web: boolean;
   imageGeneration?: boolean;

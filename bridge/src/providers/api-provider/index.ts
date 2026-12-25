@@ -10,7 +10,9 @@ import type {
   ApiToolResult,
 } from '../api-protocol-types.ts';
 import { CONSULT_PROMPT } from '../consultation-prompt.ts';
-import { WEB_SEARCH_OFF } from '../provider-constants.ts';
+import { isRefusedKeyStatus } from '../api-key-check.ts';
+import { ApiError } from '../api-stream-utils.ts';
+import { WEB_SEARCH_UNAVAILABLE } from '../provider-constants.ts';
 import type { ConsultRequest, ModelInfo, Provider, TurnInfo, TurnRequest, TurnResult } from '../provider-types.ts';
 import { formatTodayLine } from '../provider-utils.ts';
 import { renderAttachedNotes, turnInfoFor } from '../turn-prompt.ts';
@@ -48,12 +50,12 @@ export class ApiProvider implements Provider {
   }
   #dependencies: ApiProviderOptions;
   #hasKey: { at: number; value: boolean } | null = null;
-  #catalog: { expires: number; models: ModelInfo[]; failed: boolean } | null = null;
+  #catalog: { expires: number; models: ModelInfo[]; error?: string } | null = null;
   #catalogRefresh: Promise<ModelInfo[]> | null = null;
   #catalogController = new AbortController();
 
   get catalogError(): string | undefined {
-    return this.#catalog?.failed ? `Could not refresh the ${this.label} model list. Retry shortly.` : undefined;
+    return this.#catalog?.error;
   }
 
   constructor(dependencies: ApiProviderOptions) {
@@ -113,24 +115,40 @@ export class ApiProvider implements Provider {
       if (signal.aborted) return [];
       if (!models.length) throw new Error('No compatible models in catalog.');
 
-      this.#catalog = { expires: Date.now() + CATALOG_TTL_MS, models, failed: false };
+      this.#catalog = { expires: Date.now() + CATALOG_TTL_MS, models };
       return models;
-    } catch {
+    } catch (error) {
       if (signal.aborted) return [];
 
-      return this.#failedRefresh();
+      return this.#failedRefresh(error);
     }
   }
-  #failedRefresh(): ModelInfo[] {
+
+  #failedRefresh(error: unknown): ModelInfo[] {
     const models = this.#catalog?.models ?? [];
-    this.#catalog = { expires: Date.now() + RETRY_MS, models, failed: true };
+    const isKeyRefused = error instanceof ApiError && isRefusedKeyStatus(error.status);
+    this.#catalog = {
+      expires: Date.now() + RETRY_MS,
+      models,
+      error: isKeyRefused
+        ? `${this.label} refused the saved API key. Add a new one in the plugin settings, under API keys.`
+        : `Could not refresh the ${this.label} model list. Retry shortly.`,
+    };
     return models;
   }
 
   async consult(request: ConsultRequest) {
     return this.complete(request);
   }
-  async complete({ model, question, signal, limits, notice, systemPrompt }: ConsultRequest): Promise<string> {
+  async complete({
+    model,
+    question,
+    signal,
+    limits,
+    notice,
+    systemPrompt,
+    effort = 'auto',
+  }: ConsultRequest): Promise<string> {
     const { preset, secrets } = this.#dependencies;
     const apiKey = await secrets.get(preset.key);
     if (!apiKey) throw new Error(`No API key for ${preset.label}.`);
@@ -138,7 +156,7 @@ export class ApiProvider implements Provider {
     const conversationSession = preset.protocolAdapter({
       ...requestDefaults(preset, apiKey),
       model,
-      effort: 'auto',
+      effort,
       retries: limits?.retryAttempts,
       onRetry: notice,
       system: systemPrompt ?? CONSULT_PROMPT,
@@ -168,7 +186,10 @@ export class ApiProvider implements Provider {
       const apiKey = await secrets.get(preset.key);
 
       if (!apiKey) {
-        return { stopReason: 'error', error: `No API key for ${preset.label}. See: node bin/logseq-ai-bridge.ts keys` };
+        return {
+          stopReason: 'error',
+          error: `No API key for ${preset.label}. Add one in the plugin settings, under API keys.`,
+        };
       }
 
       const session = await this.#openSession(turnRequest, turnInfo, apiKey);
@@ -202,7 +223,7 @@ export class ApiProvider implements Provider {
     const { system, preface, view, passages } = compose(request, info, {
       attached: await renderAttachedNotes(request, info, renderContext),
       base: await systemPrompt(info),
-      today: formatTodayLine(new Date(), WEB_SEARCH_OFF),
+      today: formatTodayLine(new Date(), WEB_SEARCH_UNAVAILABLE),
       tools: JSON.stringify(tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))),
     });
     const messages = request.messages.map((message, i) =>
@@ -239,13 +260,14 @@ export class ApiProvider implements Provider {
 }
 
 /** What every request to this provider carries, whatever it asks. */
-function requestDefaults({ label, url, extraBody, namedResults }: ApiPreset, key: string) {
+function requestDefaults({ label, url, extraBody, namedResults, reportsUsageUnasked }: ApiPreset, key: string) {
   return {
     label,
     url,
     key,
     ...(extraBody ? { extraBody } : {}),
     ...(namedResults ? { namedResults: true } : {}),
+    ...(reportsUsageUnasked ? { reportsUsageUnasked: true } : {}),
   };
 }
 

@@ -1,5 +1,6 @@
 import { anthropicBlock } from '../anthropic-block.ts';
-import { iterateServerSentEvents, openApiEventStream } from '../api-stream-utils.ts';
+import { HTTP_STATUS } from '../../../../core/src/contracts/http-status.ts';
+import { iterateServerSentEvents, openApiEventStream, refusedKeyError } from '../api-stream-utils.ts';
 import type {
   ApiConversationSession,
   ApiProtocolAdapter,
@@ -8,6 +9,8 @@ import type {
   ApiStreamHandlers,
   ApiToolResult,
 } from '../api-protocol-types.ts';
+import { readRecord } from '../../../../core/src/shared/field-readers.ts';
+import { API_VERSION, FALLBACK_BETA, HAS_FALLBACK } from './anthropic-wire-constants.ts';
 import { AnthropicMessageStream } from './message-stream.ts';
 
 /**
@@ -15,11 +18,8 @@ import { AnthropicMessageStream } from './message-stream.ts';
  * turn: thinking blocks carry a signature, and tool calls need the thinking that led to them.
  */
 
-const VERSION = '2026-10-21';
-
-const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
-/** If a safety check declines a request, these models let another Claude model take over. */
-const HAS_FALLBACK = /^claude-(opus|sonnet|fable)-/;
+/** What the model itself allows, from Anthropic's model endpoint. */
+type ModelLimits = { maxTokens: number; thinksAdaptively: boolean };
 
 /** Off isn't "off" on every model. Models with no way to turn thinking off don't offer it. */
 function thinkingConfigurationFor(requestOptions: ApiRequestOptions): Record<string, unknown> {
@@ -31,27 +31,29 @@ function thinkingConfigurationFor(requestOptions: ApiRequestOptions): Record<str
 export const anthropicMessagesAdapter: ApiProtocolAdapter = (requestOptions) => new AnthropicSession(requestOptions);
 
 // Messages requires max_tokens. Use the model's own maximum for every step in this turn.
-async function modelOutputTokens({ url, model, key, signal }: ApiRequestOptions): Promise<number> {
+async function readModelLimits({ url, label, model, key, signal }: ApiRequestOptions): Promise<ModelLimits> {
   const endpoint = new URL(`models/${encodeURIComponent(model)}`, url);
   const response = await fetch(endpoint, {
-    headers: { 'x-api-key': key, 'anthropic-version': VERSION },
+    headers: { 'x-api-key': key, 'anthropic-version': API_VERSION },
     signal,
     redirect: 'error',
   });
+  if (response.status === HTTP_STATUS.unauthorized) throw refusedKeyError(label);
   if (!response.ok) throw new Error(`Anthropic model lookup failed (HTTP ${response.status}) for ${model}.`);
 
-  const info = (await response.json()) as { max_tokens?: unknown };
-  const tokens = info?.max_tokens;
+  const info = readRecord(await response.json());
+  const maxTokens = info.max_tokens;
 
-  if (typeof tokens !== 'number' || !Number.isSafeInteger(tokens) || tokens <= 0) {
+  if (typeof maxTokens !== 'number' || !Number.isSafeInteger(maxTokens) || maxTokens <= 0) {
     throw new Error(`Anthropic returned no valid output maximum for ${model}.`);
   }
 
-  return tokens;
+  const thinkingTypes = readRecord(readRecord(readRecord(info.capabilities).thinking).types);
+  return { maxTokens, thinksAdaptively: readRecord(thinkingTypes.adaptive).supported !== false };
 }
 
 class AnthropicSession implements ApiConversationSession {
-  #maxTokens?: number;
+  #limits?: ModelLimits;
   readonly #options: ApiRequestOptions;
   readonly #messages: unknown[];
 
@@ -63,15 +65,15 @@ class AnthropicSession implements ApiConversationSession {
   async step(handlers: ApiStreamHandlers): Promise<ApiResponseStep> {
     const { key, label, model, effort } = this.#options;
     const allowsFallback = HAS_FALLBACK.test(model) && effort !== 'off';
-    this.#maxTokens ??= await modelOutputTokens(this.#options);
+    this.#limits ??= await readModelLimits(this.#options);
     const response = await openApiEventStream(
       this.#options,
       {
         'x-api-key': key,
-        'anthropic-version': VERSION,
+        'anthropic-version': API_VERSION,
         ...(allowsFallback ? { 'anthropic-beta': FALLBACK_BETA } : {}),
       },
-      { ...this.#requestBody(), ...(allowsFallback ? { fallbacks: 'default' } : {}) },
+      { ...this.#requestBody(this.#limits), ...(allowsFallback ? { fallbacks: 'default' } : {}) },
     );
     const stream = new AnthropicMessageStream(label, handlers);
     for await (const event of iterateServerSentEvents(response)) stream.receive(event);
@@ -81,18 +83,19 @@ class AnthropicSession implements ApiConversationSession {
     return step;
   }
 
-  #requestBody(): Record<string, unknown> {
+  #requestBody({ maxTokens, thinksAdaptively }: ModelLimits): Record<string, unknown> {
     const { model, effort, system, tools } = this.#options;
     return {
       model,
-      max_tokens: this.#maxTokens,
+      max_tokens: maxTokens,
       stream: true,
       system,
       messages: this.#messages,
       ...(tools.length > 0 ? { tools: tools.map(toolDefinition) } : {}),
       // Caches the prompt, tools and earlier steps, so each round of a tool loop costs far less.
       cache_control: { type: 'ephemeral' },
-      thinking: thinkingConfigurationFor(this.#options),
+      // Older models, such as Haiku 4.5, refuse a request that names this kind of thinking.
+      ...(thinksAdaptively ? { thinking: thinkingConfigurationFor(this.#options) } : {}),
       ...(effort === 'auto' || effort === 'off' ? {} : { output_config: { effort } }),
     };
   }

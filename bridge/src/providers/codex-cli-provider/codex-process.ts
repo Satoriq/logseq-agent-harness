@@ -11,6 +11,8 @@ import type { CodexArgsOptions } from './types.ts';
 /** For the quick version and model-list commands, not for turns. */
 const PROBE_TIMEOUT_MS = 5_000;
 const DELETE_TIMEOUT_MS = 10_000;
+/** A subagent or an approval card can take far longer than Codex waits for a tool by itself. */
+const TOOL_TIMEOUT_SECONDS = 3_600;
 const PROMPT_FROM_STDIN = '-';
 const VERSION_OUTPUT = /^(?:codex-cli )?(\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?)$/u;
 const SIGNED_OUT = /^not logged in\s*$/imu;
@@ -56,10 +58,22 @@ export function appServerArgs(options: CodexArgsOptions): string[] {
   ];
 }
 
+/**
+ * Codex's own subagents get every tool of the turn: a role's tool list is ignored, and the model can start one without
+ * a role. So the Bridge runs them itself (codex-subagent.ts). The two features alone leave them on for newer models.
+ * Verified with codex 0.179.0.
+ */
+export const OWN_AGENTS_OFF = [
+  ...['-c', 'agents.enabled=false'],
+  ...['-c', 'features.multi_agent=false'],
+  ...['-c', 'features.multi_agent_v2=false'],
+];
+
 const COMPACT_TOKENS = { '200k': 200_000, '500k': 500_000, '1M': 1_000_000 } as const;
 
 function policyArgs(options: CodexArgsOptions): string[] {
   const { compact } = options;
+  const hasTools = !options.compactOnly && !options.toolFree;
   return [
     '-c',
     'default_permissions="logseq"',
@@ -69,27 +83,29 @@ function policyArgs(options: CodexArgsOptions): string[] {
     'permissions.logseq.network.enabled=false',
     '-c',
     'approval_policy="never"',
-    '-c',
-    `mcp_servers.${MCP_SERVER_NAME}.default_tools_approval_mode="approve"`,
-    // Codex's own system prompt makes it a coding agent. In a resumed session Codex compares this file
-    // with the last copy and sends it again only when it changed.
-    '-c',
-    `model_instructions_file=${JSON.stringify(options.systemPromptFile)}`,
+    ...(hasTools
+      ? [
+          '-c',
+          `mcp_servers.${MCP_SERVER_NAME}.default_tools_approval_mode="approve"`,
+          // Codex's own system prompt makes it a coding agent. In a resumed session Codex compares this file
+          // with the last copy and sends it again only when it changed.
+          '-c',
+          `model_instructions_file=${JSON.stringify(options.systemPromptFile)}`,
+          // Codex's own model list turns the summary of the thinking off for every model.
+          '-c',
+          'model_reasoning_summary="auto"',
+        ]
+      : []),
     // These bridge chats are for Logseq. A runtime guard below also stops a turn if one appears.
     ...CODEX_DISABLED_FEATURES.flatMap((feature) => ['--disable', feature]),
     options.imageGeneration === false ? '--disable' : '--enable',
     'image_generation',
-    ...agentSettings(Boolean(options.subagents)),
+    ...OWN_AGENTS_OFF,
     // Codex's hosted search is separate from browser control and from the sandbox's network.
     // Set both values explicitly: `--ignore-user-config` must not let a prior chat's setting leak in.
     '-c',
     `web_search=${JSON.stringify(options.web ? 'live' : 'disabled')}`,
-    '-c',
-    `mcp_servers.${MCP_SERVER_NAME}.url=${JSON.stringify(`${options.bridgeUrl}/mcp`)}`,
-    '-c',
-    `mcp_servers.${MCP_SERVER_NAME}.bearer_token_env_var="LOGSEQ_AI_MCP_TOKEN"`,
-    '-c',
-    `mcp_servers.${MCP_SERVER_NAME}.enabled_tools=${JSON.stringify(options.allowedTools)}`,
+    ...(hasTools ? bridgeToolArgs(options) : []),
     ...(compact && compact !== 'auto' ? ['-c', `model_auto_compact_token_limit=${COMPACT_TOKENS[compact]}`] : []),
     ...(options.effort === 'auto'
       ? []
@@ -97,14 +113,13 @@ function policyArgs(options: CodexArgsOptions): string[] {
   ];
 }
 
-function agentSettings(enabled: boolean): string[] {
+function bridgeToolArgs({ bridgeUrl, allowedTools }: CodexArgsOptions): string[] {
+  const server = `mcp_servers.${MCP_SERVER_NAME}`;
   return [
-    '-c',
-    `features.multi_agent=${enabled}`,
-    '-c',
-    `features.multi_agent_v2=${enabled}`,
-    '-c',
-    'agents.max_depth=1',
+    ...['-c', `${server}.url=${JSON.stringify(`${bridgeUrl}/mcp`)}`],
+    ...['-c', `${server}.bearer_token_env_var="LOGSEQ_AI_MCP_TOKEN"`],
+    ...['-c', `${server}.enabled_tools=${JSON.stringify(allowedTools)}`],
+    ...['-c', `${server}.tool_timeout_sec=${TOOL_TIMEOUT_SECONDS}`],
   ];
 }
 
@@ -126,6 +141,14 @@ export function createCodexProcessEnvironment(mcpToken?: string): NodeJS.Process
     DISABLE_AUTOUPDATER: '1',
     ...(mcpToken ? { LOGSEQ_AI_MCP_TOKEN: mcpToken } : {}),
   });
+}
+
+/** The same environment, with a private folder in place of the user's own Codex folder. */
+export function withCodexHome(environment: NodeJS.ProcessEnv, home: string): NodeJS.ProcessEnv {
+  const isolated = { ...environment };
+  isolated.HOME = home;
+  isolated.CODEX_HOME = home;
+  return isolated;
 }
 
 /** Asks Codex to delete one saved session. Best effort: the caller removes the file itself after this. */

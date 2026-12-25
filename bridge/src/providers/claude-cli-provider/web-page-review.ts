@@ -4,17 +4,17 @@ import { readRecord, readText } from '../../../../core/src/shared/field-readers.
 import { INVISIBLE_CHARACTERS } from '../../../../core/src/shared/inert-text.ts';
 import { WHITESPACE_RUN } from '../../../../core/src/shared/text-patterns.ts';
 import type { ToolApprovalPort } from '../../../../core/src/tools/tool-runner.ts';
-import type { McpSession } from '../../mcp/mcp-endpoint/index.ts';
 import { ChatLocks } from '../../chats/chat-locks.ts';
 import type { ChatStore } from '../../chats/chat-store/index.ts';
 import type { TurnRequest } from '../provider-types.ts';
 import { APPROVAL_TARGET } from './chat-actions-constants.ts';
+import { permissionAnswer } from './permission-tool.ts';
+import type { PermissionQuestion } from './permission-tool.ts';
 import {
   MAX_TRACKED_CHATS,
   PAGES_BEFORE_REVIEW,
   SHARED_SECOND_LEVELS,
   WEB_PAGE_CARD,
-  WEB_PAGE_PERMISSION,
   WEB_PAGE_REFUSAL,
   WEB_PAGE_TOOL,
 } from './web-page-review-constants.ts';
@@ -49,16 +49,13 @@ export class WebPageReview {
     this.#dependencies = dependencies;
   }
 
-  /** The answer in the form `--permission-prompt-tool` expects. */
-  async answer(turn: Turn, question: Record<string, unknown>): Promise<string> {
+  async answer(turn: Turn, question: PermissionQuestion): Promise<string> {
     const input = readRecord(question.input);
     const page = question.tool_name === WEB_PAGE_TOOL ? readWebPage(readText(input.url)) : null;
     const refusal = page
       ? await this.#locks.run(turn.chatId, () => this.#refusalFor(turn, page))
       : WEB_PAGE_REFUSAL.unavailable;
-    return JSON.stringify(
-      refusal === null ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: refusal },
-    );
+    return permissionAnswer(input, refusal);
   }
 
   /** Why the page stays closed, or null when Claude may open it. */
@@ -112,15 +109,6 @@ export class WebPageReview {
     const [oldest] = this.#runs.keys();
     if (this.#runs.size > MAX_TRACKED_CHATS && oldest !== undefined) this.#runs.delete(oldest);
   }
-}
-
-/** All that an agent beside the chat gets of the chat's own actions: Claude Code's question about each page. */
-export function webPageActions(turn: Turn, webPages: WebPageReview): NonNullable<McpSession['chatActions']> {
-  return {
-    definitions: [WEB_PAGE_PERMISSION],
-    planning: () => false,
-    run: (_name, question) => webPages.answer(turn, question),
-  };
 }
 
 /** Only a click counts for the whole chat. A closed panel, a timeout or Stop leaves the site undecided. */

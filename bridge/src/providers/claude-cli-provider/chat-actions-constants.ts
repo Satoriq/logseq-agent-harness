@@ -4,44 +4,93 @@ export const MAX_ACTION_TEXT_CHARS = 16_000;
 export const MAX_POPUP_CHARS = 300;
 /** Seconds Claude may wait before a one-time follow-up prompt. */
 export const WAKEUP_SECONDS = { min: 60, max: 3_600 };
+const SCHEDULE_RULES =
+  'The user approves it first. It runs without web search, and ends when the Bridge restarts or the graph changes.';
 
-const text = { type: 'string', minLength: 1, maxLength: MAX_ACTION_TEXT_CHARS };
+const textInput = (description: string) =>
+  objectInput({ text: { type: 'string', minLength: 1, maxLength: MAX_ACTION_TEXT_CHARS, description } }, ['text']);
+
+const PROMPT_TEXT = {
+  type: 'string',
+  minLength: 1,
+  maxLength: MAX_ACTION_TEXT_CHARS,
+  description: 'What you are asked then, clear on its own',
+};
+
 const definitions = [
-  ['PushNotification', 'Display a short local Logseq popup. No external delivery.', objectInput({ text }, ['text'])],
+  [
+    'PushNotification',
+    'Show a short popup in Logseq, for example when long work is finished. It goes nowhere else.',
+    textInput(`One line, up to ${MAX_POPUP_CHARS} characters`),
+  ],
   [
     'AskUserQuestion',
-    'Ask a yes/no question in Logseq. For free text, ask in chat and end the turn.',
-    objectInput({ text }, ['text']),
+    'Ask the user one question that yes or no answers, and wait for it. Ask everything else in the chat, and end your turn.',
+    textInput('The question'),
   ],
-  ['EnterPlanMode', 'Start read-only planning for this turn.', objectInput({})],
+  ['EnterPlanMode', 'Start to plan: until the user approves the plan, only tools that read work.', objectInput({})],
   [
     'ExitPlanMode',
-    'Submit your plan for explicit approval. Graph edits still require normal permissions.',
-    objectInput({ text }, ['text']),
+    'Show the user your plan and wait for their answer. Changes to notes still get their own approval afterwards.',
+    textInput('The plan, in Markdown'),
   ],
   [
     'Artifact',
-    'Render a local Markdown artifact in the chat. Use fenced SVG or Mermaid for diagrams. No uploads.',
-    objectInput({ text }, ['text']),
+    'Show a longer document in the chat, under a heading of its own. Drawings go in a fenced svg or mermaid block. Nothing is uploaded.',
+    textInput('The document, in Markdown'),
   ],
-  ['ReportFindings', 'Present findings as Markdown in the chat.', objectInput({ text }, ['text'])],
+  [
+    'ReportFindings',
+    'Show what you found in the chat, under a heading of its own.',
+    textInput('The findings, in Markdown'),
+  ],
   [
     'CronCreate',
-    'Schedule a prompt in this chat with five numeric cron fields in local time. Ends on bridge restart or graph change.',
-    objectInput({ text, cron: { type: 'string' }, repeat: { type: 'boolean' } }, ['text', 'cron']),
+    `Have a prompt sent to you in this chat at certain times. ${SCHEDULE_RULES} For anything that should last, tell the user about Jobs instead.`,
+    objectInput(
+      {
+        text: PROMPT_TEXT,
+        cron: {
+          type: 'string',
+          description: 'Five numeric fields in local time: minute, hour, day of the month, month, weekday',
+        },
+        repeat: { type: 'boolean', description: 'Every time, not only the next one (default false)' },
+      },
+      ['text', 'cron'],
+    ),
   ],
-  ['CronList', 'List this session’s scheduled prompts.', objectInput({})],
-  ['CronDelete', 'Cancel a scheduled prompt or wakeup by ID.', objectInput({ id: { type: 'string' } }, ['id'])],
+  ['CronList', 'List the prompts that are scheduled in this chat.', objectInput({})],
+  [
+    'CronDelete',
+    'Cancel a scheduled prompt.',
+    objectInput({ id: { type: 'string', description: 'Its id, from CronList' } }, ['id']),
+  ],
   [
     'ScheduleWakeup',
-    `Schedule a one-time follow-up prompt in this chat after ${WAKEUP_SECONDS.min}–${WAKEUP_SECONDS.max} seconds.`,
-    objectInput({ text, seconds: { type: 'integer', minimum: WAKEUP_SECONDS.min, maximum: WAKEUP_SECONDS.max } }, [
-      'text',
-      'seconds',
-    ]),
+    `Have one prompt sent to you in this chat a little later. ${SCHEDULE_RULES}`,
+    objectInput(
+      {
+        text: PROMPT_TEXT,
+        seconds: {
+          type: 'integer',
+          minimum: WAKEUP_SECONDS.min,
+          maximum: WAKEUP_SECONDS.max,
+          description: 'How long to wait',
+        },
+      },
+      ['text', 'seconds'],
+    ),
   ],
 ] as const;
 export const CHAT_ACTIONS = definitions.map(([name, description, inputSchema]) => ({ name, description, inputSchema }));
+
+/** What Claude is told after the user has seen the card. A "no" to a question is an answer, not a stop. */
+export const CARD_ANSWER = {
+  yes: 'Yes',
+  no: 'No',
+  planRefused: 'The user did not approve this plan. Change nothing. Ask what should be different.',
+  notScheduled: 'The user did not approve it, so nothing is scheduled.',
+} as const;
 
 export const APPROVAL_TARGET = 'Claude · this chat';
 export const APPROVAL_TITLES = {

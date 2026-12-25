@@ -5,12 +5,14 @@ import { parseToolArguments, streamError } from '../api-stream-utils.ts';
 import type { AnthropicContentBlock } from './types.ts';
 
 const REFUSAL = 'refusal';
+const TOOL_USE = 'tool_use';
 const FALLBACK_NOTICE = 'A safety check declined this on the model you picked, so another Claude model answered.';
 
 /** Any other stop reason is a normal end. */
 const STEP_STOP: ReadonlyMap<string, ApiResponseStep['stop']> = new Map([
   [REFUSAL, 'refusal'],
   ['max_tokens', 'length'],
+  ['model_context_window_exceeded', 'length'],
 ]);
 
 /** Puts one streamed message together again, passing its text on while it arrives. */
@@ -110,7 +112,8 @@ export class AnthropicMessageStream {
     return {
       content: keptBlocks.map((block) => this.#withInput(block)),
       step: {
-        toolCalls: this.#stopReason === REFUSAL ? [] : toolCalls,
+        // A reply that was cut off or declined may hold half a call, so nothing of it runs.
+        toolCalls: this.#stopReason === TOOL_USE ? toolCalls : [],
         stop: STEP_STOP.get(this.#stopReason) ?? 'end',
         inputTokens,
         outputTokens,

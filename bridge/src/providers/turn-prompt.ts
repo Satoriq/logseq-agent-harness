@@ -11,7 +11,7 @@ const KRAKEN_REPORT_INTRO =
 
 export function turnInfoFor(
   { id, locality }: Pick<Provider, 'id' | 'locality'>,
-  { chatId, turnId, mode, options, emit, preview }: TurnRequest,
+  { chatId, turnId, mode, options, emit, preview, project, separateSession }: TurnRequest,
 ): TurnInfo {
   return {
     chatId,
@@ -19,8 +19,10 @@ export function turnInfoFor(
     locality,
     providerId: id,
     ...(preview ? { preview } : {}),
+    ...(project ? { hasProject: true } : {}),
     notice: (message, code) => emit({ type: 'notice', message, ...(code ? { code } : {}) }),
     ...(mode ? { mode } : {}),
+    ...(separateSession ? { isSeparate: true } : {}),
     ...(options?.auto ? { auto: options.auto } : {}),
   };
 }
@@ -30,13 +32,23 @@ export function isBeforeAnswer(mode: TurnInfo['mode']): boolean {
   return mode === 'kraken' || mode === 'plan';
 }
 
+const SEPARATE = 'separate';
+
 /**
- * Who remembers what a prompt held: this provider's session of the chat. Kraken's and a planner's own get the same
- * notes, which must not count as sent to the chat's.
+ * Who remembers what a prompt held: this provider's session of the chat. Kraken's, a planner's and Continue's own get
+ * the same notes, which must not count as sent to the chat's.
  */
-export function recipientKey({ chatId, providerId, locality, mode }: TurnInfo): string {
+export function recipientKey({ chatId, providerId, locality, mode, isSeparate }: TurnInfo): string {
   const recipient = `${chatId}:${providerId ?? locality}`;
-  return isBeforeAnswer(mode) ? `${recipient}:${mode}` : recipient;
+  if (isBeforeAnswer(mode)) return `${recipient}:${mode}`;
+
+  return isSeparate ? `${recipient}:${SEPARATE}` : recipient;
+}
+
+/** Both sessions that can answer in a chat. After a failure either may lack what it was sent. */
+export function answeringRecipients(chatId: string, providerId: string): string[] {
+  const recipient = `${chatId}:${providerId}`;
+  return [recipient, `${recipient}:${SEPARATE}`];
 }
 
 /** The pages and blocks the user attached to the newest message, filtered for this provider. */

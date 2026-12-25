@@ -21,6 +21,7 @@ export type ApiPreset = {
   sendEffort?: boolean;
   extraBody?: Record<string, unknown>;
   namedResults?: boolean;
+  reportsUsageUnasked?: boolean;
 };
 
 export type ApiProviderOptions = {

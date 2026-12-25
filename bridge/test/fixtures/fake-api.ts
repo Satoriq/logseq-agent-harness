@@ -10,6 +10,8 @@ export class FakeApi {
   /** Answered first, one per request, instead of a stream. */
   failures: { status: number; body?: unknown; headers?: Record<string, string> }[] = [];
   catalogPages = new Map<string, unknown>();
+  /** What GET /models/<id> says besides the output maximum. */
+  modelInfo: Record<string, unknown> = {};
   /** Provider GET /models response, separate from the streamed chat endpoint. */
   catalog: unknown = { data: [] };
   catalogFailures: { status: number; body?: unknown; headers?: Record<string, string> }[] = [];
@@ -23,6 +25,7 @@ export class FakeApi {
     this.script = [];
     this.failures = [];
     this.catalogPages.clear();
+    this.modelInfo = {};
     this.catalog = { data: [] };
     this.catalogFailures = [];
     this.hang = false;
@@ -32,7 +35,7 @@ export class FakeApi {
     this.#server = createServer((req, res) => {
       const requestUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
       if (req.method === 'GET' && requestUrl.pathname.startsWith('/models/')) {
-        return void res.end(JSON.stringify({ max_tokens: 128000 }));
+        return void res.end(JSON.stringify({ max_tokens: 128000, ...this.modelInfo }));
       }
       if (req.method === 'GET' && requestUrl.pathname === '/models') {
         this.catalogRequests.push({ headers: req.headers });

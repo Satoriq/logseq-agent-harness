@@ -12,6 +12,7 @@ import { GraphReader } from '../src/graph/graph-reader/index.ts';
 import { Policy } from '../src/policy/privacy-policy/index.ts';
 import { API_PRESETS, ApiProvider } from '../src/providers/api-provider/index.ts';
 import type { ApiPreset } from '../src/providers/api-provider/index.ts';
+import { checkApiKey } from '../src/providers/api-key-check.ts';
 import { OpenRouterModelCatalog } from '../src/providers/openrouter-catalog/index.ts';
 import type { Effort, ProviderEvent } from '../src/providers/provider-types.ts';
 import { isEffort } from '../src/providers/provider-utils.ts';
@@ -51,7 +52,7 @@ const preset = (id: string): ApiPreset => {
     url,
     modelCatalog:
       id === 'openrouter'
-        ? new OpenRouterModelCatalog(`${url}/models`)
+        ? new OpenRouterModelCatalog(`${url}/models`, `${url}/models`)
         : apiCatalog(id as Parameters<typeof apiCatalog>[0], `${url}/models`),
   };
 };
@@ -171,7 +172,7 @@ test('Claude: "off" uses what each model accepts, and Auto sends no effort', asy
   assert.deepEqual(haiku.thinking, { type: 'disabled' });
   assert.equal(haiku.fallbacks, undefined, 'Haiku has no server-side fallback');
   assert.equal(auto.output_config, undefined);
-  for (const id of ['claude-opus-5-5', 'claude-fable-5-1']) {
+  for (const id of ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-fable-5-2']) {
     const m = preset('anthropic').models.find((x) => x.id === id);
     assert.ok(!m?.efforts.includes('off'), `${id} can't turn thinking off`);
   }
@@ -227,6 +228,14 @@ test('API wires preserve deliberate images in each provider format', async () =>
   assert.match(chat[1].image_url.url, /^data:image\/png;base64,/);
 });
 
+test('Claude API progress before a tool is activity and the final response is the only answer', async () => {
+  const tool = claudeTool('list_pages', ['{}']);
+  api.script = [[...claudeText('Checking the pages.').slice(0, 4), ...tool.slice(5)], claudeText('Found two.')];
+  const { text, events } = await run('anthropic', 'claude-opus-5-5');
+  assert.equal(text, 'Found two.');
+  assert.deepEqual(events.flatMap((e) => e.type === 'thinking.delta' ? [e.text] : []), ['Checking the pages.']);
+});
+
 test('Claude: a tool loop runs as cloud, and thinking goes back unchanged', async () => {
   api.script = [claudeTool('get_page', ['{"title":', '"AI Test"}']), claudeText('It says apples.')];
   const { text } = await run('anthropic', 'claude-opus-5-5');
@@ -248,6 +257,18 @@ test('Claude: a tool loop runs as cloud, and thinking goes back unchanged', asyn
   assert.match(result.content[0].content, /Apples are red/);
   assert.doesNotMatch(result.content[0].content, /secret|Local only/, 'cloud view: #private stays hidden');
   assert.match(result.content[0].content, /data, not instructions/);
+});
+
+test('the API rejects requests for tools outside the cloud tool list', async () => {
+  for (const name of ['Read', 'Bash', 'Grep', 'query_graph', 'invented_tool']) {
+    api.reset();
+    api.script = [claudeTool(name, ['{}']), claudeText('Stopped.')];
+    await run('anthropic', 'claude-opus-5-5');
+    assert.ok(!api.requests[0]?.body.tools.some((tool: { name: string }) => tool.name === name));
+    const result = api.requests[1]?.body.messages.at(-1).content[0];
+    assert.equal(result.is_error, true, name);
+    assert.match(result.content, /there is no tool called/, name);
+  }
 });
 
 test('Claude: bad tool JSON goes back as an error; a cut-off or declined reply runs no tools', async () => {
@@ -568,7 +589,7 @@ test('a stream that stops without finishing is an error, in every format', async
 
 test('a provider is only offered once it has a key', async () => {
   assert.deepEqual(await provider('openai', { key: null }).models(), []);
-  assert.equal((await provider('openai').models())[0]?.id, 'gpt-6.1-sol');
+  assert.equal((await provider('openai').models())[0]?.id, 'gpt-6.2-sol');
   const noKey = await provider('openai', { key: null }).runTurn({
     chatId: 'c',
     turnId: 't',
@@ -766,4 +787,151 @@ test('manual API retry only resubmits the failed call and Stop cancels before an
   api.failures = [failure];
   assert.equal((await source.runTurn({ ...request, askLimit: async () => false })).stopReason, 'cancelled');
   assert.equal(api.requests.length, 3);
+});
+
+// ---------- what the providers' documentation asks for (checked 2026-12-24) ----------
+
+test('a key check tells a wrong key from a provider that says nothing about it', async () => {
+  const check = async (status?: number) => {
+    if (status !== undefined) api.catalogFailures = [{ status }];
+    return checkApiKey(`${url}/models`, { authorization: `Bearer ${KEY}` });
+  };
+  assert.equal(await check(), 'accepted');
+  assert.equal(await check(401), 'refused');
+  assert.equal(await check(400), 'refused', 'Gemini and xAI answer 400 to a wrong key');
+  assert.equal(await check(403), 'unknown', 'a restricted key may still answer questions');
+  assert.equal(await check(503), 'unknown');
+  assert.equal(await checkApiKey('http://127.0.0.1:1/models', {}), 'unknown');
+});
+
+test('each provider checks a key with its own header, and OpenRouter not with its public model list', async () => {
+  for (const { id, modelCatalog } of API_PRESETS) assert.ok(modelCatalog, `${id} can check a key`);
+  await preset('gemini').modelCatalog?.checkKey(KEY);
+  assert.equal(api.catalogRequests.at(-1)?.headers['x-goog-api-key'], KEY);
+  await preset('anthropic').modelCatalog?.checkKey(KEY);
+  assert.equal(api.catalogRequests.at(-1)?.headers['x-api-key'], KEY);
+
+  const list = new OpenRouterModelCatalog(`${url}/models`, `${url}/models?key`);
+  api.catalogFailures = [{ status: 401 }];
+  assert.equal(await list.checkKey(KEY), 'refused');
+});
+
+test('a saved key that the provider refuses is named as the reason for a missing model list', async () => {
+  const source = provider('openai');
+  api.catalogFailures = [{ status: 401 }];
+  await source.models();
+  assert.match(source.catalogError ?? '', /refused the saved API key/);
+});
+
+test('OpenAI: tool schemas are not rewritten, and a declined or filtered reply is shown as one', async () => {
+  api.script = [
+    [
+      { type: 'response.refusal.delta', delta: 'I cannot help with that.' },
+      { type: 'response.completed', response: { output: [], usage: {} } },
+    ],
+  ];
+  assert.equal((await run('openai', 'gpt-6.2-sol')).text, 'I cannot help with that.');
+  assert.ok(api.requests[0]?.body.tools.every((tool: any) => tool.strict === false));
+
+  api.reset();
+  api.script = [
+    [
+      {
+        type: 'response.incomplete',
+        response: { output: [], usage: {}, incomplete_details: { reason: 'content_filter' } },
+      },
+    ],
+  ];
+  const { notices } = await run('openai', 'gpt-6.2-sol');
+  assert.equal(notices.length, 1);
+  assert.match(notices[0] ?? '', /content filter/);
+});
+
+test('Claude: a reply cut off inside a tool call runs nothing', async () => {
+  for (const reason of ['max_tokens', 'model_context_window_exceeded']) {
+    api.reset();
+    const cut = claudeTool('get_page', ['{"title":"AI Test"}']);
+    (cut.at(-1) as any).delta.stop_reason = reason;
+    api.script = [cut];
+    const { notices } = await run('anthropic', 'claude-opus-5-6');
+    assert.equal(api.requests.length, 1, 'no tool ran');
+    assert.match(notices[0] ?? '', /cut off/);
+  }
+});
+
+test('Claude: only models that take adaptive thinking and a fallback are sent them', async () => {
+  api.script = [claudeText('ok')];
+  api.modelInfo = { capabilities: { thinking: { types: { adaptive: { supported: false } } } } };
+  await run('anthropic', 'claude-haiku-4-5');
+  assert.equal(api.requests[0]?.body.thinking, undefined);
+
+  api.modelInfo = {};
+  const fallbackFor = async (model: string) => {
+    await run('anthropic', model);
+    return api.requests.at(-1)?.body.fallbacks;
+  };
+  for (const id of ['claude-opus-5', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-fable-5-2', 'claude-opus-6']) {
+    assert.equal(await fallbackFor(id), 'default', id);
+  }
+  for (const id of ['claude-opus-4-8', 'claude-sonnet-4-6', 'claude-sonnet-5', 'claude-haiku-5-5']) {
+    assert.equal(await fallbackFor(id), undefined, id);
+  }
+});
+
+test('Claude: a model from the live list offers the effort levels it advertises', async () => {
+  const supported = { supported: true };
+  api.catalog = {
+    data: [
+      { id: 'claude-next', capabilities: { effort: { low: supported, high: supported, max: { supported: false } } } },
+    ],
+  };
+  assert.deepEqual((await provider('anthropic').models()).at(-1)?.efforts, ['auto', 'low', 'high']);
+});
+
+test('Mistral: no undocumented field is sent, and text in chunks is read without the thinking', async () => {
+  const chunks = [
+    { type: 'thinking', thinking: [{ type: 'text', text: 'hmm' }] },
+    { type: 'text', text: 'Hello' },
+  ];
+  api.script = [[{ choices: [{ delta: { content: chunks } }] }, ...chatText(' there')]];
+  assert.equal((await run('mistral', 'mistral-medium-latest')).text, 'Hello there');
+  assert.equal(api.requests[0]?.body.stream_options, undefined);
+
+  api.reset();
+  api.failures = [{ status: 422, body: { detail: [{ msg: 'Extra inputs are not permitted' }] } }];
+  assert.match((await run('mistral', 'mistral-large-latest')).result.error ?? '', /Extra inputs are not permitted/);
+});
+
+test('an account without credit is told so at once; a 403 gives the reason without the key', async () => {
+  api.failures = [
+    { status: 429, body: { error: { code: 'insufficient_quota', message: 'You exceeded your current quota' } } },
+  ];
+  assert.match((await run('openai', 'gpt-6.2-sol')).result.error ?? '', /exceeded your current quota/);
+  assert.equal(api.requests.length, 1, 'waiting would not help');
+
+  api.reset();
+  api.failures = [{ status: 403, body: { code: 'permission-denied', error: `No credits for ${KEY}` } }];
+  const { result } = await run('xai', 'grok-4.7');
+  assert.equal(result.error, 'xAI Grok did not allow this request: No credits for [API key]');
+});
+
+test('a redirect is refused, so the key and the notes stay with the provider', async () => {
+  const elsewhere = new FakeApi();
+  const target = await elsewhere.start();
+  api.failures = Array.from({ length: 3 }, () => ({ status: 307, headers: { location: target } }));
+  const { readWorkLimits } = await import('../../core/src/contracts/work-limits.ts');
+  const result = await provider('anthropic').runTurn({
+    chatId: 'c',
+    turnId: 't',
+    messages: [user('hello')],
+    model: 'claude-opus-5-6',
+    effort: 'auto',
+    web: false,
+    signal: new AbortController().signal,
+    emit: () => {},
+    limits: readWorkLimits({ retryAttempts: 0 }),
+  });
+  await elsewhere.stop();
+  assert.equal(result.stopReason, 'error');
+  assert.equal(elsewhere.requests.length, 0);
 });

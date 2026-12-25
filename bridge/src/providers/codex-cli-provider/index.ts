@@ -1,60 +1,48 @@
+import { quotaError } from '../usage-limit.ts';
 import { randomUUID as memoryTurnId } from 'node:crypto';
+import type { CompletionMetrics } from './complete.ts';
+import { compactCodexSession } from './codex-compact.ts';
+import { CodexModels } from './codex-models.ts';
+import { CODEX_MISSING, MAX_STDERR_CHARS, NOTES_RULE } from './codex-cli-provider-constants.ts';
+import { CodexMentions, type CodexMentionsOptions } from './codex-mentions.ts';
 import { completeCodex } from './complete.ts';
-import type { ConsultRequest } from '../provider-types.ts';
+import type { CompactRequest, CompactResult, ConsultRequest, FilterLaunch } from '../provider-types.ts';
 import { compose } from '../prompt-view.ts';
 import { pdfTools, pdfIndex } from '../../pdf/pdf-tools.ts';
-import { DELEGATION_RULES } from '../subagents.ts';
-import { CODEX_HELPERS } from './codex-protocol.ts';
-import { AppServerTurn, isolatedHome } from './app-server.ts';
-import { stat, rm } from 'node:fs/promises';
+import { isSubagentTool } from '../subagents.ts';
+import { addUsage } from '../turn-usage.ts';
+import { codexToolRules, directCallRules, subagentPrompt } from './codex-rules.ts';
+import type { CodexOutcome, CodexRun, PreparedRun } from './codex-run.ts';
+import { CodexSubagents } from './codex-subagent.ts';
+import { SUBAGENT_TOOL } from './codex-subagent-constants.ts';
+import { AppServerTurn } from './app-server.ts';
+import { KeptCodexHome } from './kept-codex-home.ts';
 import { log } from '../../observability/bridge-logger/index.ts';
 import { cliBudget } from '../cli-budget.ts';
 import { messageImages } from '../../chats/chat-store/index.ts';
 import type { ChatMeta, CodexSession } from '../../chats/chat-store/index.ts';
-import type { McpSession } from '../../mcp/mcp-endpoint/index.ts';
 import { CliTurnProcess } from '../cli-turn-process.ts';
 import { ModelCallReporter } from '../model-call-reporter.ts';
-import type { ModelInfo, Provider, TurnRequest, TurnResult } from '../provider-types.ts';
-import { firstUnseenIndex, formatPriorConversation, formatTodayLine } from '../provider-utils.ts';
-import { renderAttachedNotes, turnInfoFor } from '../turn-prompt.ts';
-import { defaultModelFor } from './codex-catalog.ts';
+import type { ModelInfo, Provider, SteerResult, TurnRequest, TurnResult } from '../provider-types.ts';
+import { isSessionId, firstUnseenIndex, formatPriorConversation, formatTodayLine } from '../provider-utils.ts';
+import { isBeforeAnswer, renderAttachedNotes, turnInfoFor } from '../turn-prompt.ts';
 import { CodexEventReader } from './codex-events.ts';
-import { codexArgs, createCodexProcessEnvironment, probeCodex, listCodexModels } from './codex-process.ts';
+import { codexArgs, createCodexProcessEnvironment } from './codex-process.ts';
 import { wasCompactedSince } from './codex-session-files.ts';
+import { CodexSteering } from './codex-steering.ts';
 import { CodexSessions, removeUnusedCodexSessions, usageSince } from './codex-sessions.ts';
 import { removeTurnFiles, writeTurnFiles } from './turn-files.ts';
 import type { CodexCliOptions, CodexEvent, CodexArgsOptions } from './types.ts';
 import type { CodexTurnFiles } from './turn-files.ts';
 import { DEFAULT_COMPACT_SIZE } from '../../../../core/src/contracts/chat-records.ts';
-import { toMilliseconds } from '../../../../core/src/shared/units.ts';
 
 export { modelsFromCatalog } from './codex-catalog.ts';
-export { CODEX_DEFAULT_MODEL } from './codex-cli-provider-constants.ts';
+export { CODEX_DEFAULT_MODEL, CODEX_MISSING } from './codex-cli-provider-constants.ts';
 export { codexArgs } from './codex-process.ts';
 export type { CodexCliOptions } from './types.ts';
 
-const MAX_STDERR_CHARS = 4_000;
-const AVAILABILITY_TTL_MS = 30_000;
-const CATALOG_RETRY_MS = 10_000;
-const CATALOG_TTL_MS = toMilliseconds({ minutes: 5 });
 /** Codex ends at once with this when a session to resume can't be loaded, before sending anything. */
 const MISSING_SESSION = /thread\/resume failed:.*(?:no rollout found|thread not found)/i;
-
-/** Added to the system prompt. It never changes, so Codex isn't sent a new copy of the prompt because of it. */
-function codexToolRules(isLimited: boolean, subagents: boolean): string {
-  const imageRule = isLimited
-    ? ''
-    : ' native image generation when explicitly requested by the user (return the saved image path),';
-  const delegation = !subagents ? '' : ' list_agent_models and native subagent tools for delegated tasks,';
-  const chat = isLimited
-    ? ''
-    : ' You may use new_context when needed, clock.sleep for brief requested waits, request_user_input, request_user_input_async and send_message_to_user_async when available. Always include questions and important updates in the chat text. If input is unavailable, finish with the question and wait for the next user turn.';
-  return `Use only the Logseq MCP tools configured for this turn, available native helpers (${CODEX_HELPERS.join(', ')}), tool_search for available tools,${imageRule}${delegation} and Codex's native web-search tool when the message says web search is on. Do not attempt to use shell, browser, computer or any other built-in tools.${chat}${!subagents ? '' : ` ${DELEGATION_RULES}`}`;
-}
-
-/** What a Codex turn says when the chosen Codex program isn't installed. */
-export const CODEX_MISSING =
-  'Codex is set up but its program is missing. Open Engine in the panel to pick the other Codex or see how to install it.';
 
 /**
  * Codex through the user's local `codex` CLI and ChatGPT login.
@@ -74,25 +62,34 @@ export class CodexCliProvider implements Provider {
   readonly imageInput = true;
   readonly pdfInput = true;
   #dependencies: CodexCliOptions;
-  readonly #live = new Map<string, { chatId: string; server: AppServerTurn }>();
-  async steer(chatId: string, turnId: string, text: string) {
-    const live = this.#live.get(turnId);
-    return live?.chatId === chatId && live.server.steer(text);
+  readonly #steering = new CodexSteering();
+  steer(chatId: string, turnId: string, text: string): Promise<SteerResult> {
+    return this.#steering.steer(chatId, turnId, text);
   }
   #sessions: CodexSessions;
-  #availability: { checkedAt: number; path: string; version: string | null; stamp: number | undefined } | null = null;
-  #catalog: { expires: number; path: string; models: ModelInfo[]; error?: string } | null = null;
+  readonly #home: KeptCodexHome;
+  readonly #mentions: CodexMentions;
+  readonly #filter: CodexMentions;
+  readonly #models: CodexModels;
 
   get catalogError(): string | undefined {
-    if (!this.#availability?.version) return CODEX_MISSING;
-
-    const error = this.#catalog?.error;
-    return error ? `${error} Retry shortly or choose Automatic with Auto effort.` : undefined;
+    return this.#models.error;
   }
 
   constructor(dependencies: CodexCliOptions) {
     this.#dependencies = dependencies;
     this.#sessions = new CodexSessions(dependencies.store);
+    this.#home = new KeptCodexHome(dependencies.runDir);
+    this.#models = new CodexModels(dependencies);
+    const quick: CodexMentionsOptions = {
+      mentionPrompt: dependencies.mentionPrompt,
+      cwd: dependencies.cwd,
+      runDir: dependencies.runDir,
+      resolveBinary: () => this.#resolveBinary(),
+      complete: (request, metrics) => this.complete(request, metrics),
+    };
+    this.#mentions = new CodexMentions(quick);
+    this.#filter = new CodexMentions(quick);
   }
 
   /** A resumed session only hears what came after its last reply. */
@@ -103,7 +100,13 @@ export class CodexCliProvider implements Provider {
   /** See removeUnusedCodexSessions. */
   async forget(retainedChatMetadata: ChatMeta[]): Promise<void> {
     const binaryPath = await this.#resolveBinary();
-    await removeUnusedCodexSessions({ binaryPath, cwd: this.#dependencies.cwd }, retainedChatMetadata);
+
+    try {
+      await removeUnusedCodexSessions({ binaryPath, cwd: this.#dependencies.cwd }, retainedChatMetadata);
+    } finally {
+      // After the sessions, or a turn that starts in between would index them again.
+      await this.#home.retire();
+    }
   }
 
   /** The program to run now, or null when the chosen Codex isn't installed. */
@@ -113,74 +116,16 @@ export class CodexCliProvider implements Provider {
   }
 
   async models(): Promise<ModelInfo[]> {
-    const binaryPath = await this.#resolveBinary();
-
-    if (binaryPath === null) {
-      this.#availability = null;
-      return [];
-    }
-
-    if (!(await this.#available(binaryPath))) return [];
-
-    const { models, error } = await this.#loadCatalog(binaryPath);
-    const automatic = defaultModelFor(models);
-    if (error) automatic.label += models.length ? ' (cached list)' : ' (model list unavailable)';
-
-    return [automatic, ...models];
+    return this.#models.list(await this.#resolveBinary());
   }
 
-  async #available(binaryPath: string) {
-    const stamp = await stat(binaryPath).then(
-      (file) => file.mtimeMs,
-      () => undefined,
-    );
-
-    // A different program (an extension update, or the other source picked) is checked again at once.
-    if (
-      !this.#availability ||
-      this.#availability.path !== binaryPath ||
-      this.#availability.stamp !== stamp ||
-      Date.now() - this.#availability.checkedAt > AVAILABILITY_TTL_MS
-    ) {
-      const previous = this.#availability;
-      this.#availability = {
-        stamp,
-        checkedAt: Date.now(),
-        path: binaryPath,
-        version: await probeCodex(binaryPath, this.#dependencies.cwd, await this.#dependencies.catalogTimeout?.()),
-      };
-      if (previous?.version !== this.#availability.version || previous?.stamp !== stamp) this.#catalog = null;
-    }
-
-    return !!this.#availability.version;
+  prepareFilter(choice?: FilterLaunch) {
+    return this.#filter.prepare(choice?.model, choice?.systemPrompt);
   }
 
-  async #loadCatalog(binaryPath: string) {
-    let cached = this.#catalog?.path === binaryPath ? this.#catalog : null;
+  async complete(request: ConsultRequest & { fast?: boolean }, metrics?: CompletionMetrics): Promise<string> {
+    if (request.filter) return this.#filter.complete(request);
 
-    if (!cached || Date.now() >= cached.expires) {
-      const result = await listCodexModels(
-        binaryPath,
-        this.#dependencies.cwd,
-        await this.#dependencies.catalogTimeout?.(),
-      );
-      // Keep only previously validated choices from this binary during a failed refresh.
-      cached =
-        'models' in result
-          ? { path: binaryPath, expires: Date.now() + CATALOG_TTL_MS, models: result.models }
-          : {
-              path: binaryPath,
-              expires: Date.now() + CATALOG_RETRY_MS,
-              models: cached?.models ?? [],
-              error: result.error,
-            };
-      this.#catalog = cached;
-    }
-
-    return cached;
-  }
-
-  async complete(request: ConsultRequest): Promise<string> {
     const bin = await this.#resolveBinary();
     if (!bin) throw new Error(CODEX_MISSING);
 
@@ -191,13 +136,43 @@ export class CodexCliProvider implements Provider {
     );
 
     try {
-      return await completeCodex(bin, cwd, { ...request, systemPromptFile: files.systemPromptFile });
+      return await completeCodex(bin, cwd, { ...request, systemPromptFile: files.systemPromptFile }, metrics);
     } finally {
       await removeTurnFiles(files);
     }
   }
+
+  /** Summarize the saved thread without starting a new user turn or granting access to Logseq. */
+  async compact({ chatId, model, signal }: CompactRequest): Promise<CompactResult> {
+    const session = await this.#sessions.current({ chatId });
+
+    if (!session || !isSessionId(session.id)) {
+      throw new Error('Send a message to Codex in this chat before compacting.');
+    }
+
+    const binaryPath = await this.#resolveBinary();
+    if (!binaryPath) throw new Error(CODEX_MISSING);
+
+    const { cwd, contextLost } = this.#dependencies;
+    await compactCodexSession({ binaryPath, cwd, home: this.#home, session, model, signal });
+    contextLost?.(chatId);
+    return {};
+  }
+
+  prepareWorker(choice?: Pick<TurnRequest, 'model' | 'effort'>): Promise<void> {
+    return this.#mentions.prepare(choice?.model);
+  }
+
+  closeWorker(): void {
+    this.#mentions.close();
+    this.#filter.close();
+    void this.#home.retire().catch(() => undefined);
+  }
+
   async runTurn(turnRequest: TurnRequest): Promise<TurnResult> {
-    const { chatId, separateSession } = turnRequest;
+    if (turnRequest.mode === 'worker') return this.#mentions.answer(turnRequest);
+
+    const { chatId, mode } = turnRequest;
     const binaryPath = await this.#resolveBinary();
     if (binaryPath === null) return { stopReason: 'error', error: CODEX_MISSING };
 
@@ -211,7 +186,7 @@ export class CodexCliProvider implements Provider {
     }
 
     // A turn that broke off may have ended before Codex saved the pages it was sent.
-    if (outcome.result.stopReason !== 'end' && !separateSession) this.#dependencies.contextLost?.(chatId);
+    if (outcome.result.stopReason !== 'end' && !isBeforeAnswer(mode)) this.#dependencies.contextLost?.(chatId);
 
     return outcome.result;
   }
@@ -221,28 +196,62 @@ export class CodexCliProvider implements Provider {
     binaryPath: string,
     session: CodexSession | null,
   ): Promise<CodexOutcome> {
+    const { system, prompt, passages, view, documents, available, unseenIndex, ...prepared } = await this.#prepare(
+      turnRequest,
+      session,
+    );
+    const subagents = prepared.subagents
+      ? new CodexSubagents(turnRequest, (request, task) =>
+          this.#runSubagent(request, { task, binaryPath, turnId: turnRequest.turnId }),
+        )
+      : undefined;
+    const outcome = await this.#runPrepared(turnRequest, {
+      ...{ binaryPath, session, system, prompt, view, available },
+      images: turnRequest.messages.slice(unseenIndex).flatMap((message) => messageImages(message)),
+      access: {
+        turnId: turnRequest.turnId,
+        pdfTools: documents,
+        ...(subagents ? { chatActions: subagents } : { passages }),
+      },
+    }).finally(() => subagents?.close());
+    if (!subagents) return outcome;
+
+    return { ...outcome, result: { ...outcome.result, usage: addUsage(subagents.usage, outcome.result.usage) } };
+  }
+
+  /** Its cards belong to `turnId`, the reply it helps. */
+  async #runSubagent(
+    request: TurnRequest,
+    { task, binaryPath, turnId }: { task: string; binaryPath: string; turnId: string },
+  ): Promise<TurnResult> {
+    const available = this.#dependencies.toolNames(undefined, true).filter(isSubagentTool);
+    const { result } = await this.#runPrepared(request, {
+      ...{ binaryPath, session: null, available, images: [], isSubagent: true },
+      system: subagentPrompt(available),
+      prompt: `${formatTodayLine(new Date(), request.web ? 'on' : 'off')}\n\n${task}`,
+      access: { turnId, subagents: true },
+    });
+    return result;
+  }
+
+  async #runPrepared(turnRequest: TurnRequest, run: PreparedRun): Promise<CodexOutcome> {
     const { runDir, sessions } = this.#dependencies;
-    const { chatId, turnId, mode, options, messages } = turnRequest;
-    const prepared = await this.#prepare(turnRequest, session);
-    const { system: systemPrompt, prompt, passages, view, documents, available, subagents, unseenIndex } = prepared;
+    const { chatId, turnId, mode, options } = turnRequest;
+    const { binaryPath, session, prompt, available, isSubagent = false } = run;
     let files: CodexTurnFiles;
 
     try {
-      const images = messages.slice(unseenIndex).flatMap((message) => messageImages(message));
-      files = await writeTurnFiles({ runDir, turnId }, { systemPrompt, images });
-      turnRequest.capture?.(view);
+      files = await writeTurnFiles({ runDir, turnId }, { systemPrompt: run.system, images: run.images });
+      if (run.view) turnRequest.capture?.(run.view);
     } catch (error) {
       const message = `could not prepare the message for Codex: ${(error as Error).message}`;
       return { result: { stopReason: 'error', error: message } };
     }
 
     const mcpSession = sessions.create({
-      ...(subagents ? {} : { passages }),
-      pdfTools: documents,
+      ...run.access,
       allowedTools: available,
-      subagents,
       chatId,
-      turnId,
       locality: this.locality,
       providerId: this.id,
       mode,
@@ -251,11 +260,7 @@ export class CodexCliProvider implements Provider {
 
     try {
       return await this.#runCodex(turnRequest, {
-        binaryPath,
-        prompt,
-        files,
-        mcpSession,
-        session,
+        ...{ binaryPath, prompt, files, mcpSession, session, isSubagent },
         allowedTools: available,
       });
     } finally {
@@ -280,19 +285,14 @@ export class CodexCliProvider implements Provider {
     const documents = mode ? [] : pdfTools(messages, turnRequest.signal);
     const subagents = !mode && (await this.#dependencies.canDelegate());
     const rules = codexToolRules(mode !== undefined, subagents);
-    const available = [...this.#dependencies.toolNames(mode, subagents), ...documents.map((tool) => tool.name)];
-    const direct = [
-      'In code mode, call Logseq tools directly as tools.mcp__lsq__<name>(args).',
-      'Use supplied notes first. For precise edits request include_ids:true on the relevant outline. Use only tools present in this session. A tool limit or approval pause is not a successful change.',
-      'Standalone tool discovery and internal calculations are allowed. Use only the listed Logseq tools for graph access.',
-      `Logseq tool names: ${available.join(', ')}`,
-      ...(available.includes('get_page')
-        ? ['For a page title use text(await tools.mcp__lsq__get_page({title: "Page title"})) directly.']
-        : []),
-    ].join(' ');
+    const available = [
+      ...this.#dependencies.toolNames(mode, subagents),
+      ...documents.map((tool) => tool.name),
+      ...(subagents ? [SUBAGENT_TOOL] : []),
+    ];
     const assembled = compose(turnRequest, turnInfo, {
       base: await this.#dependencies.systemPrompt(turnInfo),
-      extra: `\n\n${rules}\n${direct}`,
+      extra: `\n\n${rules}\n${directCallRules(available)}${mode ? '' : `\n${NOTES_RULE}`}`,
       attached: await renderAttachedNotes(turnRequest, turnInfo, this.#dependencies.renderContext),
       today: formatTodayLine(new Date(), turnRequest.web ? 'on' : 'off'),
       history: formatPriorConversation(messages, unseenIndex),
@@ -303,33 +303,32 @@ export class CodexCliProvider implements Provider {
   }
 
   async #runCodex(request: TurnRequest, run: CodexRun): Promise<CodexOutcome> {
-    const home = await isolatedHome(this.#dependencies.runDir, createCodexProcessEnvironment());
+    const { home, isLinkBlocked, release } = await this.#home.borrow();
 
     try {
       const server = this.#createProcess(request, run, home);
+      this.#steering.started(request, server, isLinkBlocked);
+      const outcome = await this.#readTurn(request, run, server);
+      // The folder itself may be what broke, so the next message starts with a new one.
+      if (outcome.result.stopReason === 'error') await this.#home.retire();
 
-      if (server instanceof AppServerTurn && !request.mode) {
-        this.#live.set(request.turnId, { chatId: request.chatId, server });
-      }
-
-      return await this.#readTurn(request, run, server);
+      return outcome;
     } finally {
-      this.#live.delete(request.turnId);
-      if (home) await rm(home, { recursive: true, force: true });
+      this.#steering.ended(request.turnId);
+      await release();
     }
   }
 
   async #readEvents(request: TurnRequest, run: CodexRun, process: CliTurnProcess) {
     const { model, emit } = request;
     const reporter = new ModelCallReporter(emit);
-    const startedAt = Date.now();
+    const startedAt = run.isSubagent ? undefined : Date.now();
     reporter.start({ provider: this.id, model });
     const tracking = this.#sessions.track(request, run.session, (reason) => process.stop(reason));
     const reader = new CodexEventReader({
-      version: this.#availability?.path === run.binaryPath ? this.#availability.version : 'unknown',
+      version: this.#models.versionOf(run.binaryPath),
       request,
       reporter,
-      subagents: run.mcpSession.subagents === true,
       allowedToolNames: run.allowedTools,
       sessionStarted: tracking.sessionStarted,
       turnStarted: tracking.turnStarted,
@@ -338,7 +337,7 @@ export class CodexCliProvider implements Provider {
         if (process.failure !== null) return;
 
         log.warn('Codex event rejected', {
-          version: this.#availability?.path === run.binaryPath ? this.#availability.version : 'unknown',
+          version: this.#models.versionOf(run.binaryPath),
           resumed: !!run.session,
           web: request.web,
           reason,
@@ -364,23 +363,25 @@ export class CodexCliProvider implements Provider {
       return { result: { stopReason: 'cancelled', ...usage } };
     }
 
+    reader.finishText();
+
     if (process.failure !== null) {
       reporter.end({ ok: false, ...usage, error: 'provider_error' });
-      return { result: { stopReason: 'error', error: process.failure, ...usage } };
+      const usageLimit = failureLimit(process, process.failure);
+      return {
+        result: { stopReason: 'error', error: process.failure, ...usage, ...(usageLimit ? { usageLimit } : {}) },
+      };
     }
 
     if (!reader.isComplete) {
       reporter.end({ ok: false, ...usage, error: 'incomplete_stream' });
       const error = `codex exited (${String(exitCode)}) without completing${process.errorTail}`;
-      const isResumeFailure =
-        run.session !== null &&
-        reader.sessionId === undefined &&
-        (process instanceof AppServerTurn ? process.resumeFailed : MISSING_SESSION.test(process.errorTail));
+      const isResumeFailure = run.session !== null && reader.sessionId === undefined && hasMissingSession(process);
       return { result: { stopReason: 'error', error, ...usage }, isResumeFailure };
     }
 
     await this.#keepSession(request, reader, startedAt);
-    reporter.end({ ok: true, ...usage });
+    reporter.end({ ok: true, ...usage, ...(process instanceof AppServerTurn ? process.contextSize : undefined) });
     return { result: { stopReason: 'end', ...usage } };
   }
 
@@ -397,8 +398,7 @@ export class CodexCliProvider implements Provider {
       effort,
       compact: chatOptions?.compact ?? DEFAULT_COMPACT_SIZE,
       web,
-      subagents: run.mcpSession.subagents === true,
-      imageGeneration: !mode,
+      imageGeneration: !mode && !run.isSubagent,
       systemPromptFile: run.files.systemPromptFile,
       imagePaths: run.files.imagePaths,
       resumeSessionId: run.session?.id,
@@ -424,15 +424,15 @@ export class CodexCliProvider implements Provider {
     return new CliTurnProcess({ ...options, commandArguments: codexArgs(args) });
   }
 
-  /** The next message continues in this session. */
-  async #keepSession(turnRequest: TurnRequest, reader: CodexEventReader, startedAt: number): Promise<void> {
-    const { chatId, model, turnId, separateSession } = turnRequest;
+  /** The next message continues in this session. Without `startedAt` it is a subagent's, which the chat never continues. */
+  async #keepSession(turnRequest: TurnRequest, reader: CodexEventReader, startedAt: number | undefined): Promise<void> {
+    const { chatId, mode, model, turnId } = turnRequest;
     const { sessionId, usage } = reader;
     if (sessionId === undefined) return;
 
     await this.#sessions.keep(turnRequest, { id: sessionId, model, turnId, ...(usage ? { usage } : {}) });
 
-    if (separateSession) return;
+    if (isBeforeAnswer(mode) || startedAt === undefined) return;
 
     if (reader.contextChanged || (await wasCompactedSince(sessionId, startedAt))) {
       this.#dependencies.contextLost?.(chatId);
@@ -440,15 +440,12 @@ export class CodexCliProvider implements Provider {
   }
 }
 
-type CodexRun = {
-  binaryPath: string;
-  prompt: string;
-  files: CodexTurnFiles;
-  mcpSession: McpSession;
-  allowedTools: string[];
-  /** The saved session to continue, or null for a new one. */
-  session: CodexSession | null;
-};
+function failureLimit(process: CliTurnProcess, failure: string) {
+  if (process instanceof AppServerTurn) return process.usageLimit;
 
-/** `isResumeFailure`: the saved session couldn't be loaded, so nothing was sent or answered. */
-type CodexOutcome = { result: TurnResult; isResumeFailure?: boolean };
+  return quotaError(failure) ? {} : undefined;
+}
+
+function hasMissingSession(process: CliTurnProcess): boolean {
+  return process instanceof AppServerTurn ? process.resumeFailed : MISSING_SESSION.test(process.errorTail);
+}

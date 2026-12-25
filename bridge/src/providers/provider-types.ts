@@ -1,3 +1,5 @@
+import type { ClaudeGoal } from '../../../core/src/contracts/chat-commands.ts';
+import type { UsageLimit } from './usage-limit.ts';
 import type { ToolTurnMode } from '../../../core/src/contracts/tool.ts';
 import type { NotePassages } from './note-passages.ts';
 import type { SeparateSession } from './separate-session.ts';
@@ -15,6 +17,17 @@ export type { Effort, ModelInfo, PlanUsage, ProviderEvent } from '../../../core/
 export type TurnMode = ToolTurnMode;
 
 export type TurnRequest = {
+  /** A Continue attempt. `openWork` is what the last completion check found missing. */
+  continuing?: {
+    attempt: number;
+    previous?: string | undefined;
+    progress?: string | undefined;
+    openWork?: string | undefined;
+  };
+  goalPass?: number;
+  goalPrompt?: string;
+  continuePrompt?: string;
+  claudeGoal?: ClaudeGoal;
   preview?: boolean;
   capture?: (view: PromptView) => void;
   askLimit?: AskLimit;
@@ -65,11 +78,16 @@ export type TurnInfo = {
    * and must get every attached page each time.
    */
   keepsContext?: boolean;
+  /** It works in a session beside the chat's own, as Continue's second provider does. */
+  isSeparate?: boolean;
+  /** The chat belongs to a project, so the prompt explains projects. */
+  hasProject?: boolean;
   mode?: TurnMode;
   auto?: AutoApprove;
 };
 
 export type TurnResult = {
+  usageLimit?: UsageLimit;
   stopReason: 'end' | 'cancelled' | 'error';
   usage?: Record<string, number>;
   error?: string;
@@ -77,7 +95,11 @@ export type TurnResult = {
   fast?: boolean;
 };
 
+export type FilterLaunch = { model: string; effort: Effort; systemPrompt: string };
+
 export type ConsultRequest = {
+  filter?: true;
+  effort?: Effort;
   systemPrompt?: string;
   limits?: WorkLimits;
   notice?: (message: string) => void;
@@ -85,6 +107,9 @@ export type ConsultRequest = {
   question: string;
   signal?: AbortSignal;
 };
+
+/** `reason`: what the user can do about a refusal, when the provider knows. */
+export type SteerResult = { ok: boolean; reason?: string };
 
 export interface Provider {
   readonly id: string;
@@ -102,8 +127,13 @@ export interface Provider {
   readonly executablePath?: string;
   readonly catalogError?: string | undefined;
   models(): Promise<ModelInfo[]>;
+  /** Prepare an empty, one-shot @ai session only while this provider is selected. */
+  prepareWorker?(choice?: { model: string; effort: Effort }): Promise<void>;
+  /** Prepare a spare for Filter, separate from @ai. Passing no choice releases it. */
+  prepareFilter?(choice?: FilterLaunch): Promise<void>;
+  closeWorker?(): void;
   preview?(request: TurnRequest): Promise<PromptView>;
-  steer?(chatId: string, turnId: string, text: string): Promise<boolean>;
+  steer?(chatId: string, turnId: string, text: string): Promise<SteerResult>;
   runTurn(turnRequest: TurnRequest): Promise<TurnResult>;
   /**
    * The chat's next turn starts a new session with the conversation as this provider may see it now. The
@@ -117,8 +147,7 @@ export interface Provider {
   forget?(retainedChatMetadata: ChatMeta[]): Promise<void>;
   /**
    * Summarizes the earlier part of a chat inside the provider's own session, so later turns have
-   * room. Only Claude can be asked to: Codex compresses its session by itself, and the others re-send
-   * the chat each turn.
+   * room. Claude and Codex can compact an existing session on request.
    */
   compact?(compactRequest: CompactRequest): Promise<CompactResult>;
 }

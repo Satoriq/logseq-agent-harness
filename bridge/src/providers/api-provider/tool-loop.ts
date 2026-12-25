@@ -2,7 +2,7 @@ import { LimitDeclined } from '../../chats/limit-question.ts';
 import { WORK_DEFAULTS } from '../../../../core/src/contracts/work-limits.ts';
 import type { ApiConversationSession, ApiResponseStep, ApiToolCall, ApiToolResult } from '../api-protocol-types.ts';
 import { ModelCallReporter } from '../model-call-reporter.ts';
-import { PARAGRAPH_BREAK } from '../provider-constants.ts';
+import { ReplyBlocks } from '../reply-blocks.ts';
 import type { TurnRequest } from '../provider-types.ts';
 
 export type ToolLoopOptions = {
@@ -16,7 +16,7 @@ export type ToolLoopOptions = {
 
 /** Lets the model answer, runs the tools it asks for, and gives it the results until it is done. */
 export async function runToolLoop({ session, runTool, request, providerId, onStep }: ToolLoopOptions): Promise<void> {
-  const reply = new ReplyText(request.emit);
+  const reply = new ReplyBlocks(request);
 
   const rounds = request.limits?.apiToolRounds ?? WORK_DEFAULTS.apiToolRounds;
 
@@ -39,9 +39,9 @@ export async function runToolLoop({ session, runTool, request, providerId, onSte
       });
     }
 
-    if (step.toolCalls.length === 0) return;
+    if (step.toolCalls.length === 0) return reply.finish();
 
-    reply.startParagraph();
+    reply.progress();
     const toolResults: ApiToolResult[] = [];
     for (const toolCall of step.toolCalls) toolResults.push(await runTool(toolCall));
 
@@ -59,7 +59,7 @@ async function checkRound(request: TurnRequest, round: number, rounds: number): 
 
 async function runStep(
   session: ApiConversationSession,
-  { reporter, reply, request }: { reporter: ModelCallReporter; reply: ReplyText; request: TurnRequest },
+  { reporter, reply, request }: { reporter: ModelCallReporter; reply: ReplyBlocks; request: TurnRequest },
 ): Promise<ApiResponseStep> {
   try {
     const step = await session.step({
@@ -72,7 +72,7 @@ async function runStep(
       thinking: (delta) => {
         if (delta !== '') reporter.firstToken();
 
-        request.emit({ type: 'thinking.delta', text: delta });
+        reply.thinking(delta);
       },
     });
     const { inputTokens, outputTokens, usage = { inputTokens, outputTokens } } = step;
@@ -81,28 +81,5 @@ async function runStep(
   } catch (error) {
     reporter.end({ ok: false, error: request.signal.aborted ? 'cancelled' : 'provider_error' });
     throw error;
-  }
-}
-
-/** The reply as the panel gets it. Text before and after a tool call stays apart. */
-class ReplyText {
-  readonly #emit: TurnRequest['emit'];
-  #hasText = false;
-  #needsParagraph = false;
-
-  constructor(emit: TurnRequest['emit']) {
-    this.#emit = emit;
-  }
-
-  startParagraph(): void {
-    this.#needsParagraph = this.#hasText;
-  }
-
-  add(text: string): void {
-    if (this.#needsParagraph) this.#emit({ type: 'text.delta', text: PARAGRAPH_BREAK });
-
-    this.#needsParagraph = false;
-    this.#hasText = true;
-    this.#emit({ type: 'text.delta', text });
   }
 }

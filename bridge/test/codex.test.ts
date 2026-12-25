@@ -1,14 +1,19 @@
+import { PAUSED_FEATURES } from '../../core/src/contracts/paused-features.ts';
+import { KRAKEN_SEARCH } from '../../core/src/contracts/search-settings.ts';
 import { Settings } from '../src/configuration/bridge-settings/index.ts';
 import { codexItemKind } from '../src/providers/codex-cli-provider/codex-protocol.ts';
 import assert from 'node:assert/strict';
 import { isEventType } from '../../core/src/contracts/bridge-events.ts';
-import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import fsPromises, { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { zstdCompressSync } from 'node:zlib';
-import { after, before, test } from 'node:test';
+import { after, before, mock, test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { createRuntime } from '../src/application/bridge-runtime/index.ts';
 import type { Graph, Runtime } from '../src/application/bridge-runtime/index.ts';
 import { loadOrCreateTokens } from '../src/security/token-authentication/index.ts';
@@ -31,6 +36,8 @@ import { GraphGuard, readTools } from '../src/tools/graph-read-tools.ts';
 import type { ToolDef } from '../src/tools/tool-contracts/index.ts';
 import { FakeLogseq } from './fixtures/fake-graph.ts';
 
+/** They come back with the raw graph tools. */
+const RAW_TOOLS = { skip: PAUSED_FEATURES.rawGraphTools };
 const FAKE = fileURLToPath(new URL('./fixtures/fake-codex.mjs', import.meta.url));
 let rt: Runtime;
 let paths: DataPaths;
@@ -109,7 +116,7 @@ test('Codex runs as a filtered cloud turn with only the bridge MCP tools', async
   const events = await turn(chat.id, 'hello FAKE:tool FAKE:thinking');
   const text = textOf(events);
   assert.match(text, /Hello from fake Codex/);
-  assert.match(text, /tools=17/);
+  assert.match(text, /tools=18/);
   assert.match(text, /Apples are red/);
   assert.ok(!text.includes('secret'), 'private notes never reach a cloud Codex turn');
   assert.ok(events.some((event) => event.type === 'thinking.delta' && String(event.data.text).includes('inspect')));
@@ -131,7 +138,11 @@ test('Codex runs as a filtered cloud turn with only the bridge MCP tools', async
   for (const feature of ['shell_tool', 'view_image', 'browser_use', 'computer_use']) {
     assert.equal(argv[argv.indexOf(feature) - 1], '--disable', feature);
   }
-  assert.equal(configValue(argv, 'features.multi_agent_v2='), 'features.multi_agent_v2=true');
+  assert.equal(configValue(argv, 'features.multi_agent_v2='), 'features.multi_agent_v2=false');
+  assert.equal(configValue(argv, 'features.multi_agent='), 'features.multi_agent=false');
+  assert.equal(configValue(argv, 'agents.enabled='), 'agents.enabled=false');
+  assert.match(String(configValue(argv, 'mcp_servers.lsq.enabled_tools=')), /ask_logseq_assistant/);
+  assert.equal(configValue(argv, 'mcp_servers.lsq.tool_timeout_sec='), 'mcp_servers.lsq.tool_timeout_sec=3600');
   assert.equal(argv[argv.indexOf('image_generation') - 1], '--enable');
   assert.ok(!argv.includes('--dangerously-bypass-approvals-and-sandbox'));
   assert.ok(!argv.includes('--model'), "the default model stays the user's current Codex CLI model");
@@ -140,6 +151,7 @@ test('Codex runs as a filtered cloud turn with only the bridge MCP tools', async
   assert.match(String(configValue(argv, 'mcp_servers.lsq.enabled_tools=')), /list_yesterday_blocks/);
   assert.match(String(configValue(argv, 'web_search=')), /disabled/);
   assert.match(String(configValue(argv, 'model_reasoning_effort=')), /medium/);
+  assert.match(String(configValue(argv, 'model_reasoning_summary=')), /auto/);
   const mcp = JSON.parse(await fakeFile('fake-codex-mcp.json')) as { token: string };
   assert.ok(!argv.join(' ').includes(mcp.token), 'the MCP token is never put on the command line');
 
@@ -162,10 +174,19 @@ test('Codex runs as a filtered cloud turn with only the bridge MCP tools', async
   assert.equal((await rt.store.get(chat.id))?.codexSession?.model, 'default', 'the next one can continue it');
 });
 
+test('Codex reports late search terms on the original action without auditing them', async () => {
+  const chat = await rt.store.create('codex late query');
+  const events = await turn(chat.id, 'FAKE:web-late', [], true);
+  const end = events.filter(isEventType('tool.end')).find(({ data }) => data.callId === 'late');
+  assert.equal(end?.data.label, 'searching the web: "valve diagram", "gripper force"');
+  assert.doesNotMatch(await readFile(paths.audit, 'utf8'), /valve diagram|gripper force/);
+});
+
 test('Codex runs native web search only while the globe is on', async () => {
   const chat = await rt.store.create('codex web');
   const events = await turn(chat.id, 'FAKE:web', [], true);
-  assert.ok(events.some((event) => event.type === 'tool.start' && event.data.name === 'web_search'));
+  const search = events.filter(isEventType('tool.start')).find(({ data }) => data.name === 'web_search');
+  assert.equal(search?.data.label, 'searching the web: "Logseq news"');
   assert.ok(
     events.some((event) => event.type === 'tool.end' && event.data.callId === 'web-1' && event.data.ok === true),
   );
@@ -544,6 +565,35 @@ test('a Codex session that is gone is replaced without losing the message', asyn
   assert.notEqual((await sessionOf(chat.id))?.id, gone);
 });
 
+test(
+  'manual Codex compaction resumes only the saved thread and requires a completed compaction',
+  { skip: process.platform === 'win32' },
+  async () => {
+    const chat = await rt.store.create('manual-compact');
+    const compact = () => rt.turns.compact(chat.id, 'codex', 'default');
+    await assert.rejects(compact(), /Send a message/);
+    await turn(chat.id, 'first', [APPLES]);
+    const previous = (await rt.store.get(chat.id))?.codexSession;
+    assert.ok(previous);
+    const auth = join(codexHome, 'auth.json');
+    const incomplete = join(codexHome, 'sessions', '2026', '12', '16', 'incomplete');
+    await writeFile(auth, '{}');
+    try {
+      await writeFile(incomplete, '');
+      await assert.rejects(compact(), /did not confirm/);
+      await rm(incomplete);
+      assert.deepEqual(await compact(), {});
+      assert.deepEqual((await rt.store.get(chat.id))?.codexSession, previous);
+    } finally {
+      await rm(auth);
+      await rm(incomplete, { force: true });
+    }
+    await turn(chat.id, 'after compaction', [APPLES]);
+    assert.match(await lastPrompt(), APPLES_CONTEXT);
+    assert.ok((await lastArgv()).includes(previous.id));
+  },
+);
+
 test('attached pages are sent again once Codex has compressed its session', async () => {
   const chat = await rt.store.create('codex-compact');
   await turn(chat.id, 'first FAKE:compact', [APPLES]);
@@ -687,18 +737,11 @@ test('helper names cannot carry extra payloads or grant unrelated capabilities',
   }
 });
 
-test('subagent steps are paired and private child messages stay out of chat', async () => {
-  const chat = await rt.store.create('delegation');
+test("Codex's own subagents stay off, and one that appears ends the turn", async () => {
+  const chat = await rt.store.create('native delegation');
   const events = await turn(chat.id, 'FAKE:agents');
-  const steps = events.filter(isEventType('tool.start')).filter((e) => e.data.name === 'subagent');
-  assert.match(await fakeFile('fake-codex-system.md'), /You have subagents/);
-  assert.equal(steps.length, 2);
-  assert.deepEqual(
-    events.filter(isEventType('tool.end')).map((e) => e.data.callId),
-    steps.map((e) => e.data.callId),
-  );
+  assert.equal(events.filter(isEventType('turn.end')).at(-1)?.data.stopReason, 'error');
   assert.doesNotMatch(JSON.stringify(events), /PRIVATE/);
-  assert.equal(events.filter(isEventType('turn.end')).at(-1)?.data.stopReason, 'end');
 });
 
 test('unrecognized subagent requests stop the turn without exposing their payload', async () => {
@@ -708,7 +751,7 @@ test('unrecognized subagent requests stop the turn without exposing their payloa
   assert.doesNotMatch(JSON.stringify(events), /PRIVATE/);
 });
 
-test('cloud raw access disables delegation and rejects unexpected child events', async () => {
+test('cloud raw access disables delegation and rejects unexpected child events', RAW_TOOLS, async () => {
   const chat = await rt.store.create('raw');
   const settings = new Settings({
     file: paths.settings,
@@ -725,7 +768,7 @@ test('cloud raw access disables delegation and rejects unexpected child events',
     assert.ok(argv.includes('features.multi_agent_v2=false') && argv.includes('features.multi_agent=false'));
     assert.doesNotMatch(
       await fakeFile('fake-codex-system.md'),
-      /subagents/,
+      /subagent/,
       'never offer agents the turn does not have',
     );
   } finally {
@@ -737,8 +780,8 @@ test('native chat actions work with web disabled and preserve exact names', asyn
   const chat = await rt.store.create('chat actions');
   const events = await turn(chat.id, 'FAKE:chat-actions', [], false);
   assert.equal(events.filter(isEventType('turn.end')).at(-1)?.data.stopReason, 'end');
-  assert.equal(events.filter(isEventType('tool.start')).length, 8);
-  assert.equal(events.filter(isEventType('tool.end')).length, 8);
+  assert.equal(events.filter(isEventType('tool.start')).length, 6);
+  assert.equal(events.filter(isEventType('tool.end')).length, 6);
   for (const tool of [
     'sleep',
     'new_context_window',
@@ -832,7 +875,7 @@ test("Kraken's Codex searches the web only while the globe is on", async () => {
     const events: BridgeEvent[] = [];
     const off = rt.turns.eventLog(chat.id).subscribe((event) => events.push(event));
     await (
-      await rt.turns.start(chat.id, { ...input, web, kraken: true })
+      await rt.turns.start(chat.id, { ...input, web, options: { search: { mode: 'kraken', settings: KRAKEN_SEARCH } } })
     ).done;
     off();
     const steps = events.filter(isEventType('tool.start')).filter(({ data }) => data.name === 'web_search');
@@ -851,7 +894,7 @@ test("Kraken runs in its own Codex session, which the chat's next message does n
     model: 'default',
     effort: 'auto',
     contextUuids: [],
-    kraken: true,
+    options: { search: { mode: 'kraken', settings: KRAKEN_SEARCH } },
   });
   await done;
   assert.match(await fakeFile('fake-codex-prompt.txt'), /<kraken_report>\n[\s\S]+<\/kraken_report>/);
@@ -863,4 +906,98 @@ test("Kraken runs in its own Codex session, which the chat's next message does n
   const argv = JSON.parse(await fakeFile('fake-codex-argv.json')) as string[];
   assert.ok(argv.includes(meta?.codexSession?.id ?? 'missing'));
   assert.ok(!(await fakeFile('fake-codex-prompt.txt')).includes('kraken_report'));
+});
+
+/** Until `restore`, this process looks like Windows with Developer Mode off. */
+function blockLinksAsWindows(): () => void {
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform') as PropertyDescriptor;
+  const refused = Object.assign(new Error('operation not permitted'), { code: 'EPERM' });
+  const link = mock.method(fsPromises, 'symlink', () => Promise.reject(refused));
+  Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+  syncBuiltinESMExports();
+  return () => {
+    link.mock.restore();
+    Object.defineProperty(process, 'platform', platform);
+    syncBuiltinESMExports();
+  };
+}
+
+test('/steer on Windows without Developer Mode says what to turn on, and adds nothing to the chat', async () => {
+  const chat = await rt.store.create('codex steer');
+  const { port } = rt.server.address() as AddressInfo;
+  const steer = async (turnId: string) => {
+    const response = await fetch(`http://127.0.0.1:${port}/v1/chats/${chat.id}/steer`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${tokens.plugin}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ turnId, text: 'focus on the dates' }),
+    });
+    return { status: response.status, body: await response.text() };
+  };
+  const input = {
+    text: 'FAKE:hang',
+    providerId: 'codex',
+    model: 'default',
+    effort: 'medium' as const,
+    contextUuids: [],
+  };
+  await writeFile(join(codexHome, 'auth.json'), '{}');
+  const restore = blockLinksAsWindows();
+
+  try {
+    const { turnId, done } = await rt.turns.start(chat.id, input);
+    let answer = await steer(turnId);
+
+    // The turn needs a moment to reach Codex. Until then the refusal has no reason.
+    for (let tries = 0; tries < 100 && !answer.body.includes('Developer Mode'); tries++) {
+      await sleep(50);
+      answer = await steer(turnId);
+    }
+
+    restore();
+    assert.equal(answer.status, 409);
+    assert.match(answer.body, /turn it on.*remove \/steer/);
+    rt.turns.cancel(chat.id);
+    await done;
+    assert.doesNotMatch((await steer(turnId)).body, /Developer Mode/, 'the reason goes with the turn');
+    assert.doesNotMatch(JSON.stringify(await rt.store.messages(chat.id)), /focus on the dates/);
+  } finally {
+    restore();
+    await rm(join(codexHome, 'auth.json'));
+  }
+});
+
+test('Codex @ai sends system instructions and the note question to an ephemeral CLI without graph tools', async () => {
+  const chat = await rt.store.create('minimal question');
+  const { done } = await rt.turns.start(chat.id, {
+    text: 'Say hello',
+    providerId: 'codex',
+    model: 'default',
+    effort: 'low',
+    mode: 'worker',
+    contextUuids: [],
+    web: false,
+  });
+  await done;
+  assert.equal(await lastPrompt(), 'Say hello');
+  const system = await fakeFile('fake-codex-system.md');
+  assert.match(system, /personal assistant/);
+  assert.match(system, /@ai note question/);
+  assert.match(system, /No tools or web access/);
+  const args = await lastArgv();
+  assert.ok(args.includes('--ephemeral'));
+  assert.ok(args.includes('web_search="disabled"'));
+  assert.ok(!args.some((arg) => arg.includes('mcp_servers')));
+  assert.equal((await rt.store.messages(chat.id)).at(-1)?.role, 'assistant');
+});
+
+test('only priority-capable Codex models advertise Fast', () => {
+  const models = [[], [{ id: 'priority' }], [{ id: 'flex' }]].map((service_tiers, i) => ({
+    slug: 'model-' + i,
+    visibility: 'list',
+    service_tiers,
+  }));
+  assert.deepEqual(
+    modelsFromCatalog(JSON.stringify({ models })).map((m) => !!m.supportsFast),
+    [false, true, false],
+  );
 });

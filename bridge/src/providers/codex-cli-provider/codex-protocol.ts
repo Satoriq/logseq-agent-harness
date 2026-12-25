@@ -23,18 +23,11 @@ const kinds = new Map<string, string>([
 // Native helpers from codex-rs/core/src/tools/handlers/{plan_spec,get_context_remaining_spec,current_time}.rs.
 // These only update the turn plan or read turn metadata.
 export const CODEX_HELPERS = ['update_plan', 'get_context_remaining', 'clock.curr_time'] as const;
-export const AGENT_ACTIONS = new Map<string, string>([
-  ['list_agent_models', 'List subagent models'],
-  ['spawn_agent', 'Start subagent'],
-  ['send_input', 'Message subagent'],
-  ['send_message', 'Message subagent'],
-  ['wait', 'Wait for subagents'],
-  ['wait_agent', 'Wait for subagents'],
-  ['close_agent', 'Close subagent'],
-  ['followup_task', 'Ask subagent to continue'],
-  ['interrupt_agent', 'Interrupt subagent'],
-  ['list_agents', 'List subagents'],
-]);
+/** Codex's own subagents. They are off, so any of these ends the turn. */
+const AGENT_ACTIONS = [
+  ...['list_agent_models', 'spawn_agent', 'send_input', 'send_message', 'wait', 'wait_agent'],
+  ...['close_agent', 'followup_task', 'interrupt_agent', 'list_agents'],
+];
 // Names differ between namespaced and flat CLI builds. Never strip arbitrary namespaces.
 export const CHAT_ACTIONS = new Map<string, string>([
   ['request_user_input', 'Ask for input'],
@@ -51,7 +44,7 @@ export const CHAT_ACTIONS = new Map<string, string>([
 const namedTools = new Map<string, string>([
   ['tool_search', 'discovery'],
   ...Array.from(CHAT_ACTIONS.keys(), (name) => [name, 'chat'] as const),
-  ...Array.from(AGENT_ACTIONS.keys(), (name) => [name, 'agent'] as const),
+  ...AGENT_ACTIONS.map((name) => [name, 'agent'] as const),
   ...CODEX_HELPERS.map((name) => [name, 'info'] as const),
   ['web_search', 'web'],
   ['exec', 'wrapper'],

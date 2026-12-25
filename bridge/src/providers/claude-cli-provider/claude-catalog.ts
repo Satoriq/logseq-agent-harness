@@ -4,9 +4,16 @@ import { displayLabel } from '../catalog-label.ts';
 import { MAX_CATALOG_BYTES } from '../provider-constants.ts';
 import { toMilliseconds } from '../../../../core/src/shared/units.ts';
 import type { ModelInfo } from '../provider-types.ts';
+import { settingsArguments } from './claude-arguments.ts';
 import { CLAUDE_MODELS } from './claude-cli-provider-constants.ts';
 import { createClaudeProcessEnvironment } from './toolless-claude.ts';
 import type { ClaudeProgram } from './toolless-claude.ts';
+
+// Keep the filter's pinned Haiku version available even when the CLI reports only aliases.
+const catalogDefaults: ModelInfo[] = [
+  ...CLAUDE_MODELS,
+  { id: 'claude-haiku-5-5', label: 'Haiku 5.5', efforts: ['auto', 'off', 'low', 'medium', 'high', 'xhigh', 'max'] },
+];
 
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
 const TIMEOUT = 5000;
@@ -15,7 +22,7 @@ const RETRY = 10_000;
 const REQUEST = { type: 'control_request', request_id: 'catalog', request: { subtype: 'initialize' } };
 
 function choices(entries: unknown): ModelInfo[] {
-  const byId = new Map(CLAUDE_MODELS.map((model) => [model.id, model]));
+  const byId = new Map(catalogDefaults.map((model) => [model.id, model]));
   let found = false;
 
   for (const entry of readList(entries)) {
@@ -60,6 +67,7 @@ export function listClaudeModels({ bin, cwd }: ClaudeProgram, timeoutMs = TIMEOU
         '--tools',
         '',
         '--strict-mcp-config',
+        ...settingsArguments(),
       ],
       { cwd, env: createClaudeProcessEnvironment(), stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true },
     );
@@ -98,7 +106,7 @@ export function listClaudeModels({ bin, cwd }: ClaudeProgram, timeoutMs = TIMEOU
 }
 
 export class ClaudeCatalog {
-  #models = CLAUDE_MODELS;
+  #models = catalogDefaults;
   #expires = 0;
   #pending?: Promise<ModelInfo[]>;
   error?: string;

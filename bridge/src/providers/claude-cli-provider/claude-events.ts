@@ -1,16 +1,18 @@
+import { claudeLimit, type UsageLimit } from '../usage-limit.ts';
 import { deniedCapability } from '../../../../core/src/contracts/capability-policy.ts';
 import { EventPolicy } from '../event-policy.ts';
 import { SubagentSteps } from '../subagents.ts';
-import { WebSearchEvents } from '../web-search-events.ts';
+import { searchLabel, WebSearchEvents } from '../web-search-events.ts';
 import { readList, readRecord, readText } from '../../../../core/src/shared/field-readers.ts';
 import type { Data } from '../../../../core/src/shared/field-readers.ts';
 import { MAX_ERROR_TEXT_CHARS } from '../../../../core/src/shared/text-limits.ts';
-import { WHITESPACE_RUN } from '../../../../core/src/shared/text-patterns.ts';
 import { MCP_SERVER_NAME } from '../../mcp/mcp-endpoint/index.ts';
 import type { ModelCallReporter } from '../model-call-reporter.ts';
-import { PARAGRAPH_BREAK } from '../provider-constants.ts';
+import { ReplyBlocks } from '../reply-blocks.ts';
 import type { TurnRequest } from '../provider-types.ts';
 import { HELPER_LABELS, DELEGATE, delegateTools, WEB_TOOL } from './claude-arguments.ts';
+import { WEB_PAGE_TOOL } from './web-page-review-constants.ts';
+import { WORKFLOW_TOOL } from './claude-effort.ts';
 import { contextTokensOf, planUsage, retryNotice } from './claude-usage.ts';
 import type { ClaudeEvent } from './types.ts';
 
@@ -28,10 +30,13 @@ function invalidInventory(tools: unknown) {
   return !Array.isArray(tools) || tools.some((t) => typeof t !== 'string' || !t.trim());
 }
 
-const MAX_SEARCH_LABEL_CHARS = 80;
+const WORKFLOW_LABEL = 'Run Ultracode workflow';
+const NO_WORKFLOWS_NOTICE =
+  'Claude Code did not offer workflows, so this message runs at Extra high instead of Ultracode.';
 
 export type ClaudeEventOptions = {
   emit: TurnRequest['emit'];
+  reply: ReplyBlocks;
   reporter: ModelCallReporter;
   /** The only tools claude may have. Any other one ends the turn. */
   expectedTools: ReadonlySet<string>;
@@ -53,6 +58,13 @@ export class ClaudeEventReader {
   readonly #helpers = new Map<string, { callId: string; finished: boolean }>();
   readonly #agents: SubagentSteps;
   readonly #searches: WebSearchEvents;
+  // Claude may request Agent(web-fetch) alongside WebSearch. The CLI explicitly denies it.
+  // Keep rejected IDs for the whole turn so even late child events fail closed.
+  readonly #blockedFetches = new Map<string, 'pending' | 'rejected'>();
+  /** Calls whose agents still work: the call itself returns as soon as they have started. */
+  readonly #workflows = new Set<string>();
+  usageLimit: UsageLimit | undefined;
+  creditsRequired = false;
   #receivedDeltas = false;
   #lastRetryKind: string | undefined;
   /** claude's last word on the turn. */
@@ -65,12 +77,11 @@ export class ClaudeEventReader {
     this.#options = options;
     this.#agents = new SubagentSteps(options.emit);
     this.#searches = new WebSearchEvents(options.emit);
-    this.#text = new ReplyBlocks(options.emit);
+    this.#text = options.reply;
   }
 
-  /** Whether any part of the reply arrived while it was written. */
-  get receivedDeltas(): boolean {
-    return this.#receivedDeltas;
+  finishReply(result: unknown): void {
+    this.#text.finish(readText(result));
   }
 
   readonly #handlers = new Map<string, (event: ClaudeEvent) => void>([
@@ -80,13 +91,18 @@ export class ClaudeEventReader {
     [
       'user',
       (event) => {
-        for (const block of contentBlocks(event)) this.#receiveToolResult(block);
+        for (const block of contentBlocks(event)) {
+          if (block.type === 'tool_result') this.#receivedDeltas = false;
+          this.#receiveToolResult(block);
+        }
       },
     ],
     [
       'rate_limit_event',
       (event) => {
         if (event.rate_limit_info) {
+          this.creditsRequired = readRecord(event.rate_limit_info).errorCode === 'credits_required';
+          this.usageLimit = claudeLimit(event.rate_limit_info);
           this.#options.emit({ type: 'plan.usage', ...planUsage(readRecord(event.rate_limit_info)) });
         }
       },
@@ -94,6 +110,7 @@ export class ClaudeEventReader {
     [
       'result',
       (event) => {
+        if ([...this.#blockedFetches.values()].includes('pending')) return this.#unexpectedFetchAgent();
         this.result = event;
       },
     ],
@@ -107,6 +124,7 @@ export class ClaudeEventReader {
 
     // Nested messages belong to the delegate, including its usage and partial text.
     if (event.parent_tool_use_id !== undefined && event.parent_tool_use_id !== null) {
+      if (this.#blockedFetches.has(readText(event.parent_tool_use_id) ?? '')) return this.#unexpectedFetchAgent();
       this.#checkDelegateTools(event);
       return;
     }
@@ -144,6 +162,14 @@ export class ClaudeEventReader {
   }
 
   #checkDelegateTools(event: ClaudeEvent): void {
+    const parent = readText(event.parent_tool_use_id);
+    if (event.type === 'user' && parent) {
+      for (const block of contentBlocks(event)) {
+        if (block.type === 'tool_result' && typeof block.tool_use_id === 'string') {
+          this.#finishHelper(block.tool_use_id, block.is_error !== true, parent);
+        }
+      }
+    }
     if (event.type !== 'assistant') return;
 
     const allowed = delegateTools(this.#options.expectedTools);
@@ -153,7 +179,9 @@ export class ClaudeEventReader {
         return this.#policy.report('unknown_executable', 'tool', 'Unsupported Claude subagent tool block');
       }
 
-      if (block.type === 'tool_use' && !this.#checkDelegatedTool(readText(block.name) ?? '', allowed)) return;
+      if (block.type !== 'tool_use') continue;
+      if (!this.#checkDelegatedTool(readText(block.name) ?? '', allowed)) return;
+      if (parent && block.name === WEB_PAGE_TOOL) this.#helper(block, WEB_PAGE_TOOL, parent);
     }
   }
 
@@ -174,6 +202,7 @@ export class ClaudeEventReader {
     if (event.subtype === 'init') this.#receiveInit(event);
     if (event.subtype === 'compact_boundary') this.#options.contextLost();
     if (event.subtype === 'api_retry') this.#receiveRetry(event);
+    if (event.subtype === 'task_notification') this.#finishWorkflow(event);
 
     // Claude's own word for something you should know, such as fast mode running out of credits.
     if (event.subtype === 'notification' && typeof event.text === 'string') {
@@ -183,6 +212,12 @@ export class ClaudeEventReader {
         message: event.text.slice(0, MAX_ERROR_TEXT_CHARS),
       });
     }
+  }
+
+  #finishWorkflow({ tool_use_id: callId, status }: ClaudeEvent): void {
+    if (typeof callId !== 'string' || !this.#workflows.delete(callId)) return;
+
+    this.#agents.finish(callId, status === 'completed');
   }
 
   #notice(message: string): void {
@@ -212,6 +247,18 @@ export class ClaudeEventReader {
       return;
     }
 
+    this.#checkWorkflows(event);
+    this.#checkConnection(event);
+  }
+
+  /** Some plans and organizations have no workflows. The turn goes on, but not as what the user picked. */
+  #checkWorkflows({ tools }: ClaudeEvent): void {
+    const isMissing = this.#options.expectedTools.has(WORKFLOW_TOOL) && !readList(tools).includes(WORKFLOW_TOOL);
+    if (isMissing) this.#notice(NO_WORKFLOWS_NOTICE);
+  }
+
+  /** Says when claude has no graph tools, or may bill an API key. */
+  #checkConnection(event: ClaudeEvent): void {
     const bridgeServer = readList(event.mcp_servers)
       .map(readRecord)
       .find((server) => server.name === MCP_SERVER_NAME);
@@ -241,7 +288,17 @@ export class ClaudeEventReader {
   }
 
   #receiveStream(event: Data): void {
-    if (event.type === 'content_block_start' || event.type === 'message_start') this.#text.startBlock();
+    if (event.type === 'message_start') {
+      this.#receivedDeltas = false;
+      this.#text.startBlock();
+    }
+    if (event.type === 'content_block_start') {
+      if (readRecord(event.content_block).type === 'tool_use') this.#text.progress();
+      this.#text.startBlock();
+    }
+    if (event.type === 'message_delta' && readRecord(event.delta).stop_reason === 'tool_use') {
+      this.#text.progress();
+    }
     if (event.type !== 'content_block_delta') return;
 
     const { type, text, thinking } = readRecord(event.delta);
@@ -252,7 +309,7 @@ export class ClaudeEventReader {
       this.#text.add(text);
     } else if (type === 'thinking_delta' && typeof thinking === 'string') {
       this.#options.reporter.firstToken();
-      this.#options.emit({ type: 'thinking.delta', text: thinking });
+      this.#text.thinking(thinking);
     }
   }
 
@@ -270,6 +327,7 @@ export class ClaudeEventReader {
       }
 
       if (block.type === 'tool_use') {
+        this.#text.progress();
         this.#toolBlock(block);
       }
 
@@ -298,12 +356,13 @@ export class ClaudeEventReader {
       );
     }
 
-    const label = HELPER_LABELS.get(name);
     if (name === 'Agent') this.#receiveAgent(block);
+    if (name === WORKFLOW_TOOL) this.#receiveWorkflow(block);
     if (name === WEB_TOOL) this.#receiveWebSearch(block);
-    if (label) this.#helper(block, name, label);
+    if (HELPER_LABELS.has(name)) this.#helper(block, name);
   }
-  #helper(block: Data, name: string, label: string) {
+
+  #helper(block: Data, name: string, parent?: string) {
     const id = readText(block.id);
 
     if (!id?.trim()) {
@@ -311,17 +370,30 @@ export class ClaudeEventReader {
       return;
     }
 
-    if (!this.#helpers.has(id)) {
+    const key = JSON.stringify([parent, id]);
+    if (!this.#helpers.has(key)) {
+      const label = name === WEB_PAGE_TOOL ? fetchLabel(block) : (HELPER_LABELS.get(name) ?? name);
       const callId = `claude-helper-${this.#helpers.size + 1}`;
-      this.#helpers.set(id, { callId, finished: false });
+      this.#helpers.set(key, { callId, finished: false });
       this.#options.emit({ type: 'tool.start', name, callId, label });
     }
+  }
+
+  #unexpectedFetchAgent(): void {
+    this.#policy.report('prohibited', 'agent', 'Claude did not confirm rejection of a blocked web agent');
   }
 
   #receiveAgent(block: Data): void {
     const id = readText(block.id);
 
-    if (!this.#options.expectedTools.has('Agent') || readRecord(block.input).subagent_type !== DELEGATE) {
+    const { expectedTools } = this.#options;
+    const type = readRecord(block.input).subagent_type;
+    if (id?.trim() && type === 'web-fetch' && expectedTools.has('Agent') && expectedTools.has(WEB_TOOL)) {
+      this.#blockedFetches.set(id, 'pending');
+      return;
+    }
+
+    if (!expectedTools.has('Agent') || type !== DELEGATE) {
       return this.#policy.report('prohibited', 'agent', 'Claude requested an unavailable subagent');
     }
 
@@ -330,12 +402,29 @@ export class ClaudeEventReader {
     this.#agents.start(id, 'Ask Logseq subagent');
   }
 
+  #receiveWorkflow(block: Data): void {
+    const id = readText(block.id);
+    if (!id) return this.#policy.report('malformed', 'agent', 'Missing call ID');
+
+    this.#workflows.add(id);
+    this.#agents.start(id, WORKFLOW_LABEL);
+  }
+
   /** Web searches show as steps, like the Logseq tools (those report through /mcp). */
   #receiveWebSearch({ id, input }: Data): void {
     if (typeof id !== 'string') return this.#policy.report('malformed', 'web', 'Missing search ID');
 
     const query = readText(readRecord(input).query);
-    this.#searches.start(id, searchLabel(query), () => this.#options.reporter.firstToken());
+    this.#searches.start(id, searchLabel(query ?? ''), () => this.#options.reporter.firstToken());
+  }
+
+  #finishHelper(id: string, ok: boolean, parent?: string): void {
+    const helper = this.#helpers.get(JSON.stringify([parent, id]));
+
+    if (helper && !helper.finished) {
+      helper.finished = true;
+      this.#options.emit({ type: 'tool.end', callId: helper.callId, ok, summary: ok ? 'done' : 'failed' });
+    }
   }
 
   #receiveToolResult({ type, tool_use_id: callId, is_error: isError }: Data): void {
@@ -345,15 +434,19 @@ export class ClaudeEventReader {
       return this.#policy.report('malformed', 'tool', 'Missing result call ID');
     }
 
-    const ok = isError !== true;
-    const helper = this.#helpers.get(callId);
-
-    if (helper && !helper.finished) {
-      helper.finished = true;
-      this.#options.emit({ type: 'tool.end', callId: helper.callId, ok, summary: ok ? 'done' : 'helper failed' });
+    if (this.#blockedFetches.has(callId)) {
+      if (isError !== true) return this.#unexpectedFetchAgent();
+      this.#blockedFetches.set(callId, 'rejected');
+      return;
     }
 
-    this.#agents.finish(callId, ok);
+    const ok = isError !== true;
+    this.#finishHelper(callId, ok);
+
+    if (!ok) this.#workflows.delete(callId);
+
+    if (!this.#workflows.has(callId)) this.#agents.finish(callId, ok);
+
     this.#searches.finish(callId, ok, ok ? 'done' : 'search failed');
   }
 }
@@ -362,39 +455,16 @@ function contentBlocks({ message }: ClaudeEvent): Data[] {
   return readList(readRecord(message).content).map(readRecord);
 }
 
-function searchLabel(rawQuery = ''): string {
-  const query = rawQuery.replace(WHITESPACE_RUN, ' ').trim();
-  if (query === '') return 'searching the web';
+const MAX_PAGE_LABEL_CHARS = 180;
 
-  const isLong = query.length > MAX_SEARCH_LABEL_CHARS;
-  return `searching the web: "${isLong ? `${query.slice(0, MAX_SEARCH_LABEL_CHARS)}…` : query}"`;
-}
+/** Activity is saved with the chat. Omit credentials, query parameters and fragments. */
+function fetchLabel(block: Data): string {
+  const address = readText(readRecord(block.input).url);
+  if (!address || !URL.canParse(address)) return 'Fetch web page';
 
-/** Text before and after a tool call arrives as separate blocks; this keeps them apart in the reply. */
-class ReplyBlocks {
-  readonly #emit: TurnRequest['emit'];
-  #tail = '';
-  #startsBlock = false;
+  const { protocol, host, pathname } = new URL(address);
+  if (protocol !== 'https:' && protocol !== 'http:') return 'Fetch web page';
 
-  constructor(emit: TurnRequest['emit']) {
-    this.#emit = emit;
-  }
-
-  startBlock(): void {
-    this.#startsBlock = true;
-  }
-
-  add(text: string): void {
-    if (text === '') return;
-
-    if (this.#startsBlock && this.#tail !== '' && !this.#tail.endsWith(PARAGRAPH_BREAK)) {
-      const separator = this.#tail.endsWith('\n') ? '\n' : PARAGRAPH_BREAK;
-      this.#emit({ type: 'text.delta', text: separator });
-      this.#tail += separator;
-    }
-
-    this.#startsBlock = false;
-    this.#tail = (this.#tail + text).slice(-PARAGRAPH_BREAK.length);
-    this.#emit({ type: 'text.delta', text });
-  }
+  const page = host + pathname;
+  return `Fetch ${page.length > MAX_PAGE_LABEL_CHARS ? page.slice(0, MAX_PAGE_LABEL_CHARS) + '…' : page}`;
 }

@@ -1,37 +1,52 @@
+import { codexLimit, quotaError, type UsageLimit } from '../usage-limit.ts';
 import { access, mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { readList, readRecord, readText } from '../../../../core/src/shared/field-readers.ts';
+import { readFiniteNumber, readList, readRecord, readText } from '../../../../core/src/shared/field-readers.ts';
 import { CliTurnProcess } from '../cli-turn-process.ts';
 import type { CliTurnOptions } from '../cli-turn-process.ts';
 import { isSessionId } from '../provider-utils.ts';
+import { codexHomePrefix } from '../../runtime/turn-artifacts.ts';
+import { codexFolder, codexLoginFile } from './codex-login.ts';
 import { appServerArgs } from './codex-process.ts';
 import type { CodexArgsOptions, CodexEvent } from './types.ts';
 
+/** What Windows answers to a program that makes a symbolic link while Developer Mode is off. */
+const LINK_BLOCKED = 'EPERM';
+
+/** `home` is null when Codex has to run without the App Server. `isLinkBlocked`: Windows refused the links. */
+type IsolatedHome = { home: string | null; isLinkBlocked: boolean };
+type LinkSystem = { platform: NodeJS.Platform; link: (target: string, path: string, type: string) => Promise<void> };
+
 // app-server lacks exec's --ignore-user-config. Expose only the existing file login
 // and session directory, never config.toml, skills, rules or installed plugins.
-export async function isolatedHome(runDir: string, env: NodeJS.ProcessEnv) {
-  const source = env.CODEX_HOME ?? join(homedir(), '.codex');
+export async function isolatedHome(
+  runDir: string,
+  env: NodeJS.ProcessEnv,
+  { platform, link }: LinkSystem = { platform: process.platform, link: symlink },
+  shareSessions = true,
+): Promise<IsolatedHome> {
+  const source = codexFolder(env);
 
   try {
-    await access(join(source, 'auth.json'));
+    await access(codexLoginFile(env));
   } catch {
-    return null;
+    return { home: null, isLinkBlocked: false };
   }
 
-  const home = await mkdtemp(join(runDir, 'codex-'));
+  const home = await mkdtemp(join(runDir, codexHomePrefix()));
 
   try {
-    await mkdir(join(source, 'sessions'), { recursive: true, mode: 0o700 });
+    if (shareSessions) await mkdir(join(source, 'sessions'), { recursive: true, mode: 0o700 });
 
-    for (const name of ['auth.json', 'sessions']) {
-      await symlink(join(source, name), join(home, name), name === 'sessions' ? 'dir' : 'file');
+    for (const name of shareSessions ? ['auth.json', 'sessions'] : ['auth.json']) {
+      await link(join(source, name), join(home, name), name === 'sessions' ? 'dir' : 'file');
     }
 
-    return home;
-  } catch {
+    return { home, isLinkBlocked: false };
+  } catch (error) {
     await rm(home, { recursive: true, force: true });
-    return null;
+    const isLinkBlocked = platform === 'win32' && (error as NodeJS.ErrnoException).code === LINK_BLOCKED;
+    return { home: null, isLinkBlocked };
   }
 }
 
@@ -39,6 +54,8 @@ type Emit = (event: CodexEvent) => void;
 type Fields = Record<string, unknown>;
 const CAMEL_CASE = /[A-Z]/gu;
 const MISSING_THREAD = /no rollout found|thread not found/i;
+const LIMIT_REQUEST = -2;
+const LIMIT_READ_TIMEOUT = 2500;
 const MODEL_LIST_REQUEST = 0;
 const THREAD_REQUEST = 2;
 const TURN_REQUEST = 3;
@@ -67,9 +84,27 @@ export class AppServerTurn extends CliTurnProcess {
   #thread: string | undefined;
   #turn: string | undefined;
   #expected = 1;
+  #compactItemDone = false;
   #text = new Map<string, string>();
+  /** The label of each message, which its pieces don't repeat. */
+  readonly #phases = new Map<unknown, unknown>();
+  readonly #summaries = new Map<string, readonly string[]>();
   #usage: Record<string, unknown> | undefined;
+  contextSize: { contextTokens: number; contextWindowTokens: number } | undefined;
   resumeFailed = false;
+  usageLimit: UsageLimit | undefined;
+  #snapshot: UsageLimit = {};
+  #limitTimer?: ReturnType<typeof setTimeout>;
+
+  #turnFailure(error: unknown, fallback: string) {
+    if (!quotaError(error)) return this.stop(fallback);
+
+    this.usageLimit = this.#snapshot;
+    if (this.usageLimit.resetAtMs) return this.stop('Codex usage limit reached');
+
+    this.#limitTimer = setTimeout(() => this.stop('Codex usage limit reached'), LIMIT_READ_TIMEOUT);
+    this.send({ id: LIMIT_REQUEST, method: 'account/rateLimits/read' });
+  }
   #nextId = RUNNING;
   #pending = new Map<number, (ok: boolean) => void>();
   async steer(text: string): Promise<boolean> {
@@ -118,12 +153,22 @@ export class AppServerTurn extends CliTurnProcess {
         () => this.stop('Invalid Codex App Server response'),
       )
       .finally(() => {
+        clearTimeout(this.#limitTimer);
         for (const resolve of this.#pending.values()) resolve(false);
         this.#pending.clear();
       });
   }
 
   #receive(msg: Fields, emit: Emit) {
+    if (this.#limitTimer) {
+      if (msg.id === LIMIT_REQUEST && msg.method === undefined) {
+        this.usageLimit = codexLimit(readRecord(msg.result).rateLimits);
+        this.stop('Codex usage limit reached');
+      }
+
+      return;
+    }
+
     if (msg.method === undefined && typeof msg.id === 'number' && this.#pending.has(msg.id)) {
       this.#pending.get(msg.id)?.(!msg.error && readRecord(msg.result).turnId === this.#turn);
       this.#pending.delete(msg.id);
@@ -139,27 +184,66 @@ export class AppServerTurn extends CliTurnProcess {
     }
 
     const p = readRecord(msg.params);
+
+    if (msg.method === 'account/rateLimits/updated') {
+      this.#snapshot = codexLimit(p.rateLimits);
+      return;
+    }
+
     if (!this.#thread || p.threadId !== this.#thread) return;
 
     this.#notification(msg.method, p, emit);
   }
+  readonly #handlers = new Map<unknown, (p: Fields, emit: Emit) => void>([
+    ['item/agentMessage/delta', (p, emit) => this.#delta(p, emit)],
+    ['item/reasoning/summaryTextDelta', (p, emit) => this.#summaryDelta(p, emit)],
+    ['turn/completed', (p, emit) => this.#complete(readRecord(p.turn), emit)],
+    ['thread/tokenUsage/updated', (p) => this.#noteUsage(readRecord(p.tokenUsage))],
+  ]);
   #notification(method: unknown, p: Fields, emit: Emit) {
+    // A compact request returns an empty acknowledgement. The turn ID arrives separately.
+    if (this.#args.compactOnly && method === 'turn/started') {
+      this.#turn = readText(readRecord(p.turn).id);
+      return;
+    }
+
     if (p.turnId && p.turnId !== this.#turn) return;
 
     if (method === 'item/started' || method === 'item/completed') return this.#item(method, readRecord(p.item), emit);
-    if (method === 'item/agentMessage/delta') return this.#delta(p, emit);
-    if (method === 'turn/completed') return this.#complete(readRecord(p.turn), emit);
-    if (method === 'error' && !p.willRetry) this.stop('Codex reported a turn error');
+    if (method === 'error' && !p.willRetry) return this.#turnFailure(p.error, 'Codex reported a turn error');
 
-    if (method === 'thread/tokenUsage/updated') {
-      const t = readRecord(readRecord(p.tokenUsage).total);
-      this.#usage = {
-        input_tokens: t.inputTokens,
-        cached_input_tokens: t.cachedInputTokens,
-        output_tokens: t.outputTokens,
-        reasoning_output_tokens: t.reasoningOutputTokens,
-      };
-    }
+    this.#handlers.get(method)?.(p, emit);
+  }
+  #noteUsage(usage: Fields) {
+    // Only the most recent input describes the context. Totals accumulate across turns.
+    const contextTokens = readFiniteNumber(readRecord(usage.last).inputTokens);
+    const contextWindowTokens = readFiniteNumber(usage.modelContextWindow);
+    this.contextSize =
+      contextTokens !== undefined && contextTokens >= 0 && contextWindowTokens !== undefined && contextWindowTokens > 0
+        ? { contextTokens, contextWindowTokens }
+        : undefined;
+    const t = readRecord(usage.total);
+    this.#usage = {
+      input_tokens: t.inputTokens,
+      cached_input_tokens: t.cachedInputTokens,
+      output_tokens: t.outputTokens,
+      reasoning_output_tokens: t.reasoningOutputTokens,
+    };
+  }
+  /**
+   * The summary of a thought, as it is written. The parts stay apart, as in the finished item, which repeats them:
+   * the event reader then sees the same text and shows it once. A part it cannot place is left to that item.
+   */
+  #summaryDelta(p: Fields, emit: Emit) {
+    const id = readText(p.itemId);
+    const delta = readText(p.delta);
+    const index = readFiniteNumber(p.summaryIndex) ?? -1;
+    const parts = this.#summaries.get(id ?? '') ?? [];
+    if (!id || delta === undefined || !Number.isInteger(index) || index < 0 || index > parts.length) return;
+
+    const summary = [...parts.slice(0, index), `${parts[index] ?? ''}${delta}`, ...parts.slice(index + 1)];
+    this.#summaries.set(id, summary);
+    emit({ type: 'item.updated', item: { type: 'reasoning', id, summary } });
   }
   #delta(p: Fields, emit: Emit) {
     const id = readText(p.itemId),
@@ -168,12 +252,14 @@ export class AppServerTurn extends CliTurnProcess {
 
     const text = (this.#text.get(id) ?? '') + delta;
     this.#text.set(id, text);
-    emit({ type: 'item.updated', item: { type: 'agent_message', id, text } });
+    emit({ type: 'item.updated', item: { type: 'agent_message', id, text, phase: this.#phases.get(id) } });
   }
   #item(method: string, item: Fields, emit: Emit) {
     if (item.type === 'userMessage') return;
 
     if (item.type === 'contextCompaction') {
+      if (method === 'item/completed') this.#compactItemDone = true;
+
       emit({ type: 'item.completed', item: { type: 'tool_call', id: item.id, tool: 'new_context' } });
       return;
     }
@@ -185,7 +271,10 @@ export class AppServerTurn extends CliTurnProcess {
       return this.stop('Unapproved Codex MCP call');
     }
 
-    if (type === 'agent_message' && method === 'item/started') return;
+    if (type === 'agent_message' && method === 'item/started') {
+      this.#phases.set(item.id, item.phase);
+      return;
+    }
 
     const tool = type === 'collab_tool_call' ? normalizeTool(item.tool) : item.tool;
 
@@ -198,9 +287,15 @@ export class AppServerTurn extends CliTurnProcess {
     return item.server === 'lsq' && typeof item.tool === 'string' && this.#args.allowedTools.includes(item.tool);
   }
   #complete(turn: Fields, emit: Emit) {
+    if (this.#turn && turn.id === this.#turn && turn.status === 'failed') {
+      return this.#turnFailure(turn.error, 'Codex could not finish this turn');
+    }
+
     if (!this.#turn || turn.id !== this.#turn || turn.status !== 'completed') {
       return this.stop('Codex could not finish this turn');
     }
+
+    if (this.#args.compactOnly && !this.#compactItemDone) return this.stop('Codex did not confirm compaction');
 
     this.#expected = -1;
     emit({ type: 'turn.completed', usage: this.#usage });
@@ -225,6 +320,11 @@ export class AppServerTurn extends CliTurnProcess {
       this.#expected = TURN_REQUEST;
       this.#startTurn(result, TURN_REQUEST, emit);
     } else if (msg.id === TURN_REQUEST) {
+      if (this.#args.compactOnly) {
+        this.#expected = RUNNING;
+        return;
+      }
+
       this.#turn = readText(readRecord(result.turn).id);
       if (!this.#turn) return this.stop('Missing Codex turn ID');
 
@@ -261,6 +361,10 @@ export class AppServerTurn extends CliTurnProcess {
       return;
     }
 
+    if (msg.id === TURN_REQUEST && this.#expected === TURN_REQUEST) {
+      return this.#turnFailure(msg.error, 'Codex could not start this turn');
+    }
+
     return this.stop(`Codex App Server request failed at step ${this.#expected}`);
   }
 
@@ -278,6 +382,12 @@ export class AppServerTurn extends CliTurnProcess {
 
     this.#thread = thread;
     emit({ type: 'thread.started', thread_id: thread });
+
+    if (this.#args.compactOnly) {
+      this.send({ id, method: 'thread/compact/start', params: { threadId: thread } });
+      return;
+    }
+
     this.send({
       id,
       method: 'turn/start',
@@ -299,7 +409,7 @@ function automaticModel(result: Fields) {
   return readText(automatic?.model) ?? readText(automatic?.id);
 }
 
-function verifiedProfile(result: Fields) {
+export function verifiedProfile(result: Fields) {
   const sandbox = readRecord(result.sandbox);
 
   return (

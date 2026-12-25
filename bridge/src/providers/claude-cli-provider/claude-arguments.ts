@@ -1,25 +1,48 @@
-import { DELEGATE_PROMPT } from '../subagents.ts';
+import { DELEGATE_PROMPT, isSubagentTool } from '../subagents.ts';
 import { CLAUDE_BLOCKED_TOOLS, deniedCapability } from '../../../../core/src/contracts/capability-policy.ts';
 import { anthropicBlock } from '../anthropic-block.ts';
 import type { ImageAttachment, PdfAttachment } from '../../chats/chat-store/index.ts';
 import { CONSULT_PROMPT } from '../consultation-prompt.ts';
 import { MCP_SERVER_NAME } from '../../mcp/mcp-endpoint/index.ts';
+import { AGENT_MESSAGE_TOOL } from './agent-message-review.ts';
+import { CHAT_ACTIONS } from './chat-actions-constants.ts';
+import { effortArguments, WORKFLOW_SETTINGS, WORKFLOW_TOOL } from './claude-effort.ts';
+import { PERMISSION_TOOL } from './permission-tool.ts';
 import type { ClaudeArgsOptions } from './types.ts';
-import { WEB_PAGE_PERMISSION, WEB_PAGE_TOOL } from './web-page-review-constants.ts';
+import { WEB_PAGE_TOOL } from './web-page-review-constants.ts';
 
 export const DELEGATE = 'logseq-assistant';
+/**
+ * Claude Code's own agents are for programming. Only the one above may run, so the model should not read about
+ * these either: a denied agent is not described to it. Verified with claude 2.1.358.
+ */
+const OTHER_AGENTS = ['claude', 'Explore', 'general-purpose', 'Plan', 'web-fetch'].map((name) => `Agent(${name})`);
+/** What Claude Code puts before the name of a Bridge tool. */
+export const MCP_TOOL_PREFIX = `mcp__${MCP_SERVER_NAME}__`;
 
-/** Launch and event validation share the turn's explicit allowlist. No recursive Agent tool. */
+const CHAT_ACTION_NAMES: ReadonlySet<string> = new Set(CHAT_ACTIONS.map(({ name }) => name));
+
+function isDelegatedTool(name: string): boolean {
+  if (!name.startsWith(MCP_TOOL_PREFIX)) return SUBAGENT_BUILTINS.has(name);
+
+  const tool = name.slice(MCP_TOOL_PREFIX.length);
+  return isSubagentTool(tool) && !CHAT_ACTION_NAMES.has(tool);
+}
+
+/**
+ * Launch and event validation share the turn's explicit allowlist. No recursive Agent tool. Exact names and no
+ * pattern: the Bridge does not see what the agents of a workflow call, so this list is one of its two limits.
+ */
 export function delegateTools(allowed: ReadonlySet<string>): string[] {
   if (!allowed.has('Agent')) return [];
 
-  return [...allowed].filter((name) => name.startsWith('mcp__lsq__') || HELPER_LABELS.has(name) || name === WEB_TOOL);
+  return [...allowed].filter(isDelegatedTool);
 }
 
 function delegateDefinition(allowed: string[]): string {
   return JSON.stringify({
     [DELEGATE]: {
-      description: 'Handle a delegated task with the current chat’s Bridge permissions and web settings.',
+      description: 'Does one task in the notes, with the permissions and the web setting of this chat.',
       prompt: DELEGATE_PROMPT,
       tools: delegateTools(new Set(allowed)),
       model: 'inherit',
@@ -41,10 +64,11 @@ const TASKS: HelperLabels = [
   ['TaskUpdate', 'Update session task'],
   ['TodoWrite', 'Update session checklist'],
 ];
-const MESSAGING: HelperLabels = [
-  ['SendMessage', 'Message agent'],
-  ['ListAgents', 'List available agents'],
-];
+/**
+ * To go on with a subagent, whose id the Agent tool returns. `ListAgents` stays out: every answer is a process of its
+ * own, so all it could add are the titles of the user's other Claude sessions on this computer.
+ */
+const MESSAGING: HelperLabels = [[AGENT_MESSAGE_TOOL, 'Message agent']];
 export const HELPER_LABELS = new Map([
   ...DISCOVERY,
   ...TASKS,
@@ -58,6 +82,9 @@ export function claudeHelpers(isLimited: boolean, subagents: boolean): string[] 
 }
 
 export const WEB_TOOL = 'WebSearch';
+
+/** Claude Code's own tools for a subagent. No session tasks or messages: it has one task, and only reports back. */
+const SUBAGENT_BUILTINS: ReadonlySet<string> = new Set([...DISCOVERY.map(([name]) => name), WEB_PAGE_TOOL, WEB_TOOL]);
 
 /** The one model here with a fast mode. */
 const FAST_MODEL = 'opus';
@@ -74,6 +101,10 @@ export function claudeArgs(options: ClaudeArgsOptions): string[] {
     '--output-format',
     'stream-json',
     '--include-partial-messages',
+    // Without it Claude Code asks for no summary of the thinking, so the panel has none to show. The flag is not in
+    // `--help`; the VS Code extension passes it too. Verified with claude 2.1.317.
+    '--thinking-display',
+    'summarized',
     ...(options.restricted ? ['--restricted'] : []),
     ...(options.subagents ? ['--agents', delegateDefinition(options.allowedTools)] : []),
     '--tools',
@@ -81,11 +112,12 @@ export function claudeArgs(options: ClaudeArgsOptions): string[] {
       options.subagents && 'Agent',
       ...options.allowedTools.filter((name) => HELPER_LABELS.has(name)),
       options.web && WEB_TOOL,
+      runsWorkflows(options) && WORKFLOW_TOOL,
     ]
       .filter(Boolean)
       .join(','),
     '--disallowedTools',
-    CLAUDE_BLOCKED_TOOLS.join(','),
+    [...CLAUDE_BLOCKED_TOOLS, ...(options.subagents ? OTHER_AGENTS : [])].join(','),
     '--strict-mcp-config',
     '--mcp-config',
     options.mcpConfigPath,
@@ -103,41 +135,54 @@ export function claudeArgs(options: ClaudeArgsOptions): string[] {
   ];
 }
 
+/** The right page or receiver is fine and another is not, so the Bridge decides about each use. */
+const REVIEWED_TOOLS: ReadonlySet<string> = new Set([WEB_PAGE_TOOL, AGENT_MESSAGE_TOOL]);
+
 /**
- * Nothing outside the list runs. Opening web pages is left off the list, so Claude Code asks the Bridge about
- * each page (WebPageReview); the Bridge refuses anything else it is asked. Verified with claude 2.1.317.
+ * Nothing outside the list runs. The reviewed tools are left off the list, so Claude Code asks the Bridge about
+ * each use (permission-tool.ts); the Bridge refuses anything else it is asked. Verified with claude 2.1.317.
  */
 function permissionArguments(allowedTools: readonly string[]): string[] {
   const approvedTools = allowedTools
-    .filter((name) => name !== WEB_PAGE_TOOL)
+    .filter((name) => !REVIEWED_TOOLS.has(name))
     .map((name) => (name === 'Agent' ? `Agent(${DELEGATE})` : name));
-  const asksBridge = allowedTools.includes(WEB_PAGE_TOOL);
+  const asksBridge = allowedTools.some((name) => REVIEWED_TOOLS.has(name));
   return [
     '--allowedTools',
     approvedTools.join(','),
     '--permission-mode',
     asksBridge ? 'manual' : 'dontAsk',
     '--permission-prompts',
-    ...(asksBridge
-      ? ['host', '--permission-prompt-tool', `mcp__${MCP_SERVER_NAME}__${WEB_PAGE_PERMISSION.name}`]
-      : ['none']),
+    ...(asksBridge ? ['host', '--permission-prompt-tool', `${MCP_TOOL_PREFIX}${PERMISSION_TOOL.name}`] : ['none']),
   ];
 }
+
+const runsWorkflows = ({ allowedTools }: ClaudeArgsOptions): boolean => allowedTools.includes(WORKFLOW_TOOL);
 
 /** Flags for what the user picked. Without a choice claude uses its own default. */
 function chosenArguments(options: ClaudeArgsOptions): string[] {
-  const { model, effort, fallback, compact } = options;
-  const settings = cliSettings(options);
+  const { effort, compact } = options;
   return [
-    ...(effort !== 'auto' ? ['--effort', effort] : []),
-    ...(fallback && fallback !== model ? ['--fallback-model', fallback] : []),
+    ...effortArguments(effort, runsWorkflows(options)),
     ...(compact ? ['--autocompact', compact] : []),
-    ...(Object.keys(settings).length > 0 ? ['--settings', JSON.stringify(settings)] : []),
+    ...settingsArguments(cliSettings(options)),
   ];
 }
 
-function cliSettings({ fast, model, sandbox }: ClaudeArgsOptions): Record<string, unknown> {
+/**
+ * Every claude process takes messages from the user's other Claude sessions on this computer. Refused here: what
+ * they write would be a request that the user of the panel never made. Verified with claude 2.1.358.
+ */
+export function settingsArguments(settings: Record<string, unknown> = {}): string[] {
+  return ['--settings', JSON.stringify({ crossSessionInbound: 'refuse', ...settings })];
+}
+
+function cliSettings(options: ClaudeArgsOptions): Record<string, unknown> {
+  const { fast, model, sandbox, allowedTools } = options;
   return {
+    // Claude Code lets a message to a session pass without a question, unless a rule asks for one.
+    ...(allowedTools.includes(AGENT_MESSAGE_TOOL) ? { permissions: { ask: [AGENT_MESSAGE_TOOL] } } : {}),
+    ...(runsWorkflows(options) ? WORKFLOW_SETTINGS : {}),
     ...(fast && model === FAST_MODEL ? { fastMode: true } : {}),
     ...(sandbox?.enabled ? { sandbox } : {}),
   };
@@ -167,6 +212,7 @@ export function claudeCompactArgs(options: { sessionId: string; model: string; r
     'dontAsk',
     '--permission-prompts',
     'none',
+    ...settingsArguments(),
     '--model',
     options.model,
     '--resume',
@@ -191,12 +237,18 @@ export function claudeInput(userPrompt: string, media: readonly (ImageAttachment
 }
 
 /** One question, nothing else: no tools at all, no MCP servers, and no session kept. */
-export function consultArgs(options: { systemPrompt?: string; model: string; restricted: boolean }): string[] {
+export function consultArgs(options: {
+  systemPrompt?: string;
+  systemPromptFile?: string;
+  model: string;
+  restricted: boolean;
+  inputFormat?: 'stream-json';
+}): string[] {
   return [
     '-p',
     '--verbose',
     '--input-format',
-    'text',
+    options.inputFormat ?? 'text',
     '--output-format',
     'stream-json',
     ...(options.restricted ? ['--restricted'] : []),
@@ -209,10 +261,12 @@ export function consultArgs(options: { systemPrompt?: string; model: string; res
     'dontAsk',
     '--permission-prompts',
     'none',
+    ...settingsArguments(),
     '--disable-slash-commands',
     '--no-session-persistence',
-    '--system-prompt',
-    options.systemPrompt ?? CONSULT_PROMPT,
+    ...(options.systemPromptFile
+      ? ['--system-prompt-file', options.systemPromptFile, '--system-prompt-snapshot', 'off']
+      : ['--system-prompt', options.systemPrompt ?? CONSULT_PROMPT]),
     '--model',
     options.model,
   ];

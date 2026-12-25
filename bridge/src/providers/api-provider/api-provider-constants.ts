@@ -21,18 +21,20 @@ export const API_PRESETS: ApiPreset[] = [
     url: 'https://api.anthropic.com/v1/messages',
     protocolAdapter: anthropicMessagesAdapter,
     models: [
+      { id: 'claude-opus-5-6', label: 'Claude Opus 5.6', efforts: CLAUDE_EFFORTS },
+      { id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6', efforts: CLAUDE_EFFORTS },
+      {
+        id: 'claude-haiku-5-5',
+        label: 'Claude Haiku 5.5',
+        efforts: ['auto', 'off', 'low', 'medium', 'high', 'xhigh', 'max'],
+      },
+      { id: 'claude-fable-5-2', label: 'Claude Fable 5.2', efforts: CLAUDE_EFFORTS },
       { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', efforts: CLAUDE_EFFORTS },
       {
         id: 'claude-sonnet-5-5',
         label: 'Claude Sonnet 5.5',
         efforts: ['auto', 'off', 'low', 'medium', 'high', 'xhigh', 'max'],
       },
-      {
-        id: 'claude-haiku-5-5',
-        label: 'Claude Haiku 5.5',
-        efforts: ['auto', 'off', 'low', 'medium', 'high', 'xhigh', 'max'],
-      },
-      { id: 'claude-fable-5-1', label: 'Claude Fable 5.1', efforts: CLAUDE_EFFORTS },
     ],
   },
   {
@@ -45,14 +47,16 @@ export const API_PRESETS: ApiPreset[] = [
     protocolAdapter: responsesApiAdapter,
     sendEffort: true,
     models: [
-      { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol', efforts: GPT_EFFORTS },
-      { id: 'gpt-6-astra', label: 'GPT-6 Astra', efforts: GPT_EFFORTS },
+      { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol', efforts: GPT_EFFORTS },
+      { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra', efforts: GPT_EFFORTS },
       {
         id: 'gpt-6.1-terra',
         label: 'GPT-6.1 Terra',
         efforts: ['auto', 'off', 'low', 'medium', 'high', 'xhigh', 'max'],
       },
       { id: 'gpt-6-luna', label: 'GPT-6 Luna', efforts: ['auto', 'off', 'low', 'medium', 'high', 'xhigh', 'max'] },
+      { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol', efforts: GPT_EFFORTS },
+      { id: 'gpt-6-astra', label: 'GPT-6 Astra', efforts: GPT_EFFORTS },
     ],
   },
   {
@@ -65,7 +69,9 @@ export const API_PRESETS: ApiPreset[] = [
     protocolAdapter: chatCompletionsAdapter,
     sendEffort: true,
     models: [
-      { id: 'gemini-4-argon', label: 'Gemini 4 Argon', efforts: ['auto', 'low', 'medium', 'high'] },
+      { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon', efforts: ['auto', 'low', 'medium', 'high'] },
+      { id: 'gemini-4-neon', label: 'Gemini 4 Neon', efforts: ['auto', 'low', 'medium', 'high', 'xhigh'] },
+      { id: 'gemini-helium', label: 'Gemini Helium', efforts: ['auto', 'minimal', 'low', 'medium', 'high', 'xhigh'] },
       { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', efforts: ['auto', 'low', 'medium', 'high'] },
       { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', efforts: ['auto', 'low', 'medium', 'high'] },
     ],
@@ -107,6 +113,7 @@ export const API_PRESETS: ApiPreset[] = [
     url: 'https://api.mistral.ai/v1/chat/completions',
     protocolAdapter: chatCompletionsAdapter,
     namedResults: true,
+    reportsUsageUnasked: true,
     models: [
       { id: 'mistral-large-latest', label: 'Mistral Large', efforts: AUTO_EFFORT_ONLY },
       { id: 'mistral-medium-latest', label: 'Mistral Medium', efforts: AUTO_EFFORT_ONLY },
@@ -122,6 +129,7 @@ export const API_PRESETS: ApiPreset[] = [
     protocolAdapter: openRouterChatCompletionsAdapter,
     // Do not silently route a tool/reasoning request to an endpoint that ignores either field.
     extraBody: { provider: { require_parameters: true } },
+    reportsUsageUnasked: true,
     sendEffort: true,
     modelCatalog: new OpenRouterModelCatalog(),
     models: [{ id: 'openrouter/auto', label: 'Auto', efforts: AUTO_EFFORT_ONLY }],
