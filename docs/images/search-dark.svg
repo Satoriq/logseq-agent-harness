@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 904 652" width="904" height="652" role="img" aria-label="Map of note search in three steps. 1, once: notes from your graph pass the privacy guard, are cut into pieces, and EmbeddingGemma 2 turns each piece into a vector. The index keeps vectors and block ids, no text. 2, for every question: the same model turns the question into a vector, the index is ranked by meaning with a small lift for rare exact words, and the privacy guard reads the found notes fresh from the graph before your model gets them. 3, when the model wants more: it searches by meaning, by words or by links, and those notes pass the privacy guard too." font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title>How note search works</title>
+<rect x="-12" y="-12" width="904" height="652" rx="12" fill="#101418"/>
+<rect x="0.5" y="0.5" width="879" height="148" rx="12" fill="#1a2127" stroke="#46515b"/>
+<text x="18" y="23.5" font-size="14" font-weight="700" text-anchor="start" fill="#a3aeb7">1. Once, and after each edit: build the index</text>
+<rect x="18" y="36" width="152" height="98" rx="8" fill="#101418" stroke="#f1f4f6" stroke-width="1.5"/>
+<text x="29" y="60" font-size="15" font-weight="700" text-anchor="start" fill="#f1f4f6">Your graph</text>
+<text x="29" y="80" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">each block with its</text>
+<text x="29" y="97" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">page, tags and the</text>
+<text x="29" y="114" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">lines under it</text>
+<rect x="191" y="36" width="152" height="98" rx="8" fill="#ffd84a" stroke="#ffd84a" stroke-width="2.5"/>
+<text x="202" y="60" font-size="15" font-weight="700" text-anchor="start" fill="#101418">Privacy guard</text>
+<text x="202" y="80" font-size="13" font-weight="400" text-anchor="start" fill="#101418">drops notes that no</text>
+<text x="202" y="97" font-size="13" font-weight="400" text-anchor="start" fill="#101418">model may see, and</text>
+<text x="202" y="114" font-size="13" font-weight="400" text-anchor="start" fill="#101418">banned words</text>
+<rect x="364" y="36" width="152" height="98" rx="8" fill="#101418" stroke="#f1f4f6" stroke-width="1.5"/>
+<text x="375" y="60" font-size="15" font-weight="700" text-anchor="start" fill="#f1f4f6">Cut</text>
+<text x="375" y="80" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">a long note becomes</text>
+<text x="375" y="97" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">several pieces</text>
+<rect x="537" y="36" width="152" height="98" rx="8" fill="#101418" stroke="#f1f4f6" stroke-width="1.5"/>
+<text x="548" y="60" font-size="15" font-weight="700" text-anchor="start" fill="#f1f4f6">Embed</text>
+<text x="548" y="80" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">EmbeddingGemma 2</text>
+<text x="548" y="97" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">turns each piece</text>
+<text x="548" y="114" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">into a vector</text>
+<rect x="710" y="36" width="152" height="98" rx="8" fill="#101418" stroke="#f1f4f6" stroke-width="1.5"/>
+<text x="721" y="60" font-size="15" font-weight="700" text-anchor="start" fill="#f1f4f6">Index</text>
+<text x="721" y="80" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">vectors, block ids,</text>
+<text x="721" y="97" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">no note text</text>
+<polyline points="170,85.0 185.5,85.0" fill="none" stroke="#ff9f68" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="191,85.0 182.75,89.13 182.75,80.87" fill="#ff9f68"/>
+<polyline points="343,85.0 358.5,85.0" fill="none" stroke="#ff9f68" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="364,85.0 355.75,89.13 355.75,80.87" fill="#ff9f68"/>
+<polyline points="516,85.0 531.5,85.0" fill="none" stroke="#ff9f68" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="537,85.0 528.75,89.13 528.75,80.87" fill="#ff9f68"/>
+<polyline points="689,85.0 704.5,85.0" fill="none" stroke="#f1f4f6" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="710,85.0 701.75,89.13 701.75,80.87" fill="#f1f4f6"/>
+<rect x="0.5" y="192" width="701" height="170" rx="12" fill="#1a2127" stroke="#46515b"/>
+<text x="18" y="215" font-size="14" font-weight="700" text-anchor="start" fill="#a3aeb7">2. For every question</text>
+<rect x="18" y="228" width="152" height="116" rx="8" fill="#101418" stroke="#f1f4f6" stroke-width="1.5"/>
+<text x="29" y="252" font-size="15" font-weight="700" text-anchor="start" fill="#f1f4f6">Your question</text>
+<text x="29" y="272" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">in your own words</text>
+<rect x="191" y="228" width="152" height="116" rx="8" fill="#101418" stroke="#f1f4f6" stroke-width="1.5"/>
+<text x="202" y="252" font-size="15" font-weight="700" text-anchor="start" fill="#f1f4f6">Embed</text>
+<text x="202" y="272" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">the same model turns</text>
+<text x="202" y="289" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">it into a vector</text>
+<rect x="364" y="228" width="152" height="116" rx="8" fill="#101418" stroke="#f1f4f6" stroke-width="1.5"/>
+<text x="375" y="252" font-size="15" font-weight="700" text-anchor="start" fill="#f1f4f6">Rank</text>
+<text x="375" y="272" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">closest meaning first;</text>
+<text x="375" y="289" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">rare words lift a note,</text>
+<text x="375" y="306" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">repeats move down</text>
+<rect x="537" y="228" width="152" height="116" rx="8" fill="#ffd84a" stroke="#ffd84a" stroke-width="2.5"/>
+<text x="548" y="252" font-size="15" font-weight="700" text-anchor="start" fill="#101418">Privacy guard</text>
+<text x="548" y="272" font-size="13" font-weight="400" text-anchor="start" fill="#101418">reads the best notes</text>
+<text x="548" y="289" font-size="13" font-weight="400" text-anchor="start" fill="#101418">from the graph, hides</text>
+<text x="548" y="306" font-size="13" font-weight="400" text-anchor="start" fill="#101418">what this model may</text>
+<text x="548" y="323" font-size="13" font-weight="400" text-anchor="start" fill="#101418">not see</text>
+<polyline points="170,286.0 185.5,286.0" fill="none" stroke="#7fb2ff" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="191,286.0 182.75,290.13 182.75,281.87" fill="#7fb2ff"/>
+<polyline points="343,286.0 358.5,286.0" fill="none" stroke="#f1f4f6" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="364,286.0 355.75,290.13 355.75,281.87" fill="#f1f4f6"/>
+<polyline points="516,286.0 531.5,286.0" fill="none" stroke="#f1f4f6" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="537,286.0 528.75,290.13 528.75,281.87" fill="#f1f4f6"/>
+<polyline points="786.0,134 786.0,170 440.0,170 440.0,222.5" fill="none" stroke="#f1f4f6" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="440.0,228 444.13,219.75 435.87,219.75" fill="#f1f4f6"/>
+<text x="613.0" y="174.5" font-size="13" font-weight="600" text-anchor="middle" fill="#f1f4f6" stroke="#101418" stroke-width="5" paint-order="stroke" stroke-linejoin="round">vectors to compare</text>
+<rect x="0.5" y="382" width="701" height="196" rx="12" fill="#1a2127" stroke="#46515b"/>
+<text x="18" y="405" font-size="14" font-weight="700" text-anchor="start" fill="#a3aeb7">3. When the model wants more</text>
+<rect x="18" y="418" width="152" height="99" rx="8" fill="#101418" stroke="#f1f4f6" stroke-width="1.5"/>
+<text x="29" y="442" font-size="15" font-weight="700" text-anchor="start" fill="#f1f4f6">By meaning</text>
+<text x="29" y="462" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">the same index, in</text>
+<text x="29" y="479" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">other words</text>
+<rect x="191" y="418" width="152" height="99" rx="8" fill="#101418" stroke="#f1f4f6" stroke-width="1.5"/>
+<text x="202" y="442" font-size="15" font-weight="700" text-anchor="start" fill="#f1f4f6">By words</text>
+<text x="202" y="462" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">names, codes and</text>
+<text x="202" y="479" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">quotes in the graph</text>
+<rect x="364" y="418" width="152" height="99" rx="8" fill="#101418" stroke="#f1f4f6" stroke-width="1.5"/>
+<text x="375" y="442" font-size="15" font-weight="700" text-anchor="start" fill="#f1f4f6">By links</text>
+<text x="375" y="462" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">pages, their links</text>
+<text x="375" y="479" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">and backlinks</text>
+<rect x="537" y="418" width="152" height="99" rx="8" fill="#ffd84a" stroke="#ffd84a" stroke-width="2.5"/>
+<text x="548" y="442" font-size="15" font-weight="700" text-anchor="start" fill="#101418">Privacy guard</text>
+<text x="548" y="462" font-size="13" font-weight="400" text-anchor="start" fill="#101418">checks these notes</text>
+<text x="548" y="479" font-size="13" font-weight="400" text-anchor="start" fill="#101418">the same way</text>
+<rect x="738" y="192" width="141.5" height="386" rx="8" fill="#101418" stroke="#f1f4f6" stroke-width="1.5"/>
+<text x="750" y="216" font-size="15" font-weight="700" text-anchor="start" fill="#f1f4f6">Your model</text>
+<text x="750" y="236" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">Claude, Codex, an</text>
+<text x="750" y="253" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">API model, Ollama</text>
+<text x="750" y="300" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">It answers, and</text>
+<text x="750" y="317" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">numbers in the</text>
+<text x="750" y="334" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">answer open the</text>
+<text x="750" y="351" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">notes it used.</text>
+<text x="750" y="480" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">It can search</text>
+<text x="750" y="497" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">again, as often</text>
+<text x="750" y="514" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">as it needs.</text>
+<polyline points="689,286.0 732.5,286.0" fill="none" stroke="#ff9f68" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="738,286.0 729.75,290.13 729.75,281.87" fill="#ff9f68"/>
+<polyline points="689,467.5 732.5,467.5" fill="none" stroke="#ff9f68" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="738,467.5 729.75,471.63 729.75,463.37" fill="#ff9f68"/>
+<polyline points="516,467.5 531.5,467.5" fill="none" stroke="#ff9f68" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="537,467.5 528.75,471.63 528.75,463.37" fill="#ff9f68"/>
+<polyline points="738,552 94.0,552 94.0,522.5" fill="none" stroke="#7fb2ff" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="94.0,517 89.87,525.25 98.13,525.25" fill="#7fb2ff"/>
+<polyline points="738,552 267.0,552 267.0,522.5" fill="none" stroke="#7fb2ff" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="267.0,517 262.87,525.25 271.13,525.25" fill="#7fb2ff"/>
+<polyline points="738,552 440.0,552 440.0,522.5" fill="none" stroke="#7fb2ff" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="440.0,517 435.87,525.25 444.13,525.25" fill="#7fb2ff"/>
+<text x="613.0" y="556.5" font-size="13" font-weight="600" text-anchor="middle" fill="#7fb2ff" stroke="#1a2127" stroke-width="5" paint-order="stroke" stroke-linejoin="round">asks for more</text>
+<polyline points="1,610 19.5,610.0" fill="none" stroke="#7fb2ff" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="25,610 16.75,614.13 16.75,605.87" fill="#7fb2ff"/>
+<text x="33" y="614.5" font-size="13" font-weight="500" text-anchor="start" fill="#f1f4f6">a question</text>
+<polyline points="150,610 168.5,610.0" fill="none" stroke="#ff9f68" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="174,610 165.75,614.13 165.75,605.87" fill="#ff9f68"/>
+<text x="182" y="614.5" font-size="13" font-weight="500" text-anchor="start" fill="#f1f4f6">note text</text>
+<polyline points="290,610 308.5,610.0" fill="none" stroke="#f1f4f6" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="314,610 305.75,614.13 305.75,605.87" fill="#f1f4f6"/>
+<text x="322" y="614.5" font-size="13" font-weight="500" text-anchor="start" fill="#f1f4f6">numbers and block ids, no text</text>
+</svg>
