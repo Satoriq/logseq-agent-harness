@@ -1,4 +1,10 @@
-export type TagRef = { id: number; title: string; ident: string | null };
+export type TagRef = {
+  id: number;
+  title: string;
+  ident: string | null;
+  /** Every tag above it in Logseq, through all levels. Missing when it has none. */
+  above?: readonly TagRef[];
+};
 export type Ref = { id: number; title: string; uuid: string | null; isPage: boolean };
 
 export type CommentedNode = { id: number; uuid: string };
@@ -22,6 +28,8 @@ export type GNode = {
   /** Task status title (e.g. "Todo"), when the block is a task. */
   status: string | null;
   tags: TagRef[];
+  /** For a tag: every tag above it, through all levels. Missing when it has none. */
+  tagsAbove?: readonly TagRef[];
   refs: Ref[];
   /** Lower-cased property title → raw value texts. */
   props: Map<string, string[]>;
@@ -61,6 +69,8 @@ export type PropValue = {
   target: Ref | null;
   /** Links inside a text value (redacted like links in block text). */
   refs: Ref[];
+  /** The block that Logseq keeps a text value in. */
+  blockId?: number;
 };
 
 export type PropEntry = { info: PropertyInfo; values: PropValue[] };

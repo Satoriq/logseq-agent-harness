@@ -3,21 +3,20 @@ import { isProjectHeading, isProjectsPage, PROJECT_HEADING } from '../contracts/
 import { isSkillsPage } from '../contracts/skills.ts';
 import { isPage } from '../graph/graph-entities.ts';
 import type { GNode } from '../graph/graph-entities.ts';
-import { LINE_BREAK, WHITESPACE_RUN } from '../shared/text-patterns.ts';
+import { isAgentInstruction, isInsideAgentInstruction } from '../projects/agent-instruction.ts';
+import { LINE_BREAK } from '../shared/text-patterns.ts';
 import { blockName, NOTHING_HIDDEN } from './block-text.ts';
 
+/** Between the name of a property and its value. */
+const PROPERTY_MARK = '::';
 /** Everything that Logseq may take off the start of a line when it makes a block of it. */
 const LINE_MARKS =
   /^\s*(?:(?:[-*+>]|\d+[.)]|#{1,6}|\[[ x]\]|todo|doing|done|now|later|wait(?:ing)?|cancell?ed|backlog|in-(?:progress|review))\s+)*/iu;
 
 /**
  * Notes that are more than data: they steer the AI. Goals are on "AI Goals", skills on "AI skills", and a project's
- * instructions are under a heading on its page, which "AI Projects" makes a project.
+ * instructions are in properties of its page and of its fields. "AI Projects" makes a page a project.
  */
-
-export function isInstructionsHeading(block: GNode): boolean {
-  return isProjectHeading(blockName(block, NOTHING_HIDDEN), PROJECT_HEADING.instructions);
-}
 
 /** Headings whose links decide which notes belong to a project, and so what Claude Code may read. */
 const MEMBER_HEADINGS = [
@@ -40,9 +39,15 @@ export function writesMemberHeading(text: string): boolean {
   });
 }
 
-/** True for text that names the heading anywhere, however it is spaced: writing it can start new instructions. */
-export function namesInstructions(text: string): boolean {
-  return text.replace(WHITESPACE_RUN, ' ').toLowerCase().includes(PROJECT_HEADING.instructions.toLowerCase());
+/**
+ * True for a change that sets or makes one of the properties. Text can't become a property, so only a line that is one
+ * counts: "agent instructions" is a common phrase.
+ */
+export function namesInstructions(change: string): boolean {
+  return change.split(LINE_BREAK).some((line) => {
+    const [name = ''] = line.split(PROPERTY_MARK);
+    return isAgentInstruction({ title: name });
+  });
 }
 
 function isFollowedPage(title: string): boolean {
@@ -51,5 +56,5 @@ function isFollowedPage(title: string): boolean {
 
 /** True when what is written under these parents would be followed. */
 export function isFollowedPlace(chain: readonly GNode[]): boolean {
-  return chain.some((node) => (isPage(node) ? isFollowedPage(node.title) : isInstructionsHeading(node)));
+  return chain.some((node) => isPage(node) && isFollowedPage(node.title)) || isInsideAgentInstruction(chain);
 }

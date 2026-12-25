@@ -1,20 +1,28 @@
 import type { GNode } from '../graph/graph-entities.ts';
-import type { ProjectMembers } from '../projects/project-members.ts';
 import { visibleGraphItems } from './graph-hit-rendering.ts';
+import { linesOutput } from './graph-read-request.ts';
 import type { ReadRequest } from './graph-read-request.ts';
+import type { GraphReadSession } from './graph-read-rendering.ts';
+import type { ToolOutput } from '../contracts/tool.ts';
+import { isInChats } from '../rag/past-chat-notes.ts';
+import { chatsOfProject } from './past-chat-access.ts';
 import { inSearchScope } from './search-scope.ts';
 import { argInt } from './tool-contracts.ts';
 
-export const OFFSET_ARG = {
-  type: 'integer',
-  minimum: 0,
-  description: 'Continue at the Next offset from the previous result. Keep the same filters.',
-} as const;
+export const OFFSET_ARG = { type: 'integer', description: '"Next offset" of the last result' } as const;
 const READ_BATCH = 100;
 
 export type SearchPage = { nodes: GNode[]; continuation: string[] };
-/** `isSchema`: tags are the graph's own words, so a chat's project doesn't limit them. */
-type SearchOptions = { limit: number; match?: Match; rank?: Rank; loaded?: readonly GNode[]; isSchema?: boolean };
+type SearchOptions = {
+  limit: number;
+  match?: Match;
+  rank?: Rank;
+  loaded?: readonly GNode[];
+  /** Tags are the graph's own words, so a chat's project doesn't limit them. */
+  isSchema?: boolean;
+  /** Inside a project, its saved chats are searched too. */
+  withChats?: boolean;
+};
 /** `isComplete`: nothing that is still to come can match. */
 export type Matches = { nodes: readonly GNode[]; isComplete: boolean };
 type Match = (nodes: GNode[]) => GNode[] | Promise<GNode[]>;
@@ -54,16 +62,26 @@ async function* batches(request: ReadRequest, ids: Candidates): AsyncGenerator<B
 function inScopeOf(
   { collector, toolContext }: ReadRequest,
   nodes: readonly GNode[],
-  members: ProjectMembers | undefined,
+  isInProject: (node: GNode) => boolean,
 ): GNode[] {
   return visibleGraphItems(collector, nodes, { limit: READ_BATCH, markAsSent: false })
     .map(({ node }) => node)
-    .filter((node) => members?.has(node) ?? true)
+    .filter(isInProject)
     .filter((node) => inSearchScope(node, toolContext.searchScope, (page) => collector.isVisible(page, [])));
 }
 
-async function membersFor({ toolContext }: ReadRequest, isSchema = false): Promise<ProjectMembers | undefined> {
-  return isSchema ? undefined : toolContext.project?.members();
+const isAnywhere = (): boolean => true;
+
+/** Whether a note belongs to the only project that this request searches. */
+async function projectFilter(
+  { toolContext }: ReadRequest,
+  { isSchema = false, withChats = false }: Pick<SearchOptions, 'isSchema' | 'withChats'>,
+): Promise<(node: GNode) => boolean> {
+  if (isSchema || !toolContext.project) return isAnywhere;
+
+  const members = await toolContext.project.members();
+  const chats = withChats ? await chatsOfProject(toolContext) : undefined;
+  return (node) => members.has(node) || (chats !== undefined && isInChats(node, chats));
 }
 
 async function matchesIn(
@@ -76,15 +94,47 @@ async function matchesIn(
   return { nodes: match ? await match(visible) : visible, isComplete: false };
 }
 
+function offsetOf({ args }: ReadRequest): number {
+  return argInt(args, 'offset', { min: 0, max: Number.MAX_SAFE_INTEGER, fallback: 0 });
+}
+
+const nextOffsetLine = (offset: number): string => `Next offset: ${offset}`;
+
+type PageRendering = {
+  render: (session: GraphReadSession, nodes: readonly GNode[]) => Promise<string[]>;
+  emptyText: string;
+};
+
+/** As many rows as fit in the model's text budget. The rows that don't fit come at the next offset, so none is lost. */
+export async function pageOutput(
+  request: ReadRequest,
+  page: SearchPage,
+  { render, emptyText }: PageRendering,
+): Promise<ToolOutput> {
+  const { collector, dependencies } = request;
+
+  for (let count = page.nodes.length; ; count = Math.floor(count / 2)) {
+    const part = collector.part();
+    const rows = await render({ dependencies, collector: part }, page.nodes.slice(0, count));
+    const isWhole = count === page.nodes.length;
+    const lines = [...(isWhole ? page.continuation : [nextOffsetLine(offsetOf(request) + count)]), ...rows];
+
+    if (count <= 1 || lines.join('\n').length <= collector.maxCharacters) {
+      collector.include(part);
+      return linesOutput(request, lines, emptyText);
+    }
+  }
+}
+
 /** Offset counts only matching, visible rows. Stop after one extra match so a hidden tail never implies another page. */
 export async function searchPage(
   request: ReadRequest,
   ids: Candidates,
-  { limit, match, rank, loaded, isSchema }: SearchOptions,
+  { limit, match, rank, loaded, isSchema, withChats }: SearchOptions,
 ): Promise<SearchPage> {
-  const { args, collector, dependencies, toolContext } = request;
-  const members = await membersFor(request, isSchema);
-  const offset = argInt(args, 'offset', { min: 0, max: Number.MAX_SAFE_INTEGER, fallback: 0 });
+  const { dependencies, toolContext } = request;
+  const isInProject = await projectFilter(request, { isSchema, withChats });
+  const offset = offsetOf(request);
   let skip = offset;
   const nodes: GNode[] = [];
   const loadedById = loaded && new Map(loaded.map((node) => [node.id, node]));
@@ -94,7 +144,7 @@ export async function searchPage(
     const batch = loadedById
       ? batchIds.flatMap((id) => loadedById.get(id) ?? [])
       : await dependencies.reader.byIds(batchIds);
-    const visible = inScopeOf(request, batch, members);
+    const visible = inScopeOf(request, batch, isInProject);
     const matches = await matchesIn(visible, nextId, { match, rank });
 
     for (const node of matches.nodes) {
@@ -103,10 +153,7 @@ export async function searchPage(
         continue;
       }
 
-      if (nodes.length === limit) {
-        collector.markResultLimit(limit);
-        return { nodes, continuation: [`Next offset: ${offset + limit}`] };
-      }
+      if (nodes.length === limit) return { nodes, continuation: [nextOffsetLine(offset + limit)] };
 
       nodes.push(node);
     }

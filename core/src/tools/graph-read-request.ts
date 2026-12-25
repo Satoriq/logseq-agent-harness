@@ -3,47 +3,92 @@ import type { GNode } from '../graph/graph-entities.ts';
 import type { ToolContext, ToolDef, ToolOutput } from '../contracts/tool.ts';
 import { PANEL_ONLY_PAGES } from '../contracts/chat-memory.ts';
 import { displayText } from '../shared/text-format.ts';
+import { UUID_PATTERN } from '../shared/guards.ts';
 import { MAX_QUOTED_TEXT_CHARS } from '../shared/text-limits.ts';
+import { chatsOfProject, pagesWithoutChats } from './past-chat-access.ts';
 import { guardedRead } from './graph-read-guard.ts';
 import type { PropertyView, ReadToolDeps } from './graph-read-contracts.ts';
 import { GraphReadCollector, OUTPUT_TRUNCATED_NOTE, clipText } from './graph-read-rendering.ts';
 import type { GraphReadSession } from './graph-read-rendering.ts';
-import { argBool } from './tool-contracts.ts';
+import { limitProperty } from './input-schema.ts';
+import { argBool, argInt } from './tool-contracts.ts';
 
 /** Linked blocks looked at for one read, to find the images among them. */
 const MAX_LINKED_FILES = 40;
+/** A pasted image is named after its own block, so a link to the file names a note that can be private. */
+const IMAGE_FILE_OF_BLOCK = new RegExp(`assets/(${UUID_PATTERN})\\.`, 'gi');
 
 /** What every graph read tool shares: one request object, its options, and common schema parts. */
 
-export const MAX_STANDARD_RESULTS = 50;
-export const MAX_DISCOVERY_RESULTS = 100;
+/** How many results a tool gives at most, and when the model names no number. */
+export type ResultLimit = { max: number; fallback: number };
+export const RESULT_LIMIT = {
+  search: { max: 50, fallback: 20 },
+  tasks: { max: 50, fallback: 50 },
+  yesterday: { max: 50, fallback: 30 },
+  /** Lists of names: one short line each, so a page of results is long. The rest follows at the `Next offset`. */
+  names: { max: 200, fallback: 100 },
+} as const satisfies Record<string, ResultLimit>;
+
+export function limitArg({ max, fallback }: ResultLimit): Record<string, unknown> {
+  return limitProperty(max, `Default ${fallback}`);
+}
+
+export function limitOf({ args }: Pick<ReadRequest, 'args'>, { max, fallback }: ResultLimit): number {
+  return argInt(args, 'limit', { min: 1, max, fallback });
+}
+
+/** How a tool can be told which page is meant. */
+export const PAGE_NAME = {
+  one: 'Exact page title in any case, or a journal day as YYYY-MM-DD',
+  many: 'Exact page titles in any case, or journal days as YYYY-MM-DD',
+} as const;
+export const PAGE_NAME_ARG = { type: 'string', description: PAGE_NAME.one } as const;
+
 export const PROPERTIES_ARG = {
   type: 'boolean',
-  description: 'Include property values, not only their names.',
+  description: 'Also show property values',
 } as const;
 
 const SEARCHED = {
-  projectChat:
-    " Only the notes of this chat's project were searched. If it may be elsewhere, say so: the user can widen the search under Context.",
+  oneProject:
+    ' Only the notes of one project were searched. If it may be elsewhere, say so: the user can widen the search under Context.',
   limitedApp: ' This connection reaches only the notes of its project.',
 } as const;
 
-/** UUIDs are useful only as a handle for a follow-up read or an exact edit, not ordinary reading. */
+/** Ids cost room in an outline, so most reads leave them out until they are asked for. */
 export const IDS_ARG = {
   type: 'boolean',
-  description: 'Add block IDs for an exact follow-up. Default: only in search results.',
+  description: 'Show block ids, needed to change a block',
 } as const;
+
+/** For results that are mostly followed by a read of one of the found blocks. */
+export const SHOWN_IDS_ARG = { type: 'boolean', description: 'Show block ids (default true)' } as const;
 
 export type ReadRequest = GraphReadSession & { args: Record<string, unknown>; toolContext: ToolContext };
 export type ReadOperation = (request: ReadRequest) => Promise<ToolOutput>;
 
-/** What a connected app never gets, whatever the privacy lists say. */
-export function withheldFrom({ client }: ToolContext, { panelOnlyPages }: ReadToolDeps): readonly string[] {
-  return client ? (panelOnlyPages ?? PANEL_ONLY_PAGES) : [];
+/** The pages that this reader never gets, whatever the privacy lists say. */
+export function withheldFrom(
+  { client, readsChats, readsLikeChat }: ToolContext,
+  { panelOnlyPages }: ReadToolDeps,
+): readonly string[] {
+  if (client && readsLikeChat !== true) return panelOnlyPages ?? PANEL_ONLY_PAGES;
+
+  return pagesWithoutChats(readsChats);
 }
 
+type ReadRunOptions = {
+  /** An app that is tied to a project also gets the saved chats of that project. */
+  withOwnChats?: boolean;
+};
+
 /** Checks the open graph, then runs the read with a fresh collector for the requester's locality. */
-export function readRun(dependencies: ReadToolDeps, operation: ReadOperation): ToolDef['run'] {
+export function readRun(
+  dependencies: ReadToolDeps,
+  operation: ReadOperation,
+  { withOwnChats = false }: ReadRunOptions = {},
+): ToolDef['run'] {
   return (args, toolContext) =>
     guardedRead(dependencies, async () => {
       const { project } = toolContext;
@@ -51,6 +96,7 @@ export function readRun(dependencies: ReadToolDeps, operation: ReadOperation): T
         budget: toolContext.toolChars,
         limit: project?.isLimit ? await project.members() : undefined,
         withheldPages: withheldFrom(toolContext, dependencies),
+        chats: withOwnChats && toolContext.ownChats ? await chatsOfProject(toolContext) : undefined,
       });
       return operation({ dependencies, collector, args, toolContext });
     });
@@ -68,7 +114,7 @@ export function wantsIds({ args }: ReadRequest, fallback = false): boolean {
 export function searchedPlace({ project }: Pick<ToolContext, 'project'>): string {
   if (!project) return '';
 
-  return project.isLimit ? SEARCHED.limitedApp : SEARCHED.projectChat;
+  return project.isLimit ? SEARCHED.limitedApp : SEARCHED.oneProject;
 }
 
 export function linesOutput(
@@ -92,6 +138,25 @@ async function linkedFiles(
   return targets.filter((target) => target.assetType !== undefined && collector.canOpen(target, chainOf(target)));
 }
 
+function linkedImageBlocks({ title }: GNode): string[] {
+  return [...title.matchAll(IMAGE_FILE_OF_BLOCK)].flatMap(([, uuid]) => (uuid ? [uuid.toLowerCase()] : []));
+}
+
+/** Leaves out the notes whose text shows the file of an image block that this requester may not open. */
+async function withoutHiddenImages(
+  { dependencies, collector }: Pick<ReadRequest, 'dependencies' | 'collector'>,
+  nodes: readonly GNode[],
+): Promise<readonly GNode[]> {
+  const uuids = [...new Set(nodes.flatMap(linkedImageBlocks))];
+  if (uuids.length === 0) return nodes;
+
+  const blocks = await dependencies.reader.byUuids(uuids);
+  const hidden = new Set(
+    blocks.filter((block) => !collector.canOpen(block, chainOf(block))).map(({ uuid }) => uuid?.toLowerCase()),
+  );
+  return nodes.filter((node) => !linkedImageBlocks(node).some((uuid) => hidden.has(uuid)));
+}
+
 export async function withImages(
   { dependencies, toolContext, collector }: ReadRequest,
   output: ToolOutput,
@@ -103,7 +168,8 @@ export async function withImages(
 
   // A missing image never fails the read: the text already answers the question.
   const files = await linkedFiles({ dependencies, collector }, nodes).catch(() => []);
-  const images = await dependencies.assetImages([...nodes, ...files]).catch(() => []);
+  const shown = await withoutHiddenImages({ dependencies, collector }, [...nodes, ...files]).catch(() => []);
+  const images = await dependencies.assetImages(shown).catch(() => []);
   return images.length > 0 ? { ...output, images } : output;
 }
 

@@ -4,6 +4,7 @@ import { BRIDGE_EVENT } from '../contracts/bridge-events.ts';
 import type { ContentReview, ReviewPlace } from '../approvals/content-review.ts';
 import type { AuditPort } from '../contracts/audit.ts';
 import type { ApprovalOutcome, ApprovalRequest, ApprovalResponse, ApprovalView } from '../contracts/approval.ts';
+import type { FoundLimits } from '../contracts/search-settings.ts';
 import type { IdentityPort } from '../contracts/runtime.ts';
 import type { BridgeEventEmitter, BridgeEventSink } from '../contracts/bridge-events.ts';
 import type { Locality } from '../policy/privacy-policy.ts';
@@ -40,6 +41,8 @@ export type ToolCaller = {
   project?: ProjectAccess | undefined;
   homeProject?: string | undefined;
   toolChars?: number;
+  reviewSearch?: ToolContext['reviewSearch'];
+  searchLimits?: FoundLimits | undefined;
   locality: Locality;
   chatId: string;
   turnId: string;
@@ -47,6 +50,9 @@ export type ToolCaller = {
   providerId?: string;
   /** A connected app receives no panel activity steps and gets a named card. */
   client?: string;
+  /** See ToolContext. */
+  readsLikeChat?: boolean;
+  ownChats?: () => Promise<ReadonlySet<string>>;
   signal?: AbortSignal;
   /** Non-interactive worker turns are read-only. */
   mode?: ToolTurnMode;
@@ -64,6 +70,8 @@ export type ToolRunnerOptions = {
   audit: AuditPort;
   events: (chatId: string) => ToolEventSink;
   approvals?: ToolApprovalPort;
+  /** Whether the user lets this kind of turn read saved chats. Undefined where there is no switch. Not for apps. */
+  readsChats?: (mode: ToolTurnMode | undefined) => Promise<boolean | undefined>;
   /** The global banned-word check on read results before a model sees them. */
   review?: ContentReview;
   /** Browser Web Crypto by default; injectable for a host adapter or test. */
@@ -116,17 +124,30 @@ export const WORKER_WRITES: ReadonlySet<string> = new Set([
 
 /** Chat-only reads that a Kraken run, a planner or a job gets too: Logseq is open for both, so its index can answer. */
 const INDEX_READS: ReadonlySet<string> = new Set(['search_knowledge']);
+/** Opens a past chat that a search found. The user's switches for @ai and jobs can still turn it off. */
+const PAST_CHAT_READS: ReadonlySet<string> = new Set(['read_past_chats']);
+/** These work on a message of the user's own chat, so they find the past chats that the chat finds. */
+const OWN_CHAT_MODES: ReadonlySet<ToolTurnMode> = new Set(['kraken', 'plan', 'plan-only']);
 const WRITING_MODES: ReadonlySet<ToolTurnMode> = new Set(['worker', 'job']);
+
+function isReadInMode({ name, chatOnly }: ToolDef, mode: ToolTurnMode): boolean {
+  if (chatOnly !== true) return true;
+
+  return (mode !== 'worker' && INDEX_READS.has(name)) || PAST_CHAT_READS.has(name);
+}
 
 export function modeAllows(mode: ToolTurnMode | undefined, tool: ToolDef): boolean {
   if (mode === undefined) return true;
   if (tool.appsOnly === true) return false;
 
-  const isForIt = tool.chatOnly !== true || (mode !== 'worker' && INDEX_READS.has(tool.name));
+  const isForIt = isReadInMode(tool, mode);
   if (tool.kind === 'read') return isForIt;
 
   return isForIt && tool.kind === 'write' && WRITING_MODES.has(mode) && WORKER_WRITES.has(tool.name);
 }
+
+const isSwitchedOn = async (tool: ToolDef, locality: Locality, mode?: ToolTurnMode): Promise<boolean> =>
+  tool.isEnabled === undefined || (await tool.isEnabled(locality, mode));
 
 /** One tool call while it runs: who asked, and where its activity steps go. */
 type RunningCall = {
@@ -190,6 +211,7 @@ export class ToolRunner {
   #events: ToolRunnerOptions['events'];
   #approvals: ToolApprovalPort | undefined;
   #review: ContentReview | undefined;
+  #readsChats: ToolRunnerOptions['readsChats'];
   #identity: IdentityPort;
   #clientLabel: (client: string) => string;
   #isExpectedError: ((error: unknown) => error is Error) | undefined;
@@ -205,27 +227,32 @@ export class ToolRunner {
     this.#audit = options.audit;
     this.#events = options.events;
     this.#review = options.review;
+    this.#readsChats = options.readsChats;
     this.#identity = options.identity ?? defaultIdentity();
     this.#clientLabel = options.clientLabel ?? ((client) => client);
     this.#isExpectedError = options.isExpectedError;
     this.#reportUnexpected = options.reportUnexpected;
   }
 
-  /** What a model at this locality and turn mode may call. */
-  async toolsFor(locality: Locality, mode?: ToolTurnMode): Promise<ToolDef[]> {
-    const extra: ToolDef[] = [];
-    if (locality === 'local') for (const tool of this.#localOnly) if (await tool.available()) extra.push(tool);
-
+  /** What a model at this locality and turn mode may call. Tools for connected apps only come when asked for. */
+  async toolsFor(locality: Locality, mode?: ToolTurnMode, { forApp = false } = {}): Promise<ToolDef[]> {
     const offered: ToolDef[] = [];
 
-    for (const tool of [...this.tools, ...extra]) {
-      if (!modeAllows(mode, tool)) continue;
-      if (tool.isEnabled && !(await tool.isEnabled(locality))) continue;
-
-      offered.push(tool);
+    for (const tool of [...this.tools, ...(await this.#localTools(locality))]) {
+      const isMeant = modeAllows(mode, tool) && (forApp || !tool.appsOnly);
+      if (isMeant && (await isSwitchedOn(tool, locality, mode))) offered.push(tool);
     }
 
     return offered;
+  }
+
+  async #localTools(locality: Locality): Promise<ToolDef[]> {
+    const usable: ToolDef[] = [];
+    if (locality !== 'local') return usable;
+
+    for (const tool of this.#localOnly) if (await tool.available()) usable.push(tool);
+
+    return usable;
   }
 
   /** Ends Apply all for a turn with no natural end. */
@@ -266,7 +293,7 @@ export class ToolRunner {
     });
 
     try {
-      const output = await tool.run(argumentsRecord, this.#toolContext(running));
+      const output = await tool.run(argumentsRecord, await this.#toolContext(running));
       const reviewed = await this.#reviewed(running, output);
       if (!reviewed) return await this.#stoppedAtCard(running);
 
@@ -282,8 +309,8 @@ export class ToolRunner {
     }
   }
 
-  #toolContext({ caller, callId, step }: RunningCall): ToolContext {
-    const { client, chatId, turnId } = caller;
+  async #toolContext({ caller, callId, step }: RunningCall): Promise<ToolContext> {
+    const { chatId, turnId } = caller;
     return {
       locality: caller.locality,
       ...(caller.requireMemoryApproval ? { requireMemoryApproval: true } : {}),
@@ -291,15 +318,29 @@ export class ToolRunner {
       ...(caller.project ? { project: caller.project } : {}),
       ...(caller.homeProject ? { homeProject: caller.homeProject } : {}),
       toolChars: caller.toolChars,
+      reviewSearch: caller.reviewSearch,
+      searchLimits: caller.searchLimits,
       chatId,
       turnId,
-      ...(client ? { client } : { emit: step }),
+      ...(await this.#readerOf(caller, step)),
       ...(caller.signal ? { signal: caller.signal } : {}),
       ...(caller.auto ? { auto: caller.auto } : {}),
       ...(caller.imageOutput ? { imageOutput: true } : {}),
       ...this.#approvalContext(caller, () =>
         step(BRIDGE_EVENT.toolWaiting, { callId, label: TOOL_MESSAGE.waitingForApproval }),
       ),
+    };
+  }
+
+  /** Who asks, which decides what of the memory and the saved chats it gets. */
+  async #readerOf(caller: ToolCaller, emit: BridgeEventEmitter): Promise<Partial<ToolContext>> {
+    const { client, mode, ownChats, readsLikeChat } = caller;
+    if (client) return { client, readsLikeChat: readsLikeChat === true, ...(ownChats ? { ownChats } : {}) };
+
+    return {
+      emit,
+      isPanelChat: mode === undefined || OWN_CHAT_MODES.has(mode),
+      readsChats: await this.#readsChats?.(mode),
     };
   }
 
@@ -353,12 +394,6 @@ export class ToolRunner {
 
   async #reportSuccess({ tool, caller, callId, step }: RunningCall, output: ToolOutput): Promise<void> {
     const { sentUuids, hiddenCount } = output;
-
-    if (output.resultLimit !== undefined) {
-      step(BRIDGE_EVENT.notice, {
-        message: `${tool.name} reached the result limit of ${output.resultLimit} lines. More matches are available. Narrow the search or request more results.`,
-      });
-    }
 
     if (output.text.endsWith(OUTPUT_TRUNCATED_NOTE)) {
       step(BRIDGE_EVENT.notice, {

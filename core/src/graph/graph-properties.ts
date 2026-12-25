@@ -1,3 +1,4 @@
+import { STATUS_PROPERTY_IDENT } from './graph-query.ts';
 import type { PropertyInfo } from './graph-entities.ts';
 import { ToolInputError } from '../tools/tool-contracts.ts';
 import { journalDayParts, toJournalDay } from '../shared/journal-day.ts';
@@ -31,7 +32,7 @@ export const SETTABLE_TYPES: ReadonlySet<string> = new Set([
  * would put a page on the web (privacy). Hidden built-ins never reach a reader.
  */
 export const EDITABLE_BUILT_INS: ReadonlySet<string> = new Set([
-  'logseq.property/status',
+  STATUS_PROPERTY_IDENT,
   'logseq.property/priority',
   'logseq.property/deadline',
   'logseq.property/scheduled',
@@ -51,6 +52,9 @@ const SETTABLE_OWNERS = /^(?:user\.property|plugin\.property\.[^/]+)\//u;
 export function canSet(info: PropertyInfo): boolean {
   if (info.type === null || !SETTABLE_TYPES.has(info.type)) return false;
   if (info.builtIn) return EDITABLE_BUILT_INS.has(info.ident);
+
+  // A plugin's status field cannot change the task checkbox, even when requested by ident.
+  if (info.ident.startsWith('plugin.property.') && info.title.trim().toLowerCase() === 'status') return false;
 
   return SETTABLE_OWNERS.test(info.ident);
 }
@@ -80,15 +84,19 @@ export function typeLabel(info: PropertyInfo): string {
 }
 
 /**
- * Finds a property by case-insensitive title or exact ident. A user property
- * wins over a built-in title collision; ambiguous user titles require an ident.
+ * Bare Status always means the native task property. For other title collisions,
+ * a user property wins and ambiguous user titles require an exact ident.
  */
 export function resolveProperty(props: ReadonlyMap<string, PropertyInfo>, name: string): PropertyInfo | null {
   const normalizedName = name.trim().replace(TRAILING_PROPERTY_MARKER, '').trim();
+  const lowercaseName = normalizedName.toLowerCase();
+  if (lowercaseName === 'status' || lowercaseName === STATUS_PROPERTY_IDENT) {
+    return props.get(STATUS_PROPERTY_IDENT) ?? null;
+  }
+
   const exact = props.get(normalizedName);
   if (exact) return exact;
 
-  const lowercaseName = normalizedName.toLowerCase();
   const matchingProperties = [...props.values()].filter((property) => property.title.toLowerCase() === lowercaseName);
   const userProperties = matchingProperties.filter((property) => !property.builtIn);
 

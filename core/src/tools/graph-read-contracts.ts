@@ -8,7 +8,17 @@ export type PropertyMode = 'names' | 'values' | 'off';
 
 export type PropertyView = PropertyMode;
 
+export type LexicalLookup = (request: {
+  query: string;
+  locality: 'local' | 'cloud';
+  include: string[];
+  offset: number;
+  limit: number;
+  signal?: AbortSignal | undefined;
+}) => Promise<{ uuids: string[]; current: () => boolean } | null>;
+
 export type ReadToolDeps = {
+  lexical?: LexicalLookup | undefined;
   reader: GraphPort<GNode, PropertyInfo>;
   policy: Policy;
   /** Throws if the graph isn't open in the Logseq app (see GraphGuard). */

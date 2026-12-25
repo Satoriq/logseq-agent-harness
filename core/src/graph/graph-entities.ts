@@ -149,7 +149,7 @@ function propValue(value: unknown, propertyInfo: PropertyInfo): PropValue | null
 
   if (isPropertyValueEntity(entity) || propertyInfo.choices.some((choice) => choice.id === id)) {
     const text = valueEntityText(entity, propertyInfo.type);
-    return { text, raw: text, target: null, refs: refsOf(entity['block/refs']) };
+    return { text, raw: text, target: null, refs: refsOf(entity['block/refs']), blockId: id };
   }
 
   const title = asString(entity['block/title']);
@@ -210,12 +210,37 @@ function identifiedEntities(value: unknown): { id: number; entity: Record<string
   });
 }
 
+/** The property of a tag that names the tags directly above it. */
+export const PARENT_TAGS_IDENT = 'logseq.property.class/extends';
+
+function parentTagsOf(tagEntity: Record<string, unknown>): ReturnType<typeof identifiedEntities> {
+  return identifiedEntities([tagEntity[PARENT_TAGS_IDENT]].flat());
+}
+
+function plainTag(id: number, entity: Record<string, unknown>): TagRef {
+  return { id, title: asString(entity['block/title']) ?? '', ident: asString(entity['db/ident']) };
+}
+
+/** A tag that Logseq pulled a second time can come back as a bare id, so the entry with a title is kept. */
+function tagsAboveOf(tagId: number, tagEntity: Record<string, unknown>): TagRef[] {
+  const tagById = new Map<number, TagRef>();
+  const waiting = parentTagsOf(tagEntity);
+
+  // The loop also reaches the tags that it adds: each step appends the next level.
+  for (const { id, entity } of waiting) {
+    if (id !== tagId && !tagById.get(id)?.title) tagById.set(id, plainTag(id, entity));
+
+    waiting.push(...parentTagsOf(entity));
+  }
+
+  return [...tagById.values()];
+}
+
 function tagsOf(value: unknown): TagRef[] {
-  return identifiedEntities(value).map(({ id, entity }) => ({
-    id,
-    title: asString(entity['block/title']) ?? '',
-    ident: asString(entity['db/ident']),
-  }));
+  return identifiedEntities(value).map(({ id, entity }) => {
+    const above = tagsAboveOf(id, entity);
+    return { ...plainTag(id, entity), ...(above.length === 0 ? {} : { above }) };
+  });
 }
 
 function blockRefsOf(value: unknown): Ref[] {
@@ -286,6 +311,7 @@ export function toNode(
 
   const properties = propertiesOf(rawEntity, propertyInfoByIdent);
   const commentedOn = commentedNodesOf(rawEntity);
+  const tagsAbove = tagsAboveOf(id, rawEntity);
   const assetType = asString(rawEntity['logseq.property.asset/type']);
   return {
     id,
@@ -301,6 +327,7 @@ export function toNode(
     ...(assetType === null ? {} : { assetType }),
     ...(commentedOn.length === 0 ? {} : { commentedOn }),
     tags: tagsOf(rawEntity['block/tags']),
+    ...(tagsAbove.length === 0 ? {} : { tagsAbove }),
     refs: blockRefsOf(rawEntity['block/refs']),
     props: rawValuesByTitle(properties),
     properties,

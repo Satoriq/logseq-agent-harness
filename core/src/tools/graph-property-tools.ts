@@ -11,8 +11,9 @@ import type { ValueRange } from './graph-read-filters.ts';
 import { renderGraphHitLines, visibleGraphItems } from './graph-hit-rendering.ts';
 import {
   IDS_ARG,
-  MAX_DISCOVERY_RESULTS,
-  MAX_STANDARD_RESULTS,
+  RESULT_LIMIT,
+  limitArg,
+  limitOf,
   linesOutput,
   quotedArgument,
   readRun,
@@ -20,7 +21,7 @@ import {
 } from './graph-read-request.ts';
 import type { ReadRequest } from './graph-read-request.ts';
 import { hiddenRefTargets, valueText } from './graph-read-rendering.ts';
-import { objectInput, limitProperty } from './input-schema.ts';
+import { objectInput } from './input-schema.ts';
 import { argInt, argString, ToolInputError } from './tool-contracts.ts';
 
 const MAX_PROPERTY_LABEL_CHARS = 30;
@@ -52,9 +53,13 @@ export function searchPropertiesTool(dependencies: ReadToolDeps): ToolDef {
   return {
     name: 'search_properties',
     kind: 'read',
-    description: 'Search property names, types and choices without exposing hidden property values.',
+    description: 'Find properties by a part of their name, each with its type or choices.',
     inputSchema: objectInput(
-      { offset: OFFSET_ARG, query: { type: 'string' }, limit: limitProperty(MAX_DISCOVERY_RESULTS) },
+      {
+        query: { type: 'string', description: 'Part of the name, in any case' },
+        offset: OFFSET_ARG,
+        limit: limitArg(RESULT_LIMIT.names),
+      },
       ['query'],
     ),
     label: (args) => `searching properties ${quotedArgument(args.query)}`,
@@ -65,7 +70,7 @@ export function searchPropertiesTool(dependencies: ReadToolDeps): ToolDef {
 async function searchProperties(request: ReadRequest): Promise<ToolOutput> {
   const { args, dependencies, collector } = request;
   const query = argString(args, 'query', { required: true, max: 300 });
-  const limit = argInt(args, 'limit', { min: 1, max: 100, fallback: 30 });
+  const limit = limitOf(request, RESULT_LIMIT.names);
   const offset = argInt(args, 'offset', { min: 0, max: Number.MAX_SAFE_INTEGER, fallback: 0 });
   let skipped = 0;
   const needle = query.toLocaleLowerCase();
@@ -89,7 +94,6 @@ async function searchProperties(request: ReadRequest): Promise<ToolOutput> {
     }
 
     if (lines.length >= limit) {
-      collector.markResultLimit(limit);
       lines.unshift(`Next offset: ${offset + limit}`);
       break;
     }
@@ -108,8 +112,8 @@ export function listPropertiesTool(dependencies: ReadToolDeps): ToolDef {
     name: 'list_properties',
     kind: 'read',
     description:
-      'List the properties in this graph: name, value type or allowed choices, and whether you can set it (with update_blocks set_properties). ' +
-      'Use before setting a property you have not seen yet.',
+      'List every property with its type or choices, and whether you can set it. Look here before you set one that ' +
+      'you have not seen yet.',
     inputSchema: objectInput({}),
     label: () => 'listing properties',
     run: readRun(dependencies, listProperties),
@@ -168,20 +172,16 @@ export function findByPropertyTool(dependencies: ReadToolDeps): ToolDef {
     name: 'find_by_property',
     kind: 'read',
     description:
-      'Find blocks and pages that have a property, optionally with a value (case-insensitive, matches part of the value) ' +
-      'or a range (from/to: dates like 2026-11-01, or numbers). Returns them with all their property values. ' +
-      'E.g. {"name":"priority","value":"high"} or {"name":"deadline","from":"2026-11-01","to":"2026-11-07"}.',
+      'Find the blocks and pages that have a property, or only those with a certain value, date or number, such as ' +
+      'what is due this week. Each comes with its property values.',
     inputSchema: objectInput(
       {
-        name: { type: 'string', description: 'Property name, e.g. "priority"' },
-        value: { type: 'string', description: 'Text the value should contain' },
-        from: { type: 'string', description: 'Lowest value (date YYYY-MM-DD, or a number)' },
-        to: {
-          type: 'string',
-          description: 'Highest value (date YYYY-MM-DD, or a number); a date includes that whole day',
-        },
+        name: { type: 'string', description: 'Property name, such as deadline' },
+        value: { type: 'string', description: 'Text that the value contains, in any case' },
+        from: { type: 'string', description: 'From this date (YYYY-MM-DD) or number' },
+        to: { type: 'string', description: 'Up to and with this date or number' },
         offset: OFFSET_ARG,
-        limit: limitProperty(MAX_STANDARD_RESULTS, 'Max results (default 20)'),
+        limit: limitArg(RESULT_LIMIT.search),
         include_ids: IDS_ARG,
       },
       ['name'],
@@ -212,7 +212,7 @@ function propertyFilter(args: Record<string, unknown>, property: PropertyInfo): 
 async function findByProperty(request: ReadRequest): Promise<ToolOutput> {
   const { args, dependencies, collector } = request;
   const name = argString(args, 'name', { required: true, max: 200 });
-  const limit = argInt(args, 'limit', { min: 1, max: 50, fallback: 20 });
+  const limit = limitOf(request, RESULT_LIMIT.search);
   const property = resolveProperty(await dependencies.reader.properties(), name);
 
   if (!property || isAccessProperty(property) || (await isHiddenProperty(request, property))) {

@@ -1,5 +1,5 @@
 import type { ChildKind } from '../contracts/graph-port.ts';
-import { INLINE_PROPERTY_TYPES } from './graph-entities.ts';
+import { INLINE_PROPERTY_TYPES, PARENT_TAGS_IDENT } from './graph-entities.ts';
 import type { PropertyInfo } from './graph-entities-types.ts';
 import { compareByOrder } from './block-order.ts';
 import { displayText } from '../shared/text-format.ts';
@@ -41,6 +41,7 @@ const SEPARATELY_PULLED: ReadonlySet<string> = new Set([
   STATUS_PROPERTY_IDENT,
   ASSET_TYPE_IDENT,
   COMMENTED_BLOCKS_IDENT,
+  PARENT_TAGS_IDENT,
 ]);
 
 /**
@@ -57,9 +58,15 @@ export const PROPERTIES_QUERY =
   '{:block/_closed-value-property [:db/id :block/title :logseq.property/value :block/order]}]) :where [?e :logseq.property/type _]]';
 
 /** What a reference-typed property value needs for rendering and privacy checks. */
-const VALUE_PATTERN =
-  '[:db/id :db/ident :block/uuid :block/title :block/name :block/journal-day :logseq.property/value ' +
-  '{:logseq.property/created-from-property [:db/id]} {:block/closed-value-property [:db/id]} {:block/refs [:db/id :block/uuid :block/title :block/name]}]';
+const VALUE_FIELDS =
+  ':db/id :db/ident :block/uuid :block/title :block/name :block/journal-day :logseq.property/value ' +
+  '{:logseq.property/created-from-property [:db/id]} {:block/closed-value-property [:db/id]} {:block/refs [:db/id :block/uuid :block/title :block/name]}';
+const VALUE_PATTERN = `[${VALUE_FIELDS}]`;
+
+/** All levels: a rule on a tag also covers the notes of every tag below it. */
+const ALL_PARENT_TAGS = `{:${PARENT_TAGS_IDENT} ...}`;
+const TAG_PATTERN = `[:db/id :db/ident :block/title ${ALL_PARENT_TAGS}]`;
+const PARENT_TAGS_PATTERN = `{:${PARENT_TAGS_IDENT} [${VALUE_FIELDS} ${ALL_PARENT_TAGS}]}`;
 
 function textOrNull(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
@@ -133,7 +140,8 @@ export function nodePullPattern(
   return (
     '[:db/id :db/ident :block/uuid :block/title :block/name :block/order :block/journal-day :block/created-at :block/updated-at :logseq.property/deleted-at ' +
     '{:logseq.property/created-from-property [:db/id]} {:logseq.property/status [:db/id :block/title]} :logseq.property.asset/type {:logseq.property.comments/blocks [:db/id :block/uuid]} {:block/page [:db/id :logseq.property/deleted-at]} ' +
-    '{:block/tags [:db/id :db/ident :block/title]} {:block/refs [:db/id :block/uuid :block/title :block/name]} ' +
+    `{:block/tags ${TAG_PATTERN}} ${PARENT_TAGS_PATTERN} ` +
+    '{:block/refs [:db/id :block/uuid :block/title :block/name]} ' +
     `${propertyPulls} ${parentPattern}]`
   );
 }

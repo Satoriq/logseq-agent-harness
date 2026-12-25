@@ -1,27 +1,35 @@
+import { EXCLUDED_NOTE_PAGES, PANEL_ONLY_PAGES } from '../contracts/chat-memory.ts';
 import { HIDDEN_MARK, showsWord } from '../policy/privacy-redaction.ts';
 import { PERIOD_ARGS, searchPeriod } from './search-period.ts';
-import { inSearchScope } from './search-scope.ts';
-import { OFFSET_ARG, searchPage } from './search-results.ts';
+import { inSearchScope, scopedQuestion } from './search-scope.ts';
+import { newestFirst } from './note-order.ts';
+import { OFFSET_ARG, pageOutput, searchPage, type SearchPage } from './search-results.ts';
 import { plainOutput } from './plain-output.ts';
 import { chainOf, isPage } from '../graph/graph-entities.ts';
+import { pageByTitleOrDay } from '../graph/page-lookup.ts';
 import type { GNode, Ref } from '../graph/graph-entities.ts';
 import { compareByOrder } from '../graph/block-order.ts';
 import type { ToolDef, ToolOutput } from '../contracts/tool.ts';
 import { isUuid } from '../shared/guards.ts';
 import type { ReadToolDeps } from './graph-read-contracts.ts';
-import { renderHits, renderSearchHitsWithChildren } from './graph-hit-rendering.ts';
+import { renderHits, renderSearchHitsWithChildren, visibleGraphItems } from './graph-hit-rendering.ts';
 import {
   IDS_ARG,
-  MAX_STANDARD_RESULTS,
+  PAGE_NAME_ARG,
   PROPERTIES_ARG,
+  RESULT_LIMIT,
+  SHOWN_IDS_ARG,
+  limitArg,
+  limitOf,
   linesOutput,
   propertyView,
   quotedArgument,
   readRun,
   wantsIds,
+  withheldFrom,
   withImages,
 } from './graph-read-request.ts';
-import type { ReadRequest } from './graph-read-request.ts';
+import type { ReadRequest, ResultLimit } from './graph-read-request.ts';
 import {
   buildTree,
   hiddenRefTargets,
@@ -35,12 +43,14 @@ import {
   visibleOutline,
 } from './graph-read-rendering.ts';
 import type { OutlineItem } from './graph-read-rendering.ts';
-import { objectInput, blockUuid, limitProperty } from './input-schema.ts';
+import { objectInput, blockUuid } from './input-schema.ts';
 import { argInt, argString, ToolInputError } from './tool-contracts.ts';
 import { TOOL_ERROR } from './tool-errors.ts';
 import { SEARCH_TEXT } from './word-search-constants.ts';
 import { missingWords, WordRanking, wordQuery } from './word-search.ts';
-import type { ShownBlock } from './word-search.ts';
+import type { ShownBlock, WordQuery } from './word-search.ts';
+
+const MAX_TITLE_CHARS = 300;
 
 /** Reads that return note text: block search, page and block outlines, backlinks. */
 export function outlineTools(dependencies: ReadToolDeps): ToolDef[] {
@@ -63,49 +73,116 @@ function searchBlocksTool(dependencies: ReadToolDeps): ToolDef {
         query: { type: 'string', description: SEARCH_TEXT.query },
         ...PERIOD_ARGS,
         offset: OFFSET_ARG,
-        limit: limitProperty(MAX_STANDARD_RESULTS, 'Max results (default 20)'),
+        limit: limitArg(RESULT_LIMIT.search),
         properties: PROPERTIES_ARG,
-        include_ids: IDS_ARG,
+        include_ids: SHOWN_IDS_ARG,
       },
       ['query'],
     ),
     label: (args) => `searching ${quotedArgument(args.query)}`,
-    run: readRun(dependencies, searchBlocks),
+    run: readRun(dependencies, searchBlocks, { withOwnChats: true }),
   };
+}
+
+// The plugin supplies order only. Both runtimes fetch and render the live graph with their own collector.
+async function indexedBlocks(request: ReadRequest, query: WordQuery, limit: number): Promise<ToolOutput | null> {
+  const { toolContext, dependencies, args } = request;
+  const offset = argInt(args, 'offset', { min: 0, max: Number.MAX_SAFE_INTEGER, fallback: 0 });
+  const result = await dependencies.lexical?.({
+    query: query.phrase,
+    include: [...new Set([...EXCLUDED_NOTE_PAGES, ...PANEL_ONLY_PAGES])].filter(
+      (title) => !withheldFrom(toolContext, dependencies).includes(title),
+    ),
+    locality: toolContext.locality,
+    offset,
+    limit: limit + 1,
+    signal: toolContext.signal,
+  });
+  toolContext.signal?.throwIfAborted();
+  if (!result?.uuids.length || !result.current()) return null;
+
+  const nodes = await dependencies.reader.byUuids(result.uuids);
+  const byUuid = new Map(nodes.map((node) => [node.uuid?.toLowerCase(), node]));
+  const ordered = result.uuids.flatMap((uuid) => byUuid.get(uuid) ?? []);
+  // The worker already skipped the preceding ranked rows. Keep the original offset for budget clipping.
+  const page = await searchPage(
+    { ...request, args: { ...args, offset: 0 } },
+    ordered.map((node) => node.id),
+    { limit, loaded: ordered, withChats: true },
+  );
+  if (page.continuation.length) page.continuation = [`Next offset: ${offset + limit}`];
+  if (!page.nodes.length || !result.current()) return null;
+
+  const output = await wordResults(request, page, { query, limit });
+  return result.current() ? output : null;
+}
+
+/** The user may have set fewer results for one search in this chat. */
+function wordSearchLimit({ toolContext }: ReadRequest): ResultLimit {
+  const { max, fallback } = RESULT_LIMIT.search;
+  const allowed = Math.min(max, toolContext.searchLimits?.wordResults ?? max);
+  return { max: allowed, fallback: Math.min(allowed, fallback) };
+}
+
+function useIndex({ toolContext, dependencies }: ReadRequest) {
+  return (
+    !!dependencies.lexical &&
+    !toolContext.project &&
+    !toolContext.ownChats &&
+    scopedQuestion('', toolContext.searchScope) === '' &&
+    withheldFrom(toolContext, dependencies).every((title) => PANEL_ONLY_PAGES.includes(title))
+  );
 }
 
 async function searchBlocks(request: ReadRequest): Promise<ToolOutput> {
   const { args, dependencies } = request;
   const query = wordQuery(argString(args, 'query', { required: true, max: 500 }));
-  const limit = argInt(args, 'limit', { min: 1, max: 50, fallback: 20 });
+  const limit = limitOf(request, wordSearchLimit(request));
   const period = searchPeriod(args);
-  const ranking = await WordRanking.of(dependencies.reader, query);
+
+  if (!period && query.words.length && useIndex(request)) {
+    const indexed = await indexedBlocks(request, query, limit);
+    if (indexed) return indexed;
+  }
+
+  const ranking = await WordRanking.of(dependencies.reader, query, (ids) => readShownBlocks(request, ids));
   const shownText = new Map<number, string>();
-  const { nodes, continuation } = await searchPage(request, ranking.ids, {
+  const page = await searchPage(request, ranking.ids, {
     limit,
+    withChats: true,
     rank: async (batch, nextId) => {
       const inScope = batch.filter(
-        (node) => !isPage(node) && inSearchScope(node, period, (page) => request.collector.isVisible(page, [])),
+        (node) => !isPage(node) && inSearchScope(node, period, (owner) => request.collector.isVisible(owner, [])),
       );
       const blocks = await shownBlocks(request, inScope);
       for (const { node, text } of blocks) shownText.set(node.id, text);
       return ranking.add(blocks, nextId);
     },
   });
-  const childrenByParentId = await childrenOf(dependencies, nodes);
-  const lines = await renderSearchHitsWithChildren(
-    request,
-    { nodes, childrenByParentId, showDates: Boolean(period ?? request.toolContext.searchScope ?? args.date_field) },
-    { limit, view: propertyView(request), includeIds: wantsIds(request, true) },
+  return wordResults(request, page, { query, limit, shownText });
+}
+
+type WordResults = { query: WordQuery; limit: number; shownText?: Map<number, string> };
+
+async function wordResults(request: ReadRequest, page: SearchPage, { query, limit, shownText }: WordResults) {
+  const childrenByParentId = await childrenOf(request.dependencies, page.nodes);
+  const showDates = Boolean(
+    request.toolContext.searchScope ?? request.args.date_field ?? request.args.from ?? request.args.to,
   );
-  const missing = nodes.length
-    ? missingWords(
-        query,
-        nodes.map(({ id }) => shownText.get(id) ?? ''),
-      )
-    : [];
-  const notes = [...(missing.length ? [SEARCH_TEXT.missing(missing)] : []), ...continuation];
-  return linesOutput(request, [...notes, ...lines], 'No matching blocks.');
+  const options = { limit, view: propertyView(request), includeIds: wantsIds(request, true) };
+  return pageOutput(request, page, {
+    render: async (session, nodes) => [
+      ...missingNote(query, shownText ? nodes.map(({ id }) => shownText.get(id) ?? '') : []),
+      ...(await renderSearchHitsWithChildren(session, { query, nodes, childrenByParentId, showDates }, options)),
+    ],
+    emptyText: 'No matching blocks.',
+  });
+}
+
+/** Tells the model which of its words no result has, so that it can look for them in another way. */
+function missingNote(query: WordQuery, texts: readonly string[]): string[] {
+  const missing = texts.length > 0 ? missingWords(query, texts) : [];
+  return missing.length > 0 ? [SEARCH_TEXT.missing(missing)] : [];
 }
 
 /** A DB match on a private link must not expose a public block, even through the continuation marker. */
@@ -133,6 +210,18 @@ async function shownBlocks({ dependencies, collector }: ReadRequest, nodes: read
   return nodes.map((node) => ({ node, text: titleOf(node, hidden) }));
 }
 
+/** Reads blocks only to look at them: they count neither as shown nor as hidden in the result. */
+async function readShownBlocks(request: ReadRequest, ids: readonly number[]): Promise<ShownBlock[]> {
+  request.toolContext.signal?.throwIfAborted();
+  const collector = request.collector.part();
+  const nodes = await request.dependencies.reader.byIds(ids);
+  const visible = visibleGraphItems(collector, nodes, { limit: nodes.length, markAsSent: false });
+  return shownBlocks(
+    { ...request, collector },
+    visible.map(({ node }) => node).filter((node) => !isPage(node)),
+  );
+}
+
 /** The blocks right under each match, in page order. */
 async function childrenOf({ reader }: ReadToolDeps, nodes: readonly GNode[]): Promise<Map<number, GNode[]>> {
   const children = nodes.length > 0 ? await reader.childBlocks(nodes.map((node) => node.id)) : [];
@@ -144,12 +233,14 @@ function searchPagesTool(dependencies: ReadToolDeps): ToolDef {
   return {
     name: 'search_pages',
     kind: 'read',
-    description: 'Search page titles.',
+    description:
+      'Find pages by a part of their title. The letters have to match: when nothing is found, try a shorter part or ' +
+      'another word.',
     inputSchema: objectInput(
       {
-        query: { type: 'string' },
+        query: { type: 'string', description: 'Part of the title, in any case' },
         offset: OFFSET_ARG,
-        limit: limitProperty(MAX_STANDARD_RESULTS),
+        limit: limitArg(RESULT_LIMIT.search),
         properties: PROPERTIES_ARG,
       },
       ['query'],
@@ -157,8 +248,8 @@ function searchPagesTool(dependencies: ReadToolDeps): ToolDef {
     label: (args) => `searching pages ${quotedArgument(args.query)}`,
     run: readRun(dependencies, async (request) => {
       const { args } = request;
-      const query = argString(args, 'query', { required: true, max: 300 });
-      const limit = argInt(args, 'limit', { min: 1, max: 50, fallback: 20 });
+      const query = argString(args, 'query', { required: true, max: MAX_TITLE_CHARS });
+      const limit = limitOf(request, RESULT_LIMIT.search);
       const { nodes: pages, continuation } = await searchPage(request, await dependencies.reader.searchPages(query), {
         limit,
         match: (nodes) => visibleTextMatches(request, nodes.filter(isPage), query),
@@ -174,30 +265,28 @@ function getPageTool(dependencies: ReadToolDeps): ToolDef {
     name: 'get_page',
     kind: 'read',
     description:
-      'Read a page outline; children are included in this result. Use include_ids:true only for an exact follow-up. ' +
-      'Visible local assets may be returned as MCP images.',
+      'Read a page: tags, properties, dates, the whole outline, and images if you can see them. What other notes say ' +
+      'about it is not here: get_backlinks lists that.',
     inputSchema: objectInput(
       {
-        title: { type: 'string', description: 'Exact page title (case-insensitive)' },
-        depth: { type: 'integer', minimum: 1, maximum: 20, description: 'Outline depth (default 10)' },
+        title: PAGE_NAME_ARG,
+        depth: { type: 'integer', maximum: 20, description: 'Levels to show (default 10)' },
         properties: PROPERTIES_ARG,
         include_ids: IDS_ARG,
       },
       ['title'],
     ),
-    label: (args) => `reading page ${quotedArgument(args.title)}`,
+    label: (args) => `reading page ${quotedArgument(args.title, MAX_TITLE_CHARS)}`,
     run: readRun(dependencies, getPage),
   };
 }
 
 async function getPage(request: ReadRequest): Promise<ToolOutput> {
   const { args, dependencies, collector } = request;
-  const title = argString(args, 'title', { required: true, max: 300 });
+  const title = argString(args, 'title', { required: true, max: MAX_TITLE_CHARS });
   const maxDepth = argInt(args, 'depth', { min: 1, max: 20, fallback: 10 });
-  const page = await dependencies.reader.pageByTitle(title);
-  if (!page || !collector.canOpen(page, [])) return notFoundPage(title);
-
-  return pageOutline(request, page, maxDepth);
+  const page = await pageByTitleOrDay(dependencies.reader, title, (found) => collector.canOpen(found, []));
+  return page ? pageOutline(request, page, maxDepth) : notFoundPage(title);
 }
 
 export type PageOutline = { page: GNode; items: OutlineItem[] };
@@ -245,15 +334,13 @@ function getBlockTool(dependencies: ReadToolDeps): ToolDef {
     name: 'get_block',
     kind: 'read',
     description:
-      'Read one block and its children. Use include_ids:true only for an exact follow-up. Visible local assets may be returned as MCP images.',
+      'Read one block: its page, properties, images if you can see them, and everything nested under it, such as the ' +
+      'answer under a question.',
     inputSchema: objectInput(
       {
-        uuid: blockUuid('Block uuid, e.g. from [id:...]'),
-        depth: { type: 'integer', minimum: 1, maximum: 20, description: 'Child depth (default 5)' },
-        properties: {
-          type: 'boolean',
-          description: 'Include property values of the children too (the block itself always shows them)',
-        },
+        uuid: blockUuid('Block id from [id:...] in a result'),
+        depth: { type: 'integer', maximum: 20, description: 'Levels to show (default 5)' },
+        properties: { type: 'boolean', description: 'Also show property values of nested blocks' },
         include_ids: IDS_ARG,
       },
       ['uuid'],
@@ -303,34 +390,42 @@ function getBacklinksTool(dependencies: ReadToolDeps): ToolDef {
     name: 'get_backlinks',
     kind: 'read',
     description:
-      'List blocks that reference a page (linked references). Results include block IDs by default for direct follow-up reads.',
+      'List the blocks that link to a page, or have it as a tag or property value, newest first, each with its path ' +
+      'and id. This is where any one thing comes up, be it a concept, law, pattern, tool, person, project or day: its ' +
+      'history, later corrections and what depends on it.',
     inputSchema: objectInput(
       {
-        title: { type: 'string' },
+        title: PAGE_NAME_ARG,
         offset: OFFSET_ARG,
-        limit: limitProperty(MAX_STANDARD_RESULTS),
+        limit: limitArg(RESULT_LIMIT.search),
         properties: PROPERTIES_ARG,
-        include_ids: IDS_ARG,
+        include_ids: SHOWN_IDS_ARG,
       },
       ['title'],
     ),
     label: (args) => `finding links to ${quotedArgument(args.title)}`,
-    run: readRun(dependencies, async (request) => {
-      const { args, collector } = request;
-      const title = argString(args, 'title', { required: true, max: 300 });
-      const limit = argInt(args, 'limit', { min: 1, max: 50, fallback: 20 });
-      const page = await dependencies.reader.pageByTitle(title);
-      if (!page || !collector.canOpen(page, [])) return notFoundPage(title);
-
-      const links = await dependencies.reader.backlinks(page.id, Number.MAX_SAFE_INTEGER);
-      const { nodes: linkingBlocks, continuation } = await searchPage(
-        request,
-        links.map((node) => node.id),
-        { limit, loaded: links },
-      );
-      const options = { limit, view: propertyView(request), includeIds: wantsIds(request, true) };
-      const lines = await renderHits(request, linkingBlocks, options);
-      return linesOutput(request, [...continuation, ...lines], `No blocks link to "${title}".`);
-    }),
+    run: readRun(dependencies, getBacklinks),
   };
+}
+
+async function getBacklinks(request: ReadRequest): Promise<ToolOutput> {
+  const { args, dependencies, collector } = request;
+  const title = argString(args, 'title', { required: true, max: MAX_TITLE_CHARS });
+  const limit = limitOf(request, RESULT_LIMIT.search);
+  const page = await pageByTitleOrDay(dependencies.reader, title, (found) => collector.canOpen(found, []));
+  if (!page) return notFoundPage(title);
+
+  const links = newestFirst(await dependencies.reader.backlinks(page.id, Number.MAX_SAFE_INTEGER), (source) =>
+    collector.isVisible(source, []),
+  );
+  const found = await searchPage(
+    request,
+    links.map((node) => node.id),
+    { limit, loaded: links },
+  );
+  const options = { limit, view: propertyView(request), includeIds: wantsIds(request, true), withPath: true };
+  return pageOutput(request, found, {
+    render: (session, linkingBlocks) => renderHits(session, linkingBlocks, options),
+    emptyText: `No blocks link to "${title}".`,
+  });
 }

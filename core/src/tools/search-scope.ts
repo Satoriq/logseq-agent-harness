@@ -1,38 +1,33 @@
 import { chainOf, isPage } from '../graph/graph-entities.ts';
 import type { GNode } from '../graph/graph-entities.ts';
-import { toJournalDay } from '../shared/journal-day.ts';
+import { journalDayAt } from '../shared/journal-day.ts';
 
 export type SearchScope = {
   source: 'all' | 'journals' | 'pages' | 'tasks';
   date: 'journal' | 'created' | 'updated';
   from: string;
   to: string;
-  /** In a chat of a project: also search outside it. */
-  everywhere?: boolean;
+  /** Only the notes of this project. */
   project?: string;
 };
 
 export const ALL_NOTES: SearchScope = { source: 'all', date: 'created', from: '', to: '' };
+/** Until panel 0.30.291 a header could also say "outside the project too", which is what every search does now. */
 const SCOPE_HEADER =
-  /^\[Note search: (all|journals|pages|tasks), (journal|created|updated) (\d{4}-\d\d-\d\d|any) to (\d{4}-\d\d-\d\d|any)(?:(, outside the project too)|, project ([\da-fA-F]{8}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{12}))?\]\n/u;
+  /^\[Note search: (all|journals|pages|tasks), (journal|created|updated) (\d{4}-\d\d-\d\d|any) to (\d{4}-\d\d-\d\d|any)(?:, outside the project too|, project ([\da-fA-F]{8}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{12}))?\]\n/u;
 
-export function searchProject(scope: SearchScope | undefined, home: string | undefined): string | undefined {
-  return scope?.everywhere ? undefined : (scope?.project ?? home);
-}
-
-function projectHeader(scope: SearchScope): string {
-  if (scope.project) return `, project ${scope.project}`;
-
-  return scope.everywhere ? ', outside the project too' : '';
+/** The one project to search: the user's pick for this message, or else the one that the search was given. */
+export function searchProject(scope: SearchScope | undefined, given?: string): string | undefined {
+  return scope?.project ?? given;
 }
 
 /** A visible request constraint carried with queued messages, never a grant of access. */
 export function scopedQuestion(text: string, scope?: SearchScope): string {
-  if (!scope || (scope.source === 'all' && !scope.from && !scope.to && !scope.everywhere && !scope.project)) {
+  if (!scope || (scope.source === 'all' && !scope.from && !scope.to && !scope.project)) {
     return text;
   }
 
-  const reach = projectHeader(scope);
+  const reach = scope.project ? `, project ${scope.project}` : '';
 
   return `[Note search: ${scope.source}, ${scope.date} ${scope.from || 'any'} to ${scope.to || 'any'}${reach}]\n${text}`;
 }
@@ -41,7 +36,7 @@ export function splitQuestion(text: string): { query: string; scope?: SearchScop
   const match = SCOPE_HEADER.exec(text);
   if (!match) return { query: text };
 
-  const [header, source, date, from, to, everywhere, project] = match;
+  const [header, source, date, from, to, project] = match;
   return {
     query: text.slice(header.length),
     scope: {
@@ -50,16 +45,12 @@ export function splitQuestion(text: string): { query: string; scope?: SearchScop
       from: from === 'any' ? '' : (from ?? ''),
       to: to === 'any' ? '' : (to ?? ''),
       ...(project ? { project } : {}),
-      ...(everywhere ? { everywhere: true } : {}),
     },
   };
 }
 
 function localDay(timestamp: number | null): number | null {
-  if (timestamp === null) return null;
-
-  const date = new Date(timestamp);
-  return toJournalDay({ year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate() });
+  return timestamp === null ? null : journalDayAt(timestamp);
 }
 
 function matchesSource(node: GNode, source: SearchScope['source'], journal: number | null): boolean {

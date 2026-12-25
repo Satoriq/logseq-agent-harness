@@ -6,10 +6,10 @@ export const PERIOD_ARGS = {
   date_field: {
     type: 'string',
     enum: ['created', 'updated', 'journal'],
-    description: 'Date to compare. Defaults to creation date. Journal means the containing journal day.',
+    description: 'Which day "from" and "to" mean: created (default), last changed or the journal day',
   },
-  from: { type: 'string', description: 'Inclusive start day YYYY-MM-DD in local time.' },
-  to: { type: 'string', description: 'Inclusive end day YYYY-MM-DD in local time.' },
+  from: { type: 'string', description: 'First day, YYYY-MM-DD' },
+  to: { type: 'string', description: 'Last day, YYYY-MM-DD' },
 } as const;
 
 function boundary(args: Record<string, unknown>, key: string): string {

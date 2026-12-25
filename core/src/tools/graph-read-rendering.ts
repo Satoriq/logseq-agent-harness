@@ -1,4 +1,5 @@
 import { UUID_PATTERN } from '../shared/guards.ts';
+import { isChatPage, isInChats } from '../rag/past-chat-notes.ts';
 import { plainOutput } from './plain-output.ts';
 import type { ProjectMembers } from '../projects/project-members.ts';
 import type { Locality } from '../policy/privacy-policy.ts';
@@ -14,6 +15,7 @@ import { formatTag } from './graph-write-text.ts';
 import type { ToolOutput } from '../contracts/tool.ts';
 import type { GraphBlockTree, PropertyView, ReadToolDeps } from './graph-read-contracts.ts';
 import { LINE_BREAK, WHITESPACE_RUN } from '../shared/text-patterns.ts';
+import { pictureFile } from '../graph/picture-block.ts';
 import { compareByOrder } from '../graph/block-order.ts';
 
 const BLOCK_UUID_LINK = new RegExp(String.raw`(?:\(\((${UUID_PATTERN})\)\)|\[\[(${UUID_PATTERN})\]\])`, 'gi');
@@ -25,8 +27,11 @@ const MAX_PROPERTY_SUMMARY_CHARS = 200;
 const MAX_BLOCK_CHARS = 2000;
 const MAX_OUTPUT_CHARS = 30_000;
 
-/** The last line of a result that was cut at the output limit. */
-export const OUTPUT_TRUNCATED_NOTE = '[output truncated]';
+/** The last line of a result that was too long. It has to say how to get the rest, or a model takes the part for all. */
+export const OUTPUT_TRUNCATED_NOTE =
+  '[output truncated: ask for less with a smaller limit or depth, then open single parts with get_block]';
+/** Tells a model that a block is a picture. The system prompt says how to show one. */
+export const PICTURE_MARK = '(picture)';
 /** Stands for a link inside a link's label, whose own target was not looked up. */
 const UNRESOLVED_LINK_LABEL = '[link]';
 
@@ -40,6 +45,8 @@ export type CollectorOptions = {
   withheldPages?: readonly string[];
   /** Nothing outside these is opened. A link to such a note keeps its title. */
   limit?: ProjectMembers | undefined;
+  /** Saved chats, by the block each starts with, that are shown although the two above leave them out. */
+  chats?: ReadonlySet<string> | undefined;
 };
 
 /** Accumulates visible content and counts what privacy filtering hid. */
@@ -48,14 +55,15 @@ export class GraphReadCollector {
   readonly policy: Policy;
   sent = new Set<string>();
   hidden = 0;
-  resultLimit?: number;
 
   readonly budget?: number;
   readonly #withheldPages: ReadonlySet<string>;
   readonly #limit: ProjectMembers | undefined;
+  readonly #chats: ReadonlySet<string> | undefined;
 
-  constructor(policy: Policy, locality: Locality, { budget, withheldPages = [], limit }: CollectorOptions = {}) {
+  constructor(policy: Policy, locality: Locality, { budget, withheldPages = [], limit, chats }: CollectorOptions = {}) {
     this.#limit = limit;
+    this.#chats = chats;
     this.budget = budget;
     this.policy = policy;
     this.locality = locality;
@@ -68,6 +76,7 @@ export class GraphReadCollector {
       ...(this.budget === undefined ? {} : { budget: this.budget }),
       withheldPages: [...this.#withheldPages],
       limit: this.#limit,
+      chats: this.#chats,
     });
   }
 
@@ -75,15 +84,21 @@ export class GraphReadCollector {
   include(part: GraphReadCollector): void {
     for (const uuid of part.sent) this.sent.add(uuid);
     this.hidden += part.hidden;
-    if (part.resultLimit !== undefined) this.resultLimit = part.resultLimit;
   }
 
   get maxCharacters(): number {
     return this.budget ?? MAX_OUTPUT_CHARS;
   }
 
+  /** Their page counts too, for its title above them. Nothing else on it does. */
+  #isInOwnChats(node: GNode): boolean {
+    if (!this.#chats || this.#chats.size === 0) return false;
+
+    return isChatPage(node) || isInChats(node, this.#chats);
+  }
+
   #isWithheld(node: GNode): boolean {
-    if (this.#withheldPages.size === 0) return false;
+    if (this.#withheldPages.size === 0 || this.#isInOwnChats(node)) return false;
 
     return [node, ...chainOf(node)].some(
       (entry) => isPage(entry) && this.#withheldPages.has(entry.title.toLowerCase()),
@@ -102,7 +117,7 @@ export class GraphReadCollector {
   }
 
   isInLimit(node: GNode): boolean {
-    return this.#limit?.has(node) ?? true;
+    return this.#isInOwnChats(node) || (this.#limit?.has(node) ?? true);
   }
 
   /** What a limited connection may see of the notes above one: the page's title and what is in its project. */
@@ -116,9 +131,6 @@ export class GraphReadCollector {
     return !visibleTo(verdict.visibility, this.locality) && !isUnlisted(verdict);
   }
 
-  markResultLimit(limit: number): void {
-    this.resultLimit = limit;
-  }
   markHidden(count = 1): void {
     this.hidden += count;
   }
@@ -131,7 +143,6 @@ export class GraphReadCollector {
     const limit = this.maxCharacters;
     const truncatedText = text.length > limit ? `${text.slice(0, limit)}\n${OUTPUT_TRUNCATED_NOTE}` : text;
     return {
-      ...(this.resultLimit === undefined ? {} : { resultLimit: this.resultLimit }),
       text: truncatedText,
       sentUuids: [...this.sent],
       hiddenCount: this.hidden,
@@ -346,8 +357,13 @@ export function propertyNote(node: GNode, view: PropertyView, hiddenReferences: 
   return names.length ? `  (props: ${clipText(names.join(', '), MAX_PROPERTY_SUMMARY_CHARS)})` : '';
 }
 
+/** The text of a picture's block is often only a file name, so a model could not tell that it is one. */
+export function pictureNote(node: GNode): string {
+  return pictureFile(node) === undefined ? '' : `  ${PICTURE_MARK}`;
+}
+
 export function statusNote(node: GNode): string {
-  return node.status ? `  (status: ${node.status})` : '';
+  return `${pictureNote(node)}${node.status ? `  (status: ${node.status})` : ''}`;
 }
 
 export function timestampLines(node: GNode, indent: string): string[] {
@@ -436,5 +452,5 @@ export function outlineLines(
 }
 
 export function notFoundPage(title: string): ToolOutput {
-  return plainOutput(`No page named "${title}".`);
+  return plainOutput(`No page named "${title}". search_pages finds the exact title by a part of it.`);
 }

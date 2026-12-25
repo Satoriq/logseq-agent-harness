@@ -3,9 +3,11 @@ import { BRIDGE_EVENT } from '../contracts/bridge-events.ts';
 import type { GraphPort } from '../contracts/graph-port.ts';
 import { chainOf, isPage } from '../graph/graph-entities.ts';
 import type { GNode, PropertyInfo } from '../graph/graph-entities.ts';
+import { pageByTitleOrDay } from '../graph/page-lookup.ts';
 import { visibleTo } from '../policy/privacy-policy.ts';
 import type { Policy } from '../policy/privacy-policy.ts';
 import { isUuid } from '../shared/guards.ts';
+import { PAGE_NAME_ARG } from './graph-read-request.ts';
 import { argString, ToolInputError } from './tool-contracts.ts';
 import { TOOL_ERROR } from './tool-errors.ts';
 import { TOOL_MESSAGE } from './tool-messages-constants.ts';
@@ -44,9 +46,8 @@ function openPageTool(dependencies: EditorToolDeps): ToolDef {
     name: 'open_page',
     kind: 'editor',
     chatOnly: true,
-    description:
-      'Open a visible Logseq page in the user’s Logseq window. This only changes their view; it does not read or edit the page.',
-    inputSchema: requiredInput({ title: { type: 'string', description: 'Exact page title' } }),
+    description: 'Show the user a page: it opens in their Logseq window. To read it yourself, use get_page.',
+    inputSchema: requiredInput({ title: PAGE_NAME_ARG }),
     label: (args) => `opening page "${displayText(args.title).slice(0, MAX_QUOTED_TEXT_CHARS)}"`,
     run: async (args, toolContext) => {
       await dependencies.ensureGraph();
@@ -56,11 +57,12 @@ function openPageTool(dependencies: EditorToolDeps): ToolDef {
       }
 
       const title = argString(args, 'title', { required: true, max: 300 });
-      const page = await dependencies.reader.pageByTitle(title);
-
-      if (!page || !regularPage(page) || !isVisible(dependencies, page, toolContext)) {
-        throw new ToolInputError(`No page named "${title}".`);
-      }
+      const page = await pageByTitleOrDay(
+        dependencies.reader,
+        title,
+        (found) => regularPage(found) && isVisible(dependencies, found, toolContext),
+      );
+      if (!page) throw new ToolInputError(`No page named "${title}".`);
 
       toolContext.emit(BRIDGE_EVENT.editorOpenPage, { title: page.title });
       return plainOutput(`Opened page "${page.title}" in Logseq.`);
@@ -73,9 +75,8 @@ function openBlockTool(dependencies: EditorToolDeps): ToolDef {
     name: 'open_block',
     kind: 'editor',
     chatOnly: true,
-    description:
-      'Open a visible Logseq block in the user’s Logseq window. This only changes their view; it does not read or edit the block.',
-    inputSchema: requiredInput({ uuid: blockUuid('Block uuid from a read result') }),
+    description: 'Show the user a block: it opens in their Logseq window. To read it yourself, use get_block.',
+    inputSchema: requiredInput({ uuid: blockUuid('Block id from [id:...] in a result') }),
     label: () => 'opening a block',
     run: async (args, toolContext) => {
       await dependencies.ensureGraph();

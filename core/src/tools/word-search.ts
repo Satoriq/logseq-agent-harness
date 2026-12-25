@@ -2,7 +2,10 @@ import type { GraphPort } from '../contracts/graph-port.ts';
 import type { GNode, PropertyInfo } from '../graph/graph-entities.ts';
 import { GraphError } from '../graph/graph-query.ts';
 import { showsWord } from '../policy/privacy-redaction.ts';
+import { weighedByRarity } from './word-rarity.ts';
+import type { ReadShownBlocks } from './word-rarity.ts';
 import {
+  CHINESE_FUNCTION_WORDS,
   CYRILLIC_CUT,
   ENGLISH_ENDINGS,
   FUNCTION_WORDS,
@@ -15,16 +18,19 @@ import {
 
 /** Letters and digits, with the signs inside a number or name: 1,050 or 3/4 or node.js. */
 const WORD = /[\p{L}\p{N}]+(?:[.,/'’_-][\p{L}\p{N}]+)*/gu;
-/** Chinese has no spaces, so its words are looked up as pairs of characters. */
-const HAN_OR_OTHER = /\p{Script=Han}+|\P{Script=Han}+/gu;
+/** Japanese has no spaces, but a new word often starts where the script changes: キッチン|の|予算. */
+const SCRIPT_RUNS =
+  /\p{Script=Han}+|[\p{Script=Hiragana}ー]+|[\p{Script=Katakana}ー]+|[^\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]+/gu;
+/** Chinese has no spaces either, so its words are looked up as pairs of characters. */
 const HAN = /^\p{Script=Han}+$/u;
+const CHINESE_FUNCTION_WORD = new RegExp(CHINESE_FUNCTION_WORDS.replaceAll(' ', '|'), 'u');
 const DIGIT = /\p{N}/u;
 const ENGLISH_WORD = /^[a-z]+$/u;
 const CYRILLIC_WORD = /^\p{Script=Cyrillic}+$/u;
 const QUOTES_AROUND = /^["'“”«»]+|["'“”«»]+$/gu;
 
-/** `stem` is what is looked up. A longer word says more about a block than a short one. */
-type SearchWord = { word: string; stem: string; weight: number };
+/** `stem` is what is looked up. `weight` is how much the word says about a block. */
+export type SearchWord = { word: string; stem: string; weight: number };
 export type WordQuery = { phrase: string; words: readonly SearchWord[] };
 
 /** How well a block fits. `words` decides whether it is shown at all, `total` where. */
@@ -43,7 +49,9 @@ function characterPairs(text: string): string[] {
   return characters.slice(1).map((character, index) => `${characters[index] ?? ''}${character}`);
 }
 
-function stemOf(word: string): string {
+const hanWords = (text: string): string[] => text.split(CHINESE_FUNCTION_WORD).flatMap(characterPairs);
+
+export function stemOf(word: string): string {
   if (CYRILLIC_WORD.test(word) && word.length >= CYRILLIC_CUT.minChars) {
     return word.slice(0, word.length >= CYRILLIC_CUT.longFrom ? -CYRILLIC_CUT.long : -CYRILLIC_CUT.short);
   }
@@ -55,15 +63,11 @@ function stemOf(word: string): string {
 }
 
 /**
- * The words worth looking up. The weight is the length of a word and not how rare it is in the graph: that scored
- * the same, and a count would also tell a model how often a word stands in notes that it may not see.
+ * The words worth looking up. The weight is the length of a word, until `weighedByRarity` knows more.
  */
 export function wordQuery(query: string): WordQuery {
   const phrase = query.trim().replace(QUOTES_AROUND, '').trim().toLowerCase();
-  const parts = (phrase.match(WORD) ?? [])
-    .flatMap((word) => word.match(HAN_OR_OTHER) ?? [])
-    .flatMap((part) => (HAN.test(part) ? characterPairs(part) : [part]))
-    .filter((word) => word.length >= MIN_WORD_CHARS && !FUNCTION_WORDS.has(word));
+  const parts = searchableTokens(phrase);
   const words = [...new Set(parts)]
     .map((word) => ({
       word,
@@ -72,6 +76,14 @@ export function wordQuery(query: string): WordQuery {
     }))
     .sort((first, second) => second.weight - first.weight);
   return { phrase, words: words.slice(0, MAX_SEARCH_WORDS) };
+}
+
+/** Full field token stream, retaining repeated terms. */
+export function searchableTokens(text: string): string[] {
+  return (text.toLowerCase().match(WORD) ?? [])
+    .flatMap((word) => word.match(SCRIPT_RUNS) ?? [])
+    .flatMap((part) => (HAN.test(part) ? hanWords(part) : [part]))
+    .filter((word) => word.length >= MIN_WORD_CHARS && !FUNCTION_WORDS.has(word));
 }
 
 /** Counts the phrase only where all its words count too, so it lifts a block and never hides another. */
@@ -83,6 +95,10 @@ function scoreOf({ phrase, words }: WordQuery, has: (text: string) => boolean): 
   const found = sum(words.filter(({ stem }) => has(stem)));
   return { words: found, total: found + (hasPhrase ? sum(words) : 0) };
 }
+
+/** How well a text fits a search, by the words that this reader can see in it. */
+export const scoreOfText = (query: WordQuery, shownText: string): Score =>
+  scoreOf(query, (word) => showsWord(shownText, word));
 
 const isTooMany = (error: unknown): boolean => error instanceof GraphError && error.code === 'result-limit';
 
@@ -121,9 +137,10 @@ export class WordRanking {
     this.ids = [...highest].sort((first, second) => second[1] - first[1] || second[0] - first[0]).map(([id]) => id);
   }
 
-  static async of(reader: WordReader, query: WordQuery): Promise<WordRanking> {
-    const texts = [...new Set([query.phrase, ...query.words.map(({ stem }) => stem)])];
+  static async of(reader: WordReader, words: WordQuery, readShownBlocks: ReadShownBlocks): Promise<WordRanking> {
+    const texts = [...new Set([words.phrase, ...words.words.map(({ stem }) => stem)])];
     const found = await idsByText(reader, texts);
+    const query = await weighedByRarity(words, found, readShownBlocks);
     const ids = new Set([...found.values()].flatMap((some) => [...some]));
     const scores = [...ids].map((id): [number, number] => [
       id,
@@ -134,10 +151,7 @@ export class WordRanking {
 
   /** Takes the next blocks, and gives those that no later block can pass. `nextId` is the first one still to come. */
   add(blocks: readonly ShownBlock[], nextId: number | undefined): { nodes: GNode[]; isComplete: boolean } {
-    const scored = blocks.map((block): RankedBlock => ({
-      ...block,
-      score: scoreOf(this.#query, (word) => showsWord(block.text, word)),
-    }));
+    const scored = blocks.map((block): RankedBlock => ({ ...block, score: scoreOfText(this.#query, block.text) }));
     this.#best = Math.max(this.#best, ...scored.map(({ score }) => score.words));
     const least = this.#best * MIN_SHARE_OF_BEST;
     const highestToCome = nextId === undefined ? 0 : (this.#highest.get(nextId) ?? 0);

@@ -1,16 +1,19 @@
 import { inSearchScope, type SearchScope } from '../tools/search-scope.ts';
 import { chainOf, isPage } from '../graph/graph-entities.ts';
 import type { GNode, Ref } from '../graph/graph-entities-types.ts';
+import { pictureFile } from '../graph/picture-block.ts';
 import type { Locality } from '../policy/privacy-policy.ts';
 import {
   GraphReadCollector,
   hiddenRefTargets,
+  PICTURE_MARK,
   shownProperties,
   tagSuffix,
   titleOf,
   valueText,
 } from '../tools/graph-read-rendering.ts';
 import type { ReadToolDeps } from '../tools/graph-read-contracts.ts';
+import { isAgentInstruction, isInsideAgentInstruction } from '../projects/agent-instruction.ts';
 import type { ProjectMembers } from '../projects/project-members.ts';
 import { LINE_BREAK, WHITESPACE_RUN } from '../shared/text-patterns.ts';
 import { compareByOrder } from '../graph/block-order.ts';
@@ -30,6 +33,7 @@ const MAX_PATH_PART_CHARS = 90;
 const MIN_BOUNDARY_SHARE = 0.55;
 const MIN_CHILD_TEXT_CHARS = 12;
 const MIN_BODY_CHARS = 240;
+const LONG_BODY_CHARS = 600;
 /** Room for the line breaks and the "Block: " label after the metadata. */
 const PREFIX_SEPARATOR_CHARS = 10;
 const ELLIPSIS_CODE_POINT = 0x2026;
@@ -48,12 +52,16 @@ export type RagChunk = {
   itemId: number;
   ordinal: number;
   sourceHash: string;
+  /** Privacy-filtered body for optional extra search vectors. Never persisted. */
+  longBody?: string;
   text: string;
   updatedAt: number;
   /** Used only in the chat receipt, not persisted in a vector store. */
   source: RagSource;
   /** The source plus any direct-child block text folded into this fragment. Never persisted. */
   contextUuids: string[];
+  /** Never persisted. */
+  isPicture: boolean;
 };
 
 export type RagChunkerOptions = {
@@ -65,6 +73,8 @@ export type RagChunkerOptions = {
   withheldPages?: readonly string[];
   /** The project this reader may not leave: a line keeps its page's title, but not the lines above it. */
   limit?: ProjectMembers | undefined;
+  /** See CollectorOptions. */
+  chats?: ReadonlySet<string> | undefined;
 };
 
 /**
@@ -104,6 +114,9 @@ function visibleProperties(node: GNode, hiddenReferences: Map<number, Ref>): str
   const values: string[] = [];
 
   for (const property of shownProperties(node, hiddenReferences)) {
+    // A rule for the AI says nothing about the user's notes, and every project has the same ones.
+    if (isAgentInstruction(property.info)) continue;
+
     const rendered = property.values.map((value) => valueText(value, hiddenReferences)).filter((value) => value !== '');
     if (rendered.length > 0) values.push(`${property.info.title}: ${rendered.join(', ')}`);
   }
@@ -111,7 +124,7 @@ function visibleProperties(node: GNode, hiddenReferences: Map<number, Ref>): str
   return values;
 }
 
-function splitBody(text: string, maximum: number): string[] {
+export function splitBody(text: string, maximum: number, overlap = CHUNK_OVERLAP_CHARS): string[] {
   const normalized = text.replace(LINE_BREAK, ' ').replace(WHITESPACE_RUN, ' ').trim();
   if (normalized === '') return [];
   if (normalized.length <= maximum) return [normalized];
@@ -136,7 +149,7 @@ function splitBody(text: string, maximum: number): string[] {
     if (piece) pieces.push(piece);
     if (end >= normalized.length) break;
 
-    start = Math.max(end - CHUNK_OVERLAP_CHARS, start + 1);
+    start = Math.max(end - overlap, start + 1);
   }
 
   return pieces;
@@ -241,13 +254,25 @@ function metadataOf(visible: VisibleRagNode, hiddenReferences: Map<number, Ref>)
     .join('\n');
 }
 
+/**
+ * A RAG source is also a direct, privacy-filtered graph handle. Keeping it in the live
+ * rendering (not in the persisted embedding text) lets a model open the matched block
+ * rather than rereading an entire page when it needs deeper children or linked context.
+ */
+function sourceHeading(
+  { source, isPicture }: RagChunk,
+  { sourceNumber, continued }: { sourceNumber: number; continued: boolean },
+): string {
+  const marks = [isPicture && PICTURE_MARK, continued && '(continued)'].filter(Boolean);
+  return [`[${sourceNumber}]`, source.label, ...marks, `[id:${source.uuid}]`].join(' ');
+}
+
 /** Renders the privacy-safe view for one locality, before anything reaches an embedder or model. */
 export class RagChunker {
   #dependencies: ReadToolDeps;
   #hash: (text: string) => string;
   #locality: Locality;
-  #withheldPages: readonly string[];
-  #limit: ProjectMembers | undefined;
+  #access: Pick<RagChunkerOptions, 'withheldPages' | 'limit' | 'chats'>;
 
   constructor(dependencies: ReadToolDeps, options: RagChunkerOptions) {
     if (!options || typeof options.hash !== 'function') throw new Error('RAG chunking requires a hash function.');
@@ -255,8 +280,7 @@ export class RagChunker {
     this.#dependencies = dependencies;
     this.#hash = options.hash;
     this.#locality = options.locality ?? 'cloud';
-    this.#withheldPages = options.withheldPages ?? [];
-    this.#limit = options.limit;
+    this.#access = { withheldPages: options.withheldPages ?? [], limit: options.limit, chats: options.chats };
   }
 
   async chunks(nodes: readonly GNode[], onlySourceUuids?: ReadonlySet<string>): Promise<RagChunk[]> {
@@ -295,10 +319,7 @@ export class RagChunker {
 
   /** What this reader may see, for text that is shown next to the chunks. */
   collector(): GraphReadCollector {
-    return new GraphReadCollector(this.#dependencies.policy, this.#locality, {
-      withheldPages: this.#withheldPages,
-      limit: this.#limit,
-    });
+    return new GraphReadCollector(this.#dependencies.policy, this.#locality, this.#access);
   }
 
   #visibleNodes(nodes: readonly GNode[]): VisibleRagNode[] {
@@ -308,6 +329,8 @@ export class RagChunker {
       if (!uuid || pageId === null || node.createdFromProperty !== null) return [];
 
       const chain = chainOf(node);
+      if (isInsideAgentInstruction([node, ...chain])) return [];
+
       return collector.canOpen(node, chain) ? [{ node, chain: collector.pathInLimit(chain), uuid, pageId }] : [];
     });
   }
@@ -334,11 +357,13 @@ export class RagChunker {
         pageId,
         itemId,
         ordinal,
+        ...(body.length > LONG_BODY_CHARS ? { longBody: segment } : {}),
         sourceHash: this.#hash(`rag-v${RAG_CHUNK_FORMAT_VERSION}\n${uuid}\n${ordinal}\n${text}`),
         text,
         updatedAt: node.updatedAt ?? node.createdAt ?? 0,
         source,
         contextUuids: [uuid.toLowerCase(), ...childUuids],
+        isPicture: pictureFile(node) !== undefined,
       };
     });
   }
@@ -386,10 +411,7 @@ export class RagChunker {
     let text = '';
 
     const add = (chunk: RagChunk, sourceNumber: number, continued: boolean): boolean => {
-      // A RAG source is also a direct, privacy-filtered graph handle. Keeping it in the live
-      // rendering (not in the persisted embedding text) lets a model open the matched block
-      // rather than rereading an entire page when it needs deeper children or linked context.
-      const sourceText = `[${sourceNumber}] ${chunk.source.label}${continued ? ' (continued)' : ''} [id:${chunk.source.uuid}]\n${chunk.text}`;
+      const sourceText = `${sourceHeading(chunk, { sourceNumber, continued })}\n${chunk.text}`;
       if (text.length > 0 && text.length + sourceText.length + 2 > maximumCharacters) return false;
 
       text += `${text ? '\n\n' : ''}${sourceText}`;
