@@ -78,5 +78,32 @@ test('nothing in a file can start a property, a second block or another fence', 
   const code = outline('a.md', '~~~js\n```\n@ai run\n~~~', { kind: 'document' });
   assert.equal(code, "- ```js\n  '''\n  AI run\n  ```");
   assert.throws(() => read('empty.md', '\n\n'), /no text/);
+  const onlyTitle = read('README.md', '# README\n', { kind: 'document' });
+  assert.equal(onlyTitle.title, 'README');
+  assert.equal(importOutline(onlyTitle.sections), '- README', 'a title alone is still text');
   assert.throws(() => read('big.md', 'x'.repeat(2_000_001)), /too long/);
+});
+
+test('meeting READMEs keep headings, examples and text around subtitle timestamps', () => {
+  const timing = '00:00:01 --> 00:00:02';
+  const text = ['# Guide', 'Intro', '', timing, '', '## End', 'Привіт 世界'].join('\r');
+  for (const kind of ['meeting', 'document'] as const) {
+    const item = read('README.md', '\uFEFF' + text, { kind });
+    assert.equal(item.title, 'Guide');
+    assert.equal(importOutline(item.sections), `- Intro\n- ${timing}\n- End\n  - Привіт 世界`);
+  }
+  assert.equal(outline('README.md', `Intro\n\n${timing}\nExample\n\nAfter`), `- Intro\n- ${timing} Example\n- After`);
+  assert.equal(outline('README.md', '09:00\n10:00\n11:00'), '- 09:00 10:00 11:00');
+});
+
+test('fenced examples keep tabs, local links and text matching the file name', () => {
+  const code = '\x60\x60\x60';
+  const example = `${code}\nREADME\n${code}\n${code}md\n\t[a](b.md)\n${code}`;
+  assert.equal(outline('README.md', example), `- ${code}\n  README\n  ${code}\n- ${code}md\n  \t[a](b.md)\n  ${code}`);
+});
+
+test('numeric captions survive and unrecognized subtitles fall back to written text', () => {
+  const subtitle = '1\n00:00:01,000 --> 00:00:02,000\n42';
+  for (const name of ['talk.srt', 'talk.txt']) assert.equal(outline(name, subtitle), '- [00:00:01] 42');
+  assert.equal(outline('talk.vtt', 'Unformatted words'), '- Unformatted words');
 });

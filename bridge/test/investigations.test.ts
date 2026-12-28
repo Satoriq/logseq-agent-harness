@@ -29,8 +29,8 @@ type Reply = (request: ConsultRequest) => string | Promise<string>;
 /** Quotes one line of the first notes it gets, and answers every later step in the simplest way. */
 function reader(line: string): Reply {
   return ({ question, systemPrompt = '' }) => {
-    if (systemPrompt.startsWith('You finish')) return '{"answer": ["Yes, it is."], "next_steps": ["Measure it"]}';
-    if (systemPrompt.startsWith('You check')) return '{"findings": []}';
+    if (systemPrompt.includes('You finish')) return '{"answer": ["Yes, it is."], "next_steps": ["Measure it"]}';
+    if (systemPrompt.includes('You check')) return '{"findings": []}';
 
     const number = new RegExp(`^\\[(\\d+)\\] (?:· )*${line}`, 'mu').exec(question)?.[1];
     if (!number) return 'Nothing here.\n```json\n{"findings": [], "hypotheses": []}\n```';
@@ -69,6 +69,7 @@ async function garden(replies: Partial<Record<'cloud' | 'local', Reply>> = {}, w
   const providers = [provider('cloud'), provider('local')];
   const review = new ContentReview({ words: async () => words });
   const runner = new InvestigationRunner({
+    prompt: () => Promise.resolve('Check soil acidity.'),
     ...{ investigations, writes, providers: () => providers, limits: async () => WORK_DEFAULTS, review },
   });
   const settled = async (): Promise<void> => {
@@ -103,7 +104,7 @@ async function garden(replies: Partial<Record<'cloud' | 'local', Reply>> = {}, w
 
 const project = uuid(GARDEN);
 const readRequests = (requests: ConsultRequest[]) =>
-  requests.filter(({ systemPrompt }) => systemPrompt?.startsWith('You investigate'));
+  requests.filter(({ systemPrompt }) => systemPrompt?.includes('You investigate'));
 
 test('an investigation reads every note once, keeps proven findings only, and writes the answer', async () => {
   const { runner, requests, settled, find, under, files, runDir } = await garden();
@@ -112,6 +113,9 @@ test('an investigation reads every note once, keeps proven findings only, and wr
   const id = await runner.start(project, ASK);
   await settled();
 
+  assert.ok(
+    requests.length > 0 && requests.every(({ systemPrompt }) => systemPrompt?.startsWith('Check soil acidity.')),
+  );
   const [summary] = await runner.list(project);
   assert.equal(summary?.uuid, id);
   assert.equal(summary?.problem, undefined);
@@ -246,7 +250,7 @@ test('a cloud model that goes on writes an answer without the private note, and 
   const other = reader('compost arrived');
   const kit = await garden({
     cloud: async (request) => {
-      if (request.systemPrompt?.startsWith('You finish')) return JSON.stringify({ answer: [answer], next_steps: [] });
+      if (request.systemPrompt?.includes('You finish')) return JSON.stringify({ answer: [answer], next_steps: [] });
 
       const parts = [await line(request), (await other(request)).replaceAll('The soil is acid', 'It arrived')]
         .filter((part) => part.includes('"quote"'))
@@ -284,7 +288,7 @@ test('a cloud model that goes on writes an answer without the private note, and 
 test('a hypothesis without a finding is hidden once a note of its step is private', async () => {
   const kit = await garden({
     cloud: ({ systemPrompt }) =>
-      systemPrompt?.startsWith('You finish')
+      systemPrompt?.includes('You finish')
         ? JSON.stringify({ answer: ['Unproven answer'], next_steps: [] })
         : JSON.stringify({ findings: [], hypotheses: ['Unproven guess'] }),
   });
@@ -362,7 +366,38 @@ test('lines with banned words are left out, and a model without the format stops
   const [summary] = await wordy.runner.list(project);
   assert.deepEqual([summary?.state, summary?.problem, summary?.read], ['stopped', RUNNER_ERROR.format, 0]);
   await assert.rejects(wordy.runner.start(project, { ...ASK, choice: { provider: 'x', model: 'm' } }), /not available/);
-  await assert.rejects(wordy.runner.start(project, { ...ASK, scope: 'graph' }), /Give words/);
+});
+
+test('the whole graph without keywords includes unrelated pages and journals, respecting privacy', async () => {
+  const { runner, requests, settled, page, put } = await garden();
+  const request = { ...ASK, scope: 'graph' } as const;
+  const before = await runner.estimate(project, request);
+  for (let id = 10000; id < 10080; id += 2) {
+    page(id, `Notebook ${id}`);
+    put(id + 1, `Unrelated entry ${id}`, { page: id, parent: id, order: 'a0' });
+  }
+  page(10100, 'Hidden notebook', { tags: [PRIVATE_TAG] });
+  put(10101, SECRET, { page: 10100, parent: 10100, order: 'a0' });
+  put(10102, SECRET, { page: 10000, parent: 10001, order: 'a0', tags: [PRIVATE_TAG] });
+  const estimate = await runner.estimate(project, request);
+  assert.equal(estimate.notes, before.notes + 40);
+  const filtered = await runner.estimate(project, { ...request, words: 'compost' });
+  assert.ok(filtered.notes > 0 && filtered.notes < before.notes);
+  assert.equal(requests.length, 0);
+
+  await runner.start(project, request);
+  await settled();
+  const [summary] = await runner.list(project);
+  assert.equal(summary?.problem, undefined);
+  assert.deepEqual([summary?.state, summary?.read], ['done', estimate.notes]);
+  const sent = readRequests(requests)
+    .map(({ question }) => question)
+    .join('\n');
+  assert.equal(sent.match(/Unrelated entry \d+/gu)?.length, 40);
+  assert.match(sent, /compost price/u);
+  assert.match(sent, /Tomatoes by July/u);
+  assert.ok(!sent.includes(SECRET));
+  assert.doesNotMatch(sent, /Use metric units|Status: not finished/u);
 });
 
 test('changed privacy rules end the run before anything more is sent', async () => {
@@ -400,7 +435,10 @@ test('an app starts one behind a card, and saves findings without one', async ()
   const { call, cards, under, runner } = await garden();
   const started = await call('start_investigation', { question: 'Is the soil acid?', words: 'compost' });
   const investigation = /\[id:([0-9a-f-]+)\]/u.exec(started)?.[1] as string;
-  assert.match(cards[0] ?? '', /^Start an investigation: under "Investigations" on page "Garden", \d+ notes to read/u);
+  assert.match(
+    cards[0] ?? '',
+    /^Start an investigation: graph "AI Sandbox", under "Investigations" on page "Garden", \d+ notes/u,
+  );
   assert.doesNotMatch(cards[0] ?? '', /auto/u);
 
   const batch = await call('next_notes', { investigation });
@@ -436,6 +474,7 @@ test('a limited app reaches only the investigations of its project, and never th
   const { ProjectScopes } = await import('../../core/src/projects/project-scopes.ts');
   const limited = { project: new ProjectScopes(dependencies).access({ uuid: project, locality: 'cloud' }, true) };
   const question = 'Compost?';
+  await assert.rejects(call('start_investigation', { question, scope: 'graph' }, limited), /whole graph/);
   await assert.rejects(
     call('start_investigation', { question, scope: 'graph', words: 'compost' }, limited),
     /whole graph/,

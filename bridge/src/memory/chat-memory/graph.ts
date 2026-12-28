@@ -1,4 +1,4 @@
-import { CHAT_PAGE } from '../../../../core/src/contracts/chat-memory.ts';
+import { CHAT_PAGE, CHAT_TOPICS_HEADING } from '../../../../core/src/contracts/chat-memory.ts';
 import { chainOf } from '../../graph/graph-entities/index.ts';
 import type { GNode } from '../../graph/graph-entities/index.ts';
 import { GraphWriter } from '../../tools/graph-write-tools/graph-writer.ts';
@@ -6,11 +6,12 @@ import type { WriteToolDeps } from '../../tools/graph-write-tools/types.ts';
 import { VisibleNotes } from '../../tools/graph-write-tools/visible-notes.ts';
 import { createMissingTag } from '../../tools/graph-write-tools/graph-tags.ts';
 import { tagsEdn } from '../../tools/graph-write-text.ts';
+import { fullChatHeading, messageBlockText } from './full-chat-text.ts';
+import type { ChatMessage } from './full-chat-text.ts';
 import { unlinkChat } from './project-link.ts';
-import { TOPICS, TOPIC_BUDGET, count, clean } from './state.ts';
+import { TOPIC_BUDGET, count, clean } from './state.ts';
 import type { Entry, Scope, Book, Change, Journal } from './state.ts';
 
-const DATE_LENGTH = 10;
 const TOPIC_CHARS = 240;
 const INVALID_TOPIC = /[\r\n"<>]/u;
 export class Archive {
@@ -67,7 +68,7 @@ export class Archive {
     const writer = await this.guard();
     const target = options.uuid ?? options['target-uuid'];
     if (target && !(await this.nodes([target], 'local')).size) throw new Error('Archive target moved');
-    if (this.dependencies.graph !== writer.graph) throw new Error('Graph changed');
+    if (!writer.isForOpenGraph) throw new Error('Graph changed');
 
     const result = await writer.apply(remove ? ['remove', 'block'] : ['upsert', 'block'], options);
     const id = options.uuid ?? (await writer.resultUuids(result))[0];
@@ -117,7 +118,11 @@ export class Archive {
       for (const item of this.entries()) item.recover = true;
     }
 
-    book.heading = await this.write(entry.id, { 'target-page': CHAT_PAGE, pos: 'first-child', content: TOPICS });
+    book.heading = await this.write(entry.id, {
+      'target-page': CHAT_PAGE,
+      pos: 'first-child',
+      content: CHAT_TOPICS_HEADING,
+    });
     await this.journal.save();
   }
   entries() {
@@ -224,11 +229,7 @@ export class Archive {
 
     if (changes.length) for (const item of this.entries()) if (contributors.includes(item.id)) item.recover = false;
   }
-  async save(
-    record: Entry,
-    data: { role: string; text: string }[],
-    { scope, check }: { scope: Scope; check: () => Promise<void> },
-  ) {
+  async save(record: Entry, data: ChatMessage[], { scope, check }: { scope: Scope; check: () => Promise<void> }) {
     const entry = record;
     const result = entry.pending;
     if (!result) return;
@@ -245,20 +246,15 @@ export class Archive {
       await persist();
     } else await this.write(chat, { uuid: entry.summary, content: clean(result.summary) });
 
+    const heading = fullChatHeading(data, entry.choice);
     if (!entry.full) {
-      entry.full = await this.add(
-        chat,
-        `Full chat (${new Date(entry.at).toISOString().slice(0, DATE_LENGTH)}, ${entry.choice.model})`,
-        entry.root,
-      );
+      entry.full = await this.add(chat, heading, entry.root);
       await persist();
-    }
+    } else await this.write(chat, { uuid: entry.full, content: clean(heading) });
 
     for (const item of data.slice(entry.blocks.length)) {
       await check();
-      entry.blocks.push(
-        await this.add(chat, `${item.role === 'user' ? 'You' : entry.choice.provider}: ${item.text}`, entry.full),
-      );
+      entry.blocks.push(await this.add(chat, messageBlockText(item, entry.choice), entry.full));
       await persist();
     }
   }

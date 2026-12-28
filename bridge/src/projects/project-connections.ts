@@ -1,34 +1,61 @@
 import { readFile } from 'node:fs/promises';
-import { DEFAULT_PROJECT_APP_SETTINGS } from '../../../core/src/contracts/project-access.ts';
-import type { ProjectAppSettings } from '../../../core/src/contracts/project-access.ts';
+import {
+  DEFAULT_PROJECT_APP_SETTINGS,
+  isSavedChatScope,
+  PROJECT_APPS,
+} from '../../../core/src/contracts/project-access.ts';
+import type { ProjectApp, ProjectAppSettings, SavedChatScope } from '../../../core/src/contracts/project-access.ts';
 import { isRecord } from '../../../core/src/shared/guards.ts';
 import { writeFileAtomic } from '../configuration/bridge-configuration/index.ts';
 import { newToken, tokenEquals } from '../security/token-authentication/index.ts';
 
 const MIN_TOKEN_CHARS = 32;
 
-/** The project a connection of Claude Code belongs to. */
+/** Where the file keeps each app's token. */
+const TOKEN_KEY = { 'claude-code': 'token', codex: 'codexToken' } as const satisfies Record<ProjectApp, string>;
+
+/** The project a connection of Claude Code or Codex belongs to. */
 export type ConnectedProject = { uuid: string; graph: string; isLimited: boolean };
 
-type StoredProject = ProjectAppSettings & { graph: string; token: string | null };
+/** Which app a token belongs to, and its project. */
+export type ProjectConnection = { app: ProjectApp; project: ConnectedProject };
+
+type StoredProject = ProjectAppSettings & {
+  graph: string;
+  token: string | null;
+  codexToken: string | null;
+};
 type StoredProjects = Record<string, StoredProject>;
+
+const NO_TOKENS = { token: null, codexToken: null } as const;
+
+function storedToken(value: unknown): string | null {
+  return typeof value === 'string' && value.length >= MIN_TOKEN_CHARS ? value : null;
+}
+
+/** Before there was a choice, `readsChats` was on or off. Anything unclear shares nothing. */
+function storedChatScope({ savedChats, readsChats }: Record<string, unknown>): SavedChatScope {
+  if (savedChats !== undefined) return isSavedChatScope(savedChats) ? savedChats : 'none';
+
+  return readsChats === undefined || readsChats === true ? 'project' : 'none';
+}
 
 function storedProject(value: unknown): StoredProject | null {
   if (!isRecord(value) || typeof value.graph !== 'string') return null;
 
-  const { graph, token } = value;
   return {
-    graph,
-    token: typeof token === 'string' && token.length >= MIN_TOKEN_CHARS ? token : null,
-    // Only a clear "off" removes a limit. Only a clear "on", or nothing saved, shares chats.
+    graph: value.graph,
+    token: storedToken(value.token),
+    codexToken: storedToken(value.codexToken),
+    // Only a clear "off" removes a limit.
     isLimited: value.isLimited !== false,
-    readsChats: value.readsChats === undefined || value.readsChats === true,
+    savedChats: storedChatScope(value),
   };
 }
 
 /**
- * What connected apps may do with each project, and the token of the Claude Code connection tied to it. Each
- * project has its own token, so one can be cut off alone. The file holds ids and settings, no note text.
+ * What connected apps may do with each project, and the tokens of the connections tied to it. Each app has its
+ * own token for each project, so one can be cut off alone. The file holds ids and settings, no note text.
  */
 export class ProjectConnections {
   readonly #file: string;
@@ -39,35 +66,41 @@ export class ProjectConnections {
     this.#file = file;
   }
 
-  async settings(uuid: string): Promise<ProjectAppSettings & { isConnected: boolean }> {
+  async settings(uuid: string): Promise<ProjectAppSettings & { connected: Record<ProjectApp, boolean> }> {
     const project = (await this.#read())[uuid.toLowerCase()];
-    const { isLimited, readsChats } = project ?? DEFAULT_PROJECT_APP_SETTINGS;
-    return { isLimited, readsChats, isConnected: project !== undefined && project.token !== null };
+    const { isLimited, savedChats } = project ?? DEFAULT_PROJECT_APP_SETTINGS;
+    const { token, codexToken } = project ?? NO_TOKENS;
+    return { isLimited, savedChats, connected: { 'claude-code': token !== null, codex: codexToken !== null } };
   }
 
   /** Read on every use, so that disconnecting works at once. Compares with every token to keep timing uniform. */
-  async projectOf(token: string): Promise<ConnectedProject | null> {
-    let found: ConnectedProject | null = null;
+  async projectOf(token: string): Promise<ProjectConnection | null> {
+    let found: ProjectConnection | null = null;
 
     for (const [uuid, project] of Object.entries(await this.#read())) {
-      if (project.token !== null && tokenEquals(token, project.token)) {
-        found = { uuid, graph: project.graph, isLimited: project.isLimited };
+      for (const app of PROJECT_APPS) {
+        const stored = project[TOKEN_KEY[app]];
+        if (stored === null || !tokenEquals(token, stored)) continue;
+
+        found = { app, project: { uuid, graph: project.graph, isLimited: project.isLimited } };
       }
     }
 
     return found;
   }
 
-  async token(uuid: string): Promise<string | undefined> {
-    return (await this.#read())[uuid.toLowerCase()]?.token ?? undefined;
+  async token(uuid: string, app: ProjectApp): Promise<string | undefined> {
+    return (await this.#read())[uuid.toLowerCase()]?.[TOKEN_KEY[app]] ?? undefined;
   }
 
-  async connect(uuid: string, graph: string): Promise<void> {
-    await this.#change(uuid, graph, (project) => ({ ...project, graph, token: project.token ?? newToken() }));
+  async connect(uuid: string, app: ProjectApp, graph: string): Promise<void> {
+    const key = TOKEN_KEY[app];
+    await this.#change(uuid, graph, (project) => ({ ...project, graph, [key]: project[key] ?? newToken() }));
   }
 
-  async disconnect(uuid: string, graph: string): Promise<void> {
-    await this.#change(uuid, graph, (project) => ({ ...project, token: null }));
+  /** A project without a record has no connection to cut. */
+  async disconnect(uuid: string, app: ProjectApp): Promise<void> {
+    await this.#change(uuid, '', (project) => ({ ...project, [TOKEN_KEY[app]]: null }));
   }
 
   async save(uuid: string, graph: string, settings: Partial<ProjectAppSettings>): Promise<void> {
@@ -86,7 +119,7 @@ export class ProjectConnections {
     await this.#enqueue(async () => {
       const projects = await this.#read();
       const key = uuid.toLowerCase();
-      const current = projects[key] ?? { ...DEFAULT_PROJECT_APP_SETTINGS, graph, token: null };
+      const current = projects[key] ?? { ...DEFAULT_PROJECT_APP_SETTINGS, ...NO_TOKENS, graph };
       await this.#write({ ...projects, [key]: change(current) });
     });
   }

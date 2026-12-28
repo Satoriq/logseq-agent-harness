@@ -39,7 +39,6 @@ export const INVESTIGATION_ERROR = {
   oldStep: 'This batch is not open any more. Call next_notes for the current one.',
   wholeGraph: 'This investigation covers the whole graph, and this connection reaches only its project.',
   noAnswer: 'This is the last step: give the answer to the question in "answer".',
-  noWords: 'Give words to look for: the whole graph is too much to read without them.',
 } as const;
 
 /** A step that waits for its answer. It is kept in memory only, because its lines are note text. */
@@ -87,8 +86,6 @@ export class Investigations {
     { project, scope, words }: { project: string; scope: InvestigationScope; words: readonly string[] },
     reader: Pick<NoteReader, 'locality' | 'limit'>,
   ): Promise<{ notes: number; characters: number }> {
-    if (scope === 'graph' && words.length === 0) throw new ToolInputError(INVESTIGATION_ERROR.noWords);
-
     await this.#dependencies.ensureGraph();
     const notes = await new NoteList(this.#dependencies, reader).read({ project, scope, words });
     return { notes: notes.length, characters: notes.reduce((sum, { length }) => sum + length, 0) };

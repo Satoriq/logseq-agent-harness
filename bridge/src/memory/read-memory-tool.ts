@@ -15,10 +15,10 @@ export function readMemoryTool(memory: MemoryPage): ToolDef {
     name: READ_MEMORY_TOOL,
     kind: 'read',
     description:
-      "Read the user's AI memory page with the id of each memory. Give a topic to open only that one. " +
-      'Use it when a topic listed in the memory matters for the answer, and before replacing or forgetting a memory.',
+      "Read the user's AI memory page, with the id of each memory. Use it when a topic that the memory only names " +
+      'matters for the answer, and before you replace or forget a memory.',
     inputSchema: objectInput({
-      topic: { type: 'string', description: 'Exact topic name; leave it out for everything' },
+      topic: { type: 'string', description: 'Exact name of one topic. Without it: everything' },
     }),
     label: () => 'reading memory',
     run: async (toolArguments, { locality }) => {

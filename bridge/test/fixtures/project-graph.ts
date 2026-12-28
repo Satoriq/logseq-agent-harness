@@ -12,7 +12,7 @@ export const STATE = 630;
 export const DECISIONS = 640;
 export const QUESTIONS = 650;
 export const TASKS = 660;
-export const INSTRUCTIONS = 670;
+export const PROJECT_RULES = 670;
 export const RULE = 671;
 export const SHED = 680;
 export const PRIVATE_TAG = 195;
@@ -20,6 +20,9 @@ export const JOURNAL = 210;
 export const SECRET_PAGE = 236;
 export const uuid = (id: number): string => `00000000-0000-4000-8000-${String(id).padStart(12, '0')}`;
 export const day = (month: number, date: number): number => new Date(2026, month - 1, date, 10).getTime();
+
+const ownIdent = (name: string): string => `plugin.property.logseq-ai-panel/${name}`;
+export const PROJECT_RULES_IDENT = ownIdent('Projectinstructions');
 
 /** The sample graph with two projects. "Garden" has every main heading, an own block and instructions. */
 export function projectGraph(writtenFrom?: GraphReaderOptions['writtenFrom']) {
@@ -34,7 +37,8 @@ export function projectGraph(writtenFrom?: GraphReaderOptions['writtenFrom']) {
   const garden = (id: number, title: string, place: Record<string, unknown>): void =>
     put(id, title, { page: GARDEN, ...place });
   page(LIST, PROJECTS_PAGE);
-  page(GARDEN, 'Garden');
+  page(PROJECT_RULES, 'Project instructions', { ident: PROJECT_RULES_IDENT, ptype: 'default' });
+  page(GARDEN, 'Garden', { props: { [PROJECT_RULES_IDENT]: RULE } });
   page(CAR, 'Car');
   line(601, 'a0', { to: GARDEN });
   line(602, 'a1', { to: CAR });
@@ -51,8 +55,9 @@ export function projectGraph(writtenFrom?: GraphReaderOptions['writtenFrom']) {
   garden(652, 'Where to buy seeds?', { parent: QUESTIONS, order: 'a1', status: 'Done' });
   garden(TASKS, 'Tasks', { parent: GARDEN, order: 'a4' });
   garden(661, 'Order compost', { parent: TASKS, order: 'a0', status: 'Todo' });
-  garden(INSTRUCTIONS, 'Instructions for the AI', { parent: GARDEN, order: 'a5' });
-  garden(RULE, 'Answer in two sentences.\nUse metric units.', { parent: INSTRUCTIONS, order: 'a0' });
+  garden(RULE, 'Answer in two sentences.\nUse metric units.', {
+    ...{ parent: GARDEN, order: 'a5', createdFromProperty: PROJECT_RULES },
+  });
   garden(SHED, 'The shed', { parent: GARDEN, order: 'a6' });
   garden(681, 'Needs a new roof', { parent: SHED, order: 'a0' });
   garden(690, '', { parent: GARDEN, order: 'a7' });
@@ -63,6 +68,23 @@ export function projectGraph(writtenFrom?: GraphReaderOptions['writtenFrom']) {
 }
 
 export type ProjectGraph = ReturnType<typeof projectGraph>;
+
+export const AGENT_INSTRUCTION_IDENT = ownIdent('Agentinstruction');
+const AGENT_INSTRUCTION_ID = 790;
+
+/** The property as the plugin makes it, with a rule on one field. Logseq keeps the text as a block `id` of its own. */
+export function putRule(
+  { logseq, garden, put }: ProjectGraph,
+  field: number,
+  rule: { id: number; text: string },
+): void {
+  put(AGENT_INSTRUCTION_ID, 'Agent instruction', {
+    ...{ name: 'agent instruction', ident: AGENT_INSTRUCTION_IDENT, ptype: 'default' },
+  });
+  garden(rule.id, rule.text, { parent: field, order: 'a0V', createdFromProperty: AGENT_INSTRUCTION_ID });
+  const block = logseq.byId.get(field);
+  if (block) block.props = { ...block.props, [AGENT_INSTRUCTION_IDENT]: rule.id };
+}
 
 export const PEOPLE = 700;
 export const SOIL = 701;

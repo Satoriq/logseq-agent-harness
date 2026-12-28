@@ -1,3 +1,7 @@
+import { datedBody } from '../src/projects/meeting-date.ts';
+import { today } from '../../core/src/projects/project-entries.ts';
+import { ChatStore } from '../src/chats/chat-store/index.ts';
+import type { Provider } from '../src/providers/provider-types.ts';
 import assert from 'node:assert/strict';
 import { mkdtemp, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -229,4 +233,88 @@ test('the page after a full private one is private too, also when #private is no
   noRule.garden(9010, 'Meetings', { parent: GARDEN, order: 'c0', props: { [AI_ACCESS]: 9040 } });
   await noRule.call({ kind: 'meeting', title: 'New', text: TALK });
   assert.ok(noRule.find('Garden meetings 2')?.props?.[AI_ACCESS]);
+});
+
+test('a project that the open graph does not have is said to be in another graph, and nothing is written', async () => {
+  const { importer } = await garden();
+  const file = { name: 'Plan.md', kind: 'document', text: PLAN } as const;
+  const result = await importer.import('00000000-0000-4000-8000-00000000dead', file);
+  assert.equal(result.state, 'failed');
+  assert.match(result.error ?? '', /not in the graph that the Bridge has open/);
+});
+
+test('meeting notes precede the transcript and chat storage is opt-in', async () => {
+  const { importer, under, find, runDir, logseq } = await garden();
+  const store = new ChatStore(runDir);
+  const project = uuid(GARDEN);
+  const file = { name: 'Weekly.txt', kind: 'meeting', text: TALK } as const;
+  const result = await importer.import(project, file);
+  assert.ok(result.uuid);
+  const request = {
+    uuid: result.uuid,
+    prompt: 'Focus on dates',
+    saveChat: false,
+    choice: { provider: 'test', model: 'notes', effort: 'high' as const },
+  };
+  let calls = 0;
+  const provider: Provider = {
+    id: 'test',
+    label: 'Test',
+    locality: 'cloud',
+    models: async () => [{ id: 'notes', label: 'Notes', efforts: ['high'] }],
+    runTurn: async () => {
+      throw new Error('Unexpected chat turn');
+    },
+    complete: async ({ question, effort, systemPrompt }) => {
+      assert.match(systemPrompt ?? '', /Capture decisions/);
+      assert.match(systemPrompt ?? '', /Meeting date/);
+      calls++;
+      assert.equal(effort, 'high');
+      assert.match(question, /Focus on dates/);
+      assert.match(question, /Ann: one/);
+      assert.doesNotMatch(question, /Decisions/);
+      return 'Meeting date: 2026-11-03\n## Decisions\n- [[No decision]] @ai\n## Open questions\n- None\n## Summary for agents\n- Planning';
+    },
+  };
+  const generate = () =>
+    importer.generate(project, request, { providers: [provider], store, guidance: 'Capture decisions' });
+  await generate();
+  assert.deepEqual(await store.list(), []);
+  assert.equal(logseq.writes.at(-1)?.options?.pos, 'first-child');
+  assert.deepEqual(
+    under('Weekly').sort(),
+    ['Decisions', 'Open questions', 'Summary for agents', 'People: Ann, Bob', TALK.replaceAll('\n', ' ')].sort(),
+  );
+  assert.deepEqual(under('Summary for agents'), [`Meeting date: 2026-11-03 · [[${uuid(210)}]]`, 'Planning']);
+  assert.doesNotMatch(under('Decisions').join(''), /\[\[|@ai/);
+  assert.equal((await importer.preview(project, file)).state, 'same');
+  request.saveChat = true;
+  const { chatId, answer } = await generate();
+  assert.ok(answer.includes(`## Summary for agents\n- Meeting date: 2026-11-03 · [[${uuid(210)}]]`));
+  assert.ok(chatId);
+  assert.equal((await store.get(chatId))?.project, project);
+  assert.deepEqual(
+    (await store.messages(chatId)).map(({ role }) => role),
+    ['user', 'assistant'],
+  );
+  logseq.byId.get(210)!.tags = [PRIVATE_TAG];
+  request.saveChat = false;
+  const hidden = await generate();
+  assert.equal(hidden.journal, undefined);
+  assert.match(hidden.answer, /Meeting date: 2026-11-03/);
+  assert.ok(!hidden.answer.includes(uuid(210)));
+  find('Weekly')!.tags = [PRIVATE_TAG];
+  await assert.rejects(generate());
+  assert.equal(calls, 3);
+});
+
+test('meeting dates prefer context, then the imported day, then the local day', () => {
+  const context = { title: 'Weekly', lines: [{ text: 'Date: 2026-03-04' }] };
+  assert.equal(datedBody('Meeting date: 2026-03-02\nNotes', context).date, '2026-03-02');
+  assert.equal(datedBody('Meeting date: unknown\nNotes', context).date, '2026-03-04');
+  assert.equal(datedBody('Notes', { title: 'Weekly (2026-02-01)', lines: [] }).date, '2026-02-01');
+  assert.deepEqual(
+    datedBody('Meeting date: 2026-02-30\nNotes', { title: 'Weekly', lines: [{ text: 'Due 2026-11-03' }] }),
+    { date: today(), body: 'Notes' },
+  );
 });

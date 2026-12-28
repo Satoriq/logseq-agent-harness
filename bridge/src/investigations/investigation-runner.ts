@@ -32,6 +32,7 @@ export const RUNNER_ERROR = {
 } as const;
 
 export type RunnerDeps = {
+  prompt?: () => Promise<string>;
   investigations: Investigations;
   writes: WriteToolDeps;
   providers: () => readonly Provider[];
@@ -93,11 +94,8 @@ export class InvestigationRunner {
     this.#requireFree();
     const model = await this.#questions.model(choice);
     const { investigations, writes } = this.#dependencies;
-    const selection = splitWords(words);
-    if (scope === 'graph' && selection.length === 0) throw new ToolInputError(INVESTIGATION_ERROR.noWords);
-
     const call = await userCall(writes, { project });
-    const stored = await investigations.create(call, { question, scope, words: selection }, true);
+    const stored = await investigations.create(call, { question, scope, words: splitWords(words) }, true);
     this.#begin(stored, model, maxNotes);
     return stored.uuid;
   }
@@ -162,6 +160,7 @@ export class InvestigationRunner {
     const { provider, maxCharacters } = run.model;
     const { locality } = provider;
 
+    const guidance = await this.#dependencies.prompt?.();
     let read = 0;
 
     while (read < run.maxNotes) {
@@ -170,7 +169,7 @@ export class InvestigationRunner {
       const step = await investigations.nextStep(uuid, await userCall(writes, { project, locality }), reader);
       if (!step) return;
 
-      const answer = await this.#answer(run, step);
+      const answer = await this.#answer(run, guidance ? { ...step, task: [guidance, step.task].join('\n\n') } : step);
       run.controller.signal.throwIfAborted();
       await investigations.save(step.id, answer, await userCall(writes, { project, locality }));
       read += step.kind === 'read' ? step.notes : 0;

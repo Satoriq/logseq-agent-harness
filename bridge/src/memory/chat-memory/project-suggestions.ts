@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { isRecord } from '../../../../core/src/shared/guards.ts';
 import { MAX_MEMORY_LINE_CHARS } from '../../tools/graph-write-tools/graph-write-tools-constants.ts';
 import type { WriteCall } from '../../tools/graph-write-tools/approval-flow.ts';
-import { AiTag } from '../../tools/graph-write-tools/ai-tag.ts';
+import { AiTagger } from '../../tools/graph-write-tools/ai-tag.ts';
 import { prepareProjectRecord, RECORD_TOOL } from '../../tools/graph-write-tools/record-in-project.ts';
 import { VisibleNotes } from '../../tools/graph-write-tools/visible-notes.ts';
 import type { Archive } from './graph.ts';
@@ -20,7 +20,6 @@ const SUGGESTED_KINDS: ReadonlyMap<string, string> = new Map([
   ['idea', 'Idea'],
 ]);
 const MAX_RECORDS = 5;
-const DEFAULT_TAG = 'ai';
 const LINE_BREAK = /[\r\n]/u;
 const CHANGED = 'The project changed since this suggestion. Nothing was applied.';
 
@@ -101,7 +100,7 @@ async function recordCall(archive: Archive, card: Card): Promise<WriteCall> {
   return {
     writer,
     notes: new VisibleNotes(dependencies, locality),
-    aiTag: await new AiTag(dependencies.aiTag ?? DEFAULT_TAG).forWrite(writer),
+    aiTag: await new AiTagger().forWrite(writer),
     toolContext: { locality, homeProject: uuid },
     toolArguments: { kind, text: card.after, ...(why ? { why } : {}) },
   };

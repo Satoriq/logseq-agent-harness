@@ -10,7 +10,6 @@ import { compileBannedTerms, matchedTerms } from '../../../../core/src/policy/ba
 import { isRecord } from '../../../../core/src/shared/guards.ts';
 import { inertGraphText } from '../../../../core/src/shared/inert-text.ts';
 
-export const TOPICS = 'What was covered';
 export const TOPIC_BUDGET = 400;
 export const MAX_TRIES = 3;
 export const IDLE_MS = 1_800_000;
@@ -45,6 +44,8 @@ export type Entry = {
   at: number;
   choice: ModelChoice;
   end: boolean;
+  /** The one early archive was requested, even if a new turn interrupted it. */
+  switched?: boolean;
   tries: number;
   count: number;
   blocks: string[];
@@ -101,6 +102,9 @@ export function conversation(messages: StoredMessage[]) {
     local: messages.some((message) => lookup(message).locality !== 'cloud'),
     data: messages.map((message) => ({
       role: message.role,
+      at: message.ts,
+      ...(message.meta?.provider ? { provider: message.meta.provider } : {}),
+      ...(message.meta?.model ? { model: message.meta.model } : {}),
       text: message.parts
         .map((part) => {
           if (part.type === 'text') return part.text;

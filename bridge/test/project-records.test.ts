@@ -178,7 +178,22 @@ test('an edit of a local model on a project page always gets a card that names i
 
   assert.deepEqual(await edit('local', NO_PEAT), [false, true]);
   assert.deepEqual(await edit('cloud', NO_PEAT), [true, false]);
-  assert.deepEqual(await edit('local', 712), [true, false], 'a page that is no project');
+  assert.deepEqual(await edit('local', 712), [false, false], 'cloud models read any open page, so it asks there too');
+  assert.deepEqual(await edit('cloud', 712), [true, false]);
+});
+
+test('a task goes to the end of the list, or to its top when the field’s rule wants the newest first', async () => {
+  const { call, logseq, find } = await garden();
+  const written = (content: string) =>
+    logseq.calls.find(({ command, options }) => command.join(' ') === 'upsert block' && options?.content === content);
+
+  await call('create_task', { content: 'Buy string' });
+  await call('create_task', { content: 'Buy pots', position: 'first-child' });
+  assert.equal(written('Buy string')?.options?.pos, 'last-child');
+  assert.equal(written('Buy pots')?.options?.pos, 'first-child');
+  assert.equal(find('Buy pots')?.status, 'Todo');
+  assert.equal(find('Buy pots')?.parent, 660);
+  assert.match(await call('create_task', { content: 'x', position: 'after' }).catch(String), /needs "parent_uuid"/);
 });
 
 test('without a place, tasks and notes go to the project; without a project a place is still needed', async () => {

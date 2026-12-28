@@ -4,7 +4,7 @@ import { MemoryEntries } from '../../tools/graph-write-tools/memory-entries.ts';
 import { VisibleNotes } from '../../tools/graph-write-tools/visible-notes.ts';
 import { MemoryWriteQueue } from '../../tools/graph-write-tools/memory-changes.ts';
 import { prepareRemember, prepareForget } from '../../tools/graph-write-tools/memory-tools.ts';
-import { AiTag } from '../../tools/graph-write-tools/ai-tag.ts';
+import { AiTagger } from '../../tools/graph-write-tools/ai-tag.ts';
 import type { WriteCall } from '../../tools/graph-write-tools/approval-flow.ts';
 import { hash, count } from './state.ts';
 import type { Entry, Scope, Card, Line, Edit } from './state.ts';
@@ -164,7 +164,7 @@ async function applyOne(archive: Archive, card: Card, { line, remove = false }: 
   const call: WriteCall = {
     writer,
     notes,
-    aiTag: remove ? null : await new AiTag(dependencies.aiTag ?? 'ai').forWrite(writer),
+    aiTag: remove ? null : await new AiTagger().forWrite(writer),
     toolContext: { locality, requireMemoryApproval: true },
     toolArguments: writeArguments(line, remove),
   };

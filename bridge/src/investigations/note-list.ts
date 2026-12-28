@@ -1,4 +1,5 @@
 import { AI_PAGES } from '../../../core/src/contracts/chat-memory.ts';
+import type { PageBatchPort } from '../../../core/src/contracts/graph-port.ts';
 import type { InvestigationScope } from '../../../core/src/contracts/investigations.ts';
 import { isProjectHeading, PROJECT_HEADING } from '../../../core/src/contracts/projects.ts';
 import { chainOf, isPage } from '../../../core/src/graph/graph-entities.ts';
@@ -24,15 +25,17 @@ import type { NoteReader } from './investigation-types.ts';
 /** One note to read: a block on a page with everything under it, or a part of a long one. */
 export type Note = { key: string; uuids: string[]; words: string; length: number };
 export type NoteSelection = { project: string; scope: InvestigationScope; words: readonly string[] };
-export type NoteDeps = Pick<WriteToolDeps, 'reader' | 'policy' | 'ensureGraph'>;
+export type NoteDeps = Pick<WriteToolDeps, 'policy' | 'ensureGraph'> & {
+  reader: WriteToolDeps['reader'] & Partial<Pick<PageBatchPort<GNode>, 'blocksOnPages'>>;
+};
 
 /** Small enough that a model doesn't lose the middle of it. */
 const MAX_NOTE_CHARACTERS = 6_000;
 const PAGES_AT_ONCE = 8;
+const GRAPH_PAGE_BATCH = 32;
 /** What the AI wrote or follows is not evidence. A chat can be opened from its own page. */
 const LEFT_OUT: readonly string[] = [
   PROJECT_HEADING.investigations,
-  PROJECT_HEADING.instructions,
   PROJECT_HEADING.conversations,
   PROJECT_HEADING.subprojects,
   PROJECT_HEADING.pages,
@@ -83,11 +86,17 @@ export class NoteList {
   }
 
   async read({ project, scope, words }: NoteSelection): Promise<Note[]> {
-    const roots = scope === 'project' ? await this.#projectRoots(project) : await this.#graphRoots(words);
-    const matching = await this.#withWords(roots, words);
-    const notes = matching.flatMap((root) => inParts(this.#itemsOf(root)));
+    const notes =
+      scope === 'project'
+        ? await this.#notesOf(await this.#projectRoots(project), words)
+        : await this.#graphNotes(words);
     // Two lines can stand under each other and both link to the project.
     return [...new Map(notes.map((note) => [note.key, note])).values()];
+  }
+
+  async #notesOf(roots: readonly Root[], words: readonly string[]): Promise<Note[]> {
+    const matching = await this.#withWords(roots, words);
+    return matching.flatMap((root) => inParts(this.#itemsOf(root)));
   }
 
   /**
@@ -133,24 +142,50 @@ export class NoteList {
     ];
   }
 
-  async #graphRoots(words: readonly string[]): Promise<Root[]> {
+  async #graphPageIds(words: readonly string[]): Promise<number[]> {
     const { reader } = this.#dependencies;
+    if (words.length === 0) return reader.indexPageIds();
+
     const found = await Promise.all(
       words.map(async (word) => ({ blocks: await reader.searchBlocks(word), pages: await reader.searchPages(word) })),
     );
     const blocks = await reader.byIds([...new Set(found.flatMap((hits) => hits.blocks))]);
-    const pageIds = new Set([...found.flatMap((hits) => hits.pages), ...blocks.flatMap(({ pageId }) => pageId ?? [])]);
-    const projects = (await listedProjects(reader)) ?? [];
-    const projectIds = new Set(projects.map(({ page }) => page.id));
-    return (await this.#trees([...pageIds])).flatMap((tree) => topRoots(tree, projectIds));
+    return [...new Set([...found.flatMap((hits) => hits.pages), ...blocks.flatMap(({ pageId }) => pageId ?? [])])];
   }
 
-  /** A few pages at a time: each one is a question to Logseq. */
+  /** Keep only one batch of page trees in memory, even when every journal and page is in scope. */
+  async #graphNotes(words: readonly string[]): Promise<Note[]> {
+    const pageIds = await this.#graphPageIds(words);
+    const projects = (await listedProjects(this.#dependencies.reader)) ?? [];
+    const projectIds = new Set(projects.map(({ page }) => page.id));
+    const notes: Note[] = [];
+
+    for (let start = 0; start < pageIds.length; start += GRAPH_PAGE_BATCH) {
+      const trees = await this.#trees(pageIds.slice(start, start + GRAPH_PAGE_BATCH));
+      const roots = trees.flatMap((tree) => topRoots(tree, projectIds));
+      for (const note of await this.#notesOf(roots, words)) notes.push(note);
+    }
+
+    return notes;
+  }
+
+  /** Use one Logseq query for a batch when available. Limit concurrency for individual reads. */
   async #trees(pageIds: readonly number[]): Promise<GraphBlockTree[]> {
     const { reader } = this.#dependencies;
     const pages = (await reader.byIds([...pageIds])).filter(
-      (page) => isPage(page) && this.#collector.isVisible(page, []),
+      (page) => isPage(page) && this.#collector.isVisible(page, chainOf(page)),
     );
+
+    if (reader.blocksOnPages && pages.length > 0 && pages.length <= GRAPH_PAGE_BATCH) {
+      const blocks = await reader.blocksOnPages(pages.map(({ id }) => id));
+      return pages.map((page) =>
+        buildTree(
+          page,
+          blocks.filter(({ pageId }) => pageId === page.id),
+        ),
+      );
+    }
+
     const trees: GraphBlockTree[] = [];
 
     for (let start = 0; start < pages.length; start += PAGES_AT_ONCE) {

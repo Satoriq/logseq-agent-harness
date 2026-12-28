@@ -23,6 +23,7 @@ import { seesAll, wasRefused } from './audience.ts';
 import { saveEndedChat } from './save-ended-chat.ts';
 
 import { offerCompact, decide } from './cards.ts';
+import { chatStoppedByBannedWord, unsavedChatsWarning } from './unsaved-chats.ts';
 
 export type BackgroundOptions = {
   paths: DataPaths;
@@ -47,6 +48,7 @@ export class ChatMemory {
   // Metadata changes on every append. Avoid reopening every archived transcript on every timer tick.
   readonly #verified = new Map<string, string>();
   #compact = false;
+  #unsaved: NonNullable<Awaited<ReturnType<typeof chatStoppedByBannedWord>>>[] = [];
   constructor(options: BackgroundOptions) {
     this.options = options;
     this.journal = new Journal(options.paths);
@@ -204,7 +206,7 @@ export class ChatMemory {
       data,
       shares,
       project: chat.project,
-      allowed: local ? prefs.local : prefs.cloud,
+      allowed: !chat.queue?.length && (local ? prefs.local : prefs.cloud),
       prefs,
       revision: hash([messages, chat.title]),
     };
@@ -283,6 +285,7 @@ export class ChatMemory {
       this.#compact = false;
 
       await this.scan(archive, list, now);
+      this.warnUnsaved();
 
       if (checks) {
         const latest = list.filter((record) => !record.deleted && !record.retained).sort((x, y) => y.at - x.at)[0];
@@ -321,12 +324,24 @@ export class ChatMemory {
       this.notify();
     }
   }
+  private warnUnsaved() {
+    const warning = unsavedChatsWarning(this.#unsaved);
+    this.#unsaved = [];
+    if (warning) this.options.links.eventLog(INBOX_CHAT_ID).append(BRIDGE_EVENT.chatNotSaved, warning);
+  }
+  /** A chat may be left out for good, or because it changed; only a left-out one is worth a warning. */
+  private async stopSaving(archive: Archive, entry: Entry, isLeftOut: boolean) {
+    const unsaved = isLeftOut ? await chatStoppedByBannedWord(this.options.storage, entry) : undefined;
+    await archive.remove(entry);
+    if (unsaved) this.#unsaved.push(unsaved);
+
+    this.notify();
+  }
   private async process(archive: Archive, entry: Entry, now: number) {
     const current = await this.current(entry);
 
     if (!current || changedHistory(entry, current.messages)) {
-      await archive.remove(entry);
-      this.notify();
+      await this.stopSaving(archive, entry, !current);
       return;
     }
 
@@ -354,8 +369,10 @@ function endPrevious(entries: Entry[], graph: string, id: string) {
   const last = entries
     .filter((record) => record.graph === graph && !record.deleted)
     .sort((left, right) => right.at - left.at)[0];
-  if (!last || last.id === id) return false;
+  // Make a new chat discoverable on its first hand-off only. Later edits wait for idle.
+  if (!last || last.id === id || last.count > 0 || last.switched) return false;
 
+  last.switched = true;
   last.end = true;
   return true;
 }
@@ -370,7 +387,7 @@ function isKeptArchive({ retained, done, root }: Entry): boolean {
 }
 
 export function ended(entry: Entry, now: number, last?: number) {
-  return entry.end || now - (last ?? entry.at) >= IDLE_MS;
+  return (entry.end && entry.count === 0) || now - Math.max(last ?? 0, entry.at) >= IDLE_MS;
 }
 
 function changedHistory(entry: Entry, messages: unknown[]) {

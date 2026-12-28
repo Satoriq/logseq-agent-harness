@@ -1,4 +1,4 @@
-import { RESEARCH_SKILLS } from '../../core/src/skills/research-skills.ts';
+import { BUNDLED_SKILLS } from '../../core/src/skills/bundled-skills.ts';
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import { memoryForPrompt } from '../src/memory/memory-page/index.ts';
@@ -128,7 +128,7 @@ test('a graph read permits automatic memory in the same turn and later turns', a
 test('selected skills, retrieved notes and attached blocks respect automatic saving and Always ask', async () => {
   const uuid = 'a558ac4e-ae05-43f3-af22-f167c5f56975';
   const message = {
-    skills: [RESEARCH_SKILLS[0]!.uuid],
+    skills: [BUNDLED_SKILLS[0]!.uuid],
     retrieved: [{ uuid, ordinal: 0 }],
     context: { blockUuids: [uuid] },
   };

@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { findProject, openProjectTool } from '../../core/src/projects/open-project.ts';
+import { scopedQuestion } from '../../core/src/tools/search-scope.ts';
+import { ChatProjects } from '../src/chats/turn-runner/chat-project.ts';
 import { shutdown } from '../src/http/bridge-http-server/index.ts';
 import { parseRecords } from '../src/memory/chat-memory/project-suggestions.ts';
 import { IDLE_MS } from '../src/memory/chat-memory/state.ts';
-import { projectChatsTool } from '../src/memory/past-chats-tools.ts';
+import { projectChatsTool, savedChatOwners } from '../src/memory/past-chats-tools.ts';
 import type { ToolContext } from '../src/tools/tool-contracts/index.ts';
 import { FakeOllama } from './fixtures/fake-ollama.ts';
 import { DECISIONS, GARDEN, CAR, LIST, uuid } from './fixtures/project-graph.ts';
@@ -164,7 +166,7 @@ test('a connected app reads the chats of one project, only while the user allows
   const dependencies = { reader, policy, ensureGraph: async () => {} };
   let isAllowed = true;
   const tool = projectChatsTool(memory, {
-    readsChats: async () => isAllowed,
+    scopeOf: async () => (isAllowed ? 'project' : 'none'),
     find: (name, context) => findProject(dependencies, name, context),
   });
   const context: ToolContext = { locality: 'cloud', client: 'claude-code', homeProject: uuid(GARDEN) };
@@ -184,6 +186,64 @@ test('a connected app reads the chats of one project, only while the user allows
   assert.match(await read({}), /keeps the saved chats/);
 
   isAllowed = true;
+  const nothing = { ownChats: async () => new Set<string>() };
+  assert.doesNotMatch(await read({ project: 'Garden', ids: [id], full: true }, nothing), /peat|decided/i);
+  assert.doesNotMatch(await read({}, nothing), /peat/i, 'a name opens no more than the user picked');
   await rt.store.update(id, { project: uuid(CAR) });
   assert.doesNotMatch(await read({}), /peat/i, 'a chat that moved is not read any more');
+});
+
+test('the chats of a project are those that belong to it now, with the ones of its sub-projects', async (t) => {
+  const { memory, id, rt, logseq } = await savedChat(t);
+  const { reader, policy } = memory.options.dependencies;
+  const rootsOf = async (project: number): Promise<string[]> => {
+    // A new one for each look: members are kept for some seconds.
+    const projects = new ChatProjects({
+      graph: { reader, policy, ensureGraph: async () => {} },
+      audit: { record: async () => {} },
+      savedChats: { owners: () => savedChatOwners(memory) },
+    });
+    return [...((await projects.access(uuid(project), 'cloud')?.chats?.()) ?? [])];
+  };
+  const { root } = memory.journal.state.entries[0]!;
+  assert.deepEqual(await rootsOf(GARDEN), [root]);
+  assert.deepEqual(await rootsOf(CAR), []);
+
+  const put = (blockId: number, title: string, place: Record<string, unknown>): void => {
+    logseq.byId.set(blockId, { id: blockId, uuid: uuid(blockId), title, ...place } as never);
+  };
+  put(790, 'Sub-projects', { page: CAR, parent: CAR, order: 'd0' });
+  put(791, `[[${uuid(GARDEN)}]]`, { page: CAR, parent: 790, order: 'a0', refs: [GARDEN] });
+  assert.deepEqual(await rootsOf(CAR), [root], 'Garden is a sub-project of Car now');
+  logseq.byId.delete(791);
+
+  await rt.store.update(id, { project: uuid(CAR) });
+  assert.deepEqual([await rootsOf(GARDEN), await rootsOf(CAR)], [[], [root]], 'a chat that moved');
+});
+
+/** What `search_blocks` tells a new chat that searches only this project. */
+async function searchOnly(t: TestContext, project: number): Promise<string> {
+  const { api, rt, ollama } = await savedChat(t);
+  const { id } = (await api('POST', '/v1/chats', { title: 'Later' })).json.chat;
+  ollama.script = [
+    ...ollama.chats.map(() => ({ content: '' })),
+    { toolCalls: [{ name: 'search_blocks', arguments: { query: 'draft' } }] },
+    { content: 'Done.' },
+  ];
+  const text = scopedQuestion('What about the colour?', {
+    ...{ source: 'all', date: 'created', from: '', to: '', project: uuid(project) },
+  });
+  const turn = await rt.turns.start(id, {
+    ...{ text, providerId: 'ollama', model: 'gemma4:12b', effort: 'auto', contextUuids: [] },
+  });
+  await turn.done;
+  const messages = ollama.chats.at(-1).messages as { role: string; content: string }[];
+  return messages.find(({ role }) => role === 'tool')?.content ?? 'no result';
+}
+
+test('search_blocks in one project finds the messages of its chats and of no other project', async (t) => {
+  assert.match(await searchOnly(t, GARDEN), /Use red for this draft/u);
+  const other = await searchOnly(t, CAR);
+  assert.match(other, /Only the notes of one project/u);
+  assert.doesNotMatch(other, /peat|red for/iu);
 });

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -29,7 +29,7 @@ async function connection({ isLimited = true, shown = 'AI Sandbox' } = {}) {
   const scopes = new ProjectScopes(dependencies);
   const folder = await temporaryFolder();
   const connections = new ProjectConnections(join(folder, 'projects.json'));
-  await connections.connect(uuid(GARDEN), 'AI Sandbox');
+  await connections.connect(uuid(GARDEN), 'claude-code', 'AI Sandbox');
   if (!isLimited) await connections.save(uuid(GARDEN), 'AI Sandbox', { isLimited });
 
   const events = new EventLog('e');
@@ -64,13 +64,14 @@ async function connection({ isLimited = true, shown = 'AI Sandbox' } = {}) {
   });
   const mcp = new McpEndpoint({
     runner,
+    termsAccepted: async () => true,
     projects: {
       projectOf: (token) => connections.projectOf(token),
       openGraph: async () => shown,
       limitTo: (id) => scopes.access({ uuid: id, locality: 'cloud' }, true),
     },
   });
-  const client = await mcp.client((await connections.token(uuid(GARDEN))) as string);
+  const client = await mcp.client((await connections.token(uuid(GARDEN), 'claude-code')) as string);
   assert.ok(client);
 
   const ask = async (method: string, params: unknown = {}): Promise<any> =>
@@ -181,18 +182,42 @@ test('an app cannot widen its own limit without a card, even on Allow', async ()
 test('each project has its own token; the file keeps settings, and a removed one is cut off at once', async () => {
   const file = join(await temporaryFolder(), 'projects.json');
   const connections = new ProjectConnections(file);
-  assert.deepEqual(await connections.settings(uuid(CAR)), { isLimited: true, readsChats: true, isConnected: false });
-  await Promise.all([connections.connect(uuid(GARDEN), 'A'), connections.connect(uuid(CAR), 'B')]);
-  const token = (await connections.token(uuid(GARDEN))) as string;
-  assert.notEqual(token, await connections.token(uuid(CAR)));
-  assert.deepEqual(await connections.projectOf(token), { uuid: uuid(GARDEN), graph: 'A', isLimited: true });
+  assert.deepEqual(await connections.settings(uuid(CAR)), {
+    ...{ isLimited: true, savedChats: 'project' },
+    connected: { 'claude-code': false, codex: false },
+  });
+  await Promise.all([
+    connections.connect(uuid(GARDEN), 'claude-code', 'A'),
+    connections.connect(uuid(CAR), 'claude-code', 'B'),
+  ]);
+  const token = (await connections.token(uuid(GARDEN), 'claude-code')) as string;
+  assert.notEqual(token, await connections.token(uuid(CAR), 'claude-code'));
+  const garden = { uuid: uuid(GARDEN), graph: 'A', isLimited: true };
+  assert.deepEqual(await connections.projectOf(token), { app: 'claude-code', project: garden });
+  await connections.connect(uuid(GARDEN), 'codex', 'A');
+  const codexToken = (await connections.token(uuid(GARDEN), 'codex')) as string;
+  assert.deepEqual(await connections.projectOf(codexToken), { app: 'codex', project: garden });
 
-  await connections.save(uuid(GARDEN), 'A', { readsChats: false });
-  await connections.disconnect(uuid(GARDEN), 'A');
+  await connections.save(uuid(GARDEN), 'A', { savedChats: 'unassigned' });
+  await connections.disconnect(uuid(GARDEN), 'claude-code');
   assert.equal(await connections.projectOf(token), null);
-  assert.equal((await connections.settings(uuid(GARDEN))).readsChats, false);
+  assert.equal((await connections.projectOf(codexToken))?.app, 'codex', 'the other app stays connected');
+  assert.equal((await connections.settings(uuid(GARDEN))).savedChats, 'unassigned');
   await connections.remove(uuid(CAR));
   assert.doesNotMatch(await readFile(file, 'utf8'), new RegExp(uuid(CAR)));
+});
+
+test('the old switch for saved chats still counts, and an unclear value shares nothing', async () => {
+  const file = join(await temporaryFolder(), 'projects.json');
+  const scopeOf = async (stored: Record<string, unknown>) => {
+    await writeFile(file, JSON.stringify({ [uuid(GARDEN)]: { graph: 'A', ...stored } }));
+    return (await new ProjectConnections(file).settings(uuid(GARDEN))).savedChats;
+  };
+  assert.equal(await scopeOf({}), 'project');
+  assert.equal(await scopeOf({ readsChats: true }), 'project');
+  assert.equal(await scopeOf({ readsChats: false }), 'none');
+  assert.equal(await scopeOf({ savedChats: 'all', readsChats: false }), 'all');
+  assert.equal(await scopeOf({ savedChats: 'everything', readsChats: true }), 'none');
 });
 
 test('the command for the terminal is quoted for spaces and holds no token', () => {
@@ -202,12 +227,23 @@ test('the command for the terminal is quoted for spaces and holds no token', () 
     environment: { ELECTRON_RUN_AS_NODE: '1' },
   };
   assert.equal(
-    connectCommand(uuid(GARDEN), { ...parts, platform: 'darwin' }),
+    connectCommand('claude-code', uuid(GARDEN), { ...parts, platform: 'darwin' }),
     'claude mcp add logseq-ai --scope local -e ELECTRON_RUN_AS_NODE=1 -- "/Applications/My App/bin/Logseq Helper" ' +
       `"/Users/me/logseq \\$AI/bin/logseq-ai-bridge.ts" mcp claude-code --project ${uuid(GARDEN)}`,
   );
   assert.match(
-    connectCommand(uuid(GARDEN), { ...parts, script: 'C:\\My Apps\\bridge.ts', platform: 'win32' }),
+    connectCommand('claude-code', uuid(GARDEN), { ...parts, script: 'C:\\My Apps\\bridge.ts', platform: 'win32' }),
     /"C:\\My Apps\\bridge.ts"/,
+  );
+  const codex = connectCommand('codex', uuid(GARDEN), { ...parts, codex: '/Apps/Chat GPT/codex', platform: 'darwin' });
+  assert.ok(
+    codex.startsWith(`"/Apps/Chat GPT/codex" mcp add logseq-ai-${uuid(GARDEN).slice(-8)} --env ELECTRON`),
+    codex,
+  );
+  assert.ok(codex.endsWith(` mcp codex --project ${uuid(GARDEN)}`), codex);
+  assert.match(connectCommand('codex', uuid(GARDEN), { ...parts, platform: 'darwin' }), /^codex mcp add/);
+  assert.match(
+    connectCommand('codex', uuid(GARDEN), { ...parts, codex: 'C:\\My Apps\\codex.exe', platform: 'win32' }),
+    /^& "C:/,
   );
 });

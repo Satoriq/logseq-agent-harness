@@ -97,12 +97,12 @@ async function call(graph: ProjectGraph, name: string, args: Record<string, unkn
   return (await tool.run(args, chatContext(graph, isLimit))).text;
 }
 
-test('the search tools of a project chat find only its notes, and an empty result says what was searched', async () => {
+test('search tools that are kept to a project find only its notes, and an empty result says what was searched', async () => {
   const graph = fullGraph();
   const text = await call(graph, 'search_blocks', { query: 'compost' });
   for (const found of ['compost with Ann', 'compost is acid', 'compost arrived']) assert.match(text, new RegExp(found));
   assert.doesNotMatch(text, /compost at work|compost price/u);
-  assert.match(await call(graph, 'search_blocks', { query: 'at work' }), /Only the notes of this chat's project/u);
+  assert.match(await call(graph, 'search_blocks', { query: 'at work' }), /Only the notes of one project/u);
   assert.doesNotMatch(await call(graph, 'search_pages', { query: 'e' }), /People/u);
   assert.match(await call(graph, 'get_page', { title: 'People' }), /compost at work/u, 'other notes can be opened');
 });
@@ -121,17 +121,24 @@ test('a connection that is limited to its project opens nothing outside it', asy
   assert.match(await call(graph, 'get_backlinks', { title: 'People' }, true), /No page/u);
 });
 
-test('the user widens one message, and the choice travels in its visible header', () => {
-  const scope = { source: 'all', date: 'created', from: '', to: '', everywhere: true } as const;
-  const text = scopedQuestion('compost', scope);
-  assert.equal(text, '[Note search: all, created any to any, outside the project too]\ncompost');
-  assert.deepEqual(splitQuestion(text), { query: 'compost', scope });
+test('a chat of a project searches all notes, and an unattended job stays in its project', () => {
   const graph = fullGraph();
   const projects = new ChatProjects({ graph: graph.dependencies, audit: { record: async () => {} } });
   const project = uuid(GARDEN);
-  assert.equal(searchLimitsOf({ text, project }, 'cloud', projects).project, undefined);
-  assert.equal(searchLimitsOf({ text: 'compost', project }, 'cloud', projects).project?.uuid, project);
-  assert.equal(searchLimitsOf({ text: 'compost' }, 'cloud', projects).project, undefined);
+  const limits = searchLimitsOf({ text: 'compost', project }, 'cloud', projects);
+  assert.equal(limits.project, undefined);
+  assert.equal(limits.homeProject, project, 'new notes still go to the project');
+  for (const mode of ['job', 'report'] as const) {
+    assert.equal(searchLimitsOf({ text: 'compost', project, mode }, 'cloud', projects).project?.uuid, project);
+  }
+});
+
+test('a message from before this default still opens without its header', () => {
+  const text = '[Note search: tasks, created any to any, outside the project too]\ncompost';
+  assert.deepEqual(splitQuestion(text), {
+    query: 'compost',
+    scope: { source: 'tasks', date: 'created', from: '', to: '' },
+  });
 });
 
 test('a tab can filter searches by a different project without changing its home', () => {

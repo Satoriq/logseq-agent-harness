@@ -1,11 +1,19 @@
+import type { MeetingRequest } from '../../../core/src/contracts/project-import.ts';
+import type { ChatStore } from '../chats/chat-store/index.ts';
+import type { Provider } from '../providers/provider-types.ts';
+import { generateMeeting } from './meeting-notes.ts';
 import type { ImportResult, PickedImport } from '../../../core/src/contracts/project-import.ts';
+import { PROJECT_ERROR } from '../../../core/src/projects/project-constants.ts';
+import { ProjectError } from '../../../core/src/projects/project-page.ts';
 import { ImportError } from '../../../core/src/import/import-types.ts';
 import type { ImportedItem } from '../../../core/src/import/import-types.ts';
 import { readImport } from '../../../core/src/import/read-import.ts';
+import { errorMessage } from '../../../core/src/shared/errors.ts';
 import { applyImport, planImport, planSummary } from '../tools/graph-write-tools/import-item.ts';
 import type { ImportPlan } from '../tools/graph-write-tools/import-item.ts';
 import { attachedText, importSample } from '../tools/graph-write-tools/import-tool.ts';
 import type { ImportLedger } from '../tools/graph-write-tools/import-ledger.ts';
+import type { WriteCall } from '../tools/graph-write-tools/approval-flow.ts';
 import type { WriteToolDeps } from '../tools/graph-write-tools/index.ts';
 import { userCall } from '../tools/graph-write-tools/user-call.ts';
 import { markPrivatePages } from '../tools/graph-write-tools/import-pages.ts';
@@ -15,7 +23,7 @@ const PANEL_CHAT_ID = 'bridge';
 const TOOL = 'import_files';
 const FAILED = 'This file could not be imported.';
 
-/** Files that the user picks in the panel. No model is involved, so the dialog is the only question. */
+/** File imports run without a model. Only a separate Generate request sends meeting text to one. */
 export class ProjectImporter {
   readonly #dependencies: WriteToolDeps;
   readonly #ledger: ImportLedger;
@@ -27,9 +35,37 @@ export class ProjectImporter {
     this.#ledger = ledger;
   }
 
+  readonly #generating = new Set<string>();
+
+  async generate(
+    project: string,
+    request: MeetingRequest,
+    { providers, store, guidance }: { providers: Provider[]; store: ChatStore; guidance?: string },
+  ) {
+    const provider = providers.find(({ id }) => id === request.choice.provider);
+    if (!provider) throw new ToolInputError('Choose an available Bridge model.');
+    if (this.#generating.has(request.uuid)) throw new ToolInputError('Already generating notes for this meeting.');
+
+    this.#generating.add(request.uuid);
+
+    try {
+      return await generateMeeting({
+        guidance,
+        writes: this.#dependencies,
+        ledger: this.#ledger,
+        project,
+        request,
+        provider,
+        store,
+      });
+    } finally {
+      this.#generating.delete(request.uuid);
+    }
+  }
+
   preview(project: string, file: PickedImport): Promise<ImportResult> {
     return this.#report(file, async (item) => {
-      const plan = await planImport(await userCall(this.#dependencies, { project }), item, this.#ledger);
+      const plan = await planImport(await this.#callFor(project), item, this.#ledger);
       return resultOf(file, plan);
     });
   }
@@ -43,12 +79,21 @@ export class ProjectImporter {
 
   /** The user marked "Meetings" or "Documents" #private, and wants the same for the pages linked there. */
   async markPrivate(project: string): Promise<void> {
-    const call = await userCall(this.#dependencies, { project });
+    const call = await this.#callFor(project);
     for (const kind of ['meeting', 'document'] as const) await markPrivatePages(call, kind);
   }
 
-  async #write(project: string, file: PickedImport, item: ImportedItem): Promise<ImportResult> {
+  /** The panel can show a graph that the Bridge doesn't have open, even one with the same name. */
+  async #callFor(project: string): Promise<WriteCall> {
     const call = await userCall(this.#dependencies, { project });
+    const [page] = await call.notes.reader.byUuids([project]);
+    if (!page) throw new ProjectError(PROJECT_ERROR.notOpen);
+
+    return call;
+  }
+
+  async #write(project: string, file: PickedImport, item: ImportedItem): Promise<ImportResult> {
+    const call = await this.#callFor(project);
     const plan = await planImport(call, item, this.#ledger);
     const result = resultOf(file, plan);
     if (result.state === 'same') return result;
@@ -68,8 +113,8 @@ export class ProjectImporter {
       const words = data === undefined ? (text ?? '') : await attachedText({ type: 'pdf', name, data });
       return await run(readImport({ name, kind, text: words }));
     } catch (error) {
-      const isKnown = error instanceof ImportError || error instanceof ToolInputError;
-      const reason = isKnown ? error.message : `${FAILED} ${(error as Error).message}`;
+      const isKnown = [ImportError, ToolInputError, ProjectError].some((known) => error instanceof known);
+      const reason = isKnown ? errorMessage(error, FAILED) : `${FAILED} ${(error as Error).message}`;
       return {
         ...{ name: file.name, title: file.name, page: '', uuid: null, added: 0, removed: 0, sample: '' },
         ...{ state: 'failed', error: reason },
