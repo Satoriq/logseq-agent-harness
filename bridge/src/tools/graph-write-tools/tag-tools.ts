@@ -9,29 +9,30 @@ import { requireTagName, tagExists, visibleTag } from './graph-tags.ts';
 import { MAX_SCHEMA_PROPERTIES, WRITE_CARD_TITLE } from './graph-write-tools-constants.ts';
 import type { Applied, Prepared } from './types.ts';
 import type { VisibleNotes } from './visible-notes.ts';
+import { namesArg, textArg } from './write-args.ts';
 
 const CREATE_TOOL = 'create_tag';
 const UPDATE_TOOL = 'update_tag';
 
 export const PRIVACY_TAG_LOCKED =
-  'A privacy tag can only be added to notes; only the user may rename it or change its schema.';
+  'A privacy tag can only be added to notes; only the user may rename it, delete it or change its schema.';
 
-const PROPERTY_NAMES_SCHEMA = { type: 'array', items: { type: 'string' }, maxItems: 30 };
+const propertyNames = (description: string) => ({ ...namesArg(description), maxItems: MAX_SCHEMA_PROPERTIES });
 
 const CREATE_SCHEMA: ToolDef['inputSchema'] = objectInput(
   {
-    name: { type: 'string', description: 'Tag name, without #' },
-    schema_properties: PROPERTY_NAMES_SCHEMA,
+    name: textArg('Tag name, without #'),
+    schema_properties: propertyNames('Existing properties that every note with this tag then shows'),
   },
   ['name'],
 );
 
 const UPDATE_SCHEMA: ToolDef['inputSchema'] = objectInput(
   {
-    tag: { type: 'string', description: 'Existing tag name' },
-    new_name: { type: 'string', description: 'Optional new tag name' },
-    add_schema_properties: PROPERTY_NAMES_SCHEMA,
-    remove_schema_properties: PROPERTY_NAMES_SCHEMA,
+    tag: textArg('The name that the tag has now, without #'),
+    new_name: textArg('A new name, without #'),
+    add_schema_properties: propertyNames('Existing properties to add to the tag'),
+    remove_schema_properties: propertyNames('Properties to take off the tag'),
   },
   ['tag'],
 );
@@ -124,7 +125,7 @@ async function readNewName({ toolArguments, writer, notes }: WriteCall, tag: GNo
   const { new_name: newName } = toolArguments;
   const nextName = newName === undefined || newName === null ? tag.title : requireTagName(newName, 'new_name');
 
-  if (notes.policy.tagWrite(tag.title) !== 'normal' || notes.policy.tagWrite(nextName) !== 'normal') {
+  if (notes.policy.isProtectedTagPage(tag) || notes.policy.isProtectedTag(nextName)) {
     throw new ToolInputError(PRIVACY_TAG_LOCKED);
   }
 
@@ -201,7 +202,7 @@ export function createTagTool(approvals: ApprovalFlow): ToolDef {
     name: CREATE_TOOL,
     kind: 'write',
     description:
-      'Propose creating a tag, optionally with existing ordinary properties in its schema. Tags that could make notes more visible cannot be created by the AI.',
+      'Create a tag. To put it on notes, use update_blocks or update_page. A tag that could make notes more visible is refused.',
     inputSchema: CREATE_SCHEMA,
     label: () => 'proposing a new tag',
     run: approvals.runner(CREATE_TOOL, prepareNewTag),
@@ -213,7 +214,8 @@ export function updateTagTool(approvals: ApprovalFlow): ToolDef {
     name: UPDATE_TOOL,
     kind: 'write',
     description:
-      'Propose renaming a normal tag or changing its schema. Privacy tags and tags that could make notes more visible are user-only.',
+      'Rename a tag, or change which properties its notes show. This changes it everywhere. Privacy tags, and tags that ' +
+      'could make notes more visible, are refused.',
     inputSchema: UPDATE_SCHEMA,
     label: () => 'proposing a tag schema change',
     run: approvals.runner(UPDATE_TOOL, prepareTagUpdate),

@@ -179,7 +179,13 @@ test('context diagnostics separate graph, review and audit failures and omit pri
   assert.equal(await render(), '');
   assert.match(await render(), /AI Test/);
   assert.deepEqual(codes, ['context.graph_read', 'context.processing', 'context.processing']);
-  assert.deepEqual(warnings, [
+  const places = warnings.map((warning) => (warning as { frames: string[] }).frames);
+  assert.ok(places.flat().every((place) => /^(?:bridge|core)\/src\/[\w/-]+\.ts:\d+:\d+$/.test(place)));
+  const withoutPlaces = warnings.map((warning) => {
+    const { frames: _frames, ...fields } = warning as { frames: string[] };
+    return fields;
+  });
+  assert.deepEqual(withoutPlaces, [
     { code: 'context.graph_read', stage: 'ensure-graph', attempt: 1, exception: 'GraphError', graphCode: 'other' },
     { code: 'context.processing', stage: 'review', attempt: 1, exception: 'TypeError' },
     { code: 'context.processing', stage: 'audit', attempt: 1, exception: 'Error' },

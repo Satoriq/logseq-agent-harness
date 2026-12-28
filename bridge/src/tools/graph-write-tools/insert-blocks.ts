@@ -10,16 +10,17 @@ import { defaultPlace, readDestination, readPosition, resolveInsertPlace } from 
 import { prepareOutlineInsert } from './outline-insert.ts';
 import { addsToProject } from './project-audience.ts';
 import type { Prepared } from './types.ts';
+import { textArg, WRITE_ARG } from './write-args.ts';
 import { checkContent, refuseLooseningTags } from './written-content.ts';
 
 const TOOL_NAME = 'insert_blocks';
 
 const INPUT_SCHEMA: ToolDef['inputSchema'] = objectInput(
   {
-    page: { type: 'string', description: 'Title of an existing page' },
-    parent_uuid: { type: 'string', description: 'Block uuid ([id:...] from a read)' },
-    position: { type: 'string', enum: ['last-child', 'first-child', 'after'] },
-    markdown: { type: 'string', description: 'Outline, e.g. "- Summary\\n  - point one"' },
+    page: WRITE_ARG.page,
+    parent_uuid: WRITE_ARG.parentUuid,
+    position: WRITE_ARG.position,
+    markdown: textArg('An outline: one "- " line for each block, with two more spaces for each level under it'),
   },
   ['markdown'],
 );
@@ -44,9 +45,7 @@ export function insertBlocksTool(approvals: ApprovalFlow): ToolDef {
   return {
     name: TOOL_NAME,
     kind: 'write',
-    description:
-      'Propose adding blocks to the graph. The user sees a preview and must approve it. Give either "page" (adds at the end of that page, or at the start with position "first-child") ' +
-      'or "parent_uuid" (adds as children of that block, or right after it with position "after"). In a project, leave both out to add under its "Notes". "markdown" is a Logseq outline: "- block" lines, two spaces per level for children.',
+    description: `Add blocks to a page or under a block. In a project, leave the place out to add them under its "${PROJECT_HEADING.notes}".`,
     inputSchema: INPUT_SCHEMA,
     label: ({ page }) =>
       `proposing new blocks${page ? ` on "${displayText(page).slice(0, MAX_QUOTED_TEXT_CHARS)}"` : ''}`,

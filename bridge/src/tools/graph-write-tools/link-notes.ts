@@ -20,6 +20,7 @@ import { WRITE_CARD_TITLE } from './graph-write-tools-constants.ts';
 import { readDestination, readPosition, resolveInsertPlace } from './insert-place.ts';
 import type { InsertPlace, InsertPosition } from './insert-place.ts';
 import type { Applied, ApplyOpts, Prepared } from './types.ts';
+import { textArg, WRITE_ARG } from './write-args.ts';
 
 /** Puts links to notes in other places, on one card. The notes themselves stay where they are, unchanged. */
 
@@ -32,21 +33,21 @@ const INPUT_SCHEMA: ToolDef['inputSchema'] = objectInput(
   {
     links: {
       type: 'array',
+      description: 'One entry for each link',
       minItems: 1,
       maxItems: MAX_LINKS,
       items: objectInput(
         {
-          note: { type: 'string', description: 'Block uuid of the note to link to' },
-          page: { type: 'string', description: 'Title of an existing page to put the link on' },
-          parent_uuid: {
-            type: 'string',
-            description: 'Block uuid to put the link under, such as a heading or a claim',
-          },
-          position: { type: 'string', enum: ['last-child', 'first-child', 'after'] },
+          note: textArg('Id of the block to link to'),
+          page: WRITE_ARG.page,
+          parent_uuid: textArg(
+            'Instead of "page": the id of the block to put the link under, such as a heading or a claim',
+          ),
+          position: WRITE_ARG.position,
           relation: {
             type: 'string',
             enum: [...ARGUMENT_RELATIONS],
-            description: 'What the note does for the claim in "parent_uuid". Leave it out for an ordinary link',
+            description: 'What the note does to the claim in "parent_uuid". Leave it out for an ordinary link',
           },
         },
         ['note'],
@@ -177,8 +178,9 @@ export function linkNotesTool(approvals: ApprovalFlow): ToolDef {
     name: LINK_NOTES,
     kind: 'write',
     description:
-      'Propose links to existing notes in other places, all on one card. The notes stay where they are and keep their text. Each link names the note and one place: "page" or "parent_uuid", such as the heading it belongs under. ' +
-      'With "relation" it records an argument between ordinary notes: the note supports or opposes the claim in "parent_uuid". argument_map reads these links. A link that is already in that place is refused.',
+      'Put links to existing notes in other places, such as journal notes under a heading of the project they are about. ' +
+      'The notes stay where they are and keep their text. With "relation" a link says that the note supports or opposes ' +
+      'a claim: argument_map reads those. A link that is there already is refused.',
     inputSchema: INPUT_SCHEMA,
     label: ({ links }) =>
       `proposing ${Array.isArray(links) && links.length > 1 ? `${links.length} links` : 'a link'} to notes`,

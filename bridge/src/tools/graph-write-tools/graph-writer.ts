@@ -7,11 +7,14 @@ import type { WriteToolDeps } from './types.ts';
 export class GraphWriter {
   readonly dependencies: WriteToolDeps;
   readonly graph: string;
+  /** Kept from the start, so a later step can't land in a graph of the same name in another folder. */
+  readonly root: string | null | undefined;
   #reportWritten: ((ids: number[]) => void) | null = null;
 
   constructor(dependencies: WriteToolDeps, graph: string) {
     this.dependencies = dependencies;
     this.graph = graph;
+    this.root = dependencies.graphRoot;
   }
 
   /** A writer for the open graph, refused unless the user allows writes there. */
@@ -28,13 +31,22 @@ export class GraphWriter {
     return new GraphWriter(dependencies, graph);
   }
 
+  /** The graph this writer is for, for a request or a batch. */
+  get place(): { graph: string; root?: string | null } {
+    return { graph: this.graph, ...(this.root === undefined ? {} : { root: this.root }) };
+  }
+
+  get isForOpenGraph(): boolean {
+    return this.dependencies.graph === this.graph && this.dependencies.graphRoot === this.root;
+  }
+
   /** Tells the caller which entities every later command wrote. */
   reportWrites(report: (ids: number[]) => void): void {
     this.#reportWritten = report;
   }
 
   run(command: CliRequest['command'], options: CliRequest['options']): Promise<CliResult> {
-    return this.dependencies.run({ command, graph: this.graph, allowWrite: true, ...(options ? { options } : {}) });
+    return this.dependencies.run({ command, ...this.place, allowWrite: true, ...(options ? { options } : {}) });
   }
 
   /** Runs the command and throws Logseq's own message, after `failurePrefix`, when it's refused. */
@@ -52,7 +64,7 @@ export class GraphWriter {
   }
 
   async applyBatch(batch: Pick<GraphBatch, 'guards' | 'operations'>): Promise<BatchOutcome> {
-    return (await this.dependencies.applyBatch?.({ ...batch, graph: this.graph, allowWrite: true })) ?? 'unavailable';
+    return (await this.dependencies.applyBatch?.({ ...batch, ...this.place, allowWrite: true })) ?? 'unavailable';
   }
 
   /** Which blocks a batch wrote: its answer doesn't say. */

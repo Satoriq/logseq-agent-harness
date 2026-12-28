@@ -6,6 +6,8 @@ const TIMED_OUT = /timed?\s*out|ETIMEDOUT/i;
 /** The CLI's error codes that may be logged; any other becomes `other`. */
 const KNOWN_GRAPH_CODES = new Set([
   'busy',
+  'lists-pending',
+  'other-graph',
   'server-unavailable',
   'timeout',
   'graph-not-open',

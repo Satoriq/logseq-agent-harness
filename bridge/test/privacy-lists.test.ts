@@ -17,6 +17,7 @@ import { Policy, visibleTo } from '../src/policy/privacy-policy/index.ts';
 import { parsePill, parseRules, RuleError } from '../src/policy/privacy-rules/index.ts';
 import { SettingsError } from '../src/configuration/bridge-settings/index.ts';
 import type { ToolContext, ToolDef } from '../src/tools/tool-contracts/index.ts';
+import { EditorActions } from '../src/tools/editor-actions.ts';
 import { modeAllows, ToolRunner } from '../src/tools/tool-runner/index.ts';
 import { graphWrites, MARK_TOOL } from '../src/tools/graph-write-tools/index.ts';
 import { clientRuntime } from './fixtures/client-runtime.ts';
@@ -276,7 +277,10 @@ test('a bad graph list changes nothing, and a damaged one stops the bridge', asy
 });
 
 /** Real write tools on the fake graph, answering every card with Apply. */
-async function writes(lists: { local?: string[]; cloud?: string[]; none?: string[] } = { local: ['#private'] }) {
+async function writes(
+  lists: { local?: string[]; cloud?: string[]; none?: string[] } = { local: ['#private'] },
+  editorActions?: EditorActions,
+) {
   const fake = new FakeLogseq();
   const reader = new GraphReader({ run: fake.run, graph: 'AI Sandbox' });
   const p = policy(lists);
@@ -289,6 +293,7 @@ async function writes(lists: { local?: string[]; cloud?: string[]; none?: string
     graph: 'AI Sandbox',
     writeGraphs: ['AI Sandbox'],
     runDir,
+    ...(editorActions ? { editorActions } : {}),
   });
   const cards: ApprovalRequest[] = [];
   const ctx = (locality: 'local' | 'cloud', answer: 'apply' | 'reject' = 'apply'): ToolContext => ({
@@ -491,6 +496,44 @@ test('metadata may add restrictive tags, but cannot remove or create privacy con
     w.tool('create_property').run({ name: 'share', type: 'default', cardinality: 'one' }, w.ctx('local')),
     /privacy properties/,
   );
+});
+
+test('no model can take a note out from under a privacy tag through a tag below it', async () => {
+  const w = await writes({ local: ['#private'] }, new EditorActions());
+  const put = (id: number, title: string, fields: object) =>
+    w.fake.byId.set(id, { id, uuid: `00000000-0000-4000-8000-${String(id).padStart(12, '0')}`, title, ...fields });
+  put(900, 'Session', { name: 'session', ident: 'user.class/Session-x1', above: [195] });
+  put(901, 'Rehearsal', { name: 'rehearsal', ident: 'user.class/Rehearsal-x1' });
+  put(902, 'Talk #Session', { page: 194, parent: 194, order: 'b1', tags: [900] });
+  put(903, 'Song', { page: 194, parent: 194, order: 'b2', tags: [901] });
+  put(904, 'Diary', { name: 'diary', tags: [900] });
+  const uuid = (id: number) => w.fake.byId.get(id)?.uuid;
+  const local = w.ctx('local');
+  const refused: [string, object][] = [
+    ['update_blocks', { edits: [{ uuid: uuid(902), remove_tags: ['session'] }] }],
+    ['update_blocks', { edits: [{ uuid: uuid(902), content: 'Talk' }] }],
+    ['update_page', { page: 'Diary', remove_tags: ['Session'] }],
+    ['rename_page', { page: 'Session', new_title: 'Meeting' }],
+    ['update_tag', { tag: 'Session', new_name: 'Meeting' }],
+    ['remove_pages', { pages: ['Session'] }],
+    ['remove_pages', { pages: ['private'] }],
+  ];
+  for (const [name, change] of refused) {
+    await assert.rejects(
+      w.tool(name).run({ ...change }, local),
+      /privacy tag|No page named/,
+      `${name} ${JSON.stringify(change)}`,
+    );
+  }
+  assert.equal(w.cards.length, 0, 'nothing is even proposed');
+  await assert.rejects(w.tool('remove_pages').run({ pages: ['Session'] }, w.ctx('cloud')), /No page named/);
+
+  for (const [name, change] of [
+    ['update_blocks', { edits: [{ uuid: uuid(903), remove_tags: ['Rehearsal'] }] }],
+    ['update_tag', { tag: 'Rehearsal', new_name: 'Practice' }],
+  ] as const) {
+    assert.match((await w.tool(name).run(change, local)).text, /^Applied/, name);
+  }
 });
 
 let rt: Runtime;

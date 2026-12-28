@@ -103,9 +103,9 @@ export class GraphReader implements GraphPort<GNode, PropertyInfo>, PageBatchPor
   }
 
   /** Each graph has its own property idents, and ai-access is read through them, so the list can't carry over. */
+  /** Counts as a move even when the name stays: it can be a graph of the same name in another folder. */
   useGraph(graph: string): void {
-    if (graph !== this.graph) this.graphRevision += 1;
-
+    this.graphRevision += 1;
     this.graph = graph;
     this.dropPropertyCache();
   }

@@ -29,10 +29,10 @@ function fixture(rows: Entity[]) {
     fake,
     policy: deps.policy,
     sources: new NoteSources(deps),
-    run: (name: string, args: Record<string, unknown>, searchScope?: SearchScope) => {
+    run: (name: string, args: Record<string, unknown>, searchScope?: SearchScope, toolChars?: number) => {
       const tool = tools.find((item) => item.name === name);
       assert.ok(tool);
-      return tool.run(args, { locality: 'cloud', searchScope });
+      return tool.run(args, { locality: 'cloud', searchScope, ...(toolChars ? { toolChars } : {}) });
     },
   };
 }
@@ -64,6 +64,26 @@ test('property values beyond 500 and task pages beyond 50 remain reachable', asy
   const last = await run('list_tasks', { status: 'doing', offset: 500, limit: 50 });
   assert.deepEqual(last.sentUuids, [uuid(4501)]);
   assert.doesNotMatch(last.text, /Next offset/);
+});
+
+test('a list that is too long for a small model ends at a row, and its next offset loses none', async () => {
+  const rows = Array.from({ length: 60 }, (_, i) => block(4001 + i, { status: 'Doing' }));
+  const { run } = fixture(rows);
+  const whole = await run('list_tasks', { status: 'doing', limit: 50 });
+  const read: string[] = [];
+
+  for (let offset: number | undefined = 0; offset !== undefined;) {
+    const page = await run('list_tasks', { status: 'doing', offset, limit: 50 }, undefined, 1_000);
+    assert.ok(page.text.length <= 1_000);
+    assert.doesNotMatch(page.text, /truncated/);
+    read.push(...page.sentUuids);
+    const next = /Next offset: (\d+)/.exec(page.text)?.[1];
+    offset = next === undefined ? undefined : Number(next);
+  }
+
+  assert.equal(whole.sentUuids.length, 50);
+  assert.deepEqual(new Set(read).size, 60);
+  assert.equal(read.length, 60, 'no row comes twice');
 });
 
 test('one page pull per render and a fresh privacy check after a tag change', async () => {

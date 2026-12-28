@@ -7,6 +7,8 @@ export type CliRequest = {
   options?: Record<string, CliValue | undefined>;
   /** Graph name; null = the CLI's current graph. */
   graph: string | null;
+  /** The data folder that the graph is in; null is the default one. Left out: the one the Bridge follows now. */
+  root?: string | null;
   /** Must be true for upsert/remove (set only by the approved-write path). */
   allowWrite?: boolean;
   timeoutMs?: number;

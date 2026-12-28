@@ -7,25 +7,26 @@ import { AuditLog } from '../src/observability/audit-log/index.ts';
 import { ChatStore } from '../src/chats/chat-store/index.ts';
 import { TurnRunner } from '../src/chats/turn-runner/index.ts';
 import { HttpError } from '../src/http/http-error.ts';
-import { MAX_CLIENT_RETRIEVED_SOURCES, parseClientRetrieved } from '../src/http/chat-request-parsers.ts';
+import { parseClientRetrieved } from '../src/http/chat-request-parsers.ts';
 import type { Provider } from '../src/providers/provider-types.ts';
 import type { NoteSources } from '../src/rag/note-sources.ts';
 
 const UUID_A = '00000000-0000-4000-8000-0000000000a1';
 
-test('the panel may send only bounded block references as retrieved sources', () => {
+test('the panel may send only validated block references as retrieved sources', () => {
   assert.equal(parseClientRetrieved({}), undefined);
   assert.deepEqual(parseClientRetrieved({ retrieved: [] }), []);
   assert.deepEqual(parseClientRetrieved({ retrieved: [{ uuid: UUID_A.toUpperCase(), ordinal: 2 }] }), [
     { uuid: UUID_A, ordinal: 2 },
   ]);
+  const everything = Array.from({ length: 350 }, () => ({ uuid: UUID_A, ordinal: 0 }));
+  assert.equal(parseClientRetrieved({ retrieved: everything })?.length, 350);
   for (const retrieved of [
     'not a list',
     [{ uuid: 'not-a-uuid', ordinal: 0 }],
     [{ uuid: UUID_A, ordinal: -1 }],
     [{ uuid: UUID_A, ordinal: 1.5 }],
     [{ uuid: UUID_A, text: 'note text is never accepted here' }],
-    Array.from({ length: MAX_CLIENT_RETRIEVED_SOURCES + 1 }, () => ({ uuid: UUID_A, ordinal: 0 })),
   ]) {
     assert.throws(() => parseClientRetrieved({ retrieved }), HttpError);
   }

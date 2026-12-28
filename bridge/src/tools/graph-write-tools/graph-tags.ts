@@ -1,5 +1,5 @@
 import { resultItems } from '../../graph/graph-entities/index.ts';
-import type { GNode, PropertyInfo } from '../../graph/graph-entities/index.ts';
+import type { GNode, PropertyInfo, TagRef } from '../../graph/graph-entities/index.ts';
 import { ednString } from '../../graph/edn-serialization.ts';
 import { GraphError } from '../../graph/graph-reader/index.ts';
 import { ACCESS_PROPERTY } from '../../policy/privacy-policy/index.ts';
@@ -104,8 +104,12 @@ export function requireTagName(value: unknown, field: string): string {
 }
 
 /** Privacy tags can be added at most, and ones that loosen privacy not even that. */
-export function requireTagPermission(policy: WriteToolDeps['policy'], name: string, action: 'add' | 'remove'): void {
-  const permission = policy.tagWrite(name);
+export function requireTagPermission(
+  policy: WriteToolDeps['policy'],
+  { title: name, above }: Pick<TagRef, 'title' | 'above'>,
+  action: 'add' | 'remove',
+): void {
+  const permission = policy.tagWrite(name, above);
 
   if (permission === 'blocked') {
     throw new ToolInputError(`#${name} is one of the user's privacy tags. It can only be changed by the user.`);
@@ -113,6 +117,15 @@ export function requireTagPermission(policy: WriteToolDeps['policy'], name: stri
 
   if (permission === 'add-only' && action === 'remove') {
     throw new ToolInputError(`#${name} is one of the user's privacy tags. It can only be added.`);
+  }
+}
+
+/** Whether a tag stands below a privacy tag is known from the note that has it, not from the name in a request. */
+export function requireRemovableTags(policy: WriteToolDeps['policy'], node: GNode, names: readonly string[]): void {
+  for (const name of names) {
+    for (const tag of node.tags.filter(({ title }) => title.toLowerCase() === name.toLowerCase())) {
+      requireTagPermission(policy, tag, 'remove');
+    }
   }
 }
 

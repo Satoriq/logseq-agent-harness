@@ -1,3 +1,5 @@
+import { readWithNewProperties } from '../../../../core/src/graph/new-properties.ts';
+import { pageByTitleOrDay } from '../../../../core/src/graph/page-lookup.ts';
 import { chainOf, isPage } from '../../graph/graph-entities/index.ts';
 import type { GNode } from '../../graph/graph-entities/index.ts';
 import { isUuid } from '../../graph/graph-reader/index.ts';
@@ -26,7 +28,7 @@ export class VisibleNotes {
   readonly #locality: ToolContext['locality'];
   readonly #limit: ProjectMembers | undefined;
   readonly #pageTitles = new Set<string>();
-  readonly #namedBlocks = new Map<number, GNode>();
+  readonly #namedNotes = new Map<number, GNode>();
 
   /** `limit`: the project that this caller may not leave. */
   constructor(
@@ -44,9 +46,13 @@ export class VisibleNotes {
     return [...this.#pageTitles];
   }
 
-  /** The blocks this call named, with the ones above them. */
+  /** The pages and blocks this call named, with the ones above them. */
+  get namedNotes(): readonly GNode[] {
+    return [...this.#namedNotes.values()];
+  }
+
   get namedBlocks(): readonly GNode[] {
-    return [...this.#namedBlocks.values()];
+    return this.namedNotes.filter((note) => !isPage(note));
   }
 
   /** For a title that no page has yet: a new page, or a new name for one. */
@@ -85,7 +91,7 @@ export class VisibleNotes {
   /** One query for all of them. */
   async blocks(uuids: readonly string[]): Promise<NoteEntry[]> {
     for (const uuid of uuids) if (!isUuid(uuid)) throw new ToolInputError(TOOL_ERROR.blockUuid);
-    const nodes = await this.reader.byUuids([...uuids]);
+    const nodes = await readWithNewProperties(this.reader, () => this.reader.byUuids([...uuids]));
 
     return uuids.map((uuid) => {
       const node = nodes.find((candidateNode) => candidateNode.uuid?.toLowerCase() === uuid.toLowerCase());
@@ -105,16 +111,15 @@ export class VisibleNotes {
   }
 
   async findPage(title: string): Promise<GNode | null> {
-    const page = await this.reader.pageByTitle(title);
-    if (!page || !isRegularPage(page) || !this.#canChange(page)) return null;
+    const page = await pageByTitleOrDay(this.reader, title, (found) => isRegularPage(found) && this.#canChange(found));
+    if (page) this.#remember(page);
 
-    this.#remember(page);
     return page;
   }
 
   #remember(note: GNode): void {
+    this.#namedNotes.set(note.id, note);
     if (isPage(note)) this.#pageTitles.add(note.title);
-    else this.#namedBlocks.set(note.id, note);
   }
 
   async page(title: string): Promise<GNode> {

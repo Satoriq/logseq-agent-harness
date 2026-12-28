@@ -25,14 +25,13 @@ export class ToolRunner extends SharedToolRunner {
   override async run(...args: RunArguments): Promise<ToolResult> {
     const [tool, toolArguments, { chatId, turnId, mode }] = args;
     const limits = this.#readLimits?.(chatId, turnId);
-    const caller = { ...args[2], ...(limits && pickDefined(limits)) };
+    const caller = { ...args[2], ...(limits && pickDefined(limits, mode)) };
     const scopedArgs: RunArguments = [tool, toolArguments, caller];
+    const read = (): Promise<ToolResult> => this.#runScoped(scopedArgs, limits?.toolChars);
     // The chat's own agent runs in the same turn, and may read what Kraken read.
-    if (mode !== 'kraken' || !limits?.krakenReads) return this.#runScoped(scopedArgs, limits?.toolChars);
+    if (mode !== 'kraken' || !limits?.krakenReads) return read();
 
-    return limits.krakenReads.run({ tool: tool.name, args: toolArguments }, () =>
-      this.#runScoped(scopedArgs, limits.toolChars),
-    );
+    return limits.krakenReads.run({ tool: tool.name, args: toolArguments }, read);
   }
 
   async #runScoped(args: RunArguments, chars: number | undefined): Promise<ToolResult> {
@@ -82,12 +81,17 @@ export class ToolRunner extends SharedToolRunner {
 }
 
 /** An app's request has no turn here, so its own project stays as it is. */
-function pickDefined({
-  searchScope,
-  project,
-  homeProject,
-}: ReadLimits): Pick<ReadLimits, 'searchScope' | 'project' | 'homeProject'> {
-  return omitUndefined({ searchScope, project, homeProject });
+function pickDefined(limits: ReadLimits, mode: RunArguments[2]['mode']) {
+  const agent = mode === 'kraken';
+  const { searchScope, project, homeProject } = limits;
+  const searchLimits = agent ? (limits.agentSearchLimits ?? limits.searchLimits) : limits.searchLimits;
+  return omitUndefined({
+    searchScope,
+    project,
+    homeProject,
+    searchLimits,
+    reviewSearch: mode === undefined || agent ? limits.reviewSearch : undefined,
+  });
 }
 
 type RunArguments = Parameters<SharedToolRunner['run']>;

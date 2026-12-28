@@ -4,24 +4,24 @@ import { quoteText } from '../graph-write-text.ts';
 import type { ToolDef } from '../tool-contracts/index.ts';
 import type { ApprovalFlow, WriteCall } from './approval-flow.ts';
 import { applyInSteps } from './batch-apply.ts';
-import { WRITE_CARD_TITLE } from './graph-write-tools-constants.ts';
+import { MOVE_TOOL, WRITE_CARD_TITLE } from './graph-write-tools-constants.ts';
 import { areSameMoves, planMoves, readMoves, requireIndependentMoves, type MovePlan } from './move-plan.ts';
 import type { Applied, ApplyOpts, Prepared } from './types.ts';
-
-const TOOL_NAME = 'move_blocks';
+import { WRITE_ARG } from './write-args.ts';
 
 const INPUT_SCHEMA: ToolDef['inputSchema'] = objectInput(
   {
     moves: {
       type: 'array',
+      description: 'One entry for each block',
       minItems: 1,
       maxItems: 50,
       items: objectInput(
         {
-          uuid: { type: 'string', description: 'Visible block uuid' },
-          page: { type: 'string', description: 'Destination page title' },
-          parent_uuid: { type: 'string', description: 'Destination block uuid' },
-          position: { type: 'string', enum: ['last-child', 'first-child', 'after'] },
+          uuid: WRITE_ARG.uuid,
+          page: WRITE_ARG.page,
+          parent_uuid: WRITE_ARG.parentUuid,
+          position: WRITE_ARG.position,
         },
         ['uuid'],
       ),
@@ -83,7 +83,7 @@ async function prepareMoves(call: WriteCall): Promise<Prepared> {
   const only = plans.length === 1 ? plans[0] : undefined;
   return {
     approval: {
-      tool: TOOL_NAME,
+      tool: MOVE_TOOL,
       title: WRITE_CARD_TITLE.moveBlocks(plans.length),
       target: only ? `block on page "${only.sourcePage.title}"` : `${plans.length} blocks`,
       body: only ? { kind: 'diff', ...moveDiff(only) } : { kind: 'diffs', items: plans.map(moveDiff) },
@@ -97,14 +97,13 @@ async function prepareMoves(call: WriteCall): Promise<Prepared> {
 
 export function moveBlocksTool(approvals: ApprovalFlow): ToolDef {
   return {
-    name: TOOL_NAME,
+    name: MOVE_TOOL,
     kind: 'write',
     description:
-      'Propose moving existing visible blocks. Each move gives a block uuid and exactly one destination: page or parent_uuid. ' +
-      'The bridge checks every moved descendant and refuses a destination that would loosen its privacy scope. The user may have to approve a before/after card.',
+      'Move blocks, each with everything under it, to another page or block. A place where more models could read them is refused.',
     inputSchema: INPUT_SCHEMA,
     label: ({ moves }) =>
       Array.isArray(moves) && moves.length > 1 ? `proposing ${moves.length} block moves` : 'proposing a block move',
-    run: approvals.runner(TOOL_NAME, prepareMoves),
+    run: approvals.runner(MOVE_TOOL, prepareMoves),
   };
 }

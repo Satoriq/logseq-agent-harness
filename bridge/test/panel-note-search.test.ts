@@ -51,6 +51,15 @@ test("found notes are read again in the reading model's privacy view", async () 
 
 const uuid = (id: number) => `10000000-0000-4000-8000-${String(id).padStart(12, '0')}`;
 
+test('unlimited search reads past the first batch and respects the tool text budget', async () => {
+  const refs = Array.from({ length: 350 }, (_, i) => ({ uuid: uuid(i), ordinal: 0 }));
+  refs.push({ uuid: APPLES, ordinal: 0 });
+  const searchLimits = { notes: 6, pictures: 0, chatAnswers: 0, wordResults: 50, hybridWords: 0, hybridVectors: 0 };
+  const opts = { locality: 'local' as const, searchLimits };
+  assert.match((await sources().render(refs, opts)).text, /Apples are red/);
+  assert.equal((await sources().render(refs, { ...opts, toolChars: 20 })).text, '');
+});
+
 /** A page "Home" with "Kettle" on it, and these lines under "Kettle". The ids count from 9002 up. */
 function kettle(lines: Partial<NonNullable<FakeOptions['entities']>[number]>[]) {
   const row = (id: number, title: string, parent: number) => ({
@@ -138,6 +147,32 @@ function context(patch: Partial<ToolContext> = {}): {
     },
   };
 }
+
+test("the chat's own numbers go to the panel with the search, and past AI answers are held to them", async () => {
+  const search = new PanelNoteSearch({ panelWatching: () => true, graph: () => 'AI Sandbox' });
+  const searchLimits = {
+    notes: 3,
+    pictures: 0,
+    chatAnswers: 0,
+    wordResults: 50,
+    hybridWords: 7,
+    hybridVectors: 4,
+    gemmaCutoff: 0.81,
+    bm25Cutoff: 0,
+    rrf: false,
+  };
+  const { ctx, events } = context({ searchLimits });
+  const running = searchKnowledgeTool(search, sources()).run({ query: 'apples' }, ctx);
+  await new Promise((resolve) => setImmediate(resolve));
+  const data = events[0]?.data;
+  assert.deepEqual(
+    [data?.notes, data?.pictures, data?.hybridWords, data?.hybridVectors, data?.rrf],
+    [3, 0, 7, 4, false],
+  );
+  assert.deepEqual([data?.gemmaCutoff, data?.bm25Cutoff], [0.81, 0]);
+  search.complete(String(events[0]?.data.id), { refs: [{ uuid: SECRET, ordinal: 0 }] });
+  assert.doesNotMatch((await running).text, /This one is secret/, 'a larger number never widens what is shown');
+});
 
 test('search_knowledge asks the panel showing the chat, then reads what it found', async () => {
   const search = new PanelNoteSearch({ panelWatching: (chatId) => chatId === 'chat-1', graph: () => 'AI Sandbox' });
@@ -291,4 +326,43 @@ test('search_knowledge does not distinguish withheld results from an empty index
     return pending;
   };
   assert.deepEqual(await ask([SECRET, LOCAL_ONLY]), await ask([]));
+});
+
+test('a found picture is marked, and a private one never reaches a cloud model', async () => {
+  const PRIVATE_TAG = 195;
+  const found = kettle([
+    { title: 'IMG_1', asset: 'png' },
+    { title: 'IMG_2' },
+    { title: 'IMG_3', asset: 'png', tags: [PRIVATE_TAG] },
+  ]);
+  const refs = [9002, 9003, 9004].map((id) => ({ uuid: uuid(id), ordinal: 0 }));
+  const cloud = await found().render(refs, { locality: 'cloud' });
+  assert.match(cloud.text, new RegExp(`IMG_1 \\(picture\\) \\[id:${uuid(9002)}\\]`));
+  assert.doesNotMatch(cloud.text, /IMG_2 \(picture\)|IMG_3/);
+  assert.ok(!cloud.text.includes(uuid(9004)), 'without its id a model cannot show it either');
+  assert.match((await found().render(refs, { locality: 'local' })).text, /IMG_3 \(picture\)/);
+});
+
+test('review counts visible sources once and preserves only selected original citations', async () => {
+  const notes = kettle([{}, {}, {}])();
+  const refs = [...refsTo(9002, 9003, 9003, 9004), { uuid: SECRET, ordinal: 0 }];
+  const found = await notes.render(
+    refs,
+    { locality: 'cloud' },
+    {
+      query: 'line',
+      review: async (input) => {
+        assert.equal(input.sources.length, 3);
+        assert.doesNotMatch(JSON.stringify(input.sources), /This one is secret/u);
+        return new Set([3, 2]);
+      },
+    },
+  );
+  assert.deepEqual(
+    found.sources.map((s) => s.uuid),
+    [uuid(9003), uuid(9004)],
+  );
+  assert.ok(!found.sentUuids.includes(uuid(9002)));
+  assert.match(found.text, /^\[1\].*Line 2.*\[2\].*Line 3/su);
+  assert.doesNotMatch(found.text, /Line 1/u);
 });

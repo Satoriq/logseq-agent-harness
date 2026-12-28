@@ -24,6 +24,8 @@ export type BlockOperation =
 
 export type GraphBatch = {
   graph: string;
+  /** As in a CliRequest. */
+  root?: string | null;
   /** Must be true: set only by the approved-write path. */
   allowWrite: boolean;
   guards: readonly BlockGuard[];

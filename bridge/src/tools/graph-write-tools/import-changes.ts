@@ -53,6 +53,24 @@ export class StoredItem {
       .map((node) => ({ uuid: (node.uuid as string).toLowerCase(), fingerprint: fingerprint(this.#text(node)) }));
   }
 
+  /** Only imported sections, never earlier summaries or unrelated notes added alongside them. */
+  transcript(ids: Set<string>): { uuid: string; text: string }[] {
+    if (!ids.size || !this.#canSee(this.block, [this.page])) return [];
+
+    return this.#under(this.block).flatMap((node) => {
+      const uuid = node.uuid?.toLowerCase();
+      if (!uuid || (!ids.has(uuid) && !isFact(node))) return [];
+      if (!this.#isReadable(node, [this.block, this.page])) return [];
+
+      return this.#lines(node);
+    });
+  }
+
+  #lines(node: GNode): { uuid: string; text: string }[] {
+    const line = node.uuid ? [{ uuid: node.uuid.toLowerCase(), text: node.title }] : [];
+    return line.concat(this.#under(node).flatMap((child) => this.#lines(child)));
+  }
+
   #isReadable(node: GNode, chain: GNode[]): boolean {
     return this.#canSee(node, chain) && this.#under(node).every((child) => this.#isReadable(child, [node, ...chain]));
   }

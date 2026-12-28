@@ -7,7 +7,7 @@ import { SETTABLE_TYPES } from '../graph-properties.ts';
 import { mentionsTag, tagsIn } from '../graph-write-text.ts';
 import { argString, ToolInputError } from '../tool-contracts/index.ts';
 import type { WriteCall } from './approval-flow.ts';
-import { hasTag, parseTagName, requireTagPermission, tagExists } from './graph-tags.ts';
+import { hasTag, parseTagName, requireRemovableTags, requireTagPermission, tagExists } from './graph-tags.ts';
 import { MAX_TAG_EDITS, PUBLISHING_PROPERTY } from './graph-write-tools-constants.ts';
 import {
   hiddenValueWarnings,
@@ -79,7 +79,7 @@ function readTagNames(value: unknown, { policy, fieldName }: TagListRequest): st
       );
     }
 
-    requireTagPermission(policy, name, fieldName === 'add_tags' ? 'add' : 'remove');
+    requireTagPermission(policy, { title: name }, fieldName === 'add_tags' ? 'add' : 'remove');
     return name;
   });
 }
@@ -167,6 +167,7 @@ export class BlockEditPlanner {
     const { notes } = this.#call;
     const entry = await notes.block(uuid);
     const { node, chain } = entry;
+    requireRemovableTags(notes.policy, node, request.removeTags);
     const changes = separateStatus(await this.#propertyChanges.read(node, properties, this.warnings));
     this.warnings.push(...(await hiddenValueWarnings(notes, node, changes)));
     const edit: BlockEdit = { ...request, ...changes, node, page: chain.at(-1)?.title ?? '?' };
@@ -204,7 +205,7 @@ export class BlockEditPlanner {
     // Dropping #private (or another tag your rules use) from the text would remove the tag.
     for (const tag of node.tags) {
       if (
-        notes.policy.isProtectedTag(tag.title) &&
+        notes.policy.isProtectedTag(tag.title, tag.above) &&
         mentionsTag(node.title, tag.title) &&
         !mentionsTag(content, tag.title)
       ) {
@@ -231,7 +232,7 @@ export class BlockEditPlanner {
   /** A text edit marks the block as AI-written, unless it already sits under an AI-tagged block. */
   #needsAiTag({ node, chain }: NoteEntry, addTags: readonly string[], aiTag: NonNullable<WriteCall['aiTag']>): boolean {
     return (
-      !aiTag.covers([node, ...chain]) &&
+      !aiTag.marks([node, ...chain]) &&
       !hasTag(
         addTags.map((title) => ({ title })),
         aiTag.title,

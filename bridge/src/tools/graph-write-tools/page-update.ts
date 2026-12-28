@@ -2,7 +2,7 @@ import type { GNode, PropertyInfo } from '../../graph/graph-entities/index.ts';
 import { ACCESS_PROPERTY } from '../../policy/privacy-policy/index.ts';
 import { argString, ToolInputError } from '../tool-contracts/index.ts';
 import type { WriteCall } from './approval-flow.ts';
-import { addableTag, hasTag, requireTagName, requireTagPermission } from './graph-tags.ts';
+import { addableTag, hasTag, requireRemovableTags, requireTagName, requireTagPermission } from './graph-tags.ts';
 import type { GraphWriter } from './graph-writer.ts';
 import { MAX_TAG_EDITS, PUBLISHING_PROPERTY } from './graph-write-tools-constants.ts';
 import { propertyLines, tagsAfter, tagSuffix } from './metadata-preview.ts';
@@ -50,7 +50,7 @@ function readTagNames(notes: VisibleNotes, value: unknown, field: 'add_tags' | '
     const name = requireTagName(rawName, field);
     if (namesByKey.has(name.toLowerCase())) continue;
 
-    requireTagPermission(notes.policy, name, field === 'add_tags' ? 'add' : 'remove');
+    requireTagPermission(notes.policy, { title: name }, field === 'add_tags' ? 'add' : 'remove');
     namesByKey.set(name.toLowerCase(), name);
   }
 
@@ -89,6 +89,7 @@ function readRemovedTags(
     if (!hasTag(page.tags, name)) throw new ToolInputError(`The page does not have #${name}.`);
   }
 
+  requireRemovableTags(notes.policy, page, names);
   return names;
 }
 

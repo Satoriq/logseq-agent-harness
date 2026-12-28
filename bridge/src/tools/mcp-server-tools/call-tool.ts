@@ -1,6 +1,7 @@
 import type { ApprovalRequest, ApprovalResponse } from '../../../../core/src/contracts/approval.ts';
 import { MCP_TOOL } from '../../../../core/src/contracts/mcp-servers.ts';
 import { compileBannedTerms, matchedTerms } from '../../../../core/src/policy/banned-words.ts';
+import type { Locality } from '../../../../core/src/policy/privacy-policy.ts';
 import { isRecord } from '../../../../core/src/shared/guards.ts';
 import { sameJson } from '../../shared/json-utils.ts';
 import { argString, ToolInputError } from '../tool-contracts/index.ts';
@@ -9,13 +10,16 @@ import type { McpServer, McpTool } from '../../mcp/server-connections/index.ts';
 import { framedAnswer, reviewableArguments } from './answer-frame.ts';
 import { MCP_TOOL_ERROR, MCP_TOOL_TEXT, MCP_TOOLS_LIMIT } from './mcp-server-tools-constants.ts';
 import { findServer, toolNamed } from './server-lookup.ts';
-import type { McpServerToolsDependencies } from './types.ts';
+import type { McpCallDependencies, McpServerToolsDependencies } from './types.ts';
 
 type PreparedCall = { server: McpServer; tool: McpTool; toolArguments: Record<string, unknown>; preview: string };
 
-/** One reviewed call: find the tool, show exactly what is sent, check again, send. Returns the text for the model. */
+/**
+ * One reviewed call: find the tool, show exactly what is sent, check again, send. Returns the text for the model.
+ * In a chat where the user allowed the server, the card is shown but doesn't wait, unless the call has banned words.
+ */
 export async function callMcpTool(
-  dependencies: McpServerToolsDependencies,
+  dependencies: McpCallDependencies,
   rawArguments: Record<string, unknown>,
   toolContext: ToolContext,
 ): Promise<string> {
@@ -23,7 +27,14 @@ export async function callMcpTool(
   if (!approve) throw new ToolInputError(MCP_TOOL_ERROR.needsPanel);
 
   const call = await prepareCall(dependencies, rawArguments);
-  const answer = await approve(callCard(call, await cardWarnings(dependencies, call, toolContext)));
+  const { allowedServers } = dependencies;
+  const { chatId, locality } = toolContext;
+  const use = { chatId, locality, serverId: call.server.id };
+  const banned = await bannedWordsIn(dependencies, call);
+  const answer = await approve({
+    ...callCard(call, cardWarnings(banned, locality)),
+    ...reviewRules({ hasBannedWords: banned.length > 0, isAllowed: allowedServers.has(use) }),
+  });
   const { decision, view } = answer;
 
   if (decision.decision !== 'apply') {
@@ -31,6 +42,8 @@ export async function callMcpTool(
     await recordCall({ dependencies, call, toolContext }, 'not sent');
     return MCP_TOOL_TEXT.notSent(decision.note);
   }
+
+  if (decision.isForChat) allowedServers.allow(use);
 
   return sendCall({ dependencies, call, toolContext }, answer);
 }
@@ -58,25 +71,41 @@ function callCard({ server, tool, preview }: PreparedCall, warnings: string[]): 
     target: MCP_TOOL_TEXT.cardTarget(new URL(server.url).host),
     body: { kind: 'text', text: preview },
     warnings,
-    // What a tool does and sends is unknown here, and its own "read-only" hint proves nothing.
-    alwaysAsk: true,
   };
 }
 
+/**
+ * What a tool does and sends is unknown here, and its own "read-only" hint proves nothing. So only the user's answer
+ * for this server and chat skips the wait: no setting, no "Apply all", and never for a call with banned words.
+ */
+function reviewRules({
+  hasBannedWords,
+  isAllowed,
+}: {
+  hasBannedWords: boolean;
+  isAllowed: boolean;
+}): Pick<ApprovalRequest, 'auto' | 'alwaysAsk' | 'offersChat'> {
+  if (hasBannedWords) return { alwaysAsk: true };
+
+  return isAllowed ? { auto: true } : { alwaysAsk: true, offersChat: true };
+}
+
 /** An unreadable banned list throws here, so nothing is sent without that check. */
-async function cardWarnings(
+async function bannedWordsIn(
   { bannedWords }: McpServerToolsDependencies,
   { toolArguments }: PreparedCall,
-  { locality }: ToolContext,
 ): Promise<string[]> {
-  const matches = matchedTerms(JSON.stringify(toolArguments), compileBannedTerms(await bannedWords()));
+  return matchedTerms(JSON.stringify(toolArguments), compileBannedTerms(await bannedWords()));
+}
+
+function cardWarnings(banned: readonly string[], locality: Locality): string[] {
   return [
     ...(locality === 'local' ? [MCP_TOOL_TEXT.privateNotes] : []),
-    ...(matches.length > 0 ? [MCP_TOOL_TEXT.bannedWords(matches.join(', '))] : []),
+    ...(banned.length > 0 ? [MCP_TOOL_TEXT.bannedWords(banned.join(', '))] : []),
   ];
 }
 
-type ReviewedCall = { dependencies: McpServerToolsDependencies; call: PreparedCall; toolContext: ToolContext };
+type ReviewedCall = { dependencies: McpCallDependencies; call: PreparedCall; toolContext: ToolContext };
 
 async function sendCall(reviewed: ReviewedCall, { view, decision }: ApprovalResponse): Promise<string> {
   const { dependencies, call, toolContext } = reviewed;
@@ -88,7 +117,7 @@ async function sendCall(reviewed: ReviewedCall, { view, decision }: ApprovalResp
     const answer = await dependencies.servers.call(server, { tool, toolArguments, signal: AbortSignal.any(signals) });
     const detail = answer.isError ? MCP_TOOL_TEXT.answeredWithError : MCP_TOOL_TEXT.answered;
     toolContext.resolved?.(view, 'applied', detail(server.name));
-    await recordCall(reviewed, 'sent');
+    await recordCall(reviewed, decision.reason === 'auto' ? 'sent without asking' : 'sent');
     return framedAnswer(server.name, answer);
   } catch (error) {
     toolContext.resolved?.(view, 'failed', (error as Error).message);

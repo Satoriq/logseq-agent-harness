@@ -26,6 +26,7 @@ import type { NoteEntry } from './visible-notes.ts';
 import { makeTasks } from './task-status.ts';
 import { applyEdits } from './update-blocks.ts';
 import { refuseLooseningTags, textWarnings } from './written-content.ts';
+import { namesArg, textArg, WRITE_ARG } from './write-args.ts';
 
 /** Plans as Logseq tasks: the plan is a task, and its steps are tasks under it. */
 
@@ -47,25 +48,33 @@ const CANCELED = 'Canceled';
 
 const START_SCHEMA: ToolDef['inputSchema'] = objectInput(
   {
-    title: { type: 'string', description: 'The goal, e.g. "Prepare the trip to Lviv"' },
-    steps: { type: 'array', minItems: 1, maxItems: MAX_STEPS, items: { type: 'string' } },
-    page: { type: 'string', description: 'Title of an existing page' },
-    parent_uuid: { type: 'string', description: 'Block uuid to put the plan under' },
+    title: textArg('The goal, e.g. "Prepare the trip to Lviv"'),
+    steps: { ...namesArg('One line for each step, in the order of the work'), minItems: 1, maxItems: MAX_STEPS },
+    page: WRITE_ARG.page,
+    parent_uuid: WRITE_ARG.parentUuid,
   },
   ['title', 'steps'],
 );
 
 const STEP_UPDATE_SCHEMA = objectInput(
   {
-    uuid: { type: 'string', description: 'The id of the step or of the plan itself, from start_plan' },
-    status: { type: 'string', enum: [...STEP_STATUS.keys()] },
-    note: { type: 'string', description: 'One short line on the result, or on what is missing' },
+    uuid: textArg('Id of the step, or of the plan itself, from start_plan'),
+    status: { type: 'string', enum: [...STEP_STATUS.keys()], description: 'How far it is now' },
+    note: textArg('One short line on the result, or on what is missing'),
   },
   ['uuid', 'status'],
 );
 
 const UPDATE_SCHEMA: ToolDef['inputSchema'] = objectInput(
-  { steps: { type: 'array', minItems: 1, maxItems: MAX_STEPS, items: STEP_UPDATE_SCHEMA } },
+  {
+    steps: {
+      type: 'array',
+      description: 'Only what has changed',
+      minItems: 1,
+      maxItems: MAX_STEPS,
+      items: STEP_UPDATE_SCHEMA,
+    },
+  },
   ['steps'],
 );
 
@@ -161,6 +170,7 @@ async function preparePlan(call: WriteCall): Promise<Prepared> {
       warnings,
     },
     targetUuids: place.targetUuids,
+    isKeptLocal: keepsLocal,
     apply: () => applyPlan(call, { title, steps, place, keepsLocal }),
   };
 }
@@ -336,9 +346,9 @@ export function startPlanTool(approvals: ApprovalFlow): ToolDef {
     name: START_PLAN,
     kind: 'write',
     description:
-      "Write a plan into the user's notes as Logseq tasks: one task for the goal, and one under it for each step. " +
-      'For work with several steps, or when the user asks for a plan. It goes under "Tasks" in a project, else to today\'s journal, unless you give a place. ' +
-      `The user approves the plan once; after that ${UPDATE_PLAN} keeps it current without asking.`,
+      "Write a plan into the user's notes as tasks: one for the goal, and one under it for each step. Use it for work " +
+      `with several steps, or when the user asks for a plan. Without a place it goes under "${PROJECT_HEADING.tasks}" of ` +
+      `the project, or else into today's journal. The user approves the plan once; ${UPDATE_PLAN} then keeps it current.`,
     inputSchema: START_SCHEMA,
     label: () => 'proposing a plan',
     run: approvals.runner(START_PLAN, preparePlan),
@@ -350,8 +360,10 @@ export function updatePlanTool(approvals: ApprovalFlow): ToolDef {
     name: UPDATE_PLAN,
     kind: 'write',
     description:
-      'Say how far the steps of a plan from this chat are: a status, and a short note with the result. Set a step to doing when you start it and to done right after it is finished, ' +
-      'and the plan itself to done at the end. Only for tasks that you added in this chat, or the subtasks of the job you are doing. The user sees each update and can take it back.',
+      'Show how far the work is, on tasks that you added in this chat or on the subtasks of the job you are doing. Set a ' +
+      'step to doing when you start it, to done right after it is finished, with a note on the result, to in-review when ' +
+      'the user has to look at it or decide, and to canceled when it is no longer needed. Set the plan itself to done at ' +
+      'the end. The user sees each update and can take it back.',
     inputSchema: UPDATE_SCHEMA,
     label: () => 'updating the plan',
     run: approvals.runner(UPDATE_PLAN, prepareUpdate),

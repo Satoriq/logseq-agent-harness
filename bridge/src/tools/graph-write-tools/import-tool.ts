@@ -21,6 +21,7 @@ import { applyImport, planImport, planSummary } from './import-item.ts';
 import type { ImportPlan } from './import-item.ts';
 import type { ImportLedger } from './import-ledger.ts';
 import type { Prepared } from './types.ts';
+import { WRITE_ARG } from './write-args.ts';
 
 const IMPORT_TOOL = 'import_to_project';
 const MAX_KIND_CHARS = 20;
@@ -34,8 +35,8 @@ const PDF_TIMEOUT_MS = 30_000;
 
 const INPUT_SCHEMA: ToolDef['inputSchema'] = objectInput(
   {
-    kind: { type: 'string', enum: ['meeting', 'document'] },
-    title: { type: 'string', description: 'Needed with "text"' },
+    kind: { type: 'string', enum: ['meeting', 'document'], description: 'A meeting transcript or a document' },
+    title: { type: 'string', description: 'Its name. Needed with "text"' },
     text: { type: 'string', description: 'The whole transcript, or the document as Markdown, word for word' },
     file: {
       type: 'integer',
@@ -44,7 +45,7 @@ const INPUT_SCHEMA: ToolDef['inputSchema'] = objectInput(
     },
     date: { type: 'string', description: 'YYYY-MM-DD, the day of the meeting or document, if known' },
     people: { type: 'array', items: { type: 'string' }, description: 'Who took part, if known' },
-    project: { type: 'string', description: 'Name of the project, if this chat or connection has none' },
+    project: WRITE_ARG.project,
   },
   ['kind'],
 );
@@ -155,9 +156,8 @@ export function importTool(approvals: ApprovalFlow, ledger: ImportLedger): ToolD
     name: IMPORT_TOOL,
     kind: 'write',
     description:
-      'Propose adding a meeting transcript or a document to the project, as one block with the text under it. ' +
-      'Give the original words, not a summary. Importing the same title again changes only what is different. ' +
-      'The user must approve it.',
+      'Add a meeting transcript or a document to the project, as one block with the text under it. Give the original ' +
+      'words, not a summary. Importing the same title again changes only what is different.',
     inputSchema: INPUT_SCHEMA,
     label: () => 'proposing an import',
     run: approvals.runner(IMPORT_TOOL, (call) => prepareImport(call, ledger)),

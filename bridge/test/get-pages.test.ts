@@ -22,8 +22,14 @@ function setup() {
   };
   const add = (id: number, title: string, more: Record<string, unknown>) =>
     fake.byId.set(id, { id, uuid: `00000000-0000-4000-8000-${String(id).padStart(12, '0')}`, title, ...more });
-  return { fake, read, add };
+  return { fake, read, add, tools };
 }
+
+test('activity lists all ten page names in full', () => {
+  const tool = setup().tools.find((candidate) => candidate.name === 'get_pages');
+  const titles = Array.from({ length: 10 }, (_, i) => `Sprint ${i} ${'x'.repeat(80)}`);
+  assert.equal(tool?.label?.({ titles }), `reading pages "${titles.join('", "')}"`);
+});
 
 test('several pages at once say the same as one at a time, with the blocks that link to them', async () => {
   const { read } = setup();
@@ -64,7 +70,8 @@ test('ten pages with their backlinks start no more programs than one', async () 
 test('a hidden page reads like a missing one, and a title counts once in any case', async () => {
   const { read } = setup();
   const { text, sentUuids } = await read('get_pages', { titles: ['Nope', HIDDEN_PAGE.toUpperCase(), HIDDEN_PAGE] });
-  assert.equal(text, `No page named "Nope".\n\nNo page named "${HIDDEN_PAGE}".`);
+  const missing = (title: string) => `No page named "${title}". search_pages finds the exact title by a part of it.`;
+  assert.equal(text, `${missing('Nope')}\n\n${missing(HIDDEN_PAGE)}`);
   assert.deepEqual(sentUuids, []);
 });
 
@@ -81,7 +88,7 @@ test('a page that much links to says where the rest is', async () => {
   for (let index = 0; index < 25; index += 1)
     add(6000 + index, `Seen [[${LINKED_PAGE}]]`, { page: 194, parent: 194, order: `b${index}`, refs: [197] });
   const { text } = await read('get_pages', { titles: [LINKED_PAGE], backlinks: true });
-  assert.equal(text.match(/^- Se/gm)?.length, 20);
+  assert.equal(text.match(/^- AI Test › Seen /gm)?.length, 20);
   assert.match(text, /more blocks link here: get_backlinks for "AI Test 2" with offset 20/);
 });
 

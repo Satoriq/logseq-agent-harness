@@ -10,14 +10,15 @@ import { PageTree } from './page-tree.ts';
 import { PRIVACY_TAG_LOCKED } from './tag-tools.ts';
 import type { Applied, Prepared } from './types.ts';
 import type { NoteEntry, VisibleNotes } from './visible-notes.ts';
+import { textArg } from './write-args.ts';
 
 const TOOL_NAME = 'rename_page';
 const PAGE_TITLE_UNSAFE_CHARACTER = /[\0\r\n]/;
 
 const INPUT_SCHEMA: ToolDef['inputSchema'] = objectInput(
   {
-    page: { type: 'string', description: 'Current exact page title' },
-    new_title: { type: 'string', description: 'New page title' },
+    page: textArg('The title that the page has now'),
+    new_title: textArg('The new title, on one line'),
   },
   ['page', 'new_title'],
 );
@@ -42,7 +43,7 @@ async function requireFreeTitle(notes: VisibleNotes, page: GNode, newTitle: stri
 function refusePrivacyTagRename({ policy }: VisibleNotes, page: GNode, newTitle: string): void {
   if (!page.ident?.includes('class/')) return;
 
-  if (policy.tagWrite(page.title) !== 'normal' || policy.tagWrite(newTitle) !== 'normal') {
+  if (policy.isProtectedTagPage(page) || policy.isProtectedTag(newTitle)) {
     throw new ToolInputError(PRIVACY_TAG_LOCKED);
   }
 }
@@ -127,8 +128,7 @@ export function renamePageTool(approvals: ApprovalFlow, editorActions: EditorAct
     // Connected apps rename through the Connected apps channel (the card shows in the panel).
     ...(editorActions.forApps ? { apps: true } : {}),
     description:
-      'Propose renaming a visible page. The user may have to approve a card with the old and new title. ' +
-      'The bridge refuses name collisions or any rename that would make the page or a descendant more visible.',
+      'Rename a page. It is refused if another page has that title, or if more models could read the page under it.',
     inputSchema: INPUT_SCHEMA,
     label: () => 'proposing a page rename',
     run: approvals.runner(TOOL_NAME, (call) => prepareRename(editorActions, call)),

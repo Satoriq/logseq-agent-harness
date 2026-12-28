@@ -209,7 +209,14 @@ export function buildArgv(request: CliRequest, writeGraphs: readonly string[]): 
   ];
 }
 
+function rootArguments(root: string | null): string[] {
+  return root === null ? [] : [`--root-dir=${root}`];
+}
+
 const SERVER_LIST = 'server list';
+
+/** What one start of the command needs besides its arguments. */
+type CommandRun = Pick<CliRun, 'operation' | 'attempt'> & { root: string | null };
 
 /** The name a diagnostic command has in the log. Its arguments stay out. */
 function diagnosticOperation(command: string): string {
@@ -251,7 +258,9 @@ export class LogseqCli {
   #timeoutMs: number;
   #limiter: Limiter;
   readonly #limits: LogseqCliOptions['limits'];
-  readonly #serverReads = new GraphServerReads();
+  /** One per data folder: two folders can each have a graph of the same name. */
+  readonly #serverReads = new Map<string | null, GraphServerReads>();
+  #root: string | null = null;
 
   constructor(options: LogseqCliOptions) {
     if (!isAbsolute(options.bin)) throw new CliError('logseqBin must be an absolute path');
@@ -263,12 +272,27 @@ export class LogseqCli {
     this.#limiter = new Limiter(options.concurrency);
   }
 
-  run(request: CliRequest): Promise<CliResult> {
-    const commandArguments = buildArgv(request, this.#writeGraphs);
-    return this.#runChecked(request, commandArguments);
+  /** The data folder for requests that name none. It comes from the plugin, never from a model. */
+  useRoot(root: string | null): void {
+    if (root !== null && !isAbsolute(root)) throw new CliError('the graph folder must be an absolute path');
+
+    this.#root = root;
   }
 
-  async #runChecked(request: CliRequest, commandArguments: string[]): Promise<CliResult> {
+  #serverReadsOf(root: string | null): GraphServerReads {
+    const known = this.#serverReads.get(root) ?? new GraphServerReads();
+    this.#serverReads.set(root, known);
+    return known;
+  }
+
+  run(request: CliRequest): Promise<CliResult> {
+    const commandArguments = buildArgv(request, this.#writeGraphs);
+    // Decided now: the Bridge may follow another folder by the time this request gets its turn.
+    const { root = this.#root } = request;
+    return this.#runChecked({ ...request, root }, commandArguments);
+  }
+
+  async #runChecked(request: CliRequest & { root: string | null }, commandArguments: string[]): Promise<CliResult> {
     const limits = graphReadScope.getStore()?.limits ?? (await this.#limits?.());
     // The CLI's own --timeout-ms goes first, a little shorter than our kill timer.
     const timeoutMs =
@@ -280,26 +304,31 @@ export class LogseqCli {
     );
     const operation = request.command.join(' ');
     let attempt = 0;
+    const { root } = request;
     const run = () =>
       this.#limiter.run(
         async () =>
           (await this.#readViaServer(request, timeoutMs)) ??
-          (await this.#exec(commandArguments, timeoutMs, { operation, attempt: ++attempt })),
+          (await this.#exec(commandArguments, timeoutMs, { operation, root, attempt: ++attempt })),
       );
     return isWriteCommand(request.command) ? run() : retryGraphRead(run, limits?.retryAttempts ?? 0);
   }
 
   /** Runs inside a place of the limiter, so its own command must not wait for another one. */
-  async #readViaServer(request: CliRequest, timeoutMs: number): Promise<CliResult | null> {
+  async #readViaServer(request: CliRequest & { root: string | null }, timeoutMs: number): Promise<CliResult | null> {
     if (!request.viaServer || isWriteCommand(request.command)) return null;
 
-    return this.#serverReads.read(request, timeoutMs, this.#queryCommand(request.graph, timeoutMs));
+    return this.#serverReadsOf(request.root).read(request, timeoutMs, this.#queryCommand(request, timeoutMs));
   }
 
-  #queryCommand(graph: string | null, timeoutMs: number): (query: GraphQuery) => Promise<CliResult> {
+  #queryCommand(
+    { graph, root }: { graph: string | null; root: string | null },
+    timeoutMs: number,
+  ): (query: GraphQuery) => Promise<CliResult> {
     return ({ query, inputs }) =>
       this.#exec(buildArgv({ command: ['query'], graph, options: { query, inputs } }, this.#writeGraphs), timeoutMs, {
         operation: 'query',
+        root,
         attempt: 1,
       });
   }
@@ -308,27 +337,28 @@ export class LogseqCli {
   async applyBatch(batch: GraphBatch): Promise<BatchOutcome> {
     requireApprovedWrite(batch, this.#writeGraphs);
     const timeoutMs = this.#timeoutMs;
+    const { graph, root = this.#root } = batch;
     return this.#limiter.run(async () => {
-      const server = await this.#serverReads.checkedServer(
-        batch.graph,
+      const server = await this.#serverReadsOf(root).checkedServer(
+        graph,
         timeoutMs,
-        this.#queryCommand(batch.graph, timeoutMs),
+        this.#queryCommand({ graph, root }, timeoutMs),
       );
       return server ? sendGraphBatch(server, batch, timeoutMs) : 'unavailable';
     });
   }
 
-  /** `logseq server list` as JSON: which process serves each graph. */
-  async serverList(): Promise<CliResult> {
-    const run = { operation: SERVER_LIST, attempt: 1 };
+  /** `logseq server list` as JSON: which process serves each graph of one data folder. */
+  async serverList(root = this.#root): Promise<CliResult> {
+    const run = { operation: SERVER_LIST, attempt: 1, root };
     const result = await this.#limiter.run(() => this.#exec(['server', 'list', '--output=json'], this.#timeoutMs, run));
-    if (result.ok) this.#serverReads.learn(result.json);
+    if (result.ok) this.#serverReadsOf(root).learn(result.json);
 
     return result;
   }
 
   /** For `doctor` only: a few fixed read-only commands and `--help` of allowed commands. */
-  runDiagnostic(commandArguments: readonly string[]): Promise<CliResult> {
+  runDiagnostic(commandArguments: readonly string[], root = this.#root): Promise<CliResult> {
     const joined = commandArguments.join(' ');
     const isHelp =
       commandArguments.length >= 2 &&
@@ -340,15 +370,11 @@ export class LogseqCli {
       throw new CliError(`diagnostic command not allowed: ${joined}`);
     }
 
-    const run = { operation: diagnosticOperation(joined), attempt: 1 };
+    const run = { operation: diagnosticOperation(joined), attempt: 1, root };
     return this.#limiter.run(() => this.#exec([...commandArguments], this.#timeoutMs, run));
   }
 
-  async #exec(
-    commandArguments: string[],
-    timeoutMs: number,
-    run: Pick<CliRun, 'operation' | 'attempt'>,
-  ): Promise<CliResult> {
+  async #exec(commandArguments: string[], timeoutMs: number, { root, ...run }: CommandRun): Promise<CliResult> {
     const started = Date.now();
     let result: CliResult | undefined;
 
@@ -359,7 +385,7 @@ export class LogseqCli {
         throw new CliError(`${this.bin} is not the command Logseq installs. Open Logseq once to repair it.`);
       }
 
-      result = await runCliProgram(program, commandArguments, timeoutMs);
+      result = await runCliProgram(program, [...commandArguments, ...rootArguments(root)], timeoutMs);
       return result;
     } finally {
       this.#diagnostics.record({ ...run, result, timeoutMs, elapsedMs: Date.now() - started });

@@ -2,13 +2,9 @@ import type { ApprovalPreviewBody } from '../../../../core/src/contracts/approva
 import { isGoalsPage } from '../../../../core/src/contracts/goals.ts';
 import { isProjectsPage } from '../../../../core/src/contracts/projects.ts';
 import { isSkillsPage } from '../../../../core/src/contracts/skills.ts';
-import {
-  isInstructionsHeading,
-  isMemberHeading,
-  namesInstructions,
-  writesMemberHeading,
-} from '../../../../core/src/tools/followed-notes.ts';
-import { FOLLOWED_NOTE_WARNING, FORGET_TOOL, REMEMBER_TOOL } from './graph-write-tools-constants.ts';
+import { isMemberHeading, namesInstructions, writesMemberHeading } from '../../../../core/src/tools/followed-notes.ts';
+import { hasAgentInstruction, isInsideAgentInstruction } from '../../../../core/src/projects/agent-instruction.ts';
+import { FOLLOWED_NOTE_WARNING, FORGET_TOOL, MOVE_TOOL, REMEMBER_TOOL } from './graph-write-tools-constants.ts';
 import type { Prepared } from './types.ts';
 import type { VisibleNotes } from './visible-notes.ts';
 
@@ -30,10 +26,23 @@ function bodyText(body: ApprovalPreviewBody): string {
  * New text is checked on every page, not only on a project's: a page can become a project later, and then
  * the AI would follow what an earlier change put there.
  */
-function changesInstructions({ approval }: Prepared, notes: VisibleNotes): boolean {
+function changesInstructions(prepared: Prepared, notes: VisibleNotes): boolean {
+  const { approval } = prepared;
   if (MEMORY_TOOLS.has(approval.tool)) return false;
 
-  return notes.namedBlocks.some(isInstructionsHeading) || namesInstructions(bodyText(approval.body));
+  return (
+    isInsideAgentInstruction(notes.namedNotes) ||
+    namesInstructions(bodyText(approval.body)) ||
+    movesARule(prepared, notes)
+  );
+}
+
+/** A block takes its rule along, and at the top of a project's page the AI starts to follow it. */
+function movesARule({ approval, targetUuids }: Prepared, notes: VisibleNotes): boolean {
+  if (approval.tool !== MOVE_TOOL) return false;
+
+  const moved = new Set(targetUuids);
+  return notes.namedBlocks.some((block) => moved.has(block.uuid?.toLowerCase() ?? '') && hasAgentInstruction(block));
 }
 
 /** An app must not widen its own limit: a link under "Pages" makes that page readable for it. */

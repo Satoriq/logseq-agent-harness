@@ -19,6 +19,7 @@ import type { MemoryChange } from './memory-changes.ts';
 import { MemoryEntries } from './memory-entries.ts';
 import type { Prepared, WriteToolDeps } from './types.ts';
 import { textWarnings } from './written-content.ts';
+import { textArg } from './write-args.ts';
 
 const HIDES_FROM_CLOUD = 'Cloud models will no longer see this memory: a local model is changing it.';
 /** Logseq stores a page link as an id, so putting old text with one back could break the link. */
@@ -28,13 +29,12 @@ type Memory = NonNullable<WriteToolDeps['memory']>;
 
 const REMEMBER_SCHEMA: ToolDef['inputSchema'] = objectInput(
   {
-    text: { type: 'string', description: 'The fact, e.g. "Prefers answers in Ukrainian, short"' },
-    topic: {
-      type: 'string',
-      description:
-        'The topic it belongs under, e.g. "How I like answers", "People", "Projects". Use an existing topic\'s exact name when one fits; a new name starts a new topic. A replaced memory stays where it is.',
-    },
-    replaces: { type: 'string', description: 'Id of the memory this one replaces, from read_memory' },
+    text: textArg('One short line'),
+    topic: textArg(
+      'The topic to put it under, e.g. "How I like answers", "People" or "Projects": the exact name of an existing one if ' +
+        'it fits, or a new one',
+    ),
+    replaces: textArg('Id of the memory that this one replaces, from read_memory. It stays under its topic'),
   },
   ['text'],
 );
@@ -183,8 +183,10 @@ export function rememberTool(approvals: ApprovalFlow, memory: Memory): ToolDef {
     name: REMEMBER_TOOL,
     kind: 'write',
     description:
-      "Save one lasting fact or preference to the user's AI memory page, so later chats know it. One short line, phrased as a fact, under a topic. " +
-      'To change an existing memory, give its id as "replaces". It is either saved at once, with an Undo for the user, or shown on a card to approve; the result says which happened.',
+      "Save one lasting fact or preference to the user's AI memory page, so that later chats know it. Write it so that it is " +
+      'still clear in a year: names instead of "he", and real dates instead of "next week". Change a memory that is there ' +
+      'already with "replaces" instead of adding a second one. It is saved at once, with an Undo for the user, or it waits ' +
+      'on a card; the result says which.',
     inputSchema: REMEMBER_SCHEMA,
     label: ({ replaces }) => (replaces ? 'updating a memory' : 'saving to memory'),
     run: approvals.runner(REMEMBER_TOOL, (call) => prepareRemember(memory, writes, call)),
@@ -195,9 +197,8 @@ export function forgetTool(approvals: ApprovalFlow, memory: Memory): ToolDef {
   return {
     name: FORGET_TOOL,
     kind: 'write',
-    description:
-      "Remove one memory from the user's AI memory page (by its id from read_memory), e.g. when it's wrong or outdated. The user approves it.",
-    inputSchema: objectInput({ uuid: { type: 'string' } }, ['uuid']),
+    description: "Remove one memory from the user's AI memory page, when it is wrong, outdated or no longer wanted.",
+    inputSchema: objectInput({ uuid: textArg('Id of the memory, from read_memory') }, ['uuid']),
     label: () => 'removing a memory',
     run: approvals.runner(FORGET_TOOL, (call) => prepareForget(memory, call)),
   };

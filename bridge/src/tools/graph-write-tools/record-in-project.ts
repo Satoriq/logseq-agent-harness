@@ -16,6 +16,7 @@ import type { ProjectHeading } from './project-place.ts';
 import type { Prepared } from './types.ts';
 import type { NoteEntry } from './visible-notes.ts';
 import { checkContent, refuseLooseningTags } from './written-content.ts';
+import { textArg, WRITE_ARG } from './write-args.ts';
 
 export const RECORD_TOOL = 'record_in_project';
 const MAX_TEXT_CHARS = 2000;
@@ -57,24 +58,23 @@ const LINK_FACTS: [string, RecordFact][] = [
   ['corrects', 'corrects'],
 ];
 
-const uuidInput = (description: string): Record<string, string> => ({ type: 'string', description });
 const INPUT_SCHEMA: ToolDef['inputSchema'] = objectInput(
   {
-    kind: { type: 'string', enum: KIND_NAMES },
-    text: { type: 'string', description: 'One short sentence' },
-    why: { type: 'string' },
-    assumes: { type: 'string', description: 'What must stay true for it to hold' },
-    rejected: { type: 'string', description: 'What was not chosen, and why' },
-    applies_to: { type: 'string', description: 'Only if it covers less than the whole project' },
-    decided: { type: 'string', description: 'YYYY-MM-DD, if it was decided on another day than today' },
-    from: { type: 'string', description: 'YYYY-MM-DD, the day it starts to hold' },
-    until: { type: 'string', description: 'YYYY-MM-DD, its last day' },
-    review: { type: 'string', description: 'YYYY-MM-DD, when to look at it again' },
-    source: uuidInput('Block uuid of the note or meeting line it comes from'),
-    replaces: uuidInput('Block uuid of the record that was right and is now over'),
-    corrects: uuidInput('Block uuid of the record that was wrong'),
-    about: uuidInput('For a result: block uuid of the question or experiment'),
-    project: { type: 'string', description: 'Name of the project, if this chat or connection has none' },
+    kind: { type: 'string', enum: KIND_NAMES, description: 'What it is' },
+    text: textArg('One short sentence'),
+    why: textArg('The reason'),
+    assumes: textArg('What must stay true for it to hold'),
+    rejected: textArg('What was not chosen, and why'),
+    applies_to: textArg('Only if it covers less than the whole project'),
+    decided: textArg('YYYY-MM-DD, if it was not decided today'),
+    from: textArg('YYYY-MM-DD, its first day'),
+    until: textArg('YYYY-MM-DD, its last day'),
+    review: textArg('YYYY-MM-DD, when to look at it again'),
+    source: textArg('Id of the note or meeting line it comes from'),
+    replaces: textArg('Id of the record that was right until now, when the user changed their mind'),
+    corrects: textArg('Id of the record that was wrong'),
+    about: textArg('For a result: id of the question or experiment'),
+    project: WRITE_ARG.project,
   },
   ['kind', 'text'],
 );
@@ -195,9 +195,9 @@ export function recordInProjectTool(approvals: ApprovalFlow): ToolDef {
     name: RECORD_TOOL,
     kind: 'write',
     description:
-      "Propose saving a decision, new state, open question, experiment, problem, idea or result on the page of the user's project. " +
-      'Give only facts you know: never guess a date or a reason. Use "replaces" when the user changed their mind and "corrects" when the old record was wrong. ' +
-      'A wish for one draft or one answer is not a decision of the project. The user must approve it.',
+      "Save a decision, the new state, an open question, an experiment, a problem, an idea or a result on the page of the user's " +
+      'project. Give only facts you know: never guess a date or a reason. A wish for one draft or one answer is not a ' +
+      'decision of the project.',
     inputSchema: INPUT_SCHEMA,
     label: () => 'proposing a record for the project',
     run: approvals.runner(RECORD_TOOL, prepareProjectRecord),

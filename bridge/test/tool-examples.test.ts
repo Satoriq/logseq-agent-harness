@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { PAUSED_FEATURES } from '../../core/src/contracts/paused-features.ts';
+import { JOURNAL_SUMMARIES } from '../../core/src/journal/journal-summaries-tool.ts';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -53,6 +55,8 @@ test('every sample call fits the real tool that it is shown with', async () => {
     });
     const tools = new Map([...graph.tools, ...(graph.localTools ?? [])].map((tool) => [tool.name, tool]));
     for (const [name, examples] of Object.entries(TOOL_EXAMPLES)) {
+      if (PAUSED_FEATURES.journalSummaries && name === JOURNAL_SUMMARIES) continue;
+
       const tool = tools.get(name);
       assert.ok(tool, `${name} is not a tool`);
       for (const example of examples) assert.deepEqual(problems(example, tool.inputSchema as Schema, name), []);
@@ -77,14 +81,14 @@ test('a tool with the same name but other arguments gets no sample that it would
 
 test('a model with a small context gets the tools without sample calls', () => {
   const plain = {
-    name: 'get_page',
+    name: 'list_nodes',
     kind: 'read' as const,
-    description: 'Reads a page.',
+    description: 'Lists notes.',
     run: async () => ({ text: '' }),
   };
-  const inputSchema = { type: 'object', properties: { title: {}, depth: {} }, required: ['title'] };
+  const inputSchema = { type: 'object', properties: { tags: {}, properties: {} } };
   const tool = withExamples({ ...plain, inputSchema } as never);
-  assert.match(tool.description, /Example arguments: \{"title"/);
+  assert.match(tool.description, /Example arguments: \{"tags"/);
   assert.equal(toolsForContext([tool], 32_768)[0]?.description, tool.description);
-  assert.equal(toolsForContext([tool], 8_192)[0]?.description, 'Reads a page.');
+  assert.equal(toolsForContext([tool], 8_192)[0]?.description, 'Lists notes.');
 });

@@ -15,36 +15,37 @@ import { propertyLines, tagsAfter, tagSuffix } from './metadata-preview.ts';
 import { metadataOptions } from './property-changes.ts';
 import type { Applied, ApplyOpts, Prepared } from './types.ts';
 import type { NoteEntry } from './visible-notes.ts';
+import { textArg, WRITE_ARG } from './write-args.ts';
 
 const TOOL_NAME = 'update_blocks';
 
 const EDIT_SCHEMA = objectInput(
   {
-    uuid: { type: 'string' },
-    content: { type: 'string', description: 'The complete new text of the block (omit to keep the text)' },
-    add_tags: {
-      type: 'array',
-      items: { type: 'string' },
-      description: 'Existing tag names to add, without #',
-    },
-    remove_tags: { type: 'array', items: { type: 'string' }, description: 'Tag names to remove, without #' },
+    uuid: WRITE_ARG.uuid,
+    content: textArg('The complete new text of the block. Leave it out to keep the text'),
+    add_tags: WRITE_ARG.addTags,
+    remove_tags: WRITE_ARG.removeTags,
     set_properties: {
       type: 'object',
       description:
-        'Property name → new value, e.g. {"priority": "High", "deadline": "2026-11-05 14:00", "rating": 4, "done": true, "project": "[[Alpha]]", "status": "Done"}. ' +
-        'Several-value properties take a list: the complete new list. Replaces the current value.',
+        'Property names with their new values, e.g. {"status": "Done", "priority": "High", "deadline": "2026-11-05 14:00", ' +
+        '"rating": 4, "done": true, "project": "[[Alpha]]"}. A property with several values takes the complete new list',
     },
-    remove_properties: {
-      type: 'array',
-      items: { type: 'string' },
-      description: 'Property names to remove from the block',
-    },
+    remove_properties: WRITE_ARG.removeProperties,
   },
   ['uuid'],
 );
 
 const INPUT_SCHEMA: ToolDef['inputSchema'] = objectInput(
-  { edits: { type: 'array', minItems: 1, maxItems: MAX_BLOCK_EDITS, items: EDIT_SCHEMA } },
+  {
+    edits: {
+      type: 'array',
+      description: 'One entry for each block',
+      minItems: 1,
+      maxItems: MAX_BLOCK_EDITS,
+      items: EDIT_SCHEMA,
+    },
+  },
   ['edits'],
 );
 
@@ -68,8 +69,8 @@ function editDiff(edit: BlockEdit): { before: string; after: string } {
     removeTags,
   );
   const { before, after } = propertyLines(node, edit);
-  const previousStatus = status && node.status ? [`status:: ${node.status}`] : [];
-  const nextStatus = status ? [`status:: ${status.title}`] : [];
+  const previousStatus = status && node.status ? [`Status:: ${node.status}`] : [];
+  const nextStatus = status ? [`Status:: ${status.title}`] : [];
 
   return {
     before: [`${node.title}${tagSuffix(node.tags)}`, ...previousStatus, ...before].join('\n'),
@@ -179,10 +180,9 @@ export function updateBlocksTool(approvals: ApprovalFlow): ToolDef {
     name: TOOL_NAME,
     kind: 'write',
     description:
-      `Propose changing one or more blocks (not their children): new text, tags to add or remove, and properties to set or remove ` +
-      `(e.g. translate several lines, drop a tag, set priority or a deadline, mark a task done with status). ` +
-      `Tags show at the end of block lines as #tag. Only existing properties can be set; list_properties shows names, types and choices. ` +
-      `Put all related edits in ONE call (up to ${MAX_BLOCK_EDITS}). The user sees before/after for each.`,
+      'Change blocks, but not the ones under them: their text, their tags, and properties such as status, priority or ' +
+      `deadline. Put all edits that belong together in one call (up to ${MAX_BLOCK_EDITS}). Only existing properties can ` +
+      'be set: list_properties shows their names, types and choices.',
     inputSchema: INPUT_SCHEMA,
     label: ({ edits }) =>
       Array.isArray(edits) && edits.length > 1 ? `proposing ${edits.length} edits` : 'proposing an edit',

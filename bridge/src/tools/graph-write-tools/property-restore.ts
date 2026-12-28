@@ -18,7 +18,7 @@ export async function readStored(writer: GraphWriter, nodes: readonly GNode[]): 
   const uuids = nodes.flatMap(({ uuid }) => (uuid ? [uuid] : []));
   const result = await writer.dependencies.run({
     command: ['query'],
-    graph: writer.graph,
+    ...writer.place,
     options: { query: STORED_BLOCKS_QUERY, inputs: `[${ednUuids(uuids)}]` },
     viaServer: true,
   });

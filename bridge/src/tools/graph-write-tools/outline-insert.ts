@@ -110,6 +110,7 @@ export async function prepareOutlineInsert(call: WriteCall, insert: OutlineInser
         warnings: [...warnings, ...previewWarnings],
       },
       targetUuids: place.targetUuids,
+      isKeptLocal: keepsLocal === true,
       cleanup,
       apply: async ({ isUnreviewed }) => {
         if (isUnreviewed && unreviewedMarkdown !== undefined) await save(unreviewedMarkdown);

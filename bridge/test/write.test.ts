@@ -31,7 +31,7 @@ import { EditorActions } from '../src/tools/editor-actions.ts';
 import { AI_ACCESS, FakeLogseq } from './fixtures/fake-graph.ts';
 
 async function setup(
-  opts: { writeGraphs?: string[]; aiTag?: boolean; aiTagEnabled?: () => Promise<boolean>; deny?: string[] } = {},
+  opts: { linkScopes?: Map<string, string>; writeGraphs?: string[]; aiTag?: boolean; aiTagEnabled?: () => Promise<boolean>; deny?: string[] } = {},
 ) {
   const fake = new FakeLogseq({ ...(opts.aiTag === false ? { aiTag: false } : {}) });
   const reader = new GraphReader({ run: fake.run, graph: 'AI Sandbox' });
@@ -44,6 +44,12 @@ async function setup(
     policy,
     ensureGraph: async () => {},
     graph: 'AI Sandbox',
+    linkConsent: {
+      allowed: async (chatId, scope) => opts.linkScopes?.get(chatId) === scope,
+      remember: async (chatId, scope) => {
+        opts.linkScopes?.set(chatId, scope);
+      },
+    },
     writeGraphs: opts.writeGraphs ?? ['AI Sandbox'],
     runDir,
   });
@@ -100,6 +106,19 @@ test('writes are off unless the graph is in writeGraphs; the #ai tag is created 
     s.tool('insert_blocks').run({ page: 'AI Test', markdown: '- x' }, { locality: 'local' }),
     /need the Logseq AI panel/,
   );
+});
+
+test('a journal day names the page to change, also when a private page has that day as its title', async () => {
+  const { fake, tool } = await setup();
+  const target = async (page: string): Promise<string | undefined> => {
+    const { c, cards } = ctx('reject');
+    await tool('insert_blocks').run({ page, markdown: '- Rent' }, c);
+    return cards[0]?.target;
+  };
+  assert.equal(await target('2026-11-03'), 'page "Nov 3rd, 2026", at the end');
+  const uuid = '00000000-0000-4000-8000-000000000981';
+  fake.byId.set(981, { id: 981, uuid, title: '2026-11-03', name: '2026-11-03', tags: [195] });
+  assert.equal(await target('2026-11-03'), 'page "Nov 3rd, 2026", at the end');
 });
 
 test('insert_blocks: dry run → card → Apply runs exactly the previewed command, tagged', async () => {
@@ -374,6 +393,29 @@ test('create_page refuses existing and denied names the same way; create_task ta
   assert.match(task.text, /^Applied: created task/);
   const t = [...fake.byId.values()].find((e) => e.title === 'Buy pears');
   assert.deepEqual(t?.tags, [300], 'tagged in the second step');
+});
+
+test('positioned tasks use the chosen block location and native Status under one approval', async () => {
+  const { tool, fake } = await setup();
+  const parent_uuid = fake.byId.get(212)!.uuid;
+  await assert.rejects(
+    tool('create_task').run({ parent_uuid, content: 'Invalid task', status: 'unknown' }, ctx('apply').c),
+    /existing Logseq task status/,
+  );
+  assert.ok(!fake.calls.some(({ options }) => options?.content === 'Invalid task'));
+  for (const position of ['first-child', 'last-child', 'after']) {
+    const { c, cards } = ctx('apply');
+    const content = `Study safety ${position}`;
+    const result = await tool('create_task').run({ parent_uuid, content, position, status: 'doing' }, c);
+    assert.match(result.text, /^Applied/);
+    assert.equal(cards.length, 1);
+    const matches = [...fake.byId.values()].filter((item) => item.title === content);
+    assert.equal(matches.length, 1);
+    assert.equal(matches[0]?.parent, position === 'after' ? 194 : 212);
+    assert.equal(matches[0]?.status, 'Doing');
+    const insert = fake.calls.find(({ options }) => options?.content === content);
+    assert.equal(insert?.options?.pos, position === 'after' ? 'sibling' : position);
+  }
 });
 
 test('approvals: timeout and cancel reject; unknown ids are refused', async () => {
@@ -1087,4 +1129,33 @@ test('automatic tagging can be switched off and back on without restarting the g
   enabled = false;
   await tool('create_page').run({ title: 'Another untagged page' }, c);
   assert.equal(fake.writes.at(-1)?.options?.['update-tags'], undefined);
+});
+
+test('chat link consent covers later link-only inserts but never another chat or mixed content', async () => {
+  const linkScopes = new Map<string, string>();
+  const { tool } = await setup({ linkScopes });
+  const insert = tool('insert_blocks');
+  const markdown = '- [Reading](https://example.org/doc)';
+  const { c } = ctx('apply');
+  const approve = c.approve!;
+  await insert.run({ page: 'AI Test', markdown }, {
+    ...c,
+    approve: async (req) => {
+      assert.equal(req.offersLinks, true);
+      const result = await approve(req);
+      return { ...result, decision: { decision: 'apply', reason: 'user', isForChat: true } };
+    },
+  });
+  const restarted = (await setup({ linkScopes })).tool('insert_blocks');
+  for (const [chatId, text, auto] of [
+    ['c', '- https://example.org/next', true],
+    ['other', markdown, false],
+    ['c', markdown + '\n- Also add text', false],
+    ['c', '- ![image](https://example.org/p.png)', false],
+  ] as const) {
+    const other = ctx('reject');
+    await restarted.run({ page: 'AI Test', markdown: text }, { ...other.c, chatId, turnId: 'later' });
+    assert.equal(other.cards[0]?.auto === true, auto, text);
+    assert.equal(other.cards[0]?.offersLinks === true, chatId === 'other');
+  }
 });

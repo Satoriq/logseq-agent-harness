@@ -80,7 +80,10 @@ export class Consult {
   }
 }
 
-const INPUT_SCHEMA: LocalTool['inputSchema'] = objectInput({ question: { type: 'string' } }, ['question']);
+const INPUT_SCHEMA: LocalTool['inputSchema'] = objectInput(
+  { question: { type: 'string', description: 'The question, word for word as it is sent' } },
+  ['question'],
+);
 
 type AuditedConsultation = { limits: WorkLimits; audit: AuditLog; target: Consultant; toolContext: ToolContext };
 

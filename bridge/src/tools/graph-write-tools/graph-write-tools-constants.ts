@@ -1,5 +1,5 @@
 import { GOALS_PAGE } from '../../../../core/src/contracts/goals.ts';
-import { PROJECT_HEADING, PROJECTS_PAGE } from '../../../../core/src/contracts/projects.ts';
+import { AGENT_INSTRUCTION_PROPERTY, PROJECTS_PAGE } from '../../../../core/src/contracts/projects.ts';
 import { SKILLS_PAGE } from '../../../../core/src/contracts/skills.ts';
 import { plural } from '../../../../core/src/shared/text-format.ts';
 
@@ -42,6 +42,7 @@ export const WRITE_CARD_TITLE = {
 
 export const REMEMBER_TOOL = 'remember';
 export const FORGET_TOOL = 'forget';
+export const MOVE_TOOL = 'move_blocks';
 
 /** Shown first on a card that changes what the AI follows. */
 export const FOLLOWED_NOTE_WARNING = {
@@ -49,7 +50,7 @@ export const FOLLOWED_NOTE_WARNING = {
   skills: `This changes "${SKILLS_PAGE}". The AI follows what is written there when you pick a skill.`,
   projects: `This changes "${PROJECTS_PAGE}". Every page listed there is a project, and the AI follows its instructions.`,
   members: 'This changes what belongs to the project. A connected app limited to it can read the pages linked there.',
-  instructions: `This changes "${PROJECT_HEADING.instructions}". The AI follows what is written there in every chat of that project.`,
+  instructions: `This changes the instructions of a project or the "${AGENT_INSTRUCTION_PROPERTY}" of a field. The AI follows these in project chats.`,
 } as const;
 
 export const MAX_TAG_EDITS = 20;

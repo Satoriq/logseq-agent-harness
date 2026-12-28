@@ -1,27 +1,39 @@
 import { Worker } from 'node:worker_threads';
+import type { PdfOutput } from './pdf-jobs.ts';
 import { objectInput } from '../../../core/src/tools/input-schema.ts';
 import type { StoredMessage } from '../chats/chat-store/index.ts';
-import { ToolInputError, type ToolDef, type ToolOutput } from '../tools/tool-contracts/index.ts';
+import { ToolInputError, type ToolDef } from '../tools/tool-contracts/index.ts';
 
 const TIMEOUT_MS = 30_000;
 const NUMBER = { type: 'integer', minimum: 1 };
-const OFFSET = { type: 'integer', minimum: 0 };
+const PAGE = { ...NUMBER, description: 'Page number, from 1' };
 const QUERY_LENGTH = 256;
 const commands = [
-  ['pdf_info', 'Get the page count for an attached PDF.', {}, []],
+  ['pdf_info', 'Say how many pages an attached PDF has.', {}, []],
   [
     'pdf_read',
-    'Read text on one page (1-based). Continue at the returned character offset.',
-    { page: NUMBER, offset: OFFSET },
+    'Read the text of one page of an attached PDF. A long page comes in parts.',
+    {
+      page: PAGE,
+      offset: { type: 'integer', minimum: 0, description: 'Where to go on: the offset that the last part names' },
+    },
     ['page'],
   ],
   [
     'pdf_search',
-    'Find literal text case-insensitively, with page numbers and excerpts. Start at page 1 by default.',
-    { query: { type: 'string', maxLength: QUERY_LENGTH }, page: NUMBER },
+    'Find exact words in an attached PDF, in any case, each with its page number and the text around it.',
+    {
+      query: { type: 'string', maxLength: QUERY_LENGTH, description: 'Words as they stand in the PDF' },
+      page: { ...NUMBER, description: 'First page to search (default 1)' },
+    },
     ['query'],
   ],
-  ['pdf_image', 'Inspect one PDF page as an image for scans, charts or layout.', { page: NUMBER }, ['page']],
+  [
+    'pdf_image',
+    'See one page of an attached PDF as an image: for scans, charts, tables and layout.',
+    { page: PAGE },
+    ['page'],
+  ],
 ] as const;
 
 export type PdfJob = { data: string; name: string; page: number; query: string; offset: number };
@@ -31,14 +43,14 @@ function positive(value: unknown): value is number {
 }
 
 /** A short-lived worker isolates parsing, releases WASM memory and can be interrupted. */
-export async function processPdf(job: PdfJob, signal: AbortSignal): Promise<ToolOutput> {
+export async function processPdf(job: PdfJob, signal: AbortSignal): Promise<PdfOutput> {
   signal.throwIfAborted();
   const worker = new Worker(new URL('./pdf-worker.ts', import.meta.url), { workerData: job });
-  const { promise, resolve, reject } = Promise.withResolvers<ToolOutput>();
+  const { promise, resolve, reject } = Promise.withResolvers<PdfOutput>();
   const stop = () => reject(new ToolInputError('PDF request cancelled or timed out.'));
   const timer = setTimeout(stop, TIMEOUT_MS);
   signal.addEventListener('abort', stop, { once: true });
-  worker.once('message', (value: ToolOutput | string) => {
+  worker.once('message', (value: PdfOutput | string) => {
     if (typeof value === 'string') reject(new ToolInputError(value));
     else resolve(value);
   });
@@ -88,10 +100,13 @@ export function pdfTools(messages: StoredMessage[], signal: AbortSignal): ToolDe
     kind: 'read',
     chatOnly: true,
     label: () => name.replace('_', ' '),
-    inputSchema: objectInput<Record<string, unknown>>({ document: { ...NUMBER, maximum: files.length }, ...fields }, [
-      'document',
-      ...required,
-    ]),
+    inputSchema: objectInput<Record<string, unknown>>(
+      {
+        document: { ...NUMBER, maximum: files.length, description: 'Number of the PDF in the list of attached PDFs' },
+        ...fields,
+      },
+      ['document', ...required],
+    ),
     run: async (args) => {
       const { document, page = 1, query = '', offset = 0 } = args;
       const file = positive(document) ? files[document - 1] : undefined;

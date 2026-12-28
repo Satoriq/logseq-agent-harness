@@ -2,7 +2,7 @@ import { inertGraphText } from '../../../../core/src/shared/inert-text.ts';
 import { tagsEdn } from '../graph-write-text.ts';
 import type { ToolDef } from '../tool-contracts/index.ts';
 import { Investigations } from '../../investigations/investigations.ts';
-import { AiTag } from './ai-tag.ts';
+import { AiTagger } from './ai-tag.ts';
 import { ApprovalFlow } from './approval-flow.ts';
 import { createPageTool } from './create-page.ts';
 import { createTaskTool } from './create-task.ts';
@@ -37,11 +37,10 @@ export type { GraphActions, OwnBlocks, ReplyInput, SaveChatInput, WriteToolDeps 
 /**
  * Write tools. Nothing is written until you click Apply on the card in the panel; approval-flow.ts
  * runs that sequence and each tool's file prepares its own card. The top block of whatever the AI
- * writes is tagged #ai by default (config "aiTag"); blocks under an already-tagged block are not tagged again,
+ * writes is tagged #ai by default, or with the name the user gave it; blocks under an already-tagged block are not tagged again,
  * so a poem keeps one tag on its title.
  */
 
-export const DEFAULT_AI_TAG = 'ai';
 const COMMENT_TAG = 'Comment';
 
 /**
@@ -50,12 +49,12 @@ const COMMENT_TAG = 'Comment';
  */
 async function postReply(
   dependencies: WriteToolDeps,
-  aiTag: AiTag,
+  aiTagger: AiTagger,
   { uuid, text, comment, locality }: ReplyInput,
 ): Promise<string[]> {
   await dependencies.ensureGraph();
   const writer = GraphWriter.forOpenGraph(dependencies);
-  const tag = await aiTag.forWrite(writer);
+  const tag = await aiTagger.forWrite(writer);
   const tags = [...(comment ? [COMMENT_TAG] : []), ...(tag ? [tag.title] : [])];
   const access = locality === 'local' ? await ensureAccessEntryEdn(writer, 'local-only') : null;
   const cliResult = await writer.apply(['upsert', 'block'], {
@@ -71,27 +70,27 @@ async function postReply(
 type WriteParts = {
   dependencies: WriteToolDeps;
   approvals: ApprovalFlow;
-  aiTag: AiTag;
+  aiTagger: AiTagger;
   investigations: Investigations | undefined;
 };
 
-function graphActions({ dependencies, approvals, aiTag, investigations }: WriteParts): GraphActions {
+function graphActions({ dependencies, approvals, aiTagger, investigations }: WriteParts): GraphActions {
   const saveChat = approvals.runner(SAVE_CHAT, prepareSavedChat);
 
   return {
     memoryDependencies: dependencies,
     ...(investigations ? { investigations } : {}),
-    recentlyWritten: (id) => aiTag.writtenAt(dependencies.graph, id) !== null,
-    lastWrittenAt: (id) => aiTag.writtenAt(dependencies.graph, id),
+    recentlyWritten: (id) => aiTagger.writtenAt(dependencies.graph, id) !== null,
+    lastWrittenAt: (id) => aiTagger.writtenAt(dependencies.graph, id),
     saveChat: (input, toolContext) => saveChat(input, toolContext),
-    postReply: (reply) => postReply(dependencies, aiTag, reply),
+    postReply: (reply) => postReply(dependencies, aiTagger, reply),
     undoChange: (approvalId) => approvals.undo(approvalId),
   };
 }
 
 export function graphWrites(dependencies: WriteToolDeps): GraphWrites {
-  const aiTag = new AiTag(dependencies.aiTag ?? DEFAULT_AI_TAG);
-  const approvals = new ApprovalFlow(dependencies, aiTag);
+  const aiTagger = new AiTagger();
+  const approvals = new ApprovalFlow(dependencies, aiTagger);
   const { editorActions, memory, chatImages, imports, isInvestigating: isRunning = () => false } = dependencies;
   const investigations = dependencies.investigations && new Investigations(dependencies, dependencies.investigations);
 
@@ -120,7 +119,7 @@ export function graphWrites(dependencies: WriteToolDeps): GraphWrites {
       ...(memory ? [rememberTool(approvals, memory), forgetTool(approvals, memory)] : []),
     ],
     localTools: [markPageTool(approvals)],
-    actions: graphActions({ dependencies, approvals, aiTag, investigations }),
+    actions: graphActions({ dependencies, approvals, aiTagger, investigations }),
   };
 }
 

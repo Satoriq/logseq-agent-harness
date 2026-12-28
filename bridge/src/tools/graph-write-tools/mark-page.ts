@@ -11,6 +11,7 @@ import { createMissingTag, ensureAccessEntryEdn, hasTag } from './graph-tags.ts'
 import type { GraphWriter } from './graph-writer.ts';
 import { WRITE_CARD_TITLE } from './graph-write-tools-constants.ts';
 import type { Prepared, WriteToolDeps } from './types.ts';
+import { textArg } from './write-args.ts';
 
 export const MARK_TOOL = 'mark_page';
 
@@ -18,8 +19,8 @@ type PageMark = 'private' | 'local-only' | 'none';
 
 const INPUT_SCHEMA: LocalTool['inputSchema'] = objectInput(
   {
-    page: { type: 'string', description: 'The title of the page' },
-    mark: { type: 'string', enum: ['private', 'local-only', 'none'] },
+    page: textArg('Exact page title'),
+    mark: { type: 'string', enum: ['private', 'local-only', 'none'], description: 'How to keep it away' },
   },
   ['page', 'mark'],
 );
@@ -108,10 +109,9 @@ export function markPageTool(approvals: ApprovalFlow): LocalTool {
     name: MARK_TOOL,
     kind: 'write',
     description:
-      'Propose keeping a whole page away from cloud models, when the user asks for that. ' +
-      '"private" adds #private and "local-only" sets ai-access:: local-only: only local models can read the page then. ' +
-      '"none" sets ai-access:: none: no model can read it, you included. ' +
-      'The user approves each one on a card, and only the user can undo it.',
+      'Keep a whole page away from cloud models, when the user asks for that. "private" adds #private and "local-only" ' +
+      'sets ai-access:: local-only: only local models can read the page then. "none" sets ai-access:: none: no model can ' +
+      'read it, you included. Only the user can undo it.',
     inputSchema: INPUT_SCHEMA,
     available: () => Promise.resolve(true),
     label: ({ page }) => `proposing to mark page "${displayText(page).slice(0, MAX_QUOTED_TEXT_CHARS)}"`,

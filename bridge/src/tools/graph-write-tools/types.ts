@@ -1,3 +1,4 @@
+import type { AiTagNames } from '../../../../core/src/contracts/ai-tag.ts';
 import type { ApprovalRequest } from '../../approvals/approval-queue/index.ts';
 import type { AutoApplyMode } from '../../configuration/bridge-configuration/index.ts';
 import type { FileAttachment, ImageAttachment, PdfAttachment } from '../../../../core/src/contracts/chat-records.ts';
@@ -23,7 +24,13 @@ export type WriteToolDeps = {
   policy: Policy;
   ensureGraph: () => Promise<void>;
   graph: string | null;
+  /** The data folder that the open graph is in; null is the default one. */
+  graphRoot?: string | null;
   writeGraphs: readonly string[];
+  linkConsent?: {
+    allowed: (chatId: string, scope: string) => Promise<boolean>;
+    remember: (chatId: string, scope: string) => Promise<void>;
+  };
   /** Images that the user attached to a chat, oldest first. Enables save_image. */
   chatImages?: (chatId: string) => Promise<ImageAttachment[]>;
   /** Text files and PDFs that the user attached to a chat, oldest first. */
@@ -49,8 +56,12 @@ export type WriteToolDeps = {
   own?: OwnBlocks;
   /** The user's task that a job is doing now, by the id of its chat. The subtasks are that chat's to update. */
   jobTasks?: Map<string, string>;
-  /** Tag for AI-written blocks (default "ai"). */
-  aiTag?: string;
+  /** The tag for AI-written blocks, under the name the user gave it. Absent = "ai". */
+  aiTag?: {
+    names: () => Promise<AiTagNames>;
+    /** A graph got the tag under this name. */
+    used: (name: string) => Promise<void>;
+  };
   aiTagEnabled?: () => Promise<boolean>;
   /** The AI's memory page: enables remember / forget. */
   memory?: {
@@ -135,6 +146,8 @@ export type Prepared = {
   asksInChats?: boolean;
   /** The connected-app setting that covers this change, where the tool's own one doesn't. */
   appCategory?: keyof AppAccess;
+  /** What a local model writes here is marked, so cloud models can't read it. */
+  isKeptLocal?: boolean;
   /** A memory that is saved without a card, with Undo on its line. */
   isSilent?: boolean;
 };

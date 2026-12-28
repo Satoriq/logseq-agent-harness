@@ -3,28 +3,34 @@ import { ToolInputError } from '../tool-contracts/index.ts';
 import type { ToolDef } from '../tool-contracts/index.ts';
 import type { ApprovalFlow, WriteCall } from './approval-flow.ts';
 import { applyInSteps } from './batch-apply.ts';
-import { MAX_PAGE_UPDATES, WRITE_CARD_TITLE } from './graph-write-tools-constants.ts';
+import {
+  MAX_PAGE_UPDATES,
+  MAX_PROPERTY_EDITS,
+  MAX_TAG_EDITS,
+  WRITE_CARD_TITLE,
+} from './graph-write-tools-constants.ts';
 import { applyPageUpdate, pageUpdateDiff, planPageUpdate, type PageUpdate } from './page-update.ts';
 import type { Applied, ApplyOpts, Prepared } from './types.ts';
+import { WRITE_ARG } from './write-args.ts';
 
 const TOOL_NAME = 'update_page';
 
 const UPDATE_FIELDS = {
-  add_tags: { type: 'array', items: { type: 'string' }, maxItems: 20 },
-  remove_tags: { type: 'array', items: { type: 'string' }, maxItems: 20 },
-  set_properties: { type: 'object', description: 'Property name to value, for existing ordinary properties' },
-  remove_properties: { type: 'array', items: { type: 'string' }, maxItems: 20 },
+  add_tags: { ...WRITE_ARG.addTags, maxItems: MAX_TAG_EDITS },
+  remove_tags: { ...WRITE_ARG.removeTags, maxItems: MAX_TAG_EDITS },
+  set_properties: { type: 'object', description: 'Names of existing properties with their new values' },
+  remove_properties: { ...WRITE_ARG.removeProperties, maxItems: MAX_PROPERTY_EDITS },
 };
 
 const INPUT_SCHEMA: ToolDef['inputSchema'] = objectInput({
-  page: { type: 'string', description: 'Existing page title (one page)' },
+  page: WRITE_ARG.page,
   ...UPDATE_FIELDS,
   pages: {
     type: 'array',
     minItems: 1,
     maxItems: MAX_PAGE_UPDATES,
-    description: 'Several pages in one card, instead of "page"',
-    items: objectInput({ page: { type: 'string', description: 'Existing page title' }, ...UPDATE_FIELDS }, ['page']),
+    description: 'Instead of "page": several pages, each with its own changes',
+    items: objectInput({ page: WRITE_ARG.page, ...UPDATE_FIELDS }, ['page']),
   },
 });
 
@@ -117,11 +123,9 @@ export function updatePageTool(approvals: ApprovalFlow): ToolDef {
     name: TOOL_NAME,
     kind: 'write',
     description:
-      `Propose changing tags or ordinary properties on visible pages: one page, or up to ${
-        MAX_PAGE_UPDATES
-      } in one card with "pages" ` +
-      `(e.g. tag every book page #book). Privacy tags may only be added, never removed; ` +
-      `ai-access may only be added as local-only or none. Every page update is policy-checked, and the user may have to approve it.`,
+      `Change the tags or properties of a page itself, or of up to ${MAX_PAGE_UPDATES} pages with "pages", such as #Book on ` +
+      'every book page. Its text is in blocks: update_blocks changes those. A privacy tag can be added but not removed, ' +
+      'and ai-access can only be set to local-only or none.',
     inputSchema: INPUT_SCHEMA,
     label: () => 'proposing page metadata changes',
     run: approvals.runner(TOOL_NAME, prepareUpdates),

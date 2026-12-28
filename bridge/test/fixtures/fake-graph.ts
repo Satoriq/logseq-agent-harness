@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { PARENT_TAGS_IDENT } from '../../../core/src/graph/graph-entities.ts';
 import type { CliRequest, CliResult } from '../../src/tools/logseq-cli/index.ts';
 
 /**
@@ -18,6 +19,8 @@ export type E = {
   order?: string;
   journalDay?: number;
   tags?: number[];
+  /** For a tag: the tags directly above it. */
+  above?: number[];
   refs?: number[];
   /** Property ident → value: entity id(s) for reference types, the raw value for inline types. */
   props?: Record<string, number | number[] | boolean | string>;
@@ -366,6 +369,23 @@ export class FakeLogseq {
     return { 'db/id': r, 'block/uuid': t?.uuid, 'block/title': t?.title, ...(t?.name ? { 'block/name': t.name } : {}) };
   }
 
+  /** A tag with every level above it, as Logseq's recursive pull returns it. */
+  #pullTag(id: number, seen: readonly number[] = []): Record<string, unknown> {
+    const tag = this.byId.get(id);
+    if (seen.includes(id)) return { 'db/id': id };
+    return {
+      'db/id': id,
+      'db/ident': tag?.ident,
+      'block/title': tag?.title,
+      ...this.#pullTagsAbove(id, seen),
+    };
+  }
+
+  #pullTagsAbove(id: number, seen: readonly number[] = []): Record<string, unknown> {
+    const above = this.byId.get(id)?.above;
+    return above ? { [PARENT_TAGS_IDENT]: above.map((parent) => this.#pullTag(parent, [...seen, id])) } : {};
+  }
+
   #propertyByIdent(ident: string): E | undefined {
     return [...this.byId.values()].find((e) => e.ident === ident && e.ptype !== undefined);
   }
@@ -398,12 +418,9 @@ export class FakeLogseq {
       m['logseq.property/status'] = { 'db/id': choice?.id ?? 900, 'block/title': e.status };
     }
     if (e.tags) {
-      m['block/tags'] = e.tags.map((t) => ({
-        'db/id': t,
-        'db/ident': this.byId.get(t)?.ident,
-        'block/title': this.byId.get(t)?.title,
-      }));
+      m['block/tags'] = e.tags.map((t) => this.#pullTag(t));
     }
+    Object.assign(m, this.#pullTagsAbove(e.id));
     if (e.refs) m['block/refs'] = e.refs.map((r) => this.#refMap(r));
     for (const [ident, v] of Object.entries(e.props ?? {})) {
       const prop = this.#propertyByIdent(ident);
@@ -843,14 +860,14 @@ export class FakeLogseq {
         return this.#ok({ result: [e.id] });
       }
       if (cmd === 'upsert task') {
-        const parentE = o['target-page']
-          ? this.#pageByTitle(String(o['target-page']))
-          : all.find((e) => e.uuid === o['target-uuid']);
-        const pageId = parentE?.page ?? parentE?.id ?? 0;
+        if (!o['target-page'] || o['target-uuid'] || o['target-id'] || o.pos) {
+          throw new Error('upsert task create currently supports only --target-page');
+        }
+        const pageId = this.#pageByTitle(String(o['target-page']))?.id ?? 0;
         const e = this.#new({
           title: String(o.content),
           page: pageId,
-          parent: parentE?.id ?? pageId,
+          parent: pageId,
           order: 'zz',
           status: String(o.status),
         });

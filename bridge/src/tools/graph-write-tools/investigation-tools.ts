@@ -4,6 +4,7 @@ import {
   MAX_INVESTIGATION_WORDS_CHARACTERS,
 } from '../../../../core/src/contracts/investigations.ts';
 import { PROJECT_HEADING } from '../../../../core/src/contracts/projects.ts';
+import { OPEN_PROJECT_TOOL } from '../../../../core/src/projects/open-project.ts';
 import { LOCAL_MODEL_CONTEXT_CHARS_PER_TOKEN } from '../../../../core/src/shared/local-model-context.ts';
 import { plural } from '../../../../core/src/shared/text-format.ts';
 import { objectInput } from '../../../../core/src/tools/input-schema.ts';
@@ -22,6 +23,7 @@ import { WRITE_CARD_TITLE } from './graph-write-tools-constants.ts';
 import { projectHeading } from './insert-place.ts';
 import type { Prepared, WriteToolDeps } from './types.ts';
 import { VisibleNotes } from './visible-notes.ts';
+import { namesArg, textArg, WRITE_ARG } from './write-args.ts';
 
 export const START_INVESTIGATION_TOOL = 'start_investigation';
 const NEXT_NOTES_TOOL = 'next_notes';
@@ -37,7 +39,9 @@ const FINISHED = 'This investigation is finished. Its answer and findings are on
 export type IsRunning = (uuid: string) => boolean;
 type ToolParts = { dependencies: WriteToolDeps; investigations: Investigations; isRunning: IsRunning };
 
-const idInput = { type: 'string', description: 'The id that start_investigation or open_project gave' };
+const idInput = textArg(
+  `Id of the investigation, from ${START_INVESTIGATION_TOOL}, or from ${OPEN_PROJECT_TOOL} with the part "${PROJECT_HEADING.investigations}"`,
+);
 
 async function callFor(
   { dependencies, isRunning }: ToolParts,
@@ -109,14 +113,19 @@ function startTool(approvals: ApprovalFlow, { investigations }: ToolParts): Tool
   return {
     ...{ name: START_INVESTIGATION_TOOL, kind: 'write', chatOnly: true, apps: true },
     description:
-      'Propose an investigation: one question over many notes, read in batches, with checked quotes and progress that is kept. ' +
-      'Use it when the notes for a question are too many to read at once. The user must approve it. Then work with next_notes and save_findings.',
+      'Start an investigation: one question over many notes, read in batches, with checked quotes and progress that is ' +
+      `kept. Use it when the notes for a question are too many to read at once. Then work with ${NEXT_NOTES_TOOL} and ` +
+      `${SAVE_FINDINGS_TOOL}.`,
     inputSchema: objectInput(
       {
-        question: { type: 'string' },
-        scope: { type: 'string', enum: ['project', 'graph'], description: 'Default: the notes of the project' },
-        words: { type: 'string', description: 'Only notes with one of these words or phrases, separated by commas' },
-        project: { type: 'string', description: 'Name of the project, if this chat or connection has none' },
+        question: textArg('The question, clear on its own'),
+        scope: {
+          type: 'string',
+          enum: ['project', 'graph'],
+          description: 'The notes of the project (default) or of the whole graph',
+        },
+        words: textArg('Only notes with one of these words or phrases, separated by commas'),
+        project: WRITE_ARG.project,
       },
       ['question'],
     ),
@@ -129,8 +138,8 @@ function nextNotesTool(parts: ToolParts): ToolDef {
   return {
     ...{ name: NEXT_NOTES_TOOL, kind: 'read', chatOnly: true, apps: true },
     description:
-      'The next batch of an investigation, with what was found so far. Also continues one that another model started. Answer each batch with save_findings. ' +
-      'Its id is on the project\'s page under "Investigations".',
+      'Read the next batch of an investigation, with what was found so far, also of one that another model started. ' +
+      `Answer each batch with ${SAVE_FINDINGS_TOOL}.`,
     inputSchema: objectInput({ investigation: idInput }, ['investigation']),
     label: () => 'reading the next notes',
     run: async (args, toolContext) => {
@@ -144,32 +153,32 @@ function nextNotesTool(parts: ToolParts): ToolDef {
 }
 
 function saveFindingsTool(parts: ToolParts): ToolDef {
-  const texts = { type: 'array', items: { type: 'string' } };
   return {
     ...{ name: SAVE_FINDINGS_TOOL, kind: 'write', chatOnly: true, apps: true },
     description:
-      'Save what a batch of an investigation gave, also when it gave nothing. Each quote is checked against its line. ' +
-      `It needs no approval, because the user approved the investigation. ${TOOL_GUIDE}`,
+      'Save what a batch of an investigation gave, also when it gave nothing. It needs no approval, because the user ' +
+      `approved the investigation. ${TOOL_GUIDE}`,
     inputSchema: objectInput(
       {
         investigation: idInput,
-        batch: { type: 'string', description: 'The batch id from next_notes' },
+        batch: textArg(`The batch id from ${NEXT_NOTES_TOOL}`),
         findings: {
           type: 'array',
+          description: 'What this batch shows',
           items: objectInput(
             {
-              line: { type: 'integer', minimum: 1 },
-              quote: { type: 'string', description: 'Exact words of that line' },
-              text: { type: 'string' },
-              hypothesis: { type: 'integer', minimum: 1 },
-              supports: { type: 'boolean' },
+              line: { type: 'integer', minimum: 1, description: 'Number of the line' },
+              quote: textArg('Exact words of that line'),
+              text: textArg('What the quote shows'),
+              hypothesis: { type: 'integer', minimum: 1, description: 'Its number' },
+              supports: { type: 'boolean', description: 'For it or against it' },
             },
             ['line', 'quote', 'text'],
           ),
         },
-        hypotheses: texts,
-        answer: { ...texts, description: 'Only in the last step' },
-        next_steps: { ...texts, description: 'Only in the last step' },
+        hypotheses: namesArg('New ones, in a "read" step'),
+        answer: namesArg('One paragraph per item, in the "answer" step'),
+        next_steps: namesArg('In the "answer" step'),
       },
       ['investigation', 'batch'],
     ),

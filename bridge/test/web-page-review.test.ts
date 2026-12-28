@@ -7,7 +7,8 @@ import type { TestContext } from 'node:test';
 import type { ApprovalDecision, ApprovalRequest } from '../../core/src/contracts/approval.ts';
 import type { ToolApprovalPort } from '../../core/src/tools/tool-runner.ts';
 import { ChatStore } from '../src/chats/chat-store/index.ts';
-import { siteOf, webPageActions, WebPageReview } from '../src/providers/claude-cli-provider/web-page-review.ts';
+import { permissionActions, permissionReviewer } from '../src/providers/claude-cli-provider/permission-tool.ts';
+import { siteOf, WebPageReview } from '../src/providers/claude-cli-provider/web-page-review.ts';
 
 const APPROVE: ApprovalDecision = { decision: 'apply', reason: 'user' };
 const DECLINE: ApprovalDecision = { decision: 'reject', reason: 'user' };
@@ -133,17 +134,20 @@ test('an agent beside the chat gets this question and no other action, on the sa
   const { approvals, chat, store } = await setup(t, DECLINE);
   const review = new WebPageReview({ approvals, store });
   const turn = { chatId: chat, turnId: 'turn', signal: new AbortController().signal };
-  const actions = webPageActions(turn, review);
+  const reviews = new Map([['WebFetch', (question: Record<string, unknown>) => review.answer(turn, question)]]);
+  const actions = permissionActions(permissionReviewer(reviews));
   assert.deepEqual(
     actions.definitions.map(({ name }) => name),
-    ['web_page_permission'],
+    ['tool_permission'],
   );
   assert.equal(actions.planning(), false);
 
   const question = (page: number) => ({ tool_name: 'WebFetch', input: { url: `https://example.com/${page}` } });
   for (let page = 1; page <= 4; page += 1) await review.answer(turn, question(page));
-  const fifth = JSON.parse(await actions.run('web_page_permission', question(5)));
+  const fifth = JSON.parse(await actions.run('tool_permission', question(5)));
   assert.equal(fifth.behavior, 'deny', 'four pages of the chat and one of the agent are five in a row');
+  const other = JSON.parse(await actions.run('tool_permission', { tool_name: 'Bash', input: { command: 'ls' } }));
+  assert.equal(other.behavior, 'deny', 'a tool that nobody reviews never runs');
 });
 
 test('siteOf groups subdomains and keeps country registries and IP addresses apart', () => {

@@ -15,6 +15,7 @@ import { headingPlace } from './insert-place.ts';
 import type { InsertPlace } from './insert-place.ts';
 import type { Applied, Prepared, WriteToolDeps } from './types.ts';
 import { refuseLooseningTags, textWarnings } from './written-content.ts';
+import { WRITE_ARG } from './write-args.ts';
 
 const SAVE_IMAGE_TOOL = 'save_image';
 const MAX_DESCRIPTION_CHARS = 1000;
@@ -128,8 +129,8 @@ export function saveImageTool(approvals: ApprovalFlow, chatImages: ChatImages): 
     // An app can't pass on a picture that was pasted into it.
     chatOnly: true,
     description:
-      'Propose saving an image that the user attached to this chat, under "Designs" of the project. ' +
-      'Search finds it by its description, so say what it shows. The user must approve it.',
+      `Save an image that the user attached to this chat, under "${PROJECT_HEADING.designs}" of the project. ` +
+      'Search finds it by its description, so say what it shows.',
     inputSchema: objectInput(
       {
         description: { type: 'string', description: 'What the image shows, in one or two sentences' },
@@ -138,7 +139,7 @@ export function saveImageTool(approvals: ApprovalFlow, chatImages: ChatImages): 
           minimum: 1,
           description: '1 is the newest image in this chat (default), 2 the one before',
         },
-        project: { type: 'string', description: 'Name of the project, if this chat has none' },
+        project: WRITE_ARG.project,
       },
       ['description'],
     ),

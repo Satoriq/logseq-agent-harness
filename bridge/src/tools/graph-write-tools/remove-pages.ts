@@ -7,6 +7,7 @@ import type { ApprovalFlow, WriteCall } from './approval-flow.ts';
 import { applyInSteps } from './batch-apply.ts';
 import { MAX_REMOVE, MAX_REMOVED_PAGE_TITLE_CHARS, WRITE_CARD_TITLE } from './graph-write-tools-constants.ts';
 import { hiddenDeletionWarnings, PageTree, previewDeletion, type DeletionPreview } from './page-tree.ts';
+import { PRIVACY_TAG_LOCKED } from './tag-tools.ts';
 import type { Applied, ApplyOpts, Prepared } from './types.ts';
 import type { VisibleNotes } from './visible-notes.ts';
 
@@ -14,7 +15,13 @@ const TOOL_NAME = 'remove_pages';
 
 const INPUT_SCHEMA: ToolDef['inputSchema'] = objectInput(
   {
-    pages: { type: 'array', minItems: 1, maxItems: MAX_REMOVE, items: { type: 'string', maxLength: 200 } },
+    pages: {
+      type: 'array',
+      minItems: 1,
+      maxItems: MAX_REMOVE,
+      items: { type: 'string', maxLength: 200 },
+      description: 'Exact page titles',
+    },
   },
   ['pages'],
 );
@@ -50,6 +57,7 @@ async function readPages(notes: VisibleNotes, titles: unknown): Promise<GNode[]>
     const page = await notes.findPage(title);
     // Hidden and missing stay indistinguishable, including at this destructive boundary.
     if (!page) throw new ToolInputError(`No page named "${title}".`);
+    if (notes.policy.isProtectedTagPage(page)) throw new ToolInputError(PRIVACY_TAG_LOCKED);
 
     if (!pagesById.has(page.id)) pagesById.set(page.id, page);
   }
@@ -121,8 +129,8 @@ export function removePagesTool(approvals: ApprovalFlow): ToolDef {
     name: TOOL_NAME,
     kind: 'write',
     description:
-      'Propose deleting one or more whole pages, including their blocks. Give page titles in one call. ' +
-      "The user sees exactly what would be deleted and must approve it. Deleted pages go to Logseq's recycle bin, not permanent deletion.",
+      'Delete whole pages with all their blocks. Put all of them in one call: the user sees exactly what would go. ' +
+      "They go to Logseq's recycle bin.",
     inputSchema: INPUT_SCHEMA,
     label: () => 'proposing page deletion',
     run: approvals.runner(TOOL_NAME, prepareRemoval),

@@ -11,6 +11,7 @@ import { currentNotes, OutdatedChange, waitWhileTyping } from './live-check.ts';
 import { hiddenDeletionWarnings, PageTree, previewDeletion, type DeletionPreview } from './page-tree.ts';
 import type { Applied, ApplyOpts, Prepared } from './types.ts';
 import type { NoteEntry, VisibleNotes } from './visible-notes.ts';
+import { namesArg } from './write-args.ts';
 
 const TOOL_NAME = 'remove_blocks';
 
@@ -146,10 +147,9 @@ export function removeBlocksTool(approvals: ApprovalFlow): ToolDef {
     name: TOOL_NAME,
     kind: 'write',
     description:
-      'Propose deleting one or more blocks, each with everything under it. Put all the blocks in ONE call. ' +
-      'The user sees exactly what would be deleted and must approve it.',
+      'Delete blocks, each with everything under it. Put all of them in one call: the user sees exactly what would go.',
     inputSchema: objectInput(
-      { uuids: { type: 'array', minItems: 1, maxItems: MAX_REMOVE, items: { type: 'string' } } },
+      { uuids: { ...namesArg('Block ids from [id:...] in a result'), minItems: 1, maxItems: MAX_REMOVE } },
       ['uuids'],
     ),
     label: () => 'proposing a deletion',

@@ -8,6 +8,7 @@ import type { ApprovalFlow, WriteCall } from './approval-flow.ts';
 import { WRITE_CARD_TITLE } from './graph-write-tools-constants.ts';
 import type { Prepared } from './types.ts';
 import type { VisibleNotes } from './visible-notes.ts';
+import { textArg } from './write-args.ts';
 
 const CREATE_TOOL = 'create_property';
 const UPDATE_TOOL = 'update_property_schema';
@@ -20,9 +21,9 @@ type PropertyType = (typeof PROPERTY_TYPES)[number];
 type Cardinality = 'one' | 'many';
 
 const PROPERTY_FIELDS = {
-  name: { type: 'string' },
-  type: { type: 'string', enum: PROPERTY_TYPES },
-  cardinality: { type: 'string', enum: ['one', 'many'] },
+  name: textArg('Property name'),
+  type: { type: 'string', enum: PROPERTY_TYPES, description: '"default" is text' },
+  cardinality: { type: 'string', enum: ['one', 'many'], description: 'One value, or several' },
 };
 
 /** The requested type, or undefined when it isn't given. */
@@ -167,7 +168,8 @@ export function createPropertyTool(approvals: ApprovalFlow): ToolDef {
     name: CREATE_TOOL,
     kind: 'write',
     description:
-      'Propose creating a new ordinary property schema. Privacy properties and existing names are user-only.',
+      'Create a property. To give it a value on notes, use update_blocks or update_page. Look in list_properties first: ' +
+      'an existing name is refused.',
     inputSchema: objectInput(PROPERTY_FIELDS, ['name', 'type', 'cardinality']),
     label: () => 'proposing a new property',
     run: approvals.runner(CREATE_TOOL, prepareNewProperty),
@@ -179,7 +181,8 @@ export function updatePropertySchemaTool(approvals: ApprovalFlow): ToolDef {
     name: UPDATE_TOOL,
     kind: 'write',
     description:
-      'Propose changing the type or cardinality of one visible ordinary property. This never changes a privacy property or a Logseq built-in property.',
+      'Change the type of a property that the user made, or how many values it can have. This changes it everywhere, and ' +
+      "Logseq can then read existing values differently. Privacy properties and Logseq's own are refused.",
     inputSchema: objectInput(PROPERTY_FIELDS, ['name']),
     label: () => 'proposing a property schema change',
     run: approvals.runner(UPDATE_TOOL, preparePropertyUpdate),

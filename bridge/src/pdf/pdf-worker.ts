@@ -18,9 +18,13 @@ const CONTEXT = 110;
 const SEARCH_PAGES = 200;
 /** Enough for any ordinary document. A longer one is checked up to here. */
 const MAX_CHECKED_CHARS = 5_000_000;
+/** A scanner's own line, or a page number, is less than this. Next to a picture it is not the page's text. */
+const FEW_CHARS = 50;
+const IMAGE_OBJECT = 'image';
 type Bitmap = { width: number; height: number; data: Uint8Array };
 type Page = {
   getText(): string;
+  objects(): Iterable<{ type: string }>;
   close(): void;
   getOriginalSize(): { originalWidth: number; originalHeight: number };
   render(options: { scale: number; render: 'bitmap' }): Promise<Bitmap>;
@@ -81,24 +85,36 @@ function search(pdf: Document, job: PdfJob): string {
   return hits.join('\n');
 }
 
+/** A scan, or words drawn as shapes. An empty page has nothing to check. */
+function hasUnreadContent(page: Page, words: string): boolean {
+  const { length } = words.replace(SPACE, '');
+  if (length >= FEW_CHARS) return false;
+
+  const types = [...page.objects()].map(({ type }) => type);
+  return length === 0 ? types.length > 0 : types.includes(IMAGE_OBJECT);
+}
+
 /** All text of the document. A set result limit tells how many pages were read before the size limit. */
 function wholeText(pdf: Document) {
   const count = pdf.getPageCount();
+  const unreadPages: number[] = [];
   let text = '';
 
   for (let index = 0; index < count; index++) {
-    if (text.length > MAX_CHECKED_CHARS) return { text, resultLimit: index };
+    if (text.length > MAX_CHECKED_CHARS) return { text, unreadPages, resultLimit: index };
 
     const page = pdf.getPage(index);
 
     try {
-      text += `${page.getText()}\n`;
+      const words = page.getText();
+      text += `${words}\n`;
+      if (hasUnreadContent(page, words)) unreadPages.push(index + 1);
     } finally {
       page.close();
     }
   }
 
-  return { text };
+  return { text, unreadPages };
 }
 
 async function read(pdf: Document, job: PdfJob) {

@@ -11,12 +11,15 @@ import {
   ensureDataDirs,
   mergeConfig,
 } from '../../src/configuration/bridge-configuration/index.ts';
+import type { ConnectedApps } from '../../src/mcp/connected-apps/index.ts';
 import type { DataPaths } from '../../src/configuration/bridge-configuration/index.ts';
 import { GraphReader } from '../../src/graph/graph-reader/index.ts';
-import { connectClient, readClientTokens } from '../../src/mcp/client-connections/index.ts';
+import { connectClient, readConnections } from '../../src/mcp/client-connections/index.ts';
 import { Policy } from '../../src/policy/privacy-policy/index.ts';
 import { LogseqCli } from '../../src/tools/logseq-cli/index.ts';
 import { GraphGuard, readTools } from '../../src/tools/graph-read-tools.ts';
+import { Settings } from '../../src/configuration/bridge-settings/index.ts';
+import { TERMS_VERSION } from '../../../core/src/contracts/terms.ts';
 import type { ToolDef } from '../../src/tools/tool-contracts/index.ts';
 import { FakeLogseq } from './fake-graph.ts';
 
@@ -46,8 +49,24 @@ export const cardTool: ToolDef = {
   },
 };
 
+/** The graph of that Bridge, and the connection that Claude Desktop has to it. */
+export const TEST_GRAPH = { graph: 'AI Sandbox', root: null };
+export const TEST_CONNECTION = { server: 'logseq-AI-Sandbox', place: TEST_GRAPH };
+
+/** The token of an app's connection to one graph. */
+export async function tokenOf(file: string, client: string, graph = TEST_GRAPH.graph): Promise<string | undefined> {
+  const connections = await readConnections(file);
+  return connections.find((one) => one.client === client && one.place?.graph === graph)?.token;
+}
+
+/** The settings file of that Bridge, as the panel's requests change it. */
+export function settingsAt(paths: DataPaths): Settings {
+  const fallback = () => ({ writes: false, edits: false, deletes: false });
+  return new Settings({ file: paths.settings, graph: 'AI Sandbox', fallback });
+}
+
 /** A bridge on the fake graph with Claude Desktop connected. Nothing listens until you call rt.listen. */
-export async function clientRuntime(): Promise<{
+export async function clientRuntime(connectedApps?: (paths: DataPaths, home: string) => ConnectedApps): Promise<{
   rt: Runtime;
   paths: DataPaths;
   home: string;
@@ -63,7 +82,7 @@ export async function clientRuntime(): Promise<{
   const reader = new GraphReader({ run: fake.run, graph: 'AI Sandbox' });
   const policy = new Policy({ deny: [], allow: [] });
   const guard = new GraphGuard({ graph: 'AI Sandbox', serverList: fake.serverList });
-  // Write tools next to the reads, as in a real graph. Memory must stay out of a connected app's reach.
+  // Write tools next to the reads, as in a real graph. No connected app may save a memory.
   const remember: ToolDef = {
     name: 'remember',
     description: 'memory',
@@ -75,6 +94,7 @@ export async function clientRuntime(): Promise<{
     },
   };
   const readMemory: ToolDef = { ...remember, name: 'read_memory', kind: 'read' };
+  const readPastChats: ToolDef = { ...readMemory, name: 'read_past_chats', chatOnly: true, apps: true };
   const graph: Graph = {
     cli: new LogseqCli({ bin: '/bin/false', writeGraphs: [], timeoutMs: 1000, concurrency: 1 }),
     reader,
@@ -85,14 +105,20 @@ export async function clientRuntime(): Promise<{
       cardTool,
       remember,
       readMemory,
+      readPastChats,
     ],
   };
-  const rt = await createRuntime({ config, paths, tokens, graph });
+  const rt = await createRuntime({
+    ...{ config, paths, tokens, graph },
+    ...(connectedApps ? { connectedApps: connectedApps(paths, home) } : {}),
+  });
+  await settingsAt(paths).terms.accept(TERMS_VERSION);
   await connectClient('claude-desktop', {
     tokensFile: paths.mcpClients,
+    graph: TEST_GRAPH,
     home,
     node: '/opt/node',
     script: '/opt/bridge.ts',
   });
-  return { rt, paths, home, tokens, token: (await readClientTokens(paths.mcpClients))['claude-desktop'] as string };
+  return { rt, paths, home, tokens, token: (await tokenOf(paths.mcpClients, 'claude-desktop')) as string };
 }

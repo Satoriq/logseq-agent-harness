@@ -8,6 +8,7 @@ import type { McpServer, McpServers, McpTool } from '../../mcp/server-connection
 import { argString, ToolInputError } from '../tool-contracts/index.ts';
 import type { ToolDef } from '../tool-contracts/index.ts';
 import { framedList } from './answer-frame.ts';
+import { AllowedServers } from './allowed-servers.ts';
 import { callMcpTool } from './call-tool.ts';
 import { MCP_TOOL_DESCRIPTION, MCP_TOOL_TEXT, MCP_TOOLS_LIMIT } from './mcp-server-tools-constants.ts';
 import { findServer, toolNamed } from './server-lookup.ts';
@@ -24,6 +25,7 @@ const ARGUMENTS_INPUT = { type: 'object', description: "The tool's input, as its
  */
 export function mcpServerTools(dependencies: McpServerToolsDependencies): ToolDef[] {
   const { servers } = dependencies;
+  const callDependencies = { ...dependencies, allowedServers: new AllowedServers() };
   const shared = {
     kind: 'write',
     chatOnly: true,
@@ -50,7 +52,7 @@ export function mcpServerTools(dependencies: McpServerToolsDependencies): ToolDe
       ]),
       label: ({ server, tool }) => MCP_TOOL_TEXT.callLabel(displayText(server), displayText(tool)),
       run: async (toolArguments, toolContext) =>
-        plainOutput(await explained(callMcpTool(dependencies, toolArguments, toolContext))),
+        plainOutput(await explained(callMcpTool(callDependencies, toolArguments, toolContext))),
     },
   ];
 }

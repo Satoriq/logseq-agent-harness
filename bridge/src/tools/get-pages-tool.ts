@@ -1,21 +1,30 @@
 import type { GraphPort, PageBatchPort } from '../../../core/src/contracts/graph-port.ts';
 import type { ToolDef, ToolOutput } from '../../../core/src/contracts/tool.ts';
 import type { GNode, PropertyInfo, Ref } from '../../../core/src/graph/graph-entities.ts';
+import { pagesByTitlesOrDays } from '../../../core/src/graph/page-lookup.ts';
 import { renderGraphHitLines, visibleGraphItems } from '../../../core/src/tools/graph-hit-rendering.ts';
 import type { GraphHit } from '../../../core/src/tools/graph-hit-rendering.ts';
 import { pageLines, visiblePage } from '../../../core/src/tools/graph-outline-tools.ts';
 import type { PageOutline } from '../../../core/src/tools/graph-outline-tools.ts';
 import type { ReadToolDeps } from '../../../core/src/tools/graph-read-contracts.ts';
 import { hiddenRefTargets, notFoundPage } from '../../../core/src/tools/graph-read-rendering.ts';
-import { propertyView, quotedArgument, readRun, wantsIds } from '../../../core/src/tools/graph-read-request.ts';
+import {
+  IDS_ARG,
+  PAGE_NAME,
+  PROPERTIES_ARG,
+  propertyView,
+  quotedArgument,
+  readRun,
+  wantsIds,
+} from '../../../core/src/tools/graph-read-request.ts';
 import type { ReadRequest } from '../../../core/src/tools/graph-read-request.ts';
 import { objectInput } from '../../../core/src/tools/input-schema.ts';
+import { newestFirst } from '../../../core/src/tools/note-order.ts';
 import { searchPage } from '../../../core/src/tools/search-results.ts';
 import { ToolInputError, argBool } from '../../../core/src/tools/tool-contracts.ts';
 
 const MAX_PAGES = 10;
 const MAX_TITLE_CHARS = 300;
-const TITLES_IN_LABEL = 3;
 const MAX_LINKS_PER_PAGE = 20;
 /** As in `get_page` when no depth is asked for. */
 const OUTLINE_DEPTH = 10;
@@ -44,13 +53,24 @@ export function getPagesTool(dependencies: PageBatchDeps): ToolDef {
   return {
     name: 'get_pages',
     kind: 'read',
-    description: `Read up to ${MAX_PAGES} pages at once, as fast as one with get_page. No images.`,
+    description:
+      `Read up to ${MAX_PAGES} pages at once, each as in get_page but without images. It takes as long as one page, so ` +
+      'use it for several people, projects or journal days.',
     inputSchema: objectInput(
       {
-        titles: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: MAX_PAGES },
-        backlinks: { type: 'boolean', description: `Also list ${MAX_LINKS_PER_PAGE} blocks that link to each page.` },
-        properties: { type: 'boolean' },
-        include_ids: { type: 'boolean' },
+        titles: {
+          type: 'array',
+          items: { type: 'string' },
+          minItems: 1,
+          maxItems: MAX_PAGES,
+          description: PAGE_NAME.many,
+        },
+        backlinks: {
+          type: 'boolean',
+          description: `Also list the newest ${MAX_LINKS_PER_PAGE} blocks that link to each page`,
+        },
+        properties: PROPERTIES_ARG,
+        include_ids: IDS_ARG,
       },
       ['titles'],
     ),
@@ -60,9 +80,8 @@ export function getPagesTool(dependencies: PageBatchDeps): ToolDef {
 }
 
 function activityLabel(titles: readonly unknown[]): string {
-  const named = titles.slice(0, TITLES_IN_LABEL).map((title) => quotedArgument(title));
-  const others = titles.length - named.length;
-  return `reading pages ${named.join(', ')}${others > 0 ? ` and ${others} more` : ''}`;
+  const named = titles.slice(0, MAX_PAGES).map((title) => quotedArgument(title, MAX_TITLE_CHARS));
+  return `reading pages ${named.join(', ')}`;
 }
 
 /** Each title once, in the order asked for. */
@@ -77,18 +96,23 @@ function wantedTitles({ titles }: Record<string, unknown>): string[] {
   return [...new Map(titles.map((title) => [title.toLowerCase(), title])).values()];
 }
 
-async function getPages(reader: PageBatchPort<GNode>, request: ReadRequest): Promise<ToolOutput> {
+async function getPages(reader: PageBatchDeps['reader'], request: ReadRequest): Promise<ToolOutput> {
   const { args, collector, dependencies } = request;
   const titles = wantedTitles(args);
-  const found = (await reader.pagesByTitles(titles)).filter((page) => collector.canOpen(page, []));
-  const drafts = await draftsOf(reader, request, found);
+  const found = await pagesByTitlesOrDays(reader, titles, (page) => collector.canOpen(page, []));
+  const pagesById = new Map([...found.values()].map((page) => [page.id, page]));
+  const drafts = await draftsOf(reader, request, [...pagesById.values()]);
   const hiddenRefs = await hiddenRefTargets(dependencies, collector, drafts.flatMap(nodesOf));
-  const textByTitle = new Map(
-    drafts.map((draft) => [draft.outline.page.title.toLowerCase(), { draft, text: draftText(draft, hiddenRefs) }]),
+  const textById = new Map(
+    drafts.map((draft) => [draft.outline.page.id, { draft, text: draftText(draft, hiddenRefs) }]),
   );
+
   return fitted(
     request,
-    titles.map((title) => ({ title, ...(textByTitle.get(title.toLowerCase()) ?? { text: notFoundPage(title).text }) })),
+    titles.map((title) => {
+      const page = found.get(title);
+      return { title, ...((page && textById.get(page.id)) ?? { text: notFoundPage(title).text }) };
+    }),
   );
 }
 
@@ -116,12 +140,13 @@ async function draftsOf(
   );
 }
 
-/** The same choice as in `get_backlinks`: visible, inside the chat's project and its note search. */
+/** The same choice and order as in `get_backlinks`: visible, inside the chat's project and its note search. */
 async function visibleLinks(request: ReadRequest, linking: readonly GNode[]): Promise<PageLinks> {
+  const ordered = newestFirst(linking, (page) => request.collector.isVisible(page, []));
   const { nodes, continuation } = await searchPage(
     request,
-    linking.map(({ id }) => id),
-    { limit: MAX_LINKS_PER_PAGE, loaded: linking },
+    ordered.map(({ id }) => id),
+    { limit: MAX_LINKS_PER_PAGE, loaded: ordered },
   );
   const hits = visibleGraphItems(request.collector, nodes, { limit: MAX_LINKS_PER_PAGE });
   return { hits, hasMore: continuation.length > 0 };
@@ -136,7 +161,7 @@ function draftText({ request, outline, links }: PageDraft, hiddenRefs: Map<numbe
   if (!links) return lines.join('\n');
   if (links.hits.length === 0) return [...lines, TEXT.noLinks].join('\n');
 
-  const options = { view: propertyView(request), includeIds: wantsIds(request, true) };
+  const options = { view: propertyView(request), includeIds: wantsIds(request, true), withPath: true };
   const more = links.hasMore ? [TEXT.moreLinks(outline.page.title)] : [];
   return [...lines, TEXT.linkedFrom, ...renderGraphHitLines(links.hits, hiddenRefs, options), ...more].join('\n');
 }

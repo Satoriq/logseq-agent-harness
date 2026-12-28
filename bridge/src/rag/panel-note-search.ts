@@ -3,19 +3,28 @@ import { scopedQuestion } from '../../../core/src/tools/search-scope.ts';
 import { searchedPlace } from '../../../core/src/tools/graph-read-request.ts';
 import { objectInput } from '../../../core/src/tools/input-schema.ts';
 import { BRIDGE_EVENT } from '../../../core/src/contracts/bridge-events.ts';
+import type { FoundLimits } from '../../../core/src/contracts/search-settings.ts';
 import type { BridgeEventEmitter, NoteSearchPurpose } from '../../../core/src/contracts/bridge-events.ts';
+import { omitUndefined } from '../../../core/src/shared/objects.ts';
 import { randomUUID } from 'node:crypto';
 import { argString, ToolInputError } from '../tools/tool-contracts/index.ts';
-import type { ToolDef } from '../tools/tool-contracts/index.ts';
+import type { ToolContext, ToolDef } from '../tools/tool-contracts/index.ts';
 import type { NoteRef, NoteSources } from './note-sources.ts';
+import { chatsOfProject, findsPastChats } from '../../../core/src/tools/past-chat-access.ts';
 import { MAX_ERROR_TEXT_CHARS, MAX_QUOTED_TEXT_CHARS } from '../../../core/src/shared/text-limits.ts';
 import { displayText } from '../../../core/src/shared/text-format.ts';
 
 /** The panel embeds the query and searches its index; a cold model load can take a while. */
+const LEXICAL_TIMEOUT_MS = 1500;
 const DEFAULT_TIMEOUT_MS = 45_000;
 const MAX_QUERY_CHARACTERS = 2_000;
 
-type Pending = { resolve: (refs: NoteRef[]) => void; reject: (error: Error) => void; timer: NodeJS.Timeout };
+type Pending = {
+  lexical: boolean;
+  resolve: (refs: NoteRef[]) => void;
+  reject: (error: Error) => void;
+  timer: NodeJS.Timeout;
+};
 
 /** Where a request goes: a panel chat's event stream, or the Connected apps channel. */
 export type PanelChannel = {
@@ -32,13 +41,26 @@ export type PanelNoteSearchOptions = {
   /** The Connected apps channel, which the plugin follows whenever Logseq runs, panel open or not. */
   apps?: PanelChannel;
   timeoutMs?: number;
+  policyDigest?: () => Promise<string>;
 };
 
 export type NoteSearchRequest = {
+  lexical?: { offset: number; limit: number; include: string[] };
+  skipLexical?: boolean;
   query: string;
   locality: 'local' | 'cloud';
   purpose?: NoteSearchPurpose;
   project?: string | undefined;
+  /** Look for saved chats too. */
+  pastChats?: boolean;
+  /** The block that starts the saved copy of the asking chat, which is left out. */
+  askingChat?: string | undefined;
+  /** The only saved chats to look for, by the block each starts with. Without it: all of them. */
+  projectChats?: string[] | undefined;
+  /** The chat's own numbers. Left out, the panel finds as much as for every search. */
+  limits?:
+    | Pick<FoundLimits, 'notes' | 'pictures' | 'hybridWords' | 'hybridVectors' | 'rrf' | 'gemmaCutoff' | 'bm25Cutoff'>
+    | undefined;
 };
 
 /**
@@ -60,11 +82,7 @@ export class PanelNoteSearch {
     this.#options = options;
   }
 
-  async request(
-    channel: PanelChannel,
-    { query, locality, purpose, project }: NoteSearchRequest,
-    signal?: AbortSignal,
-  ): Promise<NoteRef[]> {
+  async request(channel: PanelChannel, request: NoteSearchRequest, signal?: AbortSignal): Promise<NoteRef[]> {
     if (!this.#options.panelWatching(channel.chatId)) {
       throw new ToolInputError(
         channel.app
@@ -76,18 +94,23 @@ export class PanelNoteSearch {
     const graph = this.#options.graph();
     if (!graph) throw new ToolInputError('No Logseq graph is open.');
 
+    const { query, locality } = request;
+    const policyDigest = request.skipLexical ? undefined : await this.#options.policyDigest?.();
     const id = randomUUID();
     const done = new Promise<NoteRef[]>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.#pending.delete(id);
-        reject(
-          new ToolInputError(
-            "Logseq's note search did not answer in time (Logseq may show a different graph than the Bridge reads). Use the other search tools.",
-          ),
-        );
-      }, this.#options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+      const timer = setTimeout(
+        () => {
+          this.#pending.delete(id);
+          reject(
+            new ToolInputError(
+              "Logseq's note search did not answer in time (Logseq may show a different graph than the Bridge reads). Use the other search tools.",
+            ),
+          );
+        },
+        this.#options.timeoutMs ?? (request.lexical ? LEXICAL_TIMEOUT_MS : DEFAULT_TIMEOUT_MS),
+      );
       timer.unref();
-      this.#pending.set(id, { resolve, reject, timer });
+      this.#pending.set(id, { resolve, reject, timer, lexical: !!request.lexical });
     });
 
     const onAbort = (): void => {
@@ -96,12 +119,9 @@ export class PanelNoteSearch {
 
     signal?.addEventListener('abort', onAbort, { once: true });
     channel.emit(BRIDGE_EVENT.notesSearch, {
-      id,
-      query,
-      locality,
-      graph,
-      ...(purpose === 'automatic' ? { purpose } : {}),
-      ...(project ? { project } : {}),
+      ...{ id, query, locality, graph },
+      ...askedFor(request),
+      ...omitUndefined({ lexical: request.lexical, policyDigest }),
     });
 
     try {
@@ -123,11 +143,11 @@ export class PanelNoteSearch {
   }
 
   /** The panel's answer: refs, or why it could not search. False when nothing waits for this id. */
-  complete(id: string, result: { refs: NoteRef[] } | { error: string }): boolean {
-    return this.#settle(
-      id,
-      'refs' in result ? result.refs : new ToolInputError(result.error.slice(0, MAX_ERROR_TEXT_CHARS)),
-    );
+  complete(id: string, result: { refs: NoteRef[]; lexical?: boolean } | { error: string }): boolean {
+    if ('error' in result) return this.#settle(id, new ToolInputError(result.error.slice(0, MAX_ERROR_TEXT_CHARS)));
+
+    const compatible = this.#pending.get(id)?.lexical === !!result.lexical;
+    return this.#settle(id, compatible ? result.refs : []);
   }
 
   #settle(id: string, outcome: NoteRef[] | Error): boolean {
@@ -143,6 +163,40 @@ export class PanelNoteSearch {
   }
 }
 
+/** What only some searches have. The panel searches as always for what is missing. */
+function askedFor({ purpose, project, pastChats, askingChat, projectChats, limits }: NoteSearchRequest) {
+  return omitUndefined({
+    purpose: purpose === 'automatic' ? purpose : undefined,
+    pastChats: pastChats === true ? pastChats : undefined,
+    ...{ project, askingChat, projectChats },
+    ...(limits
+      ? {
+          notes: limits.notes,
+          pictures: limits.pictures,
+          hybridWords: limits.hybridWords,
+          hybridVectors: limits.hybridVectors,
+          bm25Cutoff: limits.bm25Cutoff ?? undefined,
+          gemmaCutoff: limits.gemmaCutoff ?? undefined,
+          rrf: limits.rrf,
+        }
+      : {}),
+  });
+}
+
+async function searchRequest(query: string, context: ToolContext, sources: NoteSources): Promise<NoteSearchRequest> {
+  const chats = await chatsOfProject(context);
+  return {
+    query: scopedQuestion(query, context.searchScope),
+    skipLexical: !!context.project || (!!context.client && context.readsLikeChat !== true),
+    locality: context.locality,
+    project: context.project?.uuid,
+    pastChats: findsPastChats(context),
+    askingChat: await sources.ownChat(context),
+    projectChats: chats && [...chats],
+    limits: context.searchLimits,
+  };
+}
+
 /**
  * Claude's (and the other Bridge models') semantic search, backed by the panel's index.
  * With `apps`, connected apps (Claude Desktop, Codex) get it too, through that channel.
@@ -155,14 +209,14 @@ export function searchKnowledgeTool(search: PanelNoteSearch, sources: NoteSource
     chatOnly: true,
     ...(apps ? { apps: true } : {}),
     description:
-      "Semantic and exact-word search over the user's Logseq note index (built in the Logseq AI panel). " +
-      'Notes added to the question automatically are only close matches; this search also finds loosely related ones, so use it when those are missing or not enough. ' +
-      'Use a short standalone query; include exact names, numbers or codes when they matter. Results are privacy-filtered and cite the original blocks.',
+      'Find notes by meaning and matching words, including paraphrases and translations. For exact words, ' +
+      'use search_blocks too. Each result has its path, the lines next to it and its id. It needs ' +
+      'Logseq open.',
     inputSchema: objectInput(
       {
         query: {
           type: 'string',
-          description: 'Short standalone query, with exact names, numbers or codes when useful',
+          description: 'A short question or topic that is clear on its own, with the names that matter',
         },
       },
       ['query'],
@@ -178,16 +232,13 @@ export function searchKnowledgeTool(search: PanelNoteSearch, sources: NoteSource
       const channel = toolContext.client ? apps : (apps ?? chatChannel);
       if (!channel) throw new ToolInputError('Note search runs only in Logseq AI panel chats and connected apps.');
 
-      const refs = await search.request(
-        channel,
-        {
-          query: scopedQuestion(query, toolContext.searchScope),
-          locality: toolContext.locality,
-          project: toolContext.project?.uuid,
-        },
-        toolContext.signal,
+      const request = await searchRequest(query, toolContext, sources);
+      const refs = await search.request(channel, request, toolContext.signal);
+      const found = await sources.render(
+        refs,
+        toolContext,
+        toolContext.client ? undefined : { query, review: toolContext.reviewSearch },
       );
-      const found = await sources.render(refs, toolContext);
 
       if (found.text === '') {
         return {

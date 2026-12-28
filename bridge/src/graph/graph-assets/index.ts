@@ -3,21 +3,14 @@ import { isAbsolute, join, relative } from 'node:path';
 import type { GNode } from '../graph-entities/index.ts';
 import type { ToolImage } from '../../tools/tool-contracts/index.ts';
 import { isUuid } from '../../../../core/src/shared/guards.ts';
-import { toBytes } from '../../../../core/src/shared/units.ts';
 import { MAX_GRAPH_NAME_CHARS } from '../../../../core/src/shared/text-limits.ts';
 import { imageTypeFromBytes } from '../../shared/image-signatures.ts';
+import { isPossibleGraphPath } from '../graph-root.ts';
 
 const MARKDOWN_IMAGE_LINK = /!\[[^\]]*\]\(\s*(?:<([^>]+)>|([^\s)]+))(?:\s+[^)]*)?\s*\)/g;
 const IMAGE_EXTENSION = /^(?:png|jpe?g|gif|webp)$/i;
 const URL_QUERY_OR_FRAGMENT = /[?#]/;
 const GRAPH_ASSET_PATH = /^(?:(?:\.\.\/)+|\.\/)?assets\/(.+)$/i;
-
-const MAX_GRAPH_PATH_CHARS = 4_096;
-
-/** Bounded so one page read cannot turn into an accidental large cloud upload. */
-export const MAX_ASSET_IMAGES = 4;
-export const MAX_ASSET_IMAGE_BYTES = toBytes({ mebibytes: 4 });
-export const MAX_ASSET_IMAGE_TOTAL_BYTES = toBytes({ mebibytes: 8 });
 
 type AssetRoot = { graph: string; graphPath: string };
 
@@ -31,38 +24,36 @@ type AssetRoot = { graph: string; graphPath: string };
 export class GraphAssets {
   #root: AssetRoot | null = null;
 
-  async setGraph(graph: string, graphPath: string): Promise<void> {
+  /** `isStillOpen` is asked last: another Logseq can report its own graph of this name while the folder is checked. */
+  async setGraph(graph: string, graphPath: string, isStillOpen: () => boolean = () => true): Promise<void> {
     if (graph.trim() === '' || graph.length > MAX_GRAPH_NAME_CHARS) throw new Error('invalid graph name');
     if (!isPossibleGraphPath(graphPath)) throw new Error('invalid graph path');
 
     const canonicalPath = await realpath(graphPath);
     if (!(await stat(canonicalPath)).isDirectory()) throw new Error('graph path is not a directory');
 
-    this.#root = { graph, graphPath: canonicalPath };
+    if (isStillOpen()) this.#root = { graph, graphPath: canonicalPath };
   }
 
   clear(): void {
     this.#root = null;
   }
 
-  /** Returns nothing until the Logseq plugin has reported the currently open graph. */
+  /**
+   * Every image of these blocks, whatever its size: the user chose to have no limit on number or bytes.
+   * Returns nothing until the Logseq plugin has reported the currently open graph.
+   */
   async imagesFor(graph: string | null, nodes: readonly GNode[]): Promise<ToolImage[]> {
     const root = this.#root;
     if (!root || graph === null || root.graph !== graph) return [];
 
     const images: ToolImage[] = [];
-    let remainingBytes = MAX_ASSET_IMAGE_TOTAL_BYTES;
 
     for (const assetPath of new Set(nodes.flatMap(imagePathsOf))) {
-      if (images.length >= MAX_ASSET_IMAGES || remainingBytes <= 0) break;
-
-      const image = await readImage(root, assetPath, remainingBytes);
+      const image = await readImage(root, assetPath);
       // The user switched graphs while the file was read: the rest is not from the open graph.
       if (this.#root !== root) break;
-      if (!image) continue;
-
-      remainingBytes -= image.bytes;
-      images.push({ data: image.data, mimeType: image.mimeType });
+      if (image) images.push(image);
     }
 
     return images;
@@ -116,18 +107,12 @@ export function safeAssetPath(rawPath: string): string | null {
   return segments.join('/');
 }
 
-async function readImage(
-  root: AssetRoot,
-  assetPath: string,
-  remainingBytes: number,
-): Promise<(ToolImage & { bytes: number }) | null> {
-  const maximum = Math.min(MAX_ASSET_IMAGE_BYTES, remainingBytes);
-
+async function readImage(root: AssetRoot, assetPath: string): Promise<ToolImage | null> {
   try {
     const file = await canonicalAssetFile(root, assetPath);
-    const bytes = file === null ? null : await readBounded(file, maximum);
+    const bytes = file === null ? null : await readRegularFile(file);
     const mimeType = bytes && imageTypeFromBytes(bytes);
-    return mimeType ? { data: bytes.toString('base64'), mimeType, bytes: bytes.length } : null;
+    return mimeType ? { data: bytes.toString('base64'), mimeType } : null;
   } catch {
     // A missing or unreadable image is left out of the answer.
     return null;
@@ -147,19 +132,7 @@ async function canonicalAssetFile(root: AssetRoot, assetPath: string): Promise<s
   return isInside ? canonicalFile : null;
 }
 
-async function readBounded(file: string, maximum: number): Promise<Buffer | null> {
-  const info = await stat(file);
-  if (!info.isFile() || info.size <= 0 || info.size > maximum) return null;
-
-  const bytes = await readFile(file);
-  return bytes.length === 0 || bytes.length > maximum ? null : bytes;
-}
-
-function isPossibleGraphPath(graphPath: string): boolean {
-  return (
-    graphPath.length > 0 &&
-    graphPath.length <= MAX_GRAPH_PATH_CHARS &&
-    !graphPath.includes('\0') &&
-    isAbsolute(graphPath)
-  );
+/** A pipe or a device in the folder could block the read forever. */
+async function readRegularFile(file: string): Promise<Buffer | null> {
+  return (await stat(file)).isFile() ? readFile(file) : null;
 }

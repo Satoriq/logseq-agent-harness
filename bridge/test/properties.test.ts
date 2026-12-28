@@ -176,6 +176,16 @@ test('list_properties: types, choices, what the AI may set', async () => {
   assert.doesNotMatch(out, /ai-access|Created by/);
 });
 
+test('update_blocks sets native Status when a plugin has a lowercase status property', async () => {
+  const { fake, tool } = await setup();
+  const ident = 'plugin.property.other/status';
+  fake.byId.set(970, { id: 970, uuid: 'own-status', title: 'status', name: 'status', ident, ptype: 'default', public: true });
+  const { c } = ctx();
+  await tool('update_blocks').run({ edits: [{ uuid: BLOCK, set_properties: { status: 'Doing' } }] }, c);
+  assert.equal(fake.byId.get(238)?.status, 'Doing');
+  assert.equal(fake.byId.get(238)?.props?.[ident], undefined);
+});
+
 test('update_blocks set_properties: every type converted, set replaces, status via upsert task', async () => {
   const { fake, tool } = await setup();
   const { c, cards } = ctx();
@@ -209,7 +219,7 @@ test('update_blocks set_properties: every type converted, set replaces, status v
   assert.ok(cards[0]?.warnings.some((w) => w.includes('Replaces 1 value(s) of "summary"')));
   const body = cards[0]?.body as { kind: 'diffs'; items: { before: string; after: string }[] };
   assert.match(body.items[0]?.before ?? '', /Priority:: High\n.*Deadline:: 2026-11-05 14:30/s);
-  assert.match(body.items[0]?.after ?? '', /^Ship the release\nstatus:: Done\nPriority:: Low\n/);
+  assert.match(body.items[0]?.after ?? '', /^Ship the release\nStatus:: Done\nPriority:: Low\n/);
 
   const call = fake.calls.find((x) => x.command.join(' ') === 'upsert block' && x.options?.uuid === BLOCK);
   const sets = new Map(parseEdn(String(call?.options?.['update-properties'])) as [string, unknown][]);

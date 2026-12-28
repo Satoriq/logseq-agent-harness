@@ -13,6 +13,7 @@ import type { GraphWriter } from './graph-writer.ts';
 import { WRITE_CARD_TITLE } from './graph-write-tools-constants.ts';
 import { homeProjectPlace, type ProjectPlace } from './project-place.ts';
 import type { Prepared } from './types.ts';
+import { textArg } from './write-args.ts';
 
 const TOOL_NAME = 'create_page';
 const LINK_BREAKING_CHARACTER = /[[\]#/]/u;
@@ -95,8 +96,8 @@ export function createPageTool(approvals: ApprovalFlow): ToolDef {
   return {
     name: TOOL_NAME,
     kind: 'write',
-    description: 'Propose a new, empty page. The user must approve it. Then use insert_blocks to fill it.',
-    inputSchema: objectInput({ title: { type: 'string' } }, ['title']),
+    description: 'Create an empty page. insert_blocks then fills it.',
+    inputSchema: objectInput({ title: textArg('Its title, without [ ] # and /') }, ['title']),
     label: ({ title }) => `proposing page "${displayText(title).slice(0, MAX_QUOTED_TEXT_CHARS)}"`,
     run: approvals.runner(TOOL_NAME, preparePage),
   };

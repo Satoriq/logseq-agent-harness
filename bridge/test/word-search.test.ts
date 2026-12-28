@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { NORMAL_SEARCH } from '../../core/src/contracts/search-settings.ts';
 import { GraphReader } from '../src/graph/graph-reader/index.ts';
 import { Policy } from '../src/policy/privacy-policy/index.ts';
 import { readTools } from '../src/tools/graph-read-tools.ts';
@@ -23,12 +24,12 @@ const page = (id: number, title: string, extra: Partial<Entity> = {}): Entity =>
 function searchIn(rows: Entity[]) {
   const fake = new FakeLogseq({ graph: 'AI Sandbox', entities: [...sampleEntities(), ...rows] });
   const reader = new GraphReader({ graph: 'AI Sandbox', run: fake.run });
-  const tool = readTools({ reader, policy: new Policy({ deny: [], allow: [] }), ensureGraph: async () => {} }).find(
-    ({ name }) => name === 'search_blocks',
-  );
+  const policy = new Policy({ deny: [], allow: [] });
+  const tool = readTools({ reader, policy, ensureGraph: async () => {} }).find(({ name }) => name === 'search_blocks');
   assert.ok(tool);
-  const search = async (query: string, args: Record<string, unknown> = {}) => {
-    const { text, sentUuids } = await tool.run({ query, ...args }, { locality: 'cloud' });
+  const search = async (query: string, args: Record<string, unknown> = {}, wordResults?: number) => {
+    const searchLimits = wordResults === undefined ? undefined : { ...NORMAL_SEARCH, wordResults };
+    const { text, sentUuids } = await tool.run({ query, ...args }, { locality: 'cloud', searchLimits });
     return { text, ids: sentUuids.map((sent) => Number(sent.slice(-12))) };
   };
   return { fake, reader, search };
@@ -48,6 +49,13 @@ test('words are found apart, the whole phrase comes first and weak matches are l
   assert.equal((await search('zebra')).text, 'No matching blocks.');
 });
 
+test('a chat can allow fewer results than a search may bring', async () => {
+  const { search } = searchIn([1, 2, 3, 4].map((id) => block(8000 + id, `The pump number ${id}`)));
+  assert.equal((await search('pump', { limit: 50 })).ids.length, 4);
+  assert.equal((await search('pump', { limit: 50 }, 2)).ids.length, 2);
+  assert.equal((await search('pump', {}, 2)).ids.length, 2);
+});
+
 test('the result names the words that none of its blocks has', async () => {
   const { search } = searchIn([block(8001, 'The pump started to whine')]);
   assert.match((await search('pump whine submarine')).text, /^In none of these results: submarine$/mu);
@@ -61,6 +69,19 @@ test('a query becomes stems, numbers stay whole, and Chinese is split into pairs
   assert.deepEqual(stems('太阳能板'), ['太阳', '阳能', '能板']);
   assert.deepEqual(wordQuery('C++'), { phrase: 'c++', words: [] });
   assert.ok(stems(Array.from({ length: 80 }, (_, index) => `word${index}`).join(' ')).length <= 24);
+});
+
+test('common words of Ukrainian, Chinese and Japanese are not looked up', () => {
+  assert.deepEqual(stems('Скільки коштувала поїздка до Львова?'), ['коштува', 'поїзд', 'Львов'.toLowerCase()]);
+  assert.deepEqual(stems('我们什么时候装修厨房'), ['装修', '修厨', '厨房']);
+  assert.deepEqual(stems('目的地'), ['目的', '的地'], 'a common character inside a word stays');
+  assert.deepEqual(stems('キッチンの予算はいくらですか'), ['キッチン', '予算']);
+  assert.deepEqual(stems('コーヒーについて'), ['コーヒー']);
+});
+
+test('a search of only common words still finds the whole phrase', async () => {
+  const { search } = searchIn([block(8001, 'Що це було'), block(8002, 'Це кіт')]);
+  assert.deepEqual((await search('що це')).ids, [8001]);
 });
 
 test('a query without words is searched as it is', async () => {
@@ -108,17 +129,39 @@ test('a guess at a private name moves no block, also when the matches come in se
 });
 
 test('hidden blocks that fit best change nothing for the reader', async () => {
-  const open = [block(8301, 'Orbit of the moon'), block(8302, 'Orbit')];
+  const open = [block(8301, 'Orbit of the moon'), block(8302, 'Orbit'), block(8303, 'Moon')];
   const hidden = Array.from({ length: 250 }, (_, index) => block(8400 + index, 'Orbit moon', { tags: [PRIVATE_TAG] }));
   const alone = await searchIn(open).search('orbit moon');
   const among = await searchIn([...open, ...hidden]).search('orbit moon');
   assert.deepEqual(among, alone);
-  assert.deepEqual(among.ids, [8301, 8302]);
+  assert.deepEqual(among.ids, [8301, 8303, 8302]);
+});
+
+const renovation = (count: number): Entity[] =>
+  Array.from({ length: count }, (_, index) => block(8010 + index, `Renovation, part ${index}`));
+
+test('a rare word counts more than a longer common one', async () => {
+  const { search } = searchIn([block(8001, 'Oak in the kitchen'), ...renovation(4)]);
+  assert.equal((await search('renovation oak')).ids[0], 8001);
+});
+
+test('private notes and private names in links do not make a word common', async () => {
+  const open = [block(8001, 'Oak in the kitchen'), ...renovation(4)];
+  const hidden = Array.from({ length: 250 }, (_, index) => block(8400 + index, 'Oak', { tags: [PRIVATE_TAG] }));
+  const linked = [
+    page(8200, 'Oak Person', { tags: [PRIVATE_TAG] }),
+    ...[8201, 8202, 8203, 8204, 8205, 8206].map((id) => block(id, `Met [[${uuid(8200)}]]`, { refs: [8200] })),
+  ];
+  const alone = await searchIn(open).search('renovation oak');
+  assert.deepEqual(await searchIn([...open, ...hidden]).search('renovation oak'), alone);
+  assert.deepEqual((await searchIn([...open, ...linked]).search('renovation oak')).ids, alone.ids);
 });
 
 test('pages of results follow each other without a gap or a repeat', async () => {
   const { search } = searchIn(
-    Array.from({ length: 230 }, (_, index) => block(9000 + index, index % 3 ? 'Orbit only' : 'Orbit moon')),
+    Array.from({ length: 230 }, (_, index) =>
+      block(9000 + index, ['Orbit moon', 'Orbit only', 'Moon only'][index % 3] ?? ''),
+    ),
   );
   const seen: number[] = [];
 

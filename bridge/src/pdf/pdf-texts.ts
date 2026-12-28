@@ -9,6 +9,8 @@ export type PdfText = {
   text: string;
   /** False when the document was too long to read to its end. */
   complete: boolean;
+  /** Pages that show something but have no text to check, such as scans. */
+  unreadPages: readonly number[];
 };
 
 /** The text of attached PDFs, for the banned-words check. Kept in memory only. */
@@ -31,6 +33,7 @@ export class PdfTexts {
 }
 
 async function readWholeText(data: string, signal: AbortSignal): Promise<PdfText> {
-  const { text, resultLimit } = await processPdf({ name: WHOLE_TEXT_JOB, data, page: 1, query: '', offset: 0 }, signal);
-  return { text, complete: resultLimit === undefined };
+  const job = { name: WHOLE_TEXT_JOB, data, page: 1, query: '', offset: 0 };
+  const { text, resultLimit, unreadPages = [] } = await processPdf(job, signal);
+  return { text, complete: resultLimit === undefined, unreadPages };
 }

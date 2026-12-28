@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { applyFailure, rejection } from './approval-outcome.ts';
 import { plainOutput } from '../../../../core/src/tools/plain-output.ts';
 import { appCategoryOf, appMayApply, approvalPolicy, autoApproveCategoryOf } from './approval-policy.ts';
@@ -8,20 +9,42 @@ import type { ApprovalDecision } from '../../../../core/src/contracts/approval.t
 import { TOOL_ERROR } from '../../../../core/src/tools/tool-errors.ts';
 import { ToolInputError } from '../tool-contracts/index.ts';
 import type { ToolContext, ToolDef, ToolOutput } from '../tool-contracts/index.ts';
-import type { AiTag } from './ai-tag.ts';
+import type { AiTag, AiTagger } from './ai-tag.ts';
 import { AbortedApply } from './batch-apply.ts';
+import { guardCloudReaders } from './cloud-readers-guard.ts';
 import { guardFollowedNotes } from './followed-notes-guard.ts';
 import { GraphWriter } from './graph-writer.ts';
 import { guardProjectReaders } from './project-audience.ts';
 import type { Applied, Prepared, WriteToolDeps } from './types.ts';
 import { VisibleNotes } from './visible-notes.ts';
 
+const LINK_BLOCK = /^ *- +(?:\[[^\[\]\n]+\]\((https?:\/\/[^\s<>]+)\)|(https?:\/\/[^\s<>]+)) *$/iu;
+
+/** A link in a larger change must never grant that change automatic approval. */
+function linkScope(tool: string, { approval, asksInChats }: Prepared, { toolContext, writer }: WriteCall) {
+  const { chatId, client } = toolContext;
+  const { body, warnings, alwaysAsk, offersChat } = approval;
+  if (tool !== 'insert_blocks' || !chatId || client || alwaysAsk || offersChat || asksInChats) return;
+  if (body.kind !== 'blocks' || warnings.length !== 1 || !/^Contains \d+ web link\(s\): /.test(warnings[0] ?? ''))
+    return;
+  for (const line of body.text.split('\n')) {
+    const link = LINK_BLOCK.exec(line);
+    const url = link?.[1] ?? link?.[2];
+    if (!url || !URL.canParse(url)) return;
+  }
+  // Do not expose a graph folder in chat metadata, or carry approval over to a copied chat.
+  const scope = createHash('sha256')
+    .update(JSON.stringify([writer.place, chatId]))
+    .digest('hex');
+  return { chatId, scope };
+}
+
 /** Auto-applied edits and deletes wait this long, so you can Abort them. */
 export const AUTO_GRACE_MS = 2000;
 /** Undo is kept for this many recent changes, until the Bridge restarts. */
 const MAX_UNDOS = 200;
 
-/** These flows actually write #ai. Deletes and privacy marks must not create an unrelated tag. */
+/** These flows actually write the AI tag. Deletes and privacy marks must not create an unrelated tag. */
 const AI_TAG_WRITES = new Set([
   'insert_blocks',
   'record_in_project',
@@ -58,12 +81,14 @@ type Resolution = { outcome: 'applied' | 'rejected' | 'failed' | 'aborted'; deta
  */
 export class ApprovalFlow {
   readonly #dependencies: WriteToolDeps;
-  readonly #aiTag: AiTag;
+  readonly #aiTagger: AiTagger;
   readonly #undos = new Map<string, () => Promise<void>>();
+  /** Chats whose local model may write where cloud models read, until the Bridge restarts. */
+  readonly #openChats = new Set<string>();
 
-  constructor(dependencies: WriteToolDeps, aiTag: AiTag) {
+  constructor(dependencies: WriteToolDeps, aiTagger: AiTagger) {
     this.#dependencies = dependencies;
-    this.#aiTag = aiTag;
+    this.#aiTagger = aiTagger;
   }
 
   /** The `run` of a write tool: prepare → card → apply or not → tell the model. */
@@ -73,28 +98,46 @@ export class ApprovalFlow {
 
       await this.#dependencies.ensureGraph();
       const writer = GraphWriter.forOpenGraph(this.#dependencies);
-      this.#aiTag.track(writer);
-      const aiTag = AI_TAG_WRITES.has(toolName) ? await this.#aiTag.forWrite(writer) : null;
+      this.#aiTagger.track(writer);
+      const aiTag = AI_TAG_WRITES.has(toolName) ? await this.#aiTagger.forWrite(writer) : null;
 
       const notes = await this.#notesFor(toolContext);
       const call: WriteCall = { toolArguments, toolContext, writer, notes, aiTag };
-      const checked = await guardProjectReaders(await prepareWrite(call), call);
-      const prepared = guardFollowedNotes(checked, notes, { isApp: toolContext.client !== undefined });
+      const prepared = await this.#guarded(await prepareWrite(call), call);
 
       try {
-        const isAutoApproved = await this.#isAutoApproved(toolName, prepared, toolContext);
+        const { linkConsent } = this.#dependencies;
+        const links = linkConsent && linkScope(toolName, prepared, call);
+        const isAutoApproved =
+          (links && (await linkConsent.allowed(links.chatId, links.scope))) ||
+          (await this.#isAutoApproved(toolName, prepared, toolContext));
         const { view, decision } = await toolContext.approve({
           ...prepared.approval,
+          ...(links && !isAutoApproved ? { offersLinks: true } : {}),
+          // An app has no window that shows which graph it works in, and two can be open.
+          ...(toolContext.client ? { target: `graph "${writer.graph}", ${prepared.approval.target}` } : {}),
           ...(prepared.asksInChats && !toolContext.client ? { alwaysAsk: true } : {}),
           // Edits/deletes get a short window to Abort when they're applied without a click.
           graceMs: autoApproveCategoryOf(toolName) === 'writes' || prepared.isSilent ? 0 : AUTO_GRACE_MS,
           ...(isAutoApproved ? { auto: true } : {}),
         });
+        if (links && view.offersLinks && decision.decision === 'apply' && decision.isForChat) {
+          await linkConsent.remember(links.chatId, links.scope);
+        }
         return await this.#settle({ toolName, prepared, call, view: view as ApprovalView }, decision);
       } finally {
         await prepared.cleanup?.();
       }
     };
+  }
+
+  /** Adds the warnings that no setting may skip. */
+  async #guarded(prepared: Prepared, call: WriteCall): Promise<Prepared> {
+    const { chatId, client } = call.toolContext;
+    const checked = await guardProjectReaders(prepared, call);
+    const isAllowed = chatId !== undefined && this.#openChats.has(chatId);
+    const warned = isAllowed ? checked : await guardCloudReaders(checked, call);
+    return guardFollowedNotes(warned, call.notes, { isApp: client !== undefined });
   }
 
   /** A connection tied to one project can change only what is in it. */
@@ -139,7 +182,7 @@ export class ApprovalFlow {
   async #requireSameGraph(writer: GraphWriter): Promise<void> {
     await this.#dependencies.ensureGraph();
 
-    if (this.#dependencies.graph !== writer.graph) {
+    if (!writer.isForOpenGraph) {
       throw new Error(`Logseq is on another graph now, so nothing was changed in "${writer.graph}".`);
     }
   }
@@ -187,6 +230,9 @@ export class ApprovalFlow {
       this.#record(card, { ...result, targetUuids: card.prepared.targetUuids });
       return plainOutput(message);
     }
+
+    const { chatId } = card.call.toolContext;
+    if (decision.isForChat && card.view.offersChat && chatId !== undefined) this.#openChats.add(chatId);
 
     try {
       const applied = await this.#apply(card, decision);
