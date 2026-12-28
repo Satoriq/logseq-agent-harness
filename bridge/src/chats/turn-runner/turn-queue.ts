@@ -3,8 +3,11 @@ import { omitUndefined } from '../../../../core/src/shared/objects.ts';
 import { TurnError } from './turn-error.ts';
 import { randomUUID } from 'node:crypto';
 import type { Effort } from '../../providers/provider-types.ts';
-import type { QueuedTurn } from '../chat-store/index.ts';
-import type { QueuedDone, StartTurnInput } from './types.ts';
+import { BRIDGE_EVENT } from '../../../../core/src/contracts/bridge-events.ts';
+import type { EventLog } from '../chat-event-log/index.ts';
+import type { ChatMeta, ChatStore, QueuedTurn } from '../chat-store/index.ts';
+import { requestLabel } from '../turn-request-formatting/index.ts';
+import type { PreparedTurn, QueuedDone, StartedTurn, StartTurnInput } from './types.ts';
 
 export function checkRequestGraph(current: string | null | undefined, submitted: string | null | undefined): void {
   if (current !== submitted) {
@@ -13,14 +16,12 @@ export function checkRequestGraph(current: string | null | undefined, submitted:
 }
 
 /** What the user switched on for one message. Stored only when it is on. */
-export function switchedOn({ web, kraken, planner }: Pick<StartTurnInput, 'web' | 'kraken' | 'planner'>): {
+export function switchedOn({ web, planner }: Pick<StartTurnInput, 'web' | 'planner'>): {
   web?: true;
-  kraken?: true;
   planner?: string;
 } {
   return {
     ...(web === true ? { web: true } : {}),
-    ...(kraken === true ? { kraken: true } : {}),
     ...(planner ? { planner } : {}),
   };
 }
@@ -40,6 +41,7 @@ function optionalFields(
     ...omitUndefined({ project: source.project }),
     ...(contextItems ? { contextItems: contextItems.map((item) => ({ ...item })) } : {}),
     ...switchedOn(source),
+    ...omitUndefined({ continueMode: source.continueMode }),
     ...(options ? { options: { ...options } } : {}),
     ...(source.mode ? { mode: source.mode } : {}),
     ...(source.display ? { display: source.display } : {}),
@@ -86,4 +88,33 @@ export class QueuedCompletions {
     this.#byTurn.delete(turnId);
     completion?.resolve();
   }
+}
+
+type QueueDependencies = { store: ChatStore; events: EventLog; completions: QueuedCompletions };
+type AcceptedRequest = { input: StartTurnInput; prepared: PreparedTurn; graph: string | null | undefined };
+
+/** Stores a request behind the ones that run or wait in its chat, and tells the panel its place. */
+export async function enqueueTurn(
+  { store, events, completions }: QueueDependencies,
+  chat: ChatMeta,
+  { input, prepared, graph }: AcceptedRequest,
+): Promise<StartedTurn> {
+  const queue = chat.queue ?? [];
+  const { limits, provider, modelId } = prepared;
+
+  if (limits.queueSize && queue.length >= limits.queueSize) {
+    throw new TurnError(
+      HTTP_STATUS.conflict,
+      `Queue limit reached (${limits.queueSize}). Increase it under Limits and timeouts.`,
+    );
+  }
+
+  const queuedTurn = { ...queuedTurnFrom(input), graph };
+  const { id, queuedAt } = queuedTurn;
+  const position = queue.length + 1;
+  await store.update(chat.id, { queue: [...queue, queuedTurn] });
+  const done = completions.waitFor(id);
+  const place = { id, position, text: requestLabel(queuedTurn), queuedAt, provider: provider.id, model: modelId };
+  events.append(BRIDGE_EVENT.turnQueued, place, id);
+  return { turnId: id, done, queued: true, queuePosition: position };
 }

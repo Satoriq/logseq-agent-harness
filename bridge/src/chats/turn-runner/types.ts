@@ -1,3 +1,6 @@
+import type { BackgroundQuestions } from '../../providers/background-questions.ts';
+import type { ContinueStatus } from '../../../../core/src/contracts/chat-records.ts';
+import type { ChatCommand, ClaudeGoal } from '../../../../core/src/contracts/chat-commands.ts';
 import type { ChatMemory } from '../../memory/chat-memory/index.ts';
 import type { ToolApprovalPort } from '../../../../core/src/tools/tool-runner.ts';
 import type { WorkLimits } from '../../../../core/src/contracts/work-limits.ts';
@@ -5,7 +8,7 @@ import type { ContentReview } from '../../approvals/content-review/index.ts';
 import type { AuditLog } from '../../observability/audit-log/index.ts';
 import type { ChatAttachment, ChatOptions, ChatStore, ContextItem, StoredMessage } from '../chat-store/index.ts';
 import type { Effort, Provider, TurnMode } from '../../providers/provider-types.ts';
-import type { UnattendedMode } from '../../../../core/src/contracts/chat-records.ts';
+import type { ContinueMode, SavedContinue, UnattendedMode } from '../../../../core/src/contracts/chat-records.ts';
 import type { ProjectChoice } from '../../../../core/src/contracts/projects.ts';
 import type { ChatProjects } from './chat-project.ts';
 import type { SkillReader } from './picked-skills.ts';
@@ -37,10 +40,9 @@ export type StartTurnInput = {
   project?: ProjectChoice;
   /** Web search on for this message. Refused for providers that can't search. */
   web?: boolean;
-  /** Send a Kraken agent through the linked notes before answering. */
-  kraken?: boolean;
   /** This model of the same provider plans the message first, as an agent of its own. */
   planner?: string;
+  continueMode?: ContinueMode;
   mode?: UnattendedMode;
   options?: ChatOptions;
   /** What to show for this message, when its text is a prompt built for the model. */
@@ -58,18 +60,34 @@ export type ApiWatchdog = {
 };
 
 export type ActiveTurn = {
+  report?: (status: Omit<ContinueStatus, 'id' | 'title'>) => void;
   readLimits?: ReadLimits;
   turnId: string;
   controller: AbortController;
   startedAt: number;
   done?: Promise<void>;
 };
+/** What changes in a turn when the other CLI provider does a part of it. */
+export type OtherTurnModel = Pick<RunningTurn, 'provider' | 'modelId' | 'contextWindowTokens' | 'effort' | 'web'>;
 export type PreparedTurn = {
+  continuation?: {
+    input: StartTurnInput;
+    backup?: OtherTurnModel;
+    /** Checks the answers in place of the model that wrote them. */
+    checker?: OtherTurnModel;
+    /** Where the run was when the Bridge stopped. */
+    saved?: SavedContinue;
+  };
+  command?: ChatCommand;
+  claudeGoal?: ClaudeGoal;
+  goalPrompt?: string;
+  continuePrompt?: string;
   limits: WorkLimits;
   contextWindowTokens?: number;
   provider: Provider;
   modelId: string;
   web: boolean;
+  /** The chat's search settings send the search agent first. */
   kraken: boolean;
   planner?: string;
   options: ChatOptions;
@@ -97,6 +115,7 @@ export type StartedTurn = {
 };
 
 export type TurnRunnerOptions = {
+  searchReviewer?: BackgroundQuestions;
   currentGraph?: () => string | null;
   chatMemory?: ChatMemory;
   reviewMemory?: (turn: RunningTurn, messages: StoredMessage[]) => Promise<string>;
@@ -111,12 +130,18 @@ export type TurnRunnerOptions = {
   runDir?: string;
   /** Reads the configurable safety limit for paid API-key provider turns. */
   limits?: () => Promise<WorkLimits>;
+  modePrompt?: (key: 'goal' | 'continue' | 'filter') => Promise<string>;
+  claudeGoal?: () => Promise<ClaudeGoal | undefined>;
   apiTimeoutMs?: () => Promise<number>;
+  /** The first delay of Continue after an outage or a stall. Tests make it short. */
+  continueRetryMs?: number;
   /** Renders the notes the panel found, before a provider receives the latest message. */
   notes?: Pick<NoteSources, 'render'>;
   /** Reads the skills the user picked, as the model that answers may see them. */
   skills?: SkillReader;
   /** Reads the project of a chat, as the model that answers may see it. */
+  /** Whether the user lets this kind of turn read the saved chats; undefined where there is no switch. */
+  readsChats?: (mode: TurnMode | undefined) => Promise<boolean | undefined>;
   projects?: Pick<ChatProjects, 'load' | 'forget' | 'access'>;
   /** The global banned-words check on found notes, picked skills and the project. */
   review?: ContentReview;

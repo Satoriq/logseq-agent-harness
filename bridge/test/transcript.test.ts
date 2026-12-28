@@ -112,7 +112,8 @@ test('visible activity survives a fresh store and is deleted with its chat', asy
     locality: 'local',
     models: async () => [{ id: 'm', label: 'm', efforts: ['auto'] }],
     runTurn: async (req: TurnRequest) => {
-      req.emit({ type: 'thinking.delta', text: 'internal stream only' });
+      req.emit({ type: 'thinking.delta', text: 'First the plan, ' });
+      req.emit({ type: 'thinking.delta', text: 'then the page.' });
       req.emit({ type: 'tool.start', callId: 'read-1', name: 'read_page', label: 'reading page "Plan"' });
       req.emit({ type: 'tool.end', callId: 'read-1', ok: true, summary: 'read' });
       req.emit({ type: 'text.delta', text: 'Saved response text.' });
@@ -130,7 +131,7 @@ test('visible activity survives a fresh store and is deleted with its chat', asy
     await turns.start(chat.id, { text: 'do it', providerId: 'localy', model: 'm', effort: 'auto', contextUuids: [] })
   ).done;
 
-  const expected = ['turn.start', 'tool.start', 'tool.end', 'turn.trace', 'turn.end'];
+  const expected = ['turn.start', 'thinking.delta', 'tool.start', 'tool.end', 'turn.trace', 'turn.end'];
   const activity = await store.activities(chat.id);
   assert.deepEqual(
     activity.map((event) => event.type),
@@ -144,8 +145,15 @@ test('visible activity survives a fresh store and is deleted with its chat', asy
   const trace = activity.find((event) => event.type === 'turn.trace')?.data.trace;
   assert.ok(trace);
   assert.ok(
-    !JSON.stringify(trace).includes('internal stream only'),
+    !JSON.stringify(trace).includes('First the plan'),
     'the durable inspector receipt never copies thinking text',
+  );
+
+  const thoughts = activity.filter(isEventType('thinking.delta')).map(({ data }) => data.text);
+  assert.deepEqual(thoughts, ['First the plan, then the page.'], 'one saved line for a thought');
+  assert.ok(
+    !JSON.stringify(await store.messages(chat.id)).includes('First the plan'),
+    'models get the messages, so a thought is never one of them',
   );
 
   // A fresh store simulates closing and reopening Logseq/the bridge.
@@ -156,6 +164,41 @@ test('visible activity survives a fresh store and is deleted with its chat', asy
   );
   await reopened.remove(chat.id);
   assert.deepEqual(await reopened.activities(chat.id), []);
+});
+
+test('a thought that is still being written is there for a panel that opens the chat, and goes on after it', async () => {
+  const store = new ChatStore(await mkdtemp(join(tmpdir(), 'lsai-thought-')));
+  const chat = await store.create('thought');
+  let seq = 0;
+  const think = (text: string, turnId = 't1') => {
+    seq += 1;
+    return store.appendActivity(chat.id, { seq, epoch: 'e', ts: 1, turnId, type: 'thinking.delta', data: { text } });
+  };
+  const saved = async () =>
+    (await store.activities(chat.id)).filter(isEventType('thinking.delta')).map(({ data, ...event }) => {
+      return [event.seq, event.turnId, data.text];
+    });
+
+  await think('One ');
+  await think('two');
+  assert.deepEqual(await saved(), [[2, 't1', 'One two']]);
+  await think(' three');
+  await think('Other turn', 't2');
+  assert.deepEqual(await saved(), [
+    [2, 't1', 'One two'],
+    [3, 't1', ' three'],
+    [4, 't2', 'Other turn'],
+  ]);
+
+  const long = 'A long thought. '.repeat(5_000);
+  await think(long, 't2');
+  await think('Its end', 't2');
+  assert.equal((await saved()).at(-1)?.[2], `${long}Its end`, 'a thought is saved whole');
+
+  await think('Not written yet');
+  await store.remove(chat.id);
+  await think('Too late');
+  assert.deepEqual(await saved(), [], 'a deleted chat keeps no thought');
 });
 
 test('handoff: a long chat goes whole, however many messages and however long', () => {

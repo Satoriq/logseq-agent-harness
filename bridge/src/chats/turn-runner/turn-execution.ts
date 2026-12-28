@@ -1,3 +1,14 @@
+import { searchReviewer } from './search-review.ts';
+import { checkedTask, continuationOptions, mayCheck, resumeMessages } from './handoff.ts';
+import type { ResumedMessages } from './handoff.ts';
+import { runContinuing } from './continue-mode/index.ts';
+import type { Attempt, AttemptResult, ContinueDependencies } from './continue-mode/index.ts';
+import { continueSaver } from './continue-mode/saved-run.ts';
+import { isTemporaryFailure } from '../../providers/temporary-failure.ts';
+import { readLimitsFor } from './read-limits.ts';
+import { checkRequestGraph } from './turn-queue.ts';
+import { loadTurnContext } from './turn-context.ts';
+import { runGoal } from './goal.ts';
 import type { PromptReceipts } from '../../../../core/src/prompts/prompt-receipts.ts';
 import type { PromptView } from '../../../../core/src/contracts/prompt-view.ts';
 import type { ToolApprovalPort } from '../../../../core/src/tools/tool-runner.ts';
@@ -5,6 +16,8 @@ import { limitQuestion } from '../limit-question.ts';
 import { graphReadScope } from '../../tools/logseq-cli/retry.ts';
 import { BRIDGE_EVENT, providerEventBody } from '../../../../core/src/contracts/bridge-events.ts';
 import type { AuditLog } from '../../observability/audit-log/index.ts';
+import { errorReason } from '../../../../core/src/observability/error-reasons.ts';
+import { safeException } from '../../observability/bridge-logger/graph-exception.ts';
 import { log } from '../../observability/bridge-logger/index.ts';
 import type { ProviderEvent, TurnRequest, TurnResult } from '../../providers/provider-types.ts';
 import type { ContentReview } from '../../approvals/content-review/index.ts';
@@ -16,13 +29,14 @@ import { answerWithPlan } from '../planner/index.ts';
 import { PLANNER_STEP } from '../planner/planner-constants.ts';
 import type { ChatStore, StoredMessage } from '../chat-store/index.ts';
 import type { ApiWatchdogs } from './api-watchdogs.ts';
-import { reviewMessages, reviewOptions } from './message-review.ts';
+import { reviewGoal, reviewMessages, reviewOptions } from './message-review.ts';
 import { MEMORY_REVIEW_COMMAND } from '../../../../core/src/contracts/chat-records.ts';
 import type { TurnContext } from './turn-context.ts';
 import type { RunningTurn, TurnRunnerOptions } from './types.ts';
 
 /** `at()` index of the message before the one this turn answers. */
 const PRECEDING_MESSAGE_INDEX = -2;
+const CLEARED_PREVIEW = '';
 
 /** Work that is no call of a Bridge tool, so nothing else records it. */
 const AUDITED_STEPS: ReadonlySet<string> = new Set([
@@ -34,6 +48,7 @@ const AUDITED_STEPS: ReadonlySet<string> = new Set([
 ]);
 
 export type TurnExecutionDependencies = {
+  runtime: TurnRunnerOptions;
   reviewMemory?: TurnRunnerOptions['reviewMemory'];
   prompts: PromptReceipts;
   approvals?: ToolApprovalPort;
@@ -59,20 +74,70 @@ export async function executeTurn(
   turn: RunningTurn,
   context: TurnContext,
 ): Promise<TurnOutcome> {
+  if (!turn.continuation) return executeAttempt(dependencies, turn, { context });
+
+  const { runtime } = dependencies;
+  const graph = runtime.currentGraph?.();
+  const { input } = turn.continuation;
+
+  const run = async (target: RunningTurn, attempt: Attempt): Promise<AttemptResult> => {
+    checkRequestGraph(runtime.currentGraph?.(), graph);
+    if (attempt.number === 1) return executeAttempt(dependencies, target, { context, attempt });
+
+    const retry = { ...target, kraken: false, planner: undefined };
+    const { toolChars } = readLimitsFor(retry);
+    Object.assign(retry.active.readLimits ?? {}, { toolChars });
+
+    const fresh = await loadTurnContext(runtime, retry, input);
+    checkRequestGraph(runtime.currentGraph?.(), graph);
+    return executeAttempt(dependencies, retry, { context: fresh, attempt });
+  };
+
+  const save = continueSaver(dependencies.store, turn, graph);
+  const continueDependencies: ContinueDependencies = {
+    run,
+    save,
+    // A check can wait hours for a limit. An answer about one graph goes to nobody new while another one is open.
+    mayCheck: async (checker, text) => runtime.currentGraph?.() === graph && mayCheck(dependencies, checker, text),
+    firstRetryMs: runtime.continueRetryMs,
+  };
+  return runContinuing(turn, continueDependencies).catch((error: unknown) => failedOutcome(dependencies, turn, error));
+}
+
+async function executeAttempt(
+  dependencies: TurnExecutionDependencies,
+  turn: RunningTurn,
+  { context, attempt }: Pick<ProviderCall, 'context' | 'attempt'>,
+): Promise<AttemptResult> {
   const replyParts: string[] = [];
+  let preview = '';
 
   const emit = (event: ProviderEvent): void => {
     if (turn.active.controller.signal.aborted) return;
     if (event.type === 'text.delta') replyParts.push(event.text);
+    if (event.type === 'text.preview') preview = event.text ? preview + event.text : '';
 
-    reportProviderEvent(dependencies, turn, event);
+    reportProviderEvent(
+      dependencies,
+      turn,
+      attempt && 'callId' in event ? { ...event, callId: `continue-${attempt.number}-${event.callId}` } : event,
+    );
   };
 
-  const outcome = await callProvider(dependencies, turn, { emit, context }).catch((error: unknown) =>
+  const outcome = await callProvider(dependencies, turn, { emit, context, attempt }).catch((error: unknown) =>
     failedOutcome(dependencies, turn, error),
   );
-  const messageId = await storeReply(dependencies, turn, { text: replyParts.join(''), outcome });
-  return { ...outcome, messageId };
+
+  // Keep an interrupted partial reply. A tool boundary already cleared any progress text.
+  if (preview) {
+    turn.events.append(BRIDGE_EVENT.textPreview, { text: CLEARED_PREVIEW }, turn.turnId);
+    turn.events.append(BRIDGE_EVENT.textDelta, { text: preview }, turn.turnId);
+    replyParts.push(preview);
+  }
+
+  const text = replyParts.join('');
+  const messageId = await storeReply(dependencies, turn, { text, outcome, isSeparate: attempt?.session !== undefined });
+  return { ...outcome, messageId, text };
 }
 
 function isReview({ mode, turnId }: RunningTurn, messages: StoredMessage[]) {
@@ -88,16 +153,18 @@ function isReview({ mode, turnId }: RunningTurn, messages: StoredMessage[]) {
   );
 }
 
-type ProviderCall = { emit: (event: ProviderEvent) => void; context: TurnContext };
+type ProviderCall = { emit: (event: ProviderEvent) => void; context: TurnContext; attempt?: Attempt };
 
 async function callProvider(
   dependencies: TurnExecutionDependencies,
   turn: RunningTurn,
   call: ProviderCall,
-): Promise<TurnOutcome> {
-  const { chatId, turnId, provider, active, events } = turn;
-  const messages = await visibleMessages(dependencies.store, turn);
-  const { signal } = active.controller;
+): Promise<Omit<AttemptResult, 'text'>> {
+  const { chatId, turnId, provider } = turn;
+  const { attempt } = call;
+  const resumed = await attemptMessages(dependencies, turn, attempt);
+  const { messages } = resumed;
+  const { signal } = turn.active.controller;
   // Stopped before the model was called (e.g. Abort on a banned-words card): send nothing.
   if (signal.aborted) return { stopReason: 'cancelled', fast: false };
 
@@ -110,47 +177,75 @@ async function callProvider(
   }
 
   const checked = await checkedMessages(dependencies, turn, messages);
-  const options = await reviewOptions(dependencies.review, { chatId, turnId, recipient: provider.id }, turn.options);
+  const place = { chatId, turnId, recipient: provider.id };
+  const options = await reviewOptions(dependencies.review, place, turn.options);
+  const claudeGoal = await reviewGoal(dependencies.review, place, turn.claudeGoal);
   // Abort on a banned-words card stops the turn before the model is called.
   if (signal.aborted) return { stopReason: 'cancelled', fast: false };
 
-  const notice = (message: string, code: 'graph.timeout' | 'graph.retry'): void =>
-    call.emit({ type: 'notice', message, code });
+  const { readLimits } = turn.active;
+  if (readLimits) readLimits.reviewSearch = searchReviewer(dependencies.runtime, turn, checked);
+
   const askLimit = limitQuestion(dependencies.approvals, turn);
   const request = {
-    ...turnRequest(turn, call, { messages: checked, options }),
+    ...turnRequest(turn, call, { messages: checked, options, claudeGoal }),
+    ...continuationOptions(attempt, resumed),
+    goalPrompt: turn.goalPrompt,
+    continuePrompt: turn.continuePrompt,
     capture: (view: PromptView) => dependencies.prompts.save(chatId, turnId, view),
     askLimit,
   };
+  const notice = (message: string, code: 'graph.timeout' | 'graph.retry'): void =>
+    call.emit({ type: 'notice', message, code });
   const result = await graphReadScope.run({ limits: turn.limits, signal, notice, askLimit }, () =>
     answer(turn, request),
   );
-  const stopReason = dependencies.watchdogs.interruption(active) ?? result.stopReason;
+  return {
+    ...attemptOutcome(dependencies, turn, { result, isContinuing: attempt !== undefined }),
+    progress: resumed.progress,
+    task: checkedTask(checked.at(-1)),
+  };
+}
 
-  if (stopReason === 'error') {
-    events.append(BRIDGE_EVENT.error, { message: result.error ?? 'provider error' }, turnId);
+/** What the provider's result means here. Continue waits out some failures, so those are no error in the chat. */
+function attemptOutcome(
+  { watchdogs }: TurnExecutionDependencies,
+  { provider, active, events, turnId }: RunningTurn,
+  { result, isContinuing }: { result: TurnResult; isContinuing: boolean },
+): Omit<AttemptResult, 'text'> {
+  const { usage, usageLimit, error } = result;
+  const stopReason = watchdogs.interruption(active) ?? result.stopReason;
+  const isTemporary = isContinuing && isTemporaryFailure(error);
+  const goesOn = isTemporary || (isContinuing && usageLimit !== undefined);
+
+  if (stopReason === 'error' && !goesOn) {
+    log.error('provider reported an error', { provider: provider.id, reason: errorReason(error) });
+    events.append(BRIDGE_EVENT.error, { message: error ?? 'provider error' }, turnId);
   }
 
-  return { stopReason, usage: result.usage, fast: result.fast === true };
+  return { stopReason, usage, fast: result.fast === true, usageLimit, isTemporary };
 }
 
 /** The chat's model answers, after the planner and Kraken when the user sent them first. */
-function answer({ provider, kraken, planner }: RunningTurn, request: TurnRequest): Promise<TurnResult> {
+function answer({ provider, kraken, planner, command }: RunningTurn, request: TurnRequest): Promise<TurnResult> {
+  if (command === 'goal') return runGoal(provider, request);
+
   const run = (own: TurnRequest): Promise<TurnResult> =>
     kraken ? answerWithKraken(provider, own) : provider.runTurn(own);
   return planner === undefined ? run(request) : answerWithPlan(provider, { ...request, planner }, run);
 }
 
 function turnRequest(
-  { chatId, turnId, limits, contextWindowTokens, modelId, effort, web, mode, active }: RunningTurn,
+  { chatId, turnId, limits, contextWindowTokens, modelId, effort, web, mode, active, command }: RunningTurn,
   { emit, context: { foundNotes, project, skills } }: ProviderCall,
-  checked: Pick<TurnRequest, 'messages' | 'options'>,
+  checked: Pick<TurnRequest, 'messages' | 'options' | 'claudeGoal'>,
 ): TurnRequest {
   return {
     ...{ chatId, turnId, limits, contextWindowTokens, effort, web, emit },
     ...checked,
     model: modelId,
     ...(mode ? { mode } : {}),
+    ...(command === 'plan' ? { mode: 'plan-only' as const } : {}),
     ...(foundNotes?.text ? { retrievalContext: foundNotes.text } : {}),
     ...(skills?.text ? { skills: skills.text } : {}),
     ...(project ? { project } : {}),
@@ -209,8 +304,9 @@ function failedOutcome(
   if (interruption) return { stopReason: interruption, fast: false };
 
   // The event still gives the user the provider's message and is discarded with the chat.
-  // The durable bridge log intentionally keeps neither ids nor error text from a chat.
-  log.error('turn failed', { provider: provider.id });
+  // The durable bridge log intentionally keeps neither ids nor error text from a chat, only a word for the reason.
+  const reason = errorReason((error as Error).message);
+  log.error('turn failed', { provider: provider.id, reason, ...safeException(error) });
   events.append(BRIDGE_EVENT.error, { message: (error as Error).message }, turnId);
   return { stopReason: 'error', fast: false };
 }
@@ -218,7 +314,7 @@ function failedOutcome(
 async function storeReply(
   { store }: TurnExecutionDependencies,
   turn: RunningTurn,
-  { text, outcome }: { text: string; outcome: TurnOutcome },
+  { text, outcome, isSeparate }: { text: string; outcome: TurnOutcome; isSeparate: boolean },
 ): Promise<string | undefined> {
   if (text === '') return undefined;
 
@@ -237,6 +333,7 @@ async function storeReply(
         locality: provider.locality,
         stopReason: outcome.stopReason,
         ...(outcome.fast ? { fast: true } : {}),
+        ...(isSeparate ? { separate: true } : {}),
       },
     });
     return stored.id;
@@ -249,4 +346,14 @@ async function storeReply(
     log.error('could not store assistant message', { provider: provider.id });
     return undefined;
   }
+}
+
+async function attemptMessages(
+  dependencies: TurnExecutionDependencies,
+  turn: RunningTurn,
+  attempt?: Attempt,
+): Promise<ResumedMessages> {
+  if (attempt && attempt.number > 1) return resumeMessages(dependencies, turn, attempt);
+
+  return { messages: await visibleMessages(dependencies.store, turn), progress: '' };
 }

@@ -1,6 +1,18 @@
+import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { access, appendFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import {
+  access,
+  appendFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -69,6 +81,25 @@ test('a restart removes only known crash-left run artifacts', async () => {
   await removeStaleRunArtifacts(w.paths.run);
   for (const name of files) assert.equal(await exists(join(w.paths.run, name)), false, name);
   assert.equal(await readFile(join(w.paths.run, 'keep.txt'), 'utf8'), 'not a bridge artifact');
+});
+
+test('a restart removes abandoned Codex homes, and never one in use or the login they link to', async () => {
+  const { run } = w.paths;
+  const login = join(run, 'login-of-the-user.json');
+  await writeFile(login, 'signed in');
+  const ended = spawnSync(process.execPath, ['--version']).pid;
+  const abandoned = ['codex-aB3dE6', `codex-${ended}-aB3dE6`, `codex-${process.pid}-aB3dE6`];
+  const kept = [`codex-${process.ppid}-aB3dE6`, 'codex-notes'];
+
+  for (const name of [...abandoned, ...kept]) {
+    await mkdir(join(run, name));
+    await symlink(login, join(run, name, 'auth.json'));
+  }
+
+  await removeStaleRunArtifacts(run);
+  for (const name of abandoned) assert.equal(await exists(join(run, name)), false, name);
+  for (const name of kept) assert.equal(await exists(join(run, name)), true, name);
+  assert.equal(await readFile(login, 'utf8'), 'signed in');
 });
 
 test('a Claude session is on record before claude starts, even if the turn fails', async () => {
@@ -150,8 +181,8 @@ test('a chat with a reply running is stopped first, and nothing comes back', asy
     effort: 'auto',
     contextUuids: [],
   });
-  for (let i = 0; i < 100 && !seen.includes('text.delta'); i++) await new Promise((r) => setTimeout(r, 20));
-  assert.ok(seen.includes('text.delta'), 'it has part of a reply, which a stopping turn stores');
+  for (let i = 0; i < 100 && !seen.includes('text.preview'); i++) await new Promise((r) => setTimeout(r, 20));
+  assert.ok(seen.includes('text.preview'), 'it has part of a reply, which a stopping turn stores');
   assert.equal((await del(chat.id)).status, 200);
   await done;
   await new Promise((r) => setTimeout(r, 50));

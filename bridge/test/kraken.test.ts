@@ -3,11 +3,14 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { MEMORY_REVIEW_COMMAND } from '../../core/src/contracts/chat-records.ts';
+import { copySearchLimits, KRAKEN_SEARCH } from '../../core/src/contracts/search-settings.ts';
+import type { SearchSettings } from '../../core/src/contracts/search-settings.ts';
 import { KRAKEN_ALL_LEVELS, readWorkLimits, WORK_DEFAULTS } from '../../core/src/contracts/work-limits.ts';
 import { modeAllows } from '../../core/src/tools/tool-runner.ts';
 import type { ToolDef } from '../../core/src/contracts/tool.ts';
 import { answerWithKraken } from '../src/chats/kraken/index.ts';
-import { krakenPrompt, MAX_START_SEARCHES } from '../src/chats/kraken/kraken-prompts.ts';
+import { krakenPrompt } from '../src/chats/kraken/kraken-prompts.ts';
 import { KrakenReads, krakenReadBudget } from '../src/chats/kraken/kraken-reads.ts';
 import { ToolRunner } from '../src/tools/tool-runner/index.ts';
 import type { StoredMessage } from '../src/chats/chat-store/index.ts';
@@ -57,11 +60,7 @@ function message(role: StoredMessage['role'], text: string): StoredMessage {
   return { id: text.slice(0, 5), role, ts: 1, parts: [{ type: 'text', text }], meta: { turnId: 'turn' } };
 }
 
-function turn(
-  earlier: StoredMessage[],
-  limits: Partial<typeof WORK_DEFAULTS> = {},
-  signal = new AbortController().signal,
-) {
+function turn(earlier: StoredMessage[], settings: Partial<SearchSettings> = {}, signal = new AbortController().signal) {
   const events: ProviderEvent[] = [];
   const request: TurnRequest = {
     chatId: 'chat',
@@ -70,7 +69,8 @@ function turn(
     model: 'haiku',
     effort: 'auto',
     web: true,
-    limits: { ...WORK_DEFAULTS, ...limits },
+    limits: WORK_DEFAULTS,
+    options: { search: { mode: 'kraken', settings: { ...KRAKEN_SEARCH, ...settings } } },
     contextWindowTokens: 1000,
     signal,
     emit: (event) => events.push(event),
@@ -81,9 +81,22 @@ function turn(
 const noticesIn = (events: ProviderEvent[]) =>
   events.flatMap((event) => (event.type === 'notice' ? [event.message] : []));
 
+test('separate agent limits reach the assignment and leave the main chat unchanged', async () => {
+  const { provider, requests } = fakeProvider(['Report']);
+  const agentLimits = { ...copySearchLimits(KRAKEN_SEARCH), passes: 4, levelsUp: 0, webPages: 3, searches: 1 };
+  const { request } = turn([], { agentLimits });
+  await answerWithKraken(provider, request);
+  const brief = messageText(requests[0]?.messages.at(-1) as StoredMessage);
+  assert.match(brief, /Passes: up to 4/);
+  assert.match(brief, /backlinks are yours to follow or leave/);
+  assert.match(brief, /3 opened pages/);
+  assert.match(brief, /1 with search_knowledge/);
+  assert.equal(requests[1]?.options?.search?.settings.passes, KRAKEN_SEARCH.passes);
+});
+
 test('Kraken runs first in its own read-only session, and only its report reaches the answer', async () => {
   const { provider, requests, summaries } = fakeProvider(['Let me look.\n# Kraken report\nA → B']);
-  const levels = { krakenLevelsUp: 3, krakenLevelsDown: 0 };
+  const levels = { levelsUp: 3, levelsDown: 0 };
   const { request, events } = turn([message('user', 'Earlier question')], levels);
   const result = await answerWithKraken(provider, request);
 
@@ -93,8 +106,8 @@ test('Kraken runs first in its own read-only session, and only its report reache
   assert.ok(kraken?.separateSession);
   assert.equal(messageText(kraken.messages[0] as StoredMessage), 'Earlier question');
   const brief = messageText(kraken.messages.at(-1) as StoredMessage);
-  assert.match(brief, /follow backlinks 3 levels/);
-  assert.match(brief, /do not follow outgoing links/);
+  assert.match(brief, /follow backlinks at least 3 levels/);
+  assert.match(brief, /outgoing links are yours to follow or leave/);
   assert.match(brief, /What connects these ideas\?/);
 
   assert.equal(main?.mode, undefined);
@@ -118,7 +131,7 @@ test("Kraken searches the web only with the chat's globe and its own setting on,
     [false, true, false],
   ] as const) {
     const { provider, requests } = fakeProvider([`# Kraken report\n${'long '.repeat(100)}`, '# Kraken report\nshort']);
-    const { request, events } = turn([], { krakenWeb: setting, krakenReportTokens: 100 });
+    const { request, events } = turn([], { agentWeb: setting, reportTokens: 100 });
     await answerWithKraken(provider, { ...request, web: globe });
     const [first, shortened, main] = requests;
     assert.deepEqual([first?.web, shortened?.web], [expected, expected]);
@@ -134,29 +147,29 @@ test("Kraken searches the web only with the chat's globe and its own setting on,
   assert.match(krakenPrompt(), /Never put note text, private names or anything else that you know only from the notes/);
 });
 
-test('a chat over 20% of the context goes as a capped summary', async () => {
+test('a chat over 25% of the context goes as a capped summary', async () => {
   const { provider, requests, summaries } = fakeProvider(['# Kraken report\nfound'], 'S'.repeat(5000));
-  // 1000 tokens are about 3000 characters: 20% is 600, and one summary piece is 1500.
+  // 1000 tokens are about 3000 characters: 25% is 750, and one summary piece is 1500.
   const { request } = turn([message('user', 'x'.repeat(2000))]);
   await answerWithKraken(provider, request);
 
   assert.equal(summaries.length, 2);
   assert.equal(requests[0]?.messages.length, 1, 'the chat itself is not sent as well');
   const brief = messageText(requests[0]?.messages[0] as StoredMessage);
-  assert.equal(/<chat_summary>\n(S+)\n<\/chat_summary>/.exec(brief)?.[1]?.length, 600);
+  assert.equal(/<chat_summary>\n(S+)\n<\/chat_summary>/.exec(brief)?.[1]?.length, 750);
 });
 
 test('a failed summary falls back to the newest part of the chat', async () => {
   const { provider, requests } = fakeProvider(['# Kraken report\nfound'], new Error('no'));
   const { request, events } = turn([message('user', `${'x'.repeat(2000)}NEWEST`)]);
   await answerWithKraken(provider, request);
-  assert.match(messageText(requests[0]?.messages[0] as StoredMessage), /x{500,600}NEWEST/);
+  assert.match(messageText(requests[0]?.messages[0] as StoredMessage), /x{600,750}NEWEST/);
   assert.equal(noticesIn(events).length, 1);
 });
 
 test('a report over the limit goes back to the same agent once', async () => {
   const { provider, requests } = fakeProvider([`# Kraken report\n${'long '.repeat(100)}`, '# Kraken report\nshort']);
-  const { request } = turn([], { krakenReportTokens: 100 });
+  const { request } = turn([], { reportTokens: 100 });
   await answerWithKraken(provider, request);
 
   const [first, second, main] = requests;
@@ -172,12 +185,12 @@ test('a report over the limit goes back to the same agent once', async () => {
 
 test('a report at the limit is left alone, and one that stays too long is cut', async () => {
   const fits = fakeProvider(['# Kraken report\nfits']);
-  await answerWithKraken(fits.provider, turn([], { krakenReportTokens: 100 }).request);
+  await answerWithKraken(fits.provider, turn([], { reportTokens: 100 }).request);
   assert.equal(fits.requests.length, 2);
 
   const long = 'y'.repeat(4000);
   const { provider, requests } = fakeProvider([long, long]);
-  const { request, events } = turn([], { krakenReportTokens: 0 });
+  const { request, events } = turn([], { reportTokens: 0 });
   await answerWithKraken(provider, request);
   assert.equal(requests.at(-1)?.krakenReport?.length, 1500, 'never more than half of the window');
   assert.match(noticesIn(events).join('\n'), /cut at the token limit/);
@@ -199,10 +212,11 @@ test('a failed Kraken still leaves an answer, and Stop leaves none', async () =>
   assert.equal(stopped.requests.length, 1, 'the answering model is never called');
 });
 
-test('Kraken gets reads only, and of the chat-only ones just the note search', () => {
+test('Kraken gets reads only, and of the chat-only ones just the note search and past chats', () => {
   const tool = (name: string, kind: ToolDef['kind'], chatOnly = false) => ({ name, kind, chatOnly }) as ToolDef;
   assert.ok(modeAllows('kraken', tool('get_backlinks', 'read')));
   assert.ok(modeAllows('kraken', tool('search_knowledge', 'read', true)));
+  assert.ok(modeAllows('kraken', tool('read_past_chats', 'read', true)));
   for (const denied of [
     tool('query_graph', 'read', true),
     tool('insert_blocks', 'write'),
@@ -226,7 +240,7 @@ test('a chat message with Kraken on stores the question and the answer, not the 
   });
   const input = { text: 'Go deep', providerId: 'claude', model: 'haiku', effort: 'auto' as const, contextUuids: [] };
   await (
-    await turns.start(chat.id, { ...input, kraken: true })
+    await turns.start(chat.id, { ...input, options: { search: { mode: 'kraken', settings: KRAKEN_SEARCH } } })
   ).done;
 
   assert.equal(requests.length, 2);
@@ -238,7 +252,11 @@ test('a chat message with Kraken on stores the question and the answer, not the 
   await (
     await turns.start(chat.id, input)
   ).done;
-  assert.equal(requests.length, 3, 'the next message goes without Kraken');
+  assert.equal(requests.length, 3, 'a message without settings searches as every chat did');
+  await (
+    await turns.start(chat.id, { ...input, options: { search: { mode: 'normal', settings: KRAKEN_SEARCH } } })
+  ).done;
+  assert.equal(requests.length, 4, 'Normal skips the agent even with stale Kraken settings');
 });
 
 test('levels go from 0 to 10 or without a limit, also after the trip through JSON', async () => {
@@ -251,19 +269,80 @@ test('levels go from 0 to 10 or without a limit, also after the trip through JSO
   assert.throws(() => readWorkLimits({ krakenReportTokens: 'Infinite' }));
 
   const { provider, requests } = fakeProvider(['# Kraken report\nfound']);
-  const { request, events } = turn([], limits);
+  const { request, events } = turn([], { levelsUp: limits.krakenLevelsUp, levelsDown: limits.krakenLevelsDown });
   await answerWithKraken(provider, request);
   const brief = messageText(requests[0]?.messages.at(-1) as StoredMessage);
   assert.match(brief, /follow backlinks with no level limit, until no unread page is left/);
-  assert.match(brief, /follow outgoing links 10 levels/);
+  assert.match(brief, /follow outgoing links at least 10 levels/);
   assert.ok(events.some((event) => 'label' in event && event.label?.includes('(∞ up, 10 down, web)')));
 });
 
-test('Kraken searches in several wordings before it follows links', () => {
+test('Kraken searches in several wordings before it follows links', async () => {
   const prompt = krakenPrompt();
   const search = prompt.indexOf('Call search_knowledge');
   assert.ok(search > 0 && search < prompt.indexOf('Up means backlinks'));
-  assert.ok(prompt.includes(`${MAX_START_SEARCHES} searches at most`));
+  const briefFor = async (settings: Parameters<typeof turn>[1]) => {
+    const { provider, requests } = fakeProvider(['# Kraken report\nfound']);
+    await answerWithKraken(provider, turn([], settings).request);
+    return messageText(requests[0]?.messages.at(-1) as StoredMessage);
+  };
+
+  const brief = await briefFor({});
+  assert.match(brief, /Passes: up to 2\./);
+  assert.match(brief, /in at least 3 other wordings/);
+  assert.match(brief, /Fewest searches.*: 4 with search_knowledge\./);
+  assert.doesNotMatch(brief, /at most|refused/, 'no maximum');
+
+  const free = await briefFor({ searches: 0, webSearches: 0, webPages: 0 });
+  assert.doesNotMatch(free, /Fewest searches|at least 6 web/);
+});
+
+test('an agent that gets only the question never sees the chat, and says so', async () => {
+  const { provider, requests, summaries } = fakeProvider(['# Kraken report\nfound']);
+  await answerWithKraken(provider, turn([message('user', 'PRIVATE EARLIER')], { agentContext: 'question' }).request);
+  assert.equal(summaries.length, 0);
+  assert.ok(!JSON.stringify(requests[0]?.messages).includes('PRIVATE EARLIER'));
+  assert.match(messageText(requests[0]?.messages.at(-1) as StoredMessage), /chat before this question was left out/);
+  assert.ok(JSON.stringify(requests[1]?.messages).includes('PRIVATE EARLIER'), 'the answer keeps the whole chat');
+});
+
+test('an agent that returns a summary is held to the length of the summary', async () => {
+  const { provider, requests } = fakeProvider([`# Kraken report\n${'long '.repeat(100)}`, '# Kraken report\nshort']);
+  const settings = { agentResult: 'summary', summaryTokens: 100, reportTokens: 100_000 } as const;
+  await answerWithKraken(provider, turn([], settings).request);
+  assert.match(messageText(requests[0]?.messages.at(-1) as StoredMessage), /only a summary of at most 100 tokens/);
+  assert.match(messageText(requests[1]?.messages.at(-1) as StoredMessage), /at most 100 tokens/);
+  assert.equal(requests[2]?.krakenReport, 'short');
+});
+
+test('the chat is summarized above the share that the user chose', async () => {
+  const chat = [message('user', 'x'.repeat(1000))];
+  const long = fakeProvider(['# Kraken report\nfound'], 'S');
+  await answerWithKraken(long.provider, turn(chat, { chatSummaryPercent: 10 }).request);
+  assert.ok(long.summaries.length > 0);
+  const short = fakeProvider(['# Kraken report\nfound'], 'S');
+  await answerWithKraken(short.provider, turn(chat, { chatSummaryPercent: 80 }).request);
+  assert.equal(short.summaries.length, 0);
+});
+
+test('saving memories never sends the search agent', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'lsai-kraken-'));
+  const store = new ChatStore(dir);
+  const chat = await store.create('review');
+  const { provider, requests } = fakeProvider([]);
+  const turns = new TurnRunner({
+    ...{ store, providers: [provider], epoch: 'review' },
+    audit: new AuditLog(join(dir, 'audit.jsonl')),
+  });
+  const input = { text: MEMORY_REVIEW_COMMAND, providerId: 'claude', model: 'haiku', effort: 'auto' as const };
+  await (
+    await turns.start(chat.id, {
+      ...input,
+      contextUuids: [],
+      options: { search: { mode: 'kraken', settings: KRAKEN_SEARCH } },
+    })
+  ).done;
+  assert.ok(!requests.some(({ mode }) => mode === 'kraken'));
 });
 
 test('another wording is a new search, and the same one is refused', async () => {
@@ -406,12 +485,12 @@ test('pages that link in a circle end the run, and the answering agent can still
   });
   const input = { text: 'Go deep', providerId: 'claude', model: 'haiku', effort: 'auto' as const, contextUuids: [] };
   await (
-    await turns.start(chat.id, { ...input, kraken: true })
+    await turns.start(chat.id, { ...input, options: { search: { mode: 'kraken', settings: KRAKEN_SEARCH } } })
   ).done;
   assert.deepEqual(readTitles, ['a', 'b', 'c', 'a'], 'Kraken stops at its first page, then the answer reads it once');
 
   await (
-    await turns.start(chat.id, { ...input, kraken: true })
+    await turns.start(chat.id, { ...input, options: { search: { mode: 'kraken', settings: KRAKEN_SEARCH } } })
   ).done;
   assert.equal(readTitles.length, 8, 'a new message starts with nothing read');
 });

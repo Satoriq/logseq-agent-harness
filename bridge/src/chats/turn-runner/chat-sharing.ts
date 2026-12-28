@@ -1,3 +1,4 @@
+import type { AuditLog } from '../../observability/audit-log/index.ts';
 import type { Provider } from '../../providers/provider-types.ts';
 import { audienceLookup, transcriptFor } from '../chat-store/index.ts';
 import type { ChatMeta, ChatStore } from '../chat-store/index.ts';
@@ -20,7 +21,7 @@ export async function chatShareState(store: ChatStore, chatId: string, provider:
 }
 
 /** Keeps your answer with the chat, and returns how many messages it covers. */
-export async function recordShare(
+async function recordShare(
   store: ChatStore,
   { id, shares }: ChatMeta,
   { providerId, shareApproved }: { providerId: string; shareApproved: boolean },
@@ -29,4 +30,20 @@ export async function recordShare(
   const upTo = shareApproved ? asked : (shares?.[providerId]?.upTo ?? 0);
   await store.update(id, { shares: { ...shares, [providerId]: { asked, upTo } } });
   return asked;
+}
+
+/** Saves and audits the answer. After a yes the provider starts a new session, which gets what was shared. */
+export async function applyShare(
+  { store, audit }: { store: ChatStore; audit: AuditLog },
+  chat: ChatMeta,
+  { provider, shareApproved }: { provider: Provider; shareApproved: boolean },
+): Promise<void> {
+  const messageCount = await recordShare(store, chat, { providerId: provider.id, shareApproved });
+  await audit.record({
+    kind: 'consent',
+    chatId: chat.id,
+    provider: provider.id,
+    outcome: shareApproved ? `shared ${messageCount} messages` : 'not shared',
+  });
+  if (shareApproved) await provider.renewSession?.(chat.id);
 }

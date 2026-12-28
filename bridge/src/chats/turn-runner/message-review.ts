@@ -1,3 +1,4 @@
+import type { ClaudeGoal } from '../../../../core/src/contracts/chat-commands.ts';
 import type {
   FileAttachment,
   MessagePart,
@@ -6,7 +7,7 @@ import type {
 } from '../../../../core/src/contracts/chat-records.ts';
 import type { ContentReview, ReviewPlace } from '../../approvals/content-review/index.ts';
 import { ReviewAbortedError } from '../../approvals/content-review/index.ts';
-import type { PdfTexts } from '../../pdf/pdf-texts.ts';
+import type { PdfText, PdfTexts } from '../../pdf/pdf-texts.ts';
 import { REMOVED_MARK } from '../../policy/banned-words/index.ts';
 import type { ChatOptions, StoredMessage } from '../chat-store/index.ts';
 
@@ -14,6 +15,13 @@ const UNREADABLE_PDF = (name: string): string =>
   `"${name}" could not be checked for banned words, because its text can't be read. It was withheld.`;
 const LONG_PDF = (name: string): string =>
   `"${name}" is very long. It was withheld because only part could be checked.`;
+const MAX_LISTED_PAGES = 20;
+
+const UNREAD_PAGES = (pages: readonly number[]): string => {
+  const listed = pages.slice(0, MAX_LISTED_PAGES).join(', ');
+  const rest = pages.length > MAX_LISTED_PAGES ? ` and ${pages.length - MAX_LISTED_PAGES} more` : '';
+  return `${pages.length === 1 ? 'Page' : 'Pages'} ${listed}${rest}: no text that can be selected, for example a scan. A banned word there would not be found. Accept sends the whole PDF.`;
+};
 
 export type MessageReview = {
   review: ContentReview;
@@ -98,31 +106,55 @@ async function reviewFile(context: MessageReview, file: FileAttachment): Promise
   return { ...file, name: await reviewedName(context, file.name), text };
 }
 
-/** One line can't be taken out of a PDF, so a denied line keeps the whole file back. */
+/** One line or page can't be taken out of a PDF, so a denied one keeps the whole file back. */
 async function reviewPdf(context: MessageReview, pdf: PdfAttachment): Promise<MessagePart> {
-  const text = await pdfText(context, pdf);
+  const content = await pdfContent(context, pdf);
 
-  if (!text || (await reviewedText(context, text, `the attached PDF "${pdf.name}"`)) !== text) {
+  if (!content || !(await isPdfAllowed(context, pdf, content))) {
     return { type: 'text', text: `\n\n[Attached PDF: ${REMOVED_MARK}]` };
   }
 
   return { ...pdf, name: await reviewedName(context, pdf.name) };
 }
 
-async function pdfText({ pdfTexts, signal, notice }: MessageReview, { data, name }: PdfAttachment): Promise<string> {
+async function isPdfAllowed(context: MessageReview, pdf: PdfAttachment, content: PdfText): Promise<boolean> {
+  const { text, unreadPages } = content;
+  const what = `the attached PDF "${pdf.name}"`;
+  if ((await reviewedText(context, text, what)) !== text) return false;
+  if (unreadPages.length === 0) return true;
+
+  const item = { id: pdf.data, text: UNREAD_PAGES(unreadPages) };
+  const answer = await context.review.reviewUnread(item, { ...context.place, what });
+  if (answer.aborted) throw new ReviewAbortedError();
+
+  return answer.isAllowed;
+}
+
+async function pdfContent(context: MessageReview, { data, name }: PdfAttachment): Promise<PdfText | null> {
+  const { pdfTexts, signal, notice } = context;
+
   try {
-    const { text, complete } = await pdfTexts.read(data, signal);
-
-    if (!complete || !text.trim()) {
-      notice(complete ? UNREADABLE_PDF(name) : LONG_PDF(name));
-      return '';
-    }
-
-    return text;
+    const content = await pdfTexts.read(data, signal);
+    if (!content.complete) notice(LONG_PDF(name));
+    else if (!content.text.trim() && content.unreadPages.length === 0) notice(UNREADABLE_PDF(name));
+    else return content;
   } catch {
     signal.throwIfAborted();
     notice(UNREADABLE_PDF(name));
-
-    return '';
   }
+
+  return null;
+}
+
+export async function reviewGoal(
+  review: ContentReview | undefined,
+  place: MessageReview['place'],
+  goal: ClaudeGoal | undefined,
+): Promise<ClaudeGoal | undefined> {
+  if (!review || !goal?.criteria) return goal;
+
+  const result = await review.reviewText(goal.criteria, { ...place, what: 'Claude Code goal criteria' });
+  if (result.aborted) throw new ReviewAbortedError();
+
+  return { ...goal, criteria: result.text };
 }

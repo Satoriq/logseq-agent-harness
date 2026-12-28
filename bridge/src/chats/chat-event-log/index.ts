@@ -1,12 +1,13 @@
 import { log } from '../../observability/bridge-logger/index.ts';
 import {
+  BRIDGE_EVENT,
   bridgeEvent,
   eventBody,
   type BridgeEvent,
   type BridgeEventPayloads,
   type BridgeEventType,
 } from '../../../../core/src/contracts/bridge-events.ts';
-import type { SinceResult } from './types.ts';
+import type { RunningReply, SinceResult } from './types.ts';
 
 export type { BridgeEvent, SinceResult } from './types.ts';
 
@@ -69,6 +70,25 @@ export class EventLog {
     const first = this.#events[0];
     const gap = first !== undefined && after < first.seq - 1;
     return { events: this.#events.filter((event) => event.seq > after), gap };
+  }
+
+  /** The turn that has started and not ended, with what its reply says so far. */
+  runningReply(): RunningReply | null {
+    const start = this.#events.findLastIndex(
+      ({ type }) => type === BRIDGE_EVENT.turnStart || type === BRIDGE_EVENT.turnEnd,
+    );
+    const event = this.#events[start];
+    if (event?.type !== BRIDGE_EVENT.turnStart || event.turnId === undefined) return null;
+
+    const { turnId } = event;
+    let text = '';
+    let preview = '';
+    for (const later of this.#events.slice(start)) {
+      if (later.turnId !== turnId) continue;
+      if (later.type === BRIDGE_EVENT.textDelta) text += later.data.text;
+      if (later.type === BRIDGE_EVENT.textPreview) preview = later.data.text ? preview + later.data.text : '';
+    }
+    return { turnId, text, ...(preview ? { preview } : {}) };
   }
 
   subscribe(listener: (event: BridgeEvent) => void): () => void {

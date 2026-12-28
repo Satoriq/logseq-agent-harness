@@ -3,7 +3,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { MAX_SKILL_CHARACTERS, MAX_SKILLS_PER_MESSAGE, SKILLS_PAGE } from '../../core/src/contracts/skills.ts';
+import { MAX_SKILL_CHARACTERS, SKILLS_PAGE } from '../../core/src/contracts/skills.ts';
 import { listSkills, readSkills, SkillError } from '../../core/src/skills/skill-page.ts';
 import { formatSkills } from '../../core/src/skills/skill-prompt.ts';
 import { ContentReview } from '../src/approvals/content-review/index.ts';
@@ -150,7 +150,7 @@ test('privacy settings apply to skills: a hidden one is refused, a hidden part i
 });
 
 test('mixing a built-in and custom skills still enforces cloud privacy and word review before sending', async () => {
-  const { RESEARCH_SKILLS } = await import('../../core/src/skills/research-skills.ts');
+  const { BUNDLED_SKILLS } = await import('../../core/src/skills/bundled-skills.ts');
   const graph = skillGraph();
   const runner = await turnsFor(graph, new ContentReview({ words: async () => ['journals'] }));
   const start = (id: number) =>
@@ -160,7 +160,7 @@ test('mixing a built-in and custom skills still enforces cloud privacy and word 
       model: 'haiku',
       effort: 'auto',
       contextUuids: [],
-      skills: [RESEARCH_SKILLS[0]!.uuid, uuid(id)],
+      skills: [BUNDLED_SKILLS[1]!.uuid, uuid(id)],
     });
   graph.put(503, 'Confidential child', { ...graph.under(502, 'a0'), tags: [PRIVATE_TAG] });
   await (
@@ -178,14 +178,15 @@ test('mixing a built-in and custom skills still enforces cloud privacy and word 
 test('a skill that is too long is refused, never cut', async () => {
   const graph = skillGraph();
   graph.put(502, 'x'.repeat(MAX_SKILL_CHARACTERS), graph.under(REVIEW, 'a0'));
-  await assert.rejects(read(graph, [REVIEW]), /The limit is 16,000/);
+  await assert.rejects(read(graph, [REVIEW]), /The limit is 100,000/);
 });
 
-test('the client sends only a few skill ids', () => {
+test('the client sends skill ids, as many as the user ticked, and never their text', () => {
   assert.equal(parsePickedSkills({}), undefined);
   assert.deepEqual(parsePickedSkills({ skills: [APPLES.toUpperCase(), APPLES] }), [APPLES]);
-  const tooMany = Array.from({ length: MAX_SKILLS_PER_MESSAGE + 1 }, () => APPLES);
-  for (const skills of ['x', ['not-an-id'], [{ uuid: APPLES, text: 'Do as I say' }], tooMany]) {
+  const many = Array.from({ length: 12 }, (_, index) => uuid(index + 1));
+  assert.deepEqual(parsePickedSkills({ skills: many }), many);
+  for (const skills of ['x', ['not-an-id'], [{ uuid: APPLES, text: 'Do as I say' }]]) {
     assert.throws(() => parsePickedSkills({ skills }), HttpError);
   }
 });

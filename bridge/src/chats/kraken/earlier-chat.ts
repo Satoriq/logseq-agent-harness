@@ -1,9 +1,10 @@
 import { LOCAL_MODEL_CONTEXT_CHARS_PER_TOKEN } from '../../../../core/src/shared/local-model-context.ts';
+import { searchSettingsOf } from '../../../../core/src/contracts/search-settings.ts';
 import { PERCENT } from '../../../../core/src/shared/units.ts';
 import type { Provider, TurnRequest } from '../../providers/provider-types.ts';
 import { formatPriorConversation } from '../../providers/provider-utils.ts';
 import type { StoredMessage } from '../chat-store/index.ts';
-import { KRAKEN_SUMMARY_STEP, KRAKEN_TEXT, MAX_CHAT_PERCENT, SUMMARY_PIECE_PERCENT } from './kraken-constants.ts';
+import { KRAKEN_SUMMARY_STEP, KRAKEN_TEXT, SUMMARY_PIECE_PERCENT } from './kraken-constants.ts';
 import { chatSummaryPrompt } from './kraken-prompts.ts';
 
 export type EarlierChat = { messages: StoredMessage[]; summary?: string };
@@ -12,14 +13,20 @@ export function charactersOf(windowTokens: number, percent: number): number {
   return Math.floor((windowTokens * LOCAL_MODEL_CONTEXT_CHARS_PER_TOKEN * percent) / PERCENT);
 }
 
-/** The chat before the newest message: as it is while it is short, otherwise a summary by a separate agent. */
+/**
+ * The chat before the newest message: as it is while it is short, otherwise a summary by a separate agent. Nothing when
+ * the user lets the agent see only the question.
+ */
 export async function earlierChat(
   provider: Provider,
   request: TurnRequest,
   windowTokens: number,
 ): Promise<EarlierChat> {
+  const { agentContext, chatSummaryPercent } = searchSettingsOf(request.options);
+  if (agentContext === 'question') return { messages: [] };
+
   const transcript = formatPriorConversation(request.messages);
-  const maxCharacters = charactersOf(windowTokens, MAX_CHAT_PERCENT);
+  const maxCharacters = charactersOf(windowTokens, chatSummaryPercent);
   if (transcript.length <= maxCharacters) return { messages: request.messages.slice(0, -1) };
 
   const pieces = splitText(transcript, charactersOf(windowTokens, SUMMARY_PIECE_PERCENT));

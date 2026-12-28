@@ -2,7 +2,7 @@ import { WebSearchEvents } from '../src/providers/web-search-events.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { approvalPolicy } from '../src/tools/graph-write-tools/approval-policy.ts';
-import { snapshotDelta } from '../src/providers/codex-cli-provider/codex-events.ts';
+import { snapshotDelta } from '../src/providers/codex-cli-provider/codex-text.ts';
 import { defaultConfig, mergeConfig } from '../src/configuration/bridge-configuration/index.ts';
 
 test('panel choices take precedence over graph settings and route warnings to review', () => {

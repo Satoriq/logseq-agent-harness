@@ -8,6 +8,8 @@ const RETRIEVAL_STEP = 'retrieval';
 export type FoundNotesDependencies = {
   notes?: Pick<NoteSources, 'render'> | undefined;
   review?: ContentReview | undefined;
+  /** The user's switch for the saved chats, for a turn that has one. */
+  isPastChatReader?: boolean | undefined;
 };
 
 /**
@@ -15,13 +17,13 @@ export type FoundNotesDependencies = {
  * it re-reads each block through this model's privacy view, then runs the banned-words review.
  */
 export async function loadFoundNotes(
-  { notes, review }: FoundNotesDependencies,
+  { notes, review, isPastChatReader }: FoundNotesDependencies,
   turn: RunningTurn,
   refs: readonly NoteRef[] | undefined,
 ): Promise<NoteContext | undefined> {
   if (!refs || refs.length === 0 || !notes) return undefined;
 
-  const context = await renderNotes(notes, turn, refs);
+  const context = await renderNotes({ notes, isPastChatReader }, turn, refs);
   if (!context || context.text === '' || !review) return context;
 
   const reviewed = await review.reviewText(context.text, {
@@ -39,8 +41,8 @@ export async function loadFoundNotes(
 }
 
 async function renderNotes(
-  notes: Pick<NoteSources, 'render'>,
-  { trace, provider, active }: RunningTurn,
+  { notes, isPastChatReader }: { notes: Pick<NoteSources, 'render'>; isPastChatReader: boolean | undefined },
+  { chatId, trace, provider, active }: RunningTurn,
   refs: readonly NoteRef[],
 ): Promise<NoteContext | undefined> {
   const { signal } = active.controller;
@@ -48,10 +50,11 @@ async function renderNotes(
 
   try {
     const context = await notes.render(refs, {
-      locality: provider.locality,
+      ...{ locality: provider.locality, chatId, readsChats: isPastChatReader },
       signal,
       searchScope: active.readLimits?.searchScope,
       project: active.readLimits?.project,
+      searchLimits: active.readLimits?.searchLimits,
     });
     trace.end(RETRIEVAL_STEP, { counts: { sources: context.sources.length } });
     return context;

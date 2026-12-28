@@ -5,6 +5,7 @@ import type { NoteContext } from '../../rag/note-sources.ts';
 import type { ChatProject, ProjectPlace } from './chat-project.ts';
 import { loadFoundNotes } from './found-notes.ts';
 import type { FoundNotesDependencies } from './found-notes.ts';
+import { pagesWithoutChats } from '../../../../core/src/tools/past-chat-access.ts';
 import { loadPickedSkills } from './picked-skills.ts';
 import type { SkillDependencies } from './picked-skills.ts';
 import { TurnError } from './turn-error.ts';
@@ -19,22 +20,27 @@ export type TurnContext = FollowedNotes & { foundNotes?: NoteContext | undefined
 export async function loadFollowedNotes(
   { projects, skills, review }: FollowedDependencies,
   { project: uuid, skills: uuids }: Pick<StartTurnInput, 'project' | 'skills'>,
-  { locality, place }: Omit<ProjectPlace, 'review'>,
+  { place, ...reader }: Omit<ProjectPlace, 'review'>,
 ): Promise<FollowedNotes> {
   if (uuid && !projects) throw new TurnError(HTTP_STATUS.conflict, PROJECT_ERROR.unreadable);
 
-  const project = uuid ? await projects?.load(uuid, { locality, place, review }) : undefined;
-  return { project, skills: await loadPickedSkills({ skills, review }, { uuids, locality }, place) };
+  const project = uuid ? await projects?.load(uuid, { ...reader, place, review }) : undefined;
+  return { project, skills: await loadPickedSkills({ skills, review }, { uuids, locality: reader.locality }, place) };
 }
 
 /** What the model follows comes first: it can refuse the message, and then no notes need to be read. */
 export async function loadTurnContext(
-  dependencies: FoundNotesDependencies & FollowedDependencies,
+  dependencies: FoundNotesDependencies & FollowedDependencies & Pick<TurnRunnerOptions, 'readsChats'>,
   turn: RunningTurn,
   input: Pick<StartTurnInput, 'project' | 'skills' | 'retrieved'>,
 ): Promise<TurnContext> {
   const { chatId, turnId, provider } = turn;
   const place = { chatId, turnId, recipient: provider.id };
-  const followed = await loadFollowedNotes(dependencies, input, { locality: provider.locality, place });
-  return { ...followed, foundNotes: await loadFoundNotes(dependencies, turn, input.retrieved) };
+  const readsChats = await dependencies.readsChats?.(turn.mode);
+  const reader = { locality: provider.locality, withheldPages: pagesWithoutChats(readsChats) };
+  const followed = await loadFollowedNotes(dependencies, input, { ...reader, place });
+  return {
+    ...followed,
+    foundNotes: await loadFoundNotes({ ...dependencies, isPastChatReader: readsChats }, turn, input.retrieved),
+  };
 }

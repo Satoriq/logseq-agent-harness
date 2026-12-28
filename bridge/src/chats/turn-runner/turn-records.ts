@@ -42,7 +42,8 @@ export async function storeRequest(
       contextUuids: input.contextUuids,
       ...(contextItems ? { contextItems: contextItems.map((item) => ({ ...item })) } : {}),
       ...sentWith(context),
-      ...switchedOn({ web, kraken, ...omitUndefined({ planner }) }),
+      ...switchedOn({ web, ...omitUndefined({ planner }) }),
+      ...(kraken ? { kraken } : {}),
       ...(input.mode ? { mode: input.mode } : {}),
       ...(input.display ? { display: input.display } : {}),
     },
@@ -53,6 +54,19 @@ export async function storeRequest(
     effort: input.effort,
     options: { ...options, web },
     ...(input.project === undefined ? {} : { project: context.project?.uuid }),
+  });
+}
+
+/** Stores a correction that a running turn accepted. It goes with that turn, and brings no notes. */
+export async function storeSteering(
+  store: ChatStore,
+  { chatId, turnId, provider }: Pick<RunningTurn, 'chatId' | 'turnId' | 'provider'>,
+  text: string,
+): Promise<void> {
+  await store.append(chatId, {
+    role: 'user',
+    parts: [{ type: 'text', text }],
+    meta: { turnId, provider: provider.id, locality: provider.locality, contextUuids: [] },
   });
 }
 

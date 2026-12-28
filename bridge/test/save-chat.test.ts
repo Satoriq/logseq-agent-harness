@@ -216,3 +216,14 @@ test('disabling AI tagging keeps saved chat and privacy tags', async () => {
     await w.api('POST', '/v1/settings', { aiTagEnabled: true });
   }
 });
+
+test('a manual save with a banned word still requires review and leaves the ban in place', async () => {
+  await w.api('POST', '/v1/settings', { bannedWords: ['restricted'] });
+  const c = await chat('Notes', [{ role: 'user', text: 'restricted text', locality: 'local' }]);
+  await save(c, 'reject');
+  assert.equal(blocks().length, 0);
+  const { card } = await save(c);
+  assert.match(String(card?.warnings?.[0]), /#private/);
+  assert.equal(blocks().length, 1);
+  assert.deepEqual((await w.api('GET', '/v1/settings')).json.bannedWords, ['restricted']);
+});

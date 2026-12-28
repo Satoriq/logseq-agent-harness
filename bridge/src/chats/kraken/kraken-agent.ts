@@ -1,11 +1,11 @@
-import { WORK_DEFAULTS } from '../../../../core/src/contracts/work-limits.ts';
+import { searchSettingsOf } from '../../../../core/src/contracts/search-settings.ts';
 import type { Provider, ProviderEvent, TurnRequest } from '../../providers/provider-types.ts';
 import { SeparateSession } from '../../providers/separate-session.ts';
+import { addUsage } from '../../providers/turn-usage.ts';
+import type { Usage } from '../../providers/turn-usage.ts';
 import type { StoredMessage } from '../chat-store/index.ts';
 import { KRAKEN_STEP, KRAKEN_TEXT } from './kraken-constants.ts';
 import { REPORT_HEADING } from './kraken-prompts.ts';
-
-export type Usage = Record<string, number>;
 
 /**
  * One read-only agent on the chat's model, in a session of its own. It works under the ids of the reply
@@ -97,11 +97,11 @@ export class KrakenAgent {
 }
 
 /**
- * Notes and the open web meet in this agent only where the user allows both: the globe of the chat, and Kraken's own
- * setting. Its steps show in the chat, and its pages wait for the same card as the chat's (WebPageReview).
+ * Notes and the open web meet in this agent only where the user allows both: the globe of the chat, and the web
+ * switch of its search agent. Its steps show in the chat, and its pages wait for the same card as the chat's (WebPageReview).
  */
-export function krakenSearchesWeb({ web, limits = WORK_DEFAULTS }: Pick<TurnRequest, 'web' | 'limits'>): boolean {
-  return web && limits.krakenWeb;
+export function krakenSearchesWeb({ web, options }: Pick<TurnRequest, 'web' | 'options'>): boolean {
+  return web && searchSettingsOf(options).agentWeb;
 }
 
 /** The answering model numbers its calls the same way, so Kraken's get names of their own. */
@@ -113,9 +113,4 @@ function ownEvent(event: ProviderEvent, requestNumber: number): ProviderEvent {
 function reportFrom(reply: string): string {
   const start = reply.lastIndexOf(REPORT_HEADING);
   return (start === -1 ? reply : reply.slice(start + REPORT_HEADING.length)).trim();
-}
-
-export function addUsage(first: Usage, second: Usage = {}): Usage {
-  const names = new Set([...Object.keys(first), ...Object.keys(second)]);
-  return Object.fromEntries([...names].map((name) => [name, (first[name] ?? 0) + (second[name] ?? 0)]));
 }

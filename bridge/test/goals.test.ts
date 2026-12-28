@@ -38,7 +38,7 @@ function promptFor(goals: ReturnType<typeof goalsGraph>['goals'], words: string[
   const cards: unknown[] = [];
   const prompt = createSystemPrompt({
     goals,
-    settings: { memoryWords: async () => 0 },
+    settings: { memoryWords: async () => 0, modePrompt: async () => 'Answer from a note' },
     audit: { record: async (entry: never) => void recorded.push(entry) },
     review: new ContentReview({
       words: async () => words,

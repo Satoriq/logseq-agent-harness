@@ -1,7 +1,7 @@
 import type { Provider, ProviderEvent, TurnRequest, TurnResult } from '../../providers/provider-types.ts';
 import { SeparateSession } from '../../providers/separate-session.ts';
-import { addUsage } from '../kraken/kraken-agent.ts';
-import type { Usage } from '../kraken/kraken-agent.ts';
+import { addUsage } from '../../providers/turn-usage.ts';
+import type { Usage } from '../../providers/turn-usage.ts';
 import { MAX_PLAN_CHARS, PLANNER_STEP, PLANNER_TEXT } from './planner-constants.ts';
 import { planFrom } from './planner-prompts.ts';
 

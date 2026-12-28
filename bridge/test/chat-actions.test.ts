@@ -73,14 +73,15 @@ test('questions, plans and schedules always require explicit approval', async ()
   const jobs = new ChatSchedules(async () => true);
   const actions = new ChatActions(turn, { sessionId: 'session', approvals, schedules: jobs });
   await actions.run('EnterPlanMode', {});
-  await actions.run('ExitPlanMode', { text: 'Plan' });
+  assert.match(await actions.run('ExitPlanMode', { text: 'Plan' }), /did not approve this plan\. Change nothing\./);
   assert.equal(actions.planning(), true);
   approve = true;
   await actions.run('ExitPlanMode', { text: 'Plan' });
   assert.equal(actions.planning(), false);
   assert.equal(await actions.run('AskUserQuestion', { text: 'Use dates?' }), 'Yes');
   approve = false;
-  await actions.run('ScheduleWakeup', { text: 'later', seconds: 60 });
+  assert.equal(await actions.run('AskUserQuestion', { text: 'Use dates?' }), 'No', 'an answer, not an order to stop');
+  assert.match(await actions.run('ScheduleWakeup', { text: 'later', seconds: 60 }), /nothing is scheduled/);
   assert.equal(jobs.list('chat', 'session').length, 0);
   approve = true;
   await actions.run('CronCreate', { text: 'later', cron: '0 8 * * *', repeat: true });

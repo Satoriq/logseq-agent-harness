@@ -6,8 +6,10 @@ import {
   UserInstructionsError,
 } from '../../../core/src/prompts/user-instructions.ts';
 import { cleanSystemRules, MAX_SYSTEM_RULES_CHARS } from '../../../core/src/prompts/rule-overrides.ts';
+import type { SystemPromptId } from '../../../core/src/contracts/system-prompts.ts';
 import { writeFileAtomic } from '../configuration/bridge-configuration/index.ts';
 import { NO_INSTRUCTIONS } from './custom-instructions-constants.ts';
+import { withoutProjectRules } from './project-rules.ts';
 
 /**
  * Your own instructions for the AI ("custom instructions"), edited in the panel.
@@ -17,7 +19,8 @@ import { NO_INSTRUCTIONS } from './custom-instructions-constants.ts';
  * system prompt on every turn. The built-in rules on privacy, approvals and treating notes
  * as data stay first and win; those are also enforced in code, whatever the prompt says.
  *
- * The built-in rules can be edited too, into <data>/rules.md. With no such file they're the ones
+ * There are three system prompts, and the user picks one in the plugin settings. Each can be edited
+ * too, into a file of its own (<data>/rules.md for the default). With no such file it's the one
  * that came with this version, so an edit is only kept for as long as it differs. This is only
  * words to the model: the filter, the approvals and the wrapper around every read stay in code.
  * Only the panel's token can reach this, so a model can't rewrite its own rules.
@@ -38,44 +41,62 @@ export function systemPromptWith(base: string, user: string, memory = ''): strin
   return systemPromptWithUserInstructions(base, user, memory);
 }
 
+export type InstructionsOptions = {
+  file: string;
+  /** Where the user's edit of each system prompt is kept. */
+  rulesFiles: Readonly<Record<SystemPromptId, string>>;
+  /** The system prompts that came with this version. */
+  builtIn: Readonly<Record<SystemPromptId, string>>;
+  /** The one the user picked in the plugin settings. */
+  chosen: () => Promise<SystemPromptId>;
+};
+
+/** One system prompt as it is sent, and the text it came with. */
+export type SystemRules = { systemPrompt: SystemPromptId; text: string; edited: boolean; builtIn: string };
+
 export class Instructions {
   readonly file: string;
-  /** The rules that came with this version. */
-  readonly builtIn: string;
-  #rulesFile: string;
+  readonly #options: InstructionsOptions;
 
-  constructor(options: { file: string; rulesFile: string; builtIn: string }) {
+  constructor(options: InstructionsOptions) {
     this.file = options.file;
-    this.#rulesFile = options.rulesFile;
-    this.builtIn = options.builtIn;
+    this.#options = options;
   }
 
-  /** The rules in force. A file that's empty or broken is ignored, so there are always rules. */
-  async rules(): Promise<{ text: string; edited: boolean }> {
+  /** The rules in force, or those of another prompt. A file that's empty or broken is ignored, so there are always rules. */
+  async rules(named?: SystemPromptId): Promise<SystemRules> {
+    const { rulesFiles, builtIn: builtIns, chosen } = this.#options;
+    const systemPrompt = named ?? (await chosen());
+    const builtIn = builtIns[systemPrompt];
+
     try {
-      const text = cleanSystemRules(await readFile(this.#rulesFile, 'utf8'));
-      if (text !== '') return { text, edited: true };
+      const text = cleanSystemRules(await readFile(rulesFiles[systemPrompt], 'utf8'));
+      if (text !== '') return { systemPrompt, text, edited: true, builtIn };
     } catch (error) {
       if (!(error instanceof UserInstructionsError) && (error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
 
-    return { text: this.builtIn.trim(), edited: false };
+    return { systemPrompt, text: builtIn.trim(), edited: false, builtIn };
   }
 
-  /** Saves your rules. Null, or the same text as the default, means the default again. */
-  async setRules(raw: unknown): Promise<{ text: string; edited: boolean }> {
+  /** Saves your rules for one prompt. Null, or the same text as its default, means that default again. */
+  async setRules(raw: unknown, named?: SystemPromptId): Promise<SystemRules> {
     const text = raw === null ? null : cleanSystemRules(raw);
     if (text === '') throw new UserInstructionsError('the rules can\'t be empty; use "Back to the default" instead');
 
-    if (text === null || text === this.builtIn.trim()) {
-      await unlink(this.#rulesFile).catch((error: NodeJS.ErrnoException) => {
+    const { rulesFiles, builtIn, chosen } = this.#options;
+    const systemPrompt = named ?? (await chosen());
+    const file = rulesFiles[systemPrompt];
+
+    if (text === null || text === builtIn[systemPrompt].trim()) {
+      await unlink(file).catch((error: NodeJS.ErrnoException) => {
         if (error.code !== 'ENOENT') throw error;
       });
     } else {
-      await writeFileAtomic(this.#rulesFile, `${text}\n`);
+      await writeFileAtomic(file, `${text}\n`);
     }
 
-    return this.rules();
+    return this.rules(systemPrompt);
   }
 
   async get(): Promise<{ text: string; updatedAt: number | null }> {
@@ -105,8 +126,9 @@ export class Instructions {
     return this.get();
   }
 
-  /** What a turn sends as the system prompt (plus the memory section, if any). */
-  async systemPrompt(memory = ''): Promise<string> {
-    return systemPromptWith((await this.rules()).text, (await this.get()).text, memory);
+  /** What a turn sends as the system prompt (plus the memory section, if any). Project rules go only to a project's chat. */
+  async systemPrompt(memory = '', { hasProject = false } = {}): Promise<string> {
+    const { text } = await this.rules();
+    return systemPromptWith(hasProject ? text : withoutProjectRules(text), (await this.get()).text, memory);
   }
 }

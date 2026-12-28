@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { NORMAL_SEARCH } from '../../core/src/contracts/search-settings.ts';
 import { shutdown } from '../src/http/bridge-http-server/index.ts';
 import {
   CLAUDE_MODELS,
@@ -67,10 +68,9 @@ test('CLI labels follow the aliases without pinning a version', () => {
 
 test('the flags go to claude only when set', () => {
   const plain = args();
-  assert.equal(flag(plain, '--fallback-model'), undefined);
   assert.equal(flag(plain, '--autocompact'), undefined);
-  const set = args({ fallback: 'haiku', compact: '500k' });
-  assert.equal(flag(set, '--fallback-model'), 'haiku');
+  assert.equal(flag(plain, '--thinking-display'), 'summarized', 'the panel has thinking to show');
+  const set = args({ compact: '500k' });
   assert.equal(flag(set, '--autocompact'), '500k');
   assert.equal(
     flag(
@@ -124,23 +124,18 @@ test('a chat without a choice is compacted at 500k, and Auto leaves it to the mo
   assert.equal(await compactFlagFor({ compact: 'auto' }), 'auto');
 });
 
-test('a backup that is the main model is left out', () => {
-  assert.equal(flag(args({ fallback: 'sonnet' }), '--fallback-model'), undefined);
-});
-
 test('no option can reach what keeps your notes safe', () => {
-  const a = args({ fallback: 'haiku', compact: '1M' });
+  const a = args({ compact: '1M' });
   assert.equal(flag(a, '--tools'), '');
   assert.equal(flag(a, '--permission-mode'), 'dontAsk');
   assert.ok(a.includes('--strict-mcp-config') && a.includes('--restricted'));
 });
 
 test('a real turn gets them, and instructions come after the built-in rules', async () => {
-  const { chat, status } = await send({ fallback: 'haiku', compact: '200k', instructions: 'Answer in Ukrainian.' });
+  const { chat, status } = await send({ compact: '200k', instructions: 'Answer in Ukrainian.' });
   assert.equal(status, 202);
   await settled(chat.id);
   const argv = JSON.parse(await readFile(join(w.paths.claudeCwd, 'fake-claude-argv.json'), 'utf8'));
-  assert.equal(flag(argv, '--fallback-model'), 'haiku');
   assert.equal(flag(argv, '--autocompact'), '200k');
   assert.ok(!argv.join(' ').includes('Ukrainian'), 'the text stays out of the process list');
   const system = await readFile(join(w.paths.claudeCwd, 'fake-claude-system.txt'), 'utf8');
@@ -199,14 +194,23 @@ test('Claude receives an attached image through structured stdin, not argv', asy
 });
 
 test('a chat remembers its options', async () => {
-  const { chat } = await send({ fallback: 'opus', instructions: 'Be brief.' });
+  const { chat } = await send({ instructions: 'Be brief.' });
   await settled(chat.id);
   const saved = (await w.api('GET', `/v1/chats/${chat.id}`)).json.chat.options;
-  assert.deepEqual(saved, { fallback: 'opus', instructions: 'Be brief.', web: false });
+  assert.deepEqual(saved, { instructions: 'Be brief.', web: false });
+});
+
+test('a chat remembers how it searches', async () => {
+  const search = { mode: 'mine', settings: { ...NORMAL_SEARCH, notes: 3, chatSummaryPercent: 40 } };
+  const { chat, status } = await send({ search });
+  assert.equal(status, 202);
+  await settled(chat.id);
+  assert.deepEqual((await w.api('GET', `/v1/chats/${chat.id}`)).json.chat.options.search, search);
 });
 
 test('anything else is refused', async () => {
-  assert.equal((await send({ fallback: 'not-a-model' })).status, 400);
+  assert.equal((await send({ search: { mode: 'mine', settings: { notes: 999 } } })).status, 400);
+  assert.equal((await send({ search: { settings: {} } })).status, 400);
   assert.equal((await send({ compact: '50k' })).status, 400);
   assert.equal((await send({ compact: '--dangerously-skip-permissions' })).status, 400);
   assert.equal((await send({ instructions: 'x'.repeat(4001) })).status, 400);
@@ -215,14 +219,18 @@ test('anything else is refused', async () => {
 });
 
 test('an option the bridge does not know goes nowhere', async () => {
-  const { chat, status } = await send({ permissionMode: 'bypassPermissions', tools: 'Bash', addDir: '/' });
+  const { chat, status } = await send({
+    ...{ permissionMode: 'bypassPermissions', tools: 'Bash', addDir: '/' },
+    fallback: 'opus',
+  });
   assert.equal(status, 202);
   await settled(chat.id);
   const argv = JSON.parse(await readFile(join(w.paths.claudeCwd, 'fake-claude-argv.json'), 'utf8'));
-  assert.equal(flag(argv, '--permission-mode'), 'dontAsk');
+  assert.ok(!argv.includes('--fallback-model'), 'a chat saved with a backup model has none now');
+  assert.equal(flag(argv, '--permission-mode'), 'manual', 'claude asks the Bridge about what is not on the list');
   assert.equal(
     flag(argv, '--tools'),
-    'Agent,ToolSearch,WaitForMcpServers,TaskStop,TaskCreate,TaskGet,TaskList,TaskUpdate,TodoWrite,SendMessage,ListAgents',
+    'Agent,ToolSearch,WaitForMcpServers,TaskStop,TaskCreate,TaskGet,TaskList,TaskUpdate,TodoWrite,SendMessage',
   );
   assert.ok(flag(argv, '--disallowedTools')?.split(',').includes('Bash'));
   assert.ok(
@@ -233,29 +241,27 @@ test('an option the bridge does not know goes nowhere', async () => {
 });
 
 test('fast mode goes only with Opus, as claude would otherwise switch to it and bill for it', () => {
-  assert.equal(flag(args({ model: 'opus', fast: true }), '--settings'), '{"fastMode":true}');
+  const settingsOf = (options: Parameters<typeof args>[0]) => JSON.parse(flag(args(options), '--settings') as string);
+  const always = { crossSessionInbound: 'refuse' };
+  assert.deepEqual(settingsOf({ model: 'opus', fast: true }), { ...always, fastMode: true });
   const sandbox = {
     enabled: true,
     failIfUnavailable: true,
     allowUnsandboxedCommands: false,
     autoAllowBashIfSandboxed: false,
   };
+  assert.deepEqual(settingsOf({ sandbox }), { ...always, sandbox }, 'sandbox settings reach claude');
   assert.deepEqual(
-    JSON.parse(flag(args({ sandbox }), '--settings') as string),
-    { sandbox },
-    'sandbox settings reach claude',
-  );
-  assert.deepEqual(
-    JSON.parse(flag(args({ model: 'opus', fast: true, sandbox }), '--settings') as string),
-    { fastMode: true, sandbox },
+    settingsOf({ model: 'opus', fast: true, sandbox }),
+    { ...always, fastMode: true, sandbox },
     'one --settings holds both',
   );
-  assert.ok(!args({ sandbox: { ...sandbox, enabled: false } }).includes('--settings'), 'off sends nothing');
+  assert.deepEqual(settingsOf({ sandbox: { ...sandbox, enabled: false } }), always, 'off sends nothing');
   assert.equal(flag(args({ sandbox }), '--tools'), '', 'turning it on gives Claude no shell');
   for (const model of ['sonnet', 'haiku', 'fable']) {
-    assert.equal(flag(args({ model, fast: true }), '--settings'), undefined, model);
+    assert.deepEqual(settingsOf({ model, fast: true }), always, model);
   }
-  assert.equal(flag(args({ model: 'opus' }), '--settings'), undefined, 'and never unasked');
+  assert.deepEqual(settingsOf({ model: 'opus' }), always, 'and never unasked');
 });
 
 test('only a real true turns it on', async () => {
@@ -265,7 +271,7 @@ test('only a real true turns it on', async () => {
   const second = await send({ fast: true }, 'claude', 'opus');
   await settled(second.chat.id);
   const argv = JSON.parse(await readFile(join(w.paths.claudeCwd, 'fake-claude-argv.json'), 'utf8'));
-  assert.equal(flag(argv, '--settings'), '{"fastMode":true}');
+  assert.equal(JSON.parse(flag(argv, '--settings') as string).fastMode, true);
 });
 
 async function say(text: string) {
@@ -357,7 +363,7 @@ async function cards(id: string): Promise<number> {
     .events.filter((e) => e.type === 'approval.request' && e.data.auto !== true).length;
 }
 
-test('a chat can have its own Auto-approve, in place of the settings', async () => {
+test('the approval rules a message carries count in place of the ones the Bridge has saved', async () => {
   ollama.chats.length = 0;
   ollama.script = [{ toolCalls: [insert] }, { content: 'Added.' }];
   const { chat, status } = await send({ auto: { writes: true, edits: false, deletes: false } }, ...OLLAMA);
@@ -371,7 +377,7 @@ test('a chat can have its own Auto-approve, in place of the settings', async () 
   });
 });
 
-test('a chat-owned delete setting auto-approves whole-page removal', async () => {
+test('a delete rule that comes with a message auto-approves whole-page removal', async () => {
   const title = 'Page deleted by a chat rule';
   await w.logseq.run({ command: ['upsert', 'page'], graph: 'AI Sandbox', allowWrite: true, options: { page: title } });
   ollama.chats.length = 0;
@@ -384,7 +390,7 @@ test('a chat-owned delete setting auto-approves whole-page removal', async () =>
     .since(0)
     .events.filter((event) => event.type === 'approval.request');
   assert.equal(requests.length, 1);
-  assert.equal(requests[0]?.data.auto, true, 'the chat setting reaches the delete tool');
+  assert.equal(requests[0]?.data.auto, true, 'the rule reaches the delete tool');
   assert.equal(await cards(chat.id), 0, 'no manual review card');
   assert.equal(
     [...w.logseq.byId.values()].some((node) => node.name === title.toLowerCase()),
@@ -392,7 +398,7 @@ test('a chat-owned delete setting auto-approves whole-page removal', async () =>
   );
 });
 
-test('and its own can be stricter than the settings', async () => {
+test('and they can be stricter than the saved ones', async () => {
   await w.api('POST', '/v1/settings', { autoApprove: { writes: true, edits: true, deletes: true } });
   ollama.chats.length = 0;
   ollama.script = [{ toolCalls: [insert] }, { content: 'Waiting.' }];
@@ -416,7 +422,7 @@ test('and its own can be stricter than the settings', async () => {
   await w.api('POST', '/v1/settings', { autoApprove: { writes: false, edits: false, deletes: false } });
 });
 
-test('damaged rules for a chat are refused', async () => {
+test('damaged approval rules are refused', async () => {
   assert.equal((await send({ auto: { writes: 'yes' } }, ...OLLAMA)).status, 400);
   assert.equal((await send({ auto: true }, ...OLLAMA)).status, 400);
 });
@@ -445,4 +451,18 @@ test('preview is read-only, and the prompt receipt matches the actual local turn
   assert.match(JSON.stringify(receipt.json.sections), /Preview only/);
   const other = (await w.api('POST', '/v1/chats', { title: 'other' })).json.chat;
   assert.equal((await w.api('GET', '/v1/chats/' + other.id + '/prompt?turn=' + sent.json.turnId)).status, 404);
+});
+
+test('a message with a checker for Continue is refused before it is stored when that checker cannot run', async () => {
+  const chat = (await w.api('POST', '/v1/chats', { title: 'o' })).json.chat;
+  const url = `/v1/chats/${chat.id}`;
+  const message = { text: 'hi', provider: 'claude', model: 'sonnet', effort: 'auto' };
+  const checker = { provider: 'codex', model: 'no-such-model', effort: 'auto' };
+
+  for (const wrong of ['codex', { ...checker, effort: 'extreme' }, { ...checker, provider: 'ollama' }, checker]) {
+    const answer = await w.api('POST', `${url}/messages`, { ...message, continueMode: { checker: wrong } });
+    assert.equal(answer.status, 400, JSON.stringify(wrong));
+  }
+
+  assert.deepEqual((await w.api('GET', url)).json.messages, []);
 });

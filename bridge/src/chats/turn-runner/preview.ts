@@ -3,7 +3,7 @@ import { transcriptFor } from '../chat-store/index.ts';
 import type { ChatMeta, ChatStore } from '../chat-store/index.ts';
 import type { PreparedTurn, StartTurnInput } from './types.ts';
 import type { PdfTexts } from '../../pdf/pdf-texts.ts';
-import { reviewMessages, reviewOptions } from './message-review.ts';
+import { reviewGoal, reviewMessages, reviewOptions } from './message-review.ts';
 import type { MessageReview } from './message-review.ts';
 import type { FoundNotesDependencies } from './found-notes.ts';
 import { searchLimitsOf } from './read-limits.ts';
@@ -91,6 +91,11 @@ export async function previewTurn(options: Preview, preview: NonNullable<Provide
     signal,
     messages,
     preview: true,
+    ...previewCommand(prepared),
+    goalPrompt: prepared.goalPrompt,
+    continuePrompt: prepared.continuePrompt,
+    ...(prepared.continuation ? { continuing: { attempt: 1 } } : {}),
+    claudeGoal: await reviewGoal(options.review, place, prepared.claudeGoal),
     model: prepared.modelId,
     effort: input.effort,
     limits: prepared.limits,
@@ -107,8 +112,37 @@ export async function previewTurn(options: Preview, preview: NonNullable<Provide
   view.warnings.push(...warnings);
   if (skills && skills.hiddenCount > 0) view.warnings.push(SKILL_PARTLY_HIDDEN);
 
-  if (prepared.planner) view.warnings.push(PLANNER_TEXT.preview);
-  if (prepared.kraken) view.warnings.push(KRAKEN_TEXT.preview);
-
+  previewWarnings(prepared, view.warnings);
   return view;
+}
+
+const BACKUP_HISTORY = {
+  shared: 'with earlier messages and progress, but not messages to local models that you haven’t shared with it',
+  private: 'without chat history',
+} as const;
+
+function previewWarnings(prepared: PreparedTurn, warnings: string[]) {
+  const { checker, second: backup } = prepared.continuation?.input.continueMode ?? {};
+
+  if (checker) {
+    warnings.push(
+      `After each answer, ${checker.provider} (${checker.model}) receives this request, its text files and the answer to check the progress.`,
+    );
+  }
+
+  if (backup) {
+    const history = backup.shareContext ? BACKUP_HISTORY.shared : BACKUP_HISTORY.private;
+    warnings.push(
+      `On a usage limit, ${backup.provider} (${backup.model}) may receive this request and attachments ${history}.`,
+    );
+  }
+
+  if (prepared.planner) warnings.push(PLANNER_TEXT.preview);
+  if (prepared.kraken) warnings.push(KRAKEN_TEXT.preview);
+}
+
+function previewCommand({ command }: PreparedTurn) {
+  if (command === 'plan') return { mode: 'plan-only' as const };
+
+  return command === 'goal' ? { goalPass: 1 } : {};
 }

@@ -3,10 +3,11 @@ import type { TurnTraceRecorder } from '../../observability/turn-traces/index.ts
 import { EventLog } from '../chat-event-log/index.ts';
 import type { ChatStore } from '../chat-store/index.ts';
 
-/** Events that make up the visible work receipt. Prose is already in the message transcript. */
+/** Events that make up the visible work receipt. The reply is already in the message transcript. */
 const DURABLE_ACTIVITY_TYPES = new Set([
   'turn.start',
   'turn.end',
+  'thinking.delta',
   'tool.start',
   'tool.end',
   'approval.request',

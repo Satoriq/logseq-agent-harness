@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { stat } from 'node:fs/promises';
+import { BRIDGE_EVENT } from '../../core/src/contracts/bridge-events.ts';
+import type { BridgeEventType } from '../../core/src/contracts/bridge-events.ts';
+import { formatDate } from '../../core/src/graph/graph-entities.ts';
+import { INBOX_CHAT_ID } from '../../core/src/contracts/fixed-chats.ts';
 import { FakeOllama } from './fixtures/fake-ollama.ts';
 import { writeRuntime } from './fixtures/worker-runtime.ts';
 import { shutdown } from '../src/http/bridge-http-server/index.ts';
 import { compactTarget } from '../src/memory/chat-memory/model.ts';
 import { IDLE_MS } from '../src/memory/chat-memory/state.ts';
-import { pastChatTools } from '../src/memory/past-chats-tools.ts';
+import { pastChatTools, projectChatsTool } from '../src/memory/past-chats-tools.ts';
 import { validChanges } from '../src/memory/chat-memory/graph.ts';
 
 const reply = {
@@ -46,10 +50,9 @@ test('idle archive, readable levels, persistent approval, local marking and clea
   assert.equal((await stat(w.paths.chatMemory)).mode & 0o777, 0o600);
   assert.equal((await stat(w.paths.memorySuggestions)).mode & 0o777, 0o600);
   assert.equal((await memory.topics('cloud'))[0]?.text, 'Tea: brewing');
-  const [list, read] = pastChatTools(memory);
+  const [read] = pastChatTools(memory);
   const context = { locality: 'cloud' as const };
-  assert.match((await list!.run({}, context)).text, /chat about tea/);
-  assert.doesNotMatch((await list!.run({}, { ...context, chatId: id })).text, /chat about tea/);
+  assert.doesNotMatch((await read!.run({ ids: [id] }, { ...context, chatId: id })).text, /discussed brewing/);
   assert.match((await read!.run({ ids: [id] }, context)).text, /discussed brewing/);
   const full = (await read!.run({ ids: [id], full: true }, context)).text;
   assert.match(full, /I prefer tea/);
@@ -152,8 +155,12 @@ test('failed writes retry cached JSON, continuation appends and banned words rev
     { content: 'Sure' },
     { content: JSON.stringify({ ...reply, topics: [{ replace: [topic.id], text: 'Tea: brewing and milk' }] }) },
   );
+  const heading = [...w.logseq.byId.values()].find(({ uuid }) => uuid === entry.full)!;
+  heading.title = 'Full chat (2026-12-20, opus)';
   await send(id, 'Milk too');
   await tick();
+  const headingNow = [...w.logseq.byId.values()].find(({ uuid }) => uuid === entry.full)!;
+  assert.equal(headingNow.title, `Full chat (${formatDate(Date.now())}, gemma4:12b)`, 'the heading follows the chat');
   assert.equal(entry.root, root);
   assert.equal(entry.blocks.length, 4);
   assert.equal((await memory.topics('cloud'))[0]?.text, 'Tea: brewing and milk');
@@ -164,6 +171,38 @@ test('failed writes retry cached JSON, continuation appends and banned words rev
   assert.equal((await memory.cards()).length, 0);
   assert.equal((await memory.topics('cloud')).length, 0);
   assert.equal(ollama.chats.length, 4);
+});
+test('a banned word that stops saving is told once, without the word', async (t) => {
+  const { memory, create, send, ollama, tick, w } = await setup(t);
+  const events = memory.options.links.eventLog(INBOX_CHAT_ID);
+  const warned: unknown[] = [];
+  const append = events.append.bind(events);
+  events.append = ((type: BridgeEventType, data: never) => {
+    if (type === BRIDGE_EVENT.chatNotSaved) warned.push(data);
+    return append(type, data);
+  }) as typeof events.append;
+  ollama.script = [{ content: 'OK' }, { content: 'OK' }, { content: 'OK' }];
+  await w.api('POST', '/v1/settings', { bannedWords: ['blocked'] });
+  const plans = await create('Plans');
+  await send(plans, 'something blocked');
+  await tick();
+  await tick();
+  const graph = memory.graph;
+  assert.deepEqual(warned, [{ count: 1, removed: 0, title: 'Plans', chats: [{ id: plans, graph, title: 'Plans' }] }]);
+
+  const hidden = await create('blocked');
+  await send(hidden);
+  await tick();
+  assert.deepEqual(
+    warned.slice(1),
+    [{ count: 1, removed: 0, chats: [{ id: hidden, graph }] }],
+    'a title with the word is not repeated',
+  );
+
+  await w.api('POST', '/v1/settings', { chatMemory: { cloud: false, local: false, model: null, limit: 2000 } });
+  await send(await create('Off'), 'something blocked');
+  await tick();
+  assert.equal(warned.length, 2, 'nothing to warn about while chats are not saved');
 });
 test('banned title and mixed graphs prevent any model request', async (t) => {
   const { memory, create, send, ollama, tick, w } = await setup(t);
@@ -310,12 +349,52 @@ test('a hidden archive page is absent from prompts and both levels of chat retri
   await tick();
   const page = [...w.logseq.byId.values()].find((node) => node.name === 'ai chats memory')!;
   page.tags = [195];
-  const [list, read] = pastChatTools(memory);
+  const [read] = pastChatTools(memory);
   const context = { locality: 'cloud' as const };
   assert.equal((await memory.topics(context.locality)).length, 0);
-  assert.doesNotMatch((await list!.run({}, context)).text, /tea/i);
   assert.doesNotMatch((await read!.run({ ids: [id] }, context)).text, /tea/i);
   assert.doesNotMatch((await read!.run({ ids: [id], full: true }, context)).text, /tea/i);
+});
+
+test('past chats are found by words in their sentence or summary, best first, and hidden text finds nothing', async (t) => {
+  const { memory, create, send, ollama, tick, w } = await setup(t);
+  const subjects = [
+    ['Tiles for the hallway', 'The user chose grey tiles.'],
+    ['Floor for the kitchen', 'Oak was turned down because of the price.'],
+    ['Kitchen lamps', 'A floor lamp stands beside the table. The code word is walrus.'],
+  ] as const;
+  for (const [sentence, summary] of subjects) {
+    const answer = { ...reply, sentence, summary, topics: [], suggestions: [] };
+    ollama.script = [{ content: 'OK' }, { content: JSON.stringify(answer) }];
+    await send(await create(sentence));
+    await tick();
+  }
+  // Only connected apps still search in a list of chats: that of one project.
+  const { store } = w.rt;
+  const get = store.get.bind(store);
+
+  store.get = async (id) => {
+    const chat = await get(id);
+    return chat && { ...chat, project: 'kitchen' };
+  };
+
+  const list = projectChatsTool(memory, { scopeOf: async () => 'project', find: async () => 'kitchen' });
+  const context = { locality: 'cloud' as const, homeProject: 'kitchen' };
+  const find = async (query: string): Promise<string[]> =>
+    (await list.run({ query }, context)).text.split('\n').map((line) => line.split(' ').slice(2).join(' '));
+
+  assert.deepEqual(await find('kitchen floor'), ['Kitchen lamps', 'Floor for the kitchen'], 'any order, newer first');
+  assert.deepEqual(await find('price of oak'), ['Floor for the kitchen'], 'by its summary, which is not shown');
+  assert.deepEqual(
+    await find('"floor for the kitchen"'),
+    ['Floor for the kitchen', 'Kitchen lamps'],
+    'the phrase first',
+  );
+  assert.match((await list.run({ query: 'boat' }, context)).text, /No saved chats found/);
+
+  await w.api('POST', '/v1/settings', { bannedWords: ['code word'] });
+  assert.match((await list.run({ query: 'walrus' }, context)).text, /No saved chats found/);
+  assert.deepEqual(await find('lamps'), ['Kitchen lamps'], 'its sentence can still be shown');
 });
 
 test('a banned file body never reaches the memory model or the archive', async (t) => {
@@ -339,24 +418,88 @@ test('a banned file body never reaches the memory model or the archive', async (
 
 for (const keep of [true, false]) {
   test(`deleting a chat clears suggestions and ${keep ? 'keeps' : 'removes'} its archive`, async (t) => {
-    const { w, memory, create, send, ollama, tick } = await setup(t);
+    const { w, memory, create, send, ollama, tick, idle } = await setup(t);
     const id = await create();
     ollama.script = [{ content: 'OK' }, { content: JSON.stringify(reply) }];
     await send(id);
     await tick();
     assert.equal((await memory.cards()).length, 1);
+    const entry = memory.journal.state.entries.find((record) => record.id === id)!;
+    const copy = [entry.root, entry.summary, entry.full, ...entry.blocks];
+    assert.equal(copy.length, 5);
+    const exists = (uuid?: string) => !!uuid && [...w.logseq.byId.values()].some((node) => node.uuid === uuid);
+    assert.ok(copy.every(exists), 'summary, transcript and both messages exist in Logseq');
+    const heading = memory.journal.book(entry.graph).heading;
     const action = keep ? 'delete-keep-archive' : 'delete';
     const response = await w.api('POST', `/v1/chats/${id}/${action}`, {});
     assert.equal(response.status, 200, JSON.stringify(response.json));
-    await tick();
-    await tick();
+    // Deletion itself must schedule cleanup without a test forcing another scan.
+    await idle();
+    for (const uuid of copy) assert.equal(exists(uuid), keep, 'saved block ' + uuid);
+    assert.ok(exists(heading), 'the shared heading stays');
     assert.ok(!(await w.rt.store.get(id)));
     assert.equal((await memory.cards()).length, 0);
     assert.equal((await memory.topics('cloud')).length, keep ? 1 : 0);
-    const [list] = pastChatTools(memory);
-    assert.equal((await list!.run({}, { locality: 'cloud' })).text.includes('chat about tea'), keep);
+    const [read] = pastChatTools(memory);
+    assert.equal((await read!.run({ ids: [id] }, { locality: 'cloud' })).text.includes('discussed brewing'), keep);
     const journal = new Journal(w.paths);
     await journal.ready;
     assert.equal(Boolean(journal.state.entries[0]?.retained), keep);
   });
 }
+
+test('switching between two archived chats waits for idle and only summarizes new messages', async (t) => {
+  const { memory, create, send, ollama, idle, tick } = await setup(t);
+  const first = await create('First');
+  const second = await create('Second');
+  const answer = { content: 'OK' };
+  const summary = { content: JSON.stringify(reply) };
+  ollama.script = [answer, summary];
+  await send(first);
+  await send(second);
+  await idle();
+  assert.equal(memory.journal.state.entries[0]?.count, 2);
+  await send(first, 'one more');
+  await idle();
+  assert.equal(memory.journal.state.entries[1]?.count, 2);
+  const before = ollama.chats.length;
+  for (const id of [second, first, second, first]) {
+    await send(id, 'still working');
+    await idle();
+    await memory.tick();
+  }
+  assert.equal(ollama.chats.length, before + 4);
+  await tick();
+  assert.equal(ollama.chats.length, before + 6);
+  await tick();
+  assert.equal(ollama.chats.length, before + 6);
+  assert.deepEqual(
+    memory.journal.state.entries.map((entry) => entry.count),
+    [8, 6],
+  );
+});
+
+test('returning before the first archive finishes does not request another early summary', async (t) => {
+  const { memory, create, send, ollama, idle, tick } = await setup(t);
+  const first = await create('First');
+  const second = await create('Second');
+  ollama.script = [{ content: 'OK' }, { content: JSON.stringify(reply) }];
+  await send(first);
+  const turns = memory.options.links.turnRunner;
+  const busy = turns.isBusy.bind(turns);
+  const active = t.mock.method(turns, 'isBusy', (id: string) => id === first || busy(id));
+  await send(second);
+  await idle();
+  active.mock.restore();
+  const entry = memory.journal.state.entries.find(({ id }) => id === first)!;
+  assert.equal(entry.end, true);
+  assert.equal(entry.count, 0);
+  await send(first, 'Still working');
+  await idle();
+  await send(second, 'Other task');
+  await idle();
+  assert.equal(entry.end, false);
+  assert.equal(entry.count, 0);
+  await tick();
+  assert.equal(entry.count, 4);
+});

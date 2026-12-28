@@ -1,4 +1,5 @@
 import { ChatLocks } from '../chat-locks.ts';
+import { JoinedThoughts } from './joined-thoughts.ts';
 import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { randomUUID } from 'node:crypto';
@@ -131,6 +132,7 @@ export class ChatStore {
   #activityWrites = new Map<string, Promise<void>>();
   /** Stops a queued final event from recreating an activity file after chat deletion. */
   #activityDeleting = new Set<string>();
+  readonly #thoughts = new JoinedThoughts();
 
   constructor(directory: string) {
     this.dir = directory;
@@ -233,6 +235,7 @@ export class ChatStore {
   /** Its transcript and activity receipts, for good. */
   async remove(id: string): Promise<void> {
     this.#activityDeleting.add(id);
+    this.#thoughts.take(id);
     this.#metaCache.delete(id);
     // A final streamed event may have queued its durable write just before deletion. Finish it
     // before removing the file so it cannot recreate an activity journal after this chat is gone.
@@ -283,11 +286,20 @@ export class ChatStore {
   }
 
   /**
-   * Activity is a durable receipt for the visible work card: tools, change cards and its final
-   * state. Streaming prose and provider reasoning deliberately remain out of it: prose already
-   * lives in messages, and raw reasoning is not chat history.
+   * Activity is a durable receipt for the visible work card: thoughts, tools, change cards and its
+   * final state. The reply itself stays out of it, because that is a message. Thoughts are only here:
+   * `messages` is what models get, and what the model thought must never be in it.
    */
   async appendActivity(id: string, event: BridgeEvent): Promise<void> {
+    await this.#writeActivities(id, this.#thoughts.add(id, event));
+  }
+
+  /** Puts them all in the queue at once, so nothing that comes later can get in between. */
+  async #writeActivities(id: string, events: readonly BridgeEvent[]): Promise<void> {
+    await Promise.all(events.map((event) => this.#writeActivity(id, event)));
+  }
+
+  async #writeActivity(id: string, event: BridgeEvent): Promise<void> {
     if (this.#activityDeleting.has(id)) return;
 
     const previous = this.#activityWrites.get(id) ?? Promise.resolve();
@@ -309,6 +321,7 @@ export class ChatStore {
 
   /** Activity survives closing Logseq or the bridge, and is replayed with the saved transcript. */
   async activities(id: string): Promise<BridgeEvent[]> {
+    await this.#writeActivities(id, this.#thoughts.take(id));
     // Include events that were appended synchronously to the log just before this read started.
     await this.#activityWrites.get(id)?.catch(() => undefined);
 

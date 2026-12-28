@@ -1,10 +1,12 @@
+import type { SearchSettings } from '../../../../core/src/contracts/search-settings.ts';
+import { prepareSearchFilter } from './search-review.ts';
+import type { ContinueStatus, SavedContinue } from '../../../../core/src/contracts/chat-records.ts';
 import { BRIDGE_EVENT } from '../../../../core/src/contracts/bridge-events.ts';
 import { randomUUID } from 'node:crypto';
 import type { EventLog } from '../chat-event-log/index.ts';
-import { requestLabel } from '../turn-request-formatting/index.ts';
+import { safeException } from '../../observability/bridge-logger/graph-exception.ts';
 import { log } from '../../observability/bridge-logger/index.ts';
-import type { CompactResult, Provider } from '../../providers/provider-types.ts';
-import { removeRunArtifactsForTurns } from '../../runtime/turn-artifacts.ts';
+import type { CompactResult, Provider, SteerResult } from '../../providers/provider-types.ts';
 import { PdfTexts } from '../../pdf/pdf-texts.ts';
 
 import { RunningTraces } from './running-traces.ts';
@@ -21,7 +23,7 @@ import { ApiWatchdogs } from './api-watchdogs.ts';
 import type { TimeoutWarning } from './api-watchdogs.ts';
 import { compactChat, requireCompaction } from './chat-compaction.ts';
 import { leaveProject } from './chat-project.ts';
-import { chatShareState, recordShare } from './chat-sharing.ts';
+import { applyShare, chatShareState } from './chat-sharing.ts';
 import type { ShareState } from './chat-sharing.ts';
 import { readLimitsFor, searchLimitsOf } from './read-limits.ts';
 import type { ReadLimits } from './read-limits.ts';
@@ -29,11 +31,13 @@ import { loadTurnContext } from './turn-context.ts';
 import type { TurnContext } from './turn-context.ts';
 import { TurnError } from './turn-error.ts';
 import { executeTurn } from './turn-execution.ts';
-import { announceTurn, storeRequest } from './turn-records.ts';
-import { prepareTurn } from './turn-preparation.ts';
+import { announceTurn, storeRequest, storeSteering } from './turn-records.ts';
+import { prepareRequest } from './turn-preparation.ts';
+import { deleteStoredChat } from './chat-deletion.ts';
 import { ChatEventLogs } from './chat-event-logs.ts';
+import { ContinueActivity } from './continue-activity.ts';
 import { ChatLocks } from '../chat-locks.ts';
-import { checkRequestGraph, QueuedCompletions, queuedTurnFrom, turnInputFrom } from './turn-queue.ts';
+import { checkRequestGraph, enqueueTurn, QueuedCompletions, turnInputFrom } from './turn-queue.ts';
 
 export type { StartedTurn, StartTurnInput } from './types.ts';
 export { TurnError } from './turn-error.ts';
@@ -45,6 +49,12 @@ export { TurnError } from './turn-error.ts';
 export class TurnRunner {
   readonly epoch: string;
   readonly prompts = new PromptReceipts();
+  prepareFilter(providerId: string, settings: SearchSettings) {
+    const { searchReviewer, modePrompt } = this.#options;
+    if (!searchReviewer || !settings.filterResults || this.#requireProvider(providerId).locality !== 'cloud') return;
+    return prepareSearchFilter(searchReviewer, settings, true, modePrompt).prepared;
+  }
+
   async preview(chat: ChatMeta | null, input: StartTurnInput) {
     const chatId = chat?.id ?? randomUUID();
 
@@ -55,7 +65,7 @@ export class TurnRunner {
     const provider = this.#requireProvider(input.providerId);
     if (!provider.preview) throw new TurnError(HTTP_STATUS.badRequest, 'Preview unavailable for this provider.');
 
-    const prepared = await prepareTurn(provider, input, await this.#options.limits?.());
+    const prepared = await prepareRequest(this.#options, input, (providerId) => this.#requireProvider(providerId));
     return previewTurn(
       { ...this.#options, chat, chatId, input, prepared, pdfTexts: this.#pdfTexts },
       provider.preview.bind(provider),
@@ -66,6 +76,7 @@ export class TurnRunner {
   readonly #store: ChatStore;
   readonly #providers: Map<string, Provider>;
   readonly #logs: ChatEventLogs;
+  readonly #continues: ContinueActivity;
   #active = new Map<string, ActiveTurn>();
 
   readonly #locks = new ChatLocks();
@@ -74,6 +85,8 @@ export class TurnRunner {
   readonly #resources = new ResourceWarnings();
 
   #deleting = new Set<string>();
+  /** The Bridge is going away: nothing starts any more, and what waits stays on disk. */
+  #isClosing = false;
 
   #onSettled: ((chatId: string) => void) | undefined;
   readonly #chatMemory: TurnRunnerOptions['chatMemory'];
@@ -97,6 +110,12 @@ export class TurnRunner {
       isActive: (chatId, active) => this.#active.get(chatId) === active,
     });
     this.#chatMemory = options.chatMemory;
+    this.#continues = new ContinueActivity(options.store);
+  }
+
+  /** The Continue runs of this Bridge session, for the panel's activity list. */
+  get continuous(): ReadonlyMap<string, ContinueStatus> {
+    return this.#continues.runs;
   }
 
   /** Called when a turn is cancelled or ends (e.g. to reject approvals still waiting). */
@@ -135,16 +154,9 @@ export class TurnRunner {
     const chat = await this.#store.get(chatId);
     if (!chat) throw new TurnError(HTTP_STATUS.notFound, 'chat not found');
 
-    const messageCount = await recordShare(this.#store, chat, { providerId: provider.id, shareApproved });
-    await this.#options.audit.record({
-      kind: 'consent',
-      chatId,
-      provider: provider.id,
-      outcome: shareApproved ? `shared ${messageCount} messages` : 'not shared',
-    });
-    if (shareApproved) await provider.renewSession?.(chatId);
+    await applyShare({ store: this.#store, audit: this.#options.audit }, chat, { provider, shareApproved });
     // A "no" also takes the chat off the memory page, which every cloud model can read.
-    else this.#chatMemory?.schedule();
+    if (!shareApproved) this.#chatMemory?.schedule();
   }
 
   async start(chatId: string, input: StartTurnInput): Promise<StartedTurn> {
@@ -156,7 +168,7 @@ export class TurnRunner {
     const chat = await this.#store.get(chatId);
     if (!chat) throw new TurnError(HTTP_STATUS.notFound, 'chat not found');
 
-    const prepared = await prepareTurn(this.#requireProvider(input.providerId), input, await this.#options.limits?.());
+    const prepared = await prepareRequest(this.#options, input, (providerId) => this.#requireProvider(providerId));
     checkRequestGraph(this.#options.currentGraph?.(), graph);
     const queue = chat.queue ?? [];
     // A persisted item still goes first in the tiny gap after a turn settles and before the
@@ -166,49 +178,29 @@ export class TurnRunner {
     return this.#startNow(chatId, input, { prepared, turnId: randomUUID() });
   }
 
-  async steer(chatId: string, turnId: string, text: string): Promise<boolean> {
+  async steer(chatId: string, turnId: string, text: string): Promise<SteerResult> {
     const active = this.#active.get(chatId);
     const codex = this.#providers.get('codex');
-    if (!active || active.turnId !== turnId || active.controller.signal.aborted || !codex?.steer) return false;
-    if (!(await codex.steer(chatId, turnId, text))) return false;
 
-    await this.#store.append(chatId, {
-      role: 'user',
-      parts: [{ type: 'text', text }],
-      meta: { turnId, provider: codex.id, locality: codex.locality, contextUuids: [] },
-    });
-    return true;
+    if (!active || active.turnId !== turnId || active.controller.signal.aborted || !codex?.steer) {
+      return { ok: false };
+    }
+
+    const result = await codex.steer(chatId, turnId, text);
+    if (result.ok) await storeSteering(this.#store, { chatId, turnId, provider: codex }, text);
+
+    return result;
   }
 
   async #enqueue(chat: ChatMeta, input: StartTurnInput, prepared: PreparedTurn): Promise<StartedTurn> {
-    const queue = chat.queue ?? [];
-
-    if (prepared.limits.queueSize && queue.length >= prepared.limits.queueSize) {
-      throw new TurnError(
-        HTTP_STATUS.conflict,
-        `Queue limit reached (${prepared.limits.queueSize}). Increase it under Limits and timeouts.`,
-      );
-    }
-
-    const queuedTurn = { ...queuedTurnFrom(input), graph: this.#options.currentGraph?.() };
-    const position = queue.length + 1;
-    await this.#store.update(chat.id, { queue: [...queue, queuedTurn] });
-    const done = this.#queuedCompletions.waitFor(queuedTurn.id);
-    this.eventLog(chat.id).append(
-      BRIDGE_EVENT.turnQueued,
-      {
-        id: queuedTurn.id,
-        position,
-        text: requestLabel(queuedTurn),
-        queuedAt: queuedTurn.queuedAt,
-        provider: prepared.provider.id,
-        model: prepared.modelId,
-      },
-      queuedTurn.id,
+    const queued = await enqueueTurn(
+      { store: this.#store, events: this.eventLog(chat.id), completions: this.#queuedCompletions },
+      chat,
+      { input, prepared, graph: this.#options.currentGraph?.() },
     );
     if (!this.#active.has(chat.id)) void this.#drainQueue(chat.id);
 
-    return { turnId: queuedTurn.id, done, queued: true, queuePosition: position };
+    return queued;
   }
 
   async #startNow(
@@ -225,10 +217,7 @@ export class TurnRunner {
     let context: TurnContext;
 
     try {
-      context = await loadTurnContext(this.#options, turn, input);
-      turn.graph = await this.#chatMemory?.openGraph();
-      await leaveProject(this.#options, chatId, input.project);
-      await storeRequest(this.#store, turn, { input, context });
+      context = await this.#openContext(turn, input);
     } catch (error) {
       this.#active.delete(chatId);
       await this.#traces.finish(turn, 'error');
@@ -239,10 +228,24 @@ export class TurnRunner {
     await announceTurn(this.#options.audit, turn, context);
     if (turn.provider.api === true) void this.#watchdogs.arm(turn);
 
+    if (turn.continuation) await this.#continues.begin(turn);
+
     const stopMonitoring = this.#resources.watch(this.#store.dir, turn);
     const done = this.#runTurn(turn, context).finally(stopMonitoring);
     turn.active.done = done;
     return { turnId, done, queued: false, queuePosition: 0 };
+  }
+
+  /** Reads what goes with the message and stores it. A run that waited through a restart stored it back then. */
+  async #openContext(turn: RunningTurn, input: StartTurnInput): Promise<TurnContext> {
+    const isResumed = turn.continuation?.saved !== undefined;
+    const context = isResumed ? {} : await loadTurnContext(this.#options, turn, input);
+    Object.assign(turn, { graph: await this.#chatMemory?.openGraph() });
+    if (isResumed) return context;
+
+    await leaveProject(this.#options, turn.chatId, input.project);
+    await storeRequest(this.#store, turn, { input, context });
+    return context;
   }
 
   /** Takes the chat's one active slot and starts its trace. */
@@ -274,7 +277,7 @@ export class TurnRunner {
   /** Starts the next stored request, if any. Exactly one request runs in each chat. */
   async #drainQueue(chatId: string): Promise<void> {
     await this.#locks.run(chatId, async () => {
-      while (!this.#active.has(chatId) && !this.#deleting.has(chatId)) {
+      while (!this.#isClosing && !this.#active.has(chatId) && !this.#deleting.has(chatId)) {
         const chat = await this.#store.get(chatId);
         const queuedTurn = chat?.queue?.[0];
         if (!chat || !queuedTurn) return;
@@ -292,25 +295,45 @@ export class TurnRunner {
 
     try {
       const input = turnInputFrom(queuedTurn);
-      const prepared = await prepareTurn(
-        this.#requireProvider(input.providerId),
-        input,
-        await this.#options.limits?.(),
-      );
+      const prepared = await prepareRequest(this.#options, input, (providerId) => this.#requireProvider(providerId));
       checkRequestGraph(this.#options.currentGraph?.(), queuedTurn.graph);
       await this.#startNow(chatId, input, { prepared, turnId: id });
     } catch (error) {
       // A saved request can become invalid after an upgrade or model removal. Drop only that
       // one and continue with the rest, rather than letting the whole queue get stuck.
+      log.error('queued turn failed', safeException(error));
       events.append(BRIDGE_EVENT.turnQueueFailed, { id, message: (error as Error).message }, id);
       this.#queuedCompletions.finish(id);
     }
   }
 
-  /** Resume durable queues after the bridge has started listening. */
+  /** Resume Continue waits and durable queues after the bridge has started listening. */
   async resumeQueues(): Promise<void> {
     const chats = await this.#store.list();
-    await Promise.all(chats.filter((chat) => (chat.queue?.length ?? 0) > 0).map((chat) => this.#drainQueue(chat.id)));
+    await Promise.all(
+      chats.map(async (chat) => {
+        if (chat.continuing) await this.#resumeContinue(chat, chat.continuing);
+        if (chat.queue?.length) await this.#drainQueue(chat.id);
+      }),
+    );
+  }
+
+  /** Only a wait goes on by itself. After a crash in the middle of work, the user looks at what was changed first. */
+  async #resumeContinue(chat: ChatMeta, saved: SavedContinue): Promise<void> {
+    const { request, wait } = saved;
+    if (!wait) return this.#continues.interrupted(chat);
+
+    try {
+      const input = turnInputFrom(request);
+      const prepared = await prepareRequest(this.#options, input, (providerId) => this.#requireProvider(providerId));
+      checkRequestGraph(this.#options.currentGraph?.(), request.graph);
+      if (prepared.continuation) prepared.continuation.saved = saved;
+
+      await this.#locks.run(chat.id, () => this.#startNow(chat.id, input, { prepared, turnId: request.id }));
+    } catch (error) {
+      log.error('Continue wait was not resumed', safeException(error));
+      await this.#continues.interrupted(chat, (error as Error).message);
+    }
   }
 
   /**
@@ -378,6 +401,12 @@ export class TurnRunner {
     for (const chatId of this.#active.keys()) this.cancel(chatId);
   }
 
+  /** Before the Bridge exits. Continue waits and queued requests stay saved for its next start. */
+  close(): void {
+    this.#isClosing = true;
+    this.cancelAll();
+  }
+
   running(): string[] {
     return [...this.#active.keys()];
   }
@@ -389,35 +418,15 @@ export class TurnRunner {
 
       try {
         const chat = await this.#store.get(chatId);
-        if (chat) await this.#deleteStoredChat(chat, keepArchive);
+        if (!chat) return;
+
+        const turnIds = await this.#stopAllTurns(chat);
+        await deleteStoredChat({ ...this.#options, traces: this.#traces }, { chat, turnIds, keepArchive });
+        for (const kept of [this.#continues, this.prompts, this.#logs]) kept.forget(chat.id);
       } finally {
         this.#deleting.delete(chatId);
       }
     });
-  }
-
-  async #deleteStoredChat(chat: ChatMeta, keepArchive: boolean): Promise<void> {
-    const turnIds = await this.#stopAllTurns(chat);
-    const remainingChats = (await this.#store.list()).filter((candidateChat) => candidateChat.id !== chat.id);
-    // Providers first: if that fails, the chat stays, so you can try again.
-    for (const provider of this.#providers.values()) await provider.forget?.(remainingChats);
-    if (this.#options.runDir) await removeRunArtifactsForTurns(this.#options.runDir, turnIds);
-
-    await this.#traces.forget(chat.id);
-    await this.#chatMemory?.retainArchive(chat.id, keepArchive);
-
-    try {
-      await this.#store.remove(chat.id);
-    } catch (error) {
-      if (keepArchive) await this.#chatMemory?.retainArchive(chat.id, false);
-
-      throw error;
-    }
-
-    await this.#options.onDeleted?.(chat.id);
-    this.#chatMemory?.schedule();
-    this.prompts.forget(chat.id);
-    this.#logs.forget(chat.id);
   }
 
   /** Empties the queue, waits for a running reply to stop, and returns every turn id this chat had. */
@@ -441,11 +450,14 @@ export class TurnRunner {
     const { chatId, turnId, provider, active, events } = turn;
     const { approvals, store, audit, reviewMemory, review } = this.#options;
     const dependencies = {
+      runtime: this.#options,
       ...{ approvals, store, audit, reviewMemory, review },
       ...{ prompts: this.prompts, watchdogs: this.#watchdogs, pdfTexts: this.#pdfTexts },
     };
     const { stopReason, usage, fast, messageId } = await executeTurn(dependencies, turn, context);
     if (stopReason !== 'end') this.#options.projects?.forget(chatId, provider.id);
+
+    if (turn.continuation && !this.#isClosing) await this.#continues.end(turn, stopReason);
 
     this.#watchdogs.clear(active);
     this.#active.delete(chatId);
