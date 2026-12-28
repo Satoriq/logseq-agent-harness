@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { McpServerStatus, McpSignIn, NewMcpServer } from '../../../../core/src/contracts/mcp-servers.ts';
-import { joinScopes, PendingSignIn, SignedInSession } from '../server-sign-in/index.ts';
+import { joinScopes, offersBrowserSignIn, PendingSignIn, SignedInSession } from '../server-sign-in/index.ts';
 import type { SavedSignIn, SignInChallenge, SignInState } from '../server-sign-in/index.ts';
 import { McpRemote } from './mcp-remote.ts';
 import { McpAccessError, McpServerError } from './mcp-server-error.ts';
@@ -67,7 +67,12 @@ export class McpServers {
       await this.#saveNew(checked, connection, { token });
       return null;
     } catch (error) {
-      if (!(error instanceof McpAccessError) || token !== null) throw error;
+      if (!(error instanceof McpAccessError)) throw error;
+
+      if (token !== null) {
+        const canSignIn = await offersBrowserSignIn(url, error.challenge);
+        throw canSignIn ? new McpServerError(MCP_SERVER_ERROR.tokenNotNeeded) : error;
+      }
 
       return this.#pending.start({ serverUrl: url, challenge: error.challenge, ownClient }, async (signIn) => {
         const session = new SignedInSession(signIn, () => Promise.resolve());

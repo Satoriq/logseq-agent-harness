@@ -65,6 +65,16 @@ function readService(data: Data, issuer: string, serverUrl: string): SignInServi
   };
 }
 
+/** Whether the user can sign in with only a browser: without a token, or an app of their own at the service. */
+export async function offersBrowserSignIn(serverUrl: string, challenge: SignInChallenge): Promise<boolean> {
+  try {
+    const { service } = await discoverSignIn(serverUrl, challenge);
+    return service.registrationEndpoint !== null;
+  } catch {
+    return false;
+  }
+}
+
 /** Finds out who signs users in for a server. Everything read here comes from outside and is checked. */
 export async function discoverSignIn(serverUrl: string, challenge: SignInChallenge): Promise<SignInTarget> {
   const server = new URL(serverUrl);

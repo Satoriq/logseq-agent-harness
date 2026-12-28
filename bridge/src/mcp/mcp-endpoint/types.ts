@@ -4,8 +4,11 @@ import type { Locality } from '../../chats/chat-store/index.ts';
 import type { AutoApprove } from '../../configuration/bridge-settings/index.ts';
 import type { TurnMode } from '../../providers/provider-types.ts';
 import type { ProjectAccess } from '../../../../core/src/contracts/tool.ts';
-import type { ConnectedProject } from '../../projects/project-connections.ts';
+import type { ConnectedProject, ProjectConnection } from '../../projects/project-connections.ts';
+import type { GraphGuardPort } from '../../tools/graph-read-tools.ts';
 import type { ToolRunner } from '../../tools/tool-runner/index.ts';
+import type { ClientConnection } from '../client-connections/index.ts';
+import type { ConnectionGraph, RefusalOptions } from './connection-graph.ts';
 
 export type McpSession = {
   passages?: NotePassages;
@@ -18,7 +21,7 @@ export type McpSession = {
     planning: () => boolean;
     run: (name: string, args: Record<string, unknown>) => Promise<string>;
   };
-  /** The CLI can delegate with this same token. Never expose unfiltered reads. */
+  /** A subagent works with this token, alone or beside the main agent. Never expose unfiltered reads. */
   subagents?: boolean;
   chatId: string;
   turnId: string;
@@ -37,26 +40,37 @@ export type McpSessionRequest = Omit<McpSession, 'token' | 'mode' | 'auto'> & {
   auto?: AutoApprove | undefined;
 };
 
-/** A connected app. Not tied to a chat or a turn. */
-export type McpClient = { client: string; locality: 'cloud'; project?: ConnectedProject };
+/** A connected app. Not tied to a chat or a turn, but to one project or to one graph. With neither it gets no notes. */
+export type McpClient = {
+  client: string;
+  locality: 'cloud';
+  project?: ConnectedProject;
+  connection?: ConnectionGraph;
+} & RefusalOptions;
 export type McpCaller = McpSession | McpClient;
 export type JsonRpcRequest = { jsonrpc: '2.0'; id?: string | number | null; method: string; params?: unknown };
 export type McpReply = { status: number; body?: unknown };
 
 /** What the endpoint needs to keep a connection inside its project. */
 export type ProjectGate = {
-  projectOf: (token: string) => Promise<ConnectedProject | null>;
+  projectOf: (token: string) => Promise<ProjectConnection | null>;
   /** The graph Logseq shows now. */
   openGraph: () => Promise<string | null>;
   limitTo: (uuid: string) => ProjectAccess;
+  /** The saved chats that an app tied to this project finds. Without it: none. */
+  chatsOf?: (uuid: string) => Promise<ReadonlySet<string>>;
 };
 
 export type McpEndpointOptions = {
   runner: ToolRunner;
-  /** Connected apps' tokens, read on every use so that disconnect works at once. */
-  clients?: () => Promise<Record<string, string>>;
+  /** Connected apps, read on every use so that disconnect works at once. */
+  clients?: () => Promise<readonly ClientConnection[]>;
+  /** Keeps a connected app's request in the graph of its connection. Without it, such an app gets no notes. */
+  runOnlyIn?: GraphGuardPort['runOnlyIn'];
   /** The projects Claude Code can be connected to. */
   projects?: ProjectGate;
+  /** Whether the user accepted the terms in Logseq. Until then a connected app gets nothing; without this, never. */
+  termsAccepted?: () => Promise<boolean>;
   appWaitMs?: number;
   appTurnIdleMs?: number;
 };

@@ -22,6 +22,7 @@ const BRIDGE_PORT = 47615;
 const TOKEN = 'secret-token-123';
 const HIDDEN = String.fromCodePoint(0x200b);
 const APPLY: ApprovalDecision = { decision: 'apply', reason: 'user' };
+const APPLY_FOR_CHAT: ApprovalDecision = { ...APPLY, isForChat: true };
 const REJECT: ApprovalDecision = { decision: 'reject', reason: 'user', note: 'not this one' };
 
 function memorySecrets(): Secrets & { saved: Map<string, string> } {
@@ -213,6 +214,48 @@ test('the card shows exactly what is sent, and nothing goes out before the answe
     ['sent: Tracker: echo'],
   );
   assert.ok(!JSON.stringify(audits).includes('Acme'), 'the log holds names only');
+});
+
+test('"Allow for this chat" covers one server in one chat, and never a call with banned words', async (t) => {
+  const { url, servers, cards, state, echo, run, banned } = await setup(t);
+  await servers.add({ name: 'Tracker', url });
+  await servers.add({ name: 'Other', url });
+  const lastRules = () => {
+    const { auto, alwaysAsk, offersChat } = cards.at(-1) ?? {};
+    return { auto, alwaysAsk, offersChat };
+  };
+  const asks = { auto: undefined, alwaysAsk: true, offersChat: true };
+  const isAutomatic = { auto: true, alwaysAsk: undefined, offersChat: undefined };
+
+  await echo('x');
+  await echo('x');
+  assert.deepEqual(lastRules(), asks, 'plain Send covers one call');
+
+  state.decision = APPLY_FOR_CHAT;
+  await echo('x');
+  state.decision = APPLY;
+  await echo('x');
+  assert.deepEqual(lastRules(), isAutomatic);
+
+  await echo('x', { chatId: 'another chat' });
+  assert.deepEqual(lastRules(), asks);
+  await run(MCP_TOOL.call, { server: 'Other', tool: 'echo', arguments: { text: 'x' } });
+  assert.deepEqual(lastRules(), asks);
+
+  await echo('x', { locality: 'local' });
+  assert.deepEqual(lastRules(), asks, 'a local model can hold private notes, so it needs its own answer');
+  state.decision = APPLY_FOR_CHAT;
+  await echo('x', { locality: 'local' });
+  state.decision = APPLY;
+  await echo('x', { locality: 'local' });
+  assert.deepEqual(lastRules(), isAutomatic);
+  assert.equal(cards.at(-1)?.warnings.length, 1, 'the card still says that the model can read private notes');
+
+  banned.push('acme');
+  for (const locality of ['cloud', 'local'] as const) {
+    await echo('Acme plan', { locality });
+    assert.deepEqual(lastRules(), { ...asks, offersChat: undefined }, locality);
+  }
 });
 
 test('a refused call sends nothing and tells the model why', async (t) => {

@@ -1,13 +1,12 @@
 import { log } from '../../observability/bridge-logger/index.ts';
-import { objectInput } from '../../../../core/src/tools/input-schema.ts';
 import { randomUUID } from 'node:crypto';
 import { newToken, tokenEquals } from '../../security/token-authentication/index.ts';
 import type { ToolDef } from '../../tools/tool-contracts/index.ts';
 import { modeAllows } from '../../tools/tool-runner/index.ts';
 import type { TurnMode } from '../../providers/provider-types.ts';
 import type { ToolRunner } from '../../tools/tool-runner/index.ts';
-import type { ToolCaller, ToolResult } from '../../tools/tool-runner/index.ts';
-import { APPS_CHAT_ID, CLAUDE_CODE_CLIENT } from '../client-connections/index.ts';
+import type { ToolCaller } from '../../tools/tool-runner/index.ts';
+import { APPS_CHAT_ID } from '../client-connections/index.ts';
 import type {
   AppTurn,
   JsonRpcRequest,
@@ -21,6 +20,26 @@ import type {
 } from './types.ts';
 import { toMilliseconds } from '../../../../core/src/shared/units.ts';
 import { JSON_RPC_ERROR } from '../json-rpc.ts';
+import { isForApp, readsLikeChat } from './app-rights.ts';
+import { listedTool } from './listed-tool.ts';
+import {
+  CHECK_CHANGE,
+  CHECK_CHANGE_DEF,
+  invalidRequest,
+  rpcError,
+  rpcResult,
+  stillWaiting,
+  toolContent,
+  toolError,
+} from './mcp-replies.ts';
+import {
+  describedForGraph,
+  graphFailure,
+  graphInstructions,
+  OLD_CONNECTION,
+  onlyGraphOf,
+  serverTitle,
+} from './connection-graph.ts';
 import { HTTP_STATUS } from '../../../../core/src/contracts/http-status.ts';
 
 export type { McpCaller, McpClient, McpReply, McpSession } from './types.ts';
@@ -33,7 +52,7 @@ const DEFAULT_PROTOCOL_VERSION = '2025-06-18';
  * For `claude -p`: each process gets its own token, bound to one chat, one turn and one
  * locality, and the token is revoked when the process ends. The parent and its subagents share the same cloud privacy checks.
  *
- * For connected apps (Claude Desktop, Codex; see client-connections.ts): a token per app, always as cloud.
+ * For connected apps (Claude Desktop, Codex; see client-connections.ts): a token per app and graph, always as cloud.
  * These apps have other tools of their own, so a read result can go further than it can with
  * `claude -p`. Their writes get cards in the panel, in one chat for all apps. A card can take
  * longer than an app's tool timeout, and an app that thinks a write failed would make it
@@ -49,53 +68,10 @@ const APP_TURN_IDLE_MS = toMilliseconds({ minutes: 2 });
 const APP_TURN_MAX_MS = toMilliseconds({ minutes: 10 });
 /** How long a finished result waits for check_change. */
 const WAITING_KEPT_MS = toMilliseconds({ minutes: 60 });
-/** Memory follows the user into every chat, so it stays with the panel. */
 const RAW_READS = new Set(['query_graph', 'show_graph_tree']);
-const APP_HIDDEN_TOOLS = new Set(['remember', 'forget', 'read_memory', 'list_past_chats', 'read_past_chats']);
 
-/**
- * What a connection limited to one project gets. Each of these stays inside the project by itself. A new tool
- * stays out until it is listed here, and so do the lists of the whole graph's tags and properties.
- */
-const PROJECT_TOOLS: ReadonlySet<string> = new Set([
-  ...[
-    'open_project',
-    'get_page',
-    'get_pages',
-    'get_block',
-    'get_backlinks',
-    'search_blocks',
-    'search_pages',
-    'search_knowledge',
-    'read_project_chats',
-  ],
-  'argument_map',
-  ...['list_nodes', 'list_pages', 'list_tasks', 'list_yesterday_blocks', 'find_by_property'],
-  ...[
-    'insert_blocks',
-    'link_notes',
-    'create_task',
-    'start_plan',
-    'create_page',
-    'record_in_project',
-    'import_to_project',
-    'start_investigation',
-    'next_notes',
-    'save_findings',
-    'update_blocks',
-    'update_page',
-    'move_blocks',
-    'rename_page',
-  ],
-  ...['remove_blocks', 'remove_pages'],
-]);
-
-const CHECK_CHANGE = 'check_change';
-const CHECK_CHANGE_DEF = {
-  name: CHECK_CHANGE,
-  description: "Result of a change that was still waiting for the user's approval. Waits a little, then answers.",
-  inputSchema: objectInput({ id: { type: 'string', description: 'The id from the "still waiting" answer.' } }, ['id']),
-};
+const TERMS_NOT_ACCEPTED =
+  'The user has not accepted the terms of Logseq AI yet. Ask them to open Logseq and accept the terms there.';
 
 // A running turn can lose capabilities as settings change, never gain them.
 function withinLaunch(session: McpSession, name: unknown): boolean {
@@ -144,14 +120,21 @@ const CLIENT_INSTRUCTIONS =
   "waiting, tell the user to look there, and don't make the change again. " +
   'search_knowledge (search by meaning) and rename_page need Logseq open with the Logseq AI plugin.';
 
+const PAST_CHATS_INSTRUCTIONS =
+  'A search can also find a piece of a past chat from the Logseq panel, on the page "AI chats memory". ' +
+  'read_past_chats opens the discussion around it.';
+
 const PROJECT_INSTRUCTIONS =
   "This connection belongs to one of the user's projects. Call open_project first: it gives the project's goals, " +
   "current state, decisions, open questions and the user's instructions for it.";
+const PROJECT_CHATS_INSTRUCTIONS =
+  'A search can also find a piece of a saved chat from the Logseq panel, on the page "AI chats memory". ' +
+  'read_project_chats opens the discussion around it.';
 const LIMITED_INSTRUCTIONS =
   'You can read and change only the notes of this project. A link to another note keeps its title but does not open.';
 
 const TURN_INSTRUCTIONS =
-  "Tools that read the user's Logseq graph. Results are already filtered by the user's privacy settings.";
+  "Tools that read and change the user's Logseq graph. Results are already filtered by the user's privacy settings.";
 
 /** The chat's own action with this name (asking a question, planning), if this turn has it. */
 function chatActionNamed(
@@ -176,8 +159,10 @@ function chatActionNamed(
 export class McpEndpoint {
   readonly sessions = new McpSessions();
   #runner: ToolRunner;
-  #clients: (() => Promise<Record<string, string>>) | undefined;
+  #clients: McpEndpointOptions['clients'];
+  readonly #runOnlyIn: McpEndpointOptions['runOnlyIn'];
   readonly #projects: McpEndpointOptions['projects'];
+  readonly #termsAccepted: () => Promise<boolean>;
   #appWaitMs: number;
   #appTurnIdleMs: number;
   #appTurns = new Map<string, AppTurn>();
@@ -187,7 +172,9 @@ export class McpEndpoint {
   constructor(options: McpEndpointOptions) {
     this.#runner = options.runner;
     this.#clients = options.clients;
+    this.#runOnlyIn = options.runOnlyIn;
     this.#projects = options.projects;
+    this.#termsAccepted = options.termsAccepted ?? (() => Promise.resolve(false));
     this.#appWaitMs = options.appWaitMs ?? APP_WAIT_MS;
     this.#appTurnIdleMs = options.appTurnIdleMs ?? APP_TURN_IDLE_MS;
   }
@@ -202,42 +189,31 @@ export class McpEndpoint {
   async client(token: string | null): Promise<McpClient | null> {
     if (!token) return null;
 
-    const project = await this.#projects?.projectOf(token);
-    if (project) return { client: CLAUDE_CODE_CLIENT, locality: 'cloud', project };
+    const connection = await this.#projects?.projectOf(token);
+    if (connection) return { client: connection.app, locality: 'cloud', project: connection.project };
     if (!this.#clients) return null;
 
-    let found: McpClient | null = null;
+    const clients = await this.#clients();
+    const [found] = clients.filter((one) => tokenEquals(token, one.token));
+    if (!found) return null;
 
-    for (const [client, clientToken] of Object.entries(await this.#clients())) {
-      if (tokenEquals(token, clientToken) && !found) found = { client, locality: 'cloud' };
-    }
-
-    return found;
+    const { client, server, place } = found;
+    const appPlaces = clients.flatMap((one) => (one.client === client && one.place ? [one.place] : []));
+    return { client, locality: 'cloud', connection: { server, place }, appPlaces };
   }
 
   async #toolsFor(caller: McpCaller): Promise<ToolDef[]> {
-    const tools = await this.#runner.toolsFor(caller.locality, 'client' in caller ? undefined : caller.mode);
+    const forApp = 'client' in caller;
+    const tools = await this.#runner.toolsFor(caller.locality, forApp ? undefined : caller.mode, { forApp });
 
-    // A connected desktop app cannot control the user's Logseq window. Raw graph tools stay
-    // inside ordinary chats because connected apps can have unrelated tools beside our notes.
-    // Note search and page renames reach Logseq through the Connected apps channel (`apps`).
-    if ('client' in caller) {
-      return tools.filter(
-        (tool) =>
-          (!caller.project?.isLimited || PROJECT_TOOLS.has(tool.name)) &&
-          !APP_HIDDEN_TOOLS.has(tool.name) &&
-          tool.kind !== 'editor' &&
-          (tool.chatOnly !== true || tool.apps === true),
-      );
-    }
+    if (forApp) return tools.filter((tool) => isForApp(tool, caller));
 
     // Check both tools/list and tools/call, even if the setting changes after launch.
     if (caller.chatActions?.planning()) {
-      return tools.filter((tool) => tool.kind === 'read' && !tool.appsOnly && !RAW_READS.has(tool.name));
+      return tools.filter((tool) => tool.kind === 'read' && !RAW_READS.has(tool.name));
     }
 
-    const own = tools.filter((tool) => !tool.appsOnly);
-    const filtered = caller.subagents ? own.filter((tool) => !RAW_READS.has(tool.name)) : own;
+    const filtered = caller.subagents ? tools.filter((tool) => !RAW_READS.has(tool.name)) : tools;
     return caller.pdfTools ? [...filtered, ...caller.pdfTools] : filtered;
   }
 
@@ -272,17 +248,23 @@ export class McpEndpoint {
   }
 
   async #listTools(session: McpCaller): Promise<unknown[]> {
-    const tools = (await this.#toolsFor(session)).map(({ name, description, inputSchema }) => ({
-      name,
-      description,
-      inputSchema,
-    }));
-    if ('client' in session) return [...tools, CHECK_CHANGE_DEF];
+    const tools = (await this.#toolsFor(session)).map((tool) => listedTool(tool, !('client' in session)));
+
+    if ('client' in session) {
+      return [...tools, CHECK_CHANGE_DEF].map((tool) => describedForGraph(tool, session.connection));
+    }
 
     return [...tools, ...(session.chatActions?.definitions ?? [])].filter((tool) => withinLaunch(session, tool.name));
   }
 
+  /** The panel's own chats only exist after the terms are accepted. A connected app can come before that. */
   async #callTool(params: unknown, session: McpCaller): Promise<unknown> {
+    if ('client' in session && !(await this.#termsAccepted())) return toolError(TERMS_NOT_ACCEPTED);
+
+    return this.#callOfferedTool(params, session);
+  }
+
+  async #callOfferedTool(params: unknown, session: McpCaller): Promise<unknown> {
     const { name, arguments: toolArguments = {} } = (params ?? {}) as { name?: unknown; arguments?: unknown };
 
     if (!('client' in session) && !withinLaunch(session, name)) {
@@ -309,7 +291,9 @@ export class McpEndpoint {
     if (otherGraph !== null) return toolError(otherGraph);
 
     const clientName = clientKey(session);
-    const toolWork = this.#runTool(tool, toolArguments, session);
+    const run = (): Promise<unknown> => this.#runTool(tool, toolArguments, session);
+    const isGraphConnection = 'client' in session && !session.project;
+    const toolWork = isGraphConnection ? this.#runInItsGraph(session, run) : run();
     return clientName && tool.kind === 'write' ? this.#waitBriefly(toolWork, clientName) : toolWork;
   }
 
@@ -323,6 +307,17 @@ export class McpEndpoint {
       : `Logseq shows another graph now. This project is in "${project.graph}": ask the user to open it.`;
   }
 
+  /** Never throws: a change that waits for its card has nobody to catch it. */
+  async #runInItsGraph({ connection, ...refusals }: McpClient, run: () => Promise<unknown>): Promise<unknown> {
+    if (!connection?.place || !this.#runOnlyIn) return toolError(OLD_CONNECTION);
+
+    try {
+      return await this.#runOnlyIn(onlyGraphOf(connection.place, refusals), run);
+    } catch (error) {
+      return toolError(graphFailure(error, refusals));
+    }
+  }
+
   #appCaller(session: McpClient): ToolCaller {
     const { client, locality, project } = session;
     return {
@@ -330,10 +325,20 @@ export class McpEndpoint {
       chatId: APPS_CHAT_ID,
       turnId: this.#appTurn(clientKey(session) ?? client),
       client,
+      ...(readsLikeChat(session) ? { readsLikeChat: true } : {}),
       imageOutput: true,
-      ...(project ? { homeProject: project.uuid } : {}),
+      ...(project ? { homeProject: project.uuid, ...this.#ownChats(project.uuid) } : {}),
       ...(project?.isLimited ? { project: this.#projects?.limitTo(project.uuid) } : {}),
     };
+  }
+
+  /** One call reads the list once, although the search and the check of its results both need it. */
+  #ownChats(project: string): Pick<ToolCaller, 'ownChats'> {
+    const chatsOf = this.#projects?.chatsOf;
+    if (!chatsOf) return {};
+
+    let chats: Promise<ReadonlySet<string>> | undefined;
+    return { ownChats: () => (chats ??= chatsOf(project)) };
   }
 
   /** A write from an app answers in time for the app's tool timeout, whatever the card is doing. */
@@ -386,29 +391,25 @@ export class McpEndpoint {
   }
 }
 
-/** Two repos can be connected at once, each with its own project, turns and waiting changes. */
+/** Two repos or graphs can be connected at once, each with its own turns and waiting changes. */
 function clientKey(session: McpCaller): string | null {
   if (!('client' in session)) return null;
 
-  return session.project ? `${session.client}:${session.project.uuid}` : session.client;
+  const { client, project, connection } = session;
+  return `${client}:${project?.uuid ?? connection?.server ?? ''}`;
 }
 
 function instructionsFor(session: McpCaller): string {
   if (!('client' in session)) return TURN_INSTRUCTIONS;
-  if (!session.project) return CLIENT_INSTRUCTIONS;
+
+  if (!session.project) {
+    const graph = session.connection ? [graphInstructions(session.connection)] : [];
+    const chats = readsLikeChat(session) ? [PAST_CHATS_INSTRUCTIONS] : [];
+    return [...graph, CLIENT_INSTRUCTIONS, ...chats].join(' ');
+  }
 
   const limit = session.project.isLimited ? [LIMITED_INSTRUCTIONS] : [];
-  return [PROJECT_INSTRUCTIONS, ...limit, CLIENT_INSTRUCTIONS].join(' ');
-}
-
-/** MCP image blocks keep image bytes out of the text/context stream. */
-function toolContent(result: ToolResult): unknown {
-  return {
-    content: [
-      { type: 'text', text: result.text },
-      ...(result.images ?? []).map((image) => ({ type: 'image', data: image.data, mimeType: image.mimeType })),
-    ],
-  };
+  return [PROJECT_INSTRUCTIONS, ...limit, CLIENT_INSTRUCTIONS, PROJECT_CHATS_INSTRUCTIONS].join(' ');
 }
 
 /** The promise's value, or undefined if it takes longer than ms. */
@@ -422,21 +423,6 @@ function resolveWithin<T>(work: Promise<T>, ms: number): Promise<T | undefined> 
   });
 }
 
-function stillWaiting(id: string): unknown {
-  const text =
-    "Not applied yet: this change is waiting for the user's approval on a card in Logseq's AI panel. Tell them to look there. " +
-    `Don't make this change again: if they approve it, it goes in by itself. To learn the result, call ${CHECK_CHANGE} with id "${id}".`;
-  return { content: [{ type: 'text', text }] };
-}
-
-function rpcResult(id: string | number | null | undefined, result: unknown): McpReply {
-  return { status: HTTP_STATUS.ok, body: { jsonrpc: '2.0', id: id ?? null, result } };
-}
-
-function rpcError(id: string | number | null, code: number, message: string): unknown {
-  return { jsonrpc: '2.0', id, error: { code, message } };
-}
-
 function isArguments(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -446,15 +432,11 @@ function initializeResult(params: unknown, session: McpCaller): unknown {
   return {
     protocolVersion: typeof protocolVersion === 'string' ? protocolVersion : DEFAULT_PROTOCOL_VERSION,
     capabilities: { tools: { listChanged: false } },
-    serverInfo: { name: MCP_SERVER_NAME, version: '0.1.0' },
+    serverInfo: {
+      name: MCP_SERVER_NAME,
+      version: '0.1.0',
+      ...('client' in session ? serverTitle(session.connection) : {}),
+    },
     instructions: instructionsFor(session),
   };
-}
-
-function invalidRequest(message: string): McpReply {
-  return { status: HTTP_STATUS.badRequest, body: rpcError(null, JSON_RPC_ERROR.invalidRequest, message) };
-}
-
-function toolError(message: string): unknown {
-  return { content: [{ type: 'text', text: `Error: ${message}` }], isError: true };
 }

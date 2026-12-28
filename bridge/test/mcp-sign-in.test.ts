@@ -203,6 +203,16 @@ test('a service without registration needs an app of the user, whose secret goes
   assert.equal(other.tokenRequests.length, 0);
 });
 
+test('a refused token points to the browser sign-in, only where that works without an app of your own', async (t) => {
+  const { service, url, secrets, servers } = await setup(t);
+  const add = () => servers.add({ name: 'Tracker', url, token: 'wrong-token', clientId: 'my-app' });
+  await assert.rejects(add(), /clear the Token field and the fields under "More"/);
+  service.description = { registration_endpoint: undefined };
+  await assert.rejects(add(), /missing, wrong or no longer/);
+  assert.equal(service.registrations.length, 0, 'looking for a sign-in does not start one');
+  assert.deepEqual([await servers.list(), secrets.saved.size], [[], 0]);
+});
+
 test('a description that is not honest or not safe is not used', async (t) => {
   const { remote, service, url, issuer, servers } = await setup(t);
   const add = () => servers.add({ name: 'Tracker', url });

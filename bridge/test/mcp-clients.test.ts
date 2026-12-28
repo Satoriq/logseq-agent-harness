@@ -14,22 +14,37 @@ import {
   clientConfigPath,
   connectClient,
   disconnectClient,
-  readClientTokens,
+  readConnections,
 } from '../src/mcp/client-connections/index.ts';
 import { McpEndpoint } from '../src/mcp/mcp-endpoint/index.ts';
+import type { McpClient } from '../src/mcp/mcp-endpoint/index.ts';
 import type { ToolDef } from '../src/tools/tool-contracts/index.ts';
 import { ToolRunner } from '../src/tools/tool-runner/index.ts';
 import { NOT_CONNECTED, runStdio } from '../src/mcp/stdio-adapter/index.ts';
-import { cardTool, clientRuntime } from './fixtures/client-runtime.ts';
+import { TERMS_VERSION } from '../../core/src/contracts/terms.ts';
+import {
+  cardTool,
+  clientRuntime,
+  settingsAt,
+  TEST_CONNECTION,
+  TEST_GRAPH,
+  tokenOf,
+} from './fixtures/client-runtime.ts';
 
 let rt: Runtime;
 let paths: DataPaths;
 let home: string;
 let token: string;
 
-const app = { client: 'claude-desktop', locality: 'cloud' } as const;
+const app = {
+  client: 'claude-desktop',
+  locality: 'cloud',
+  connection: TEST_CONNECTION,
+  appPlaces: [TEST_GRAPH],
+} as const;
 const opts = () => ({
   tokensFile: paths.mcpClients,
+  graph: TEST_GRAPH,
   home,
   node: '/opt/node 26/bin/node',
   script: '/opt/my repo/bin/logseq-ai-bridge.ts',
@@ -70,6 +85,26 @@ test('a connected app reads through the privacy filter, as cloud', async () => {
   assert.doesNotMatch(text.slice(text.indexOf('<notes>')), /\[id:/, 'ordinary MCP reads stay compact');
 });
 
+test('a connected app gets no notes until the terms of this version are accepted in Logseq', async () => {
+  const { terms } = settingsAt(paths);
+  try {
+    await terms.accept('2000-01-01');
+    const refused = await result(call('get_page', { title: 'AI Test' }));
+    assert.equal(refused.isError, true);
+    assert.match(refused.content[0].text, /accept the terms/);
+    assert.doesNotMatch(refused.content[0].text, /Apples/);
+    assert.equal((await result(call('check_change', { id: 'x' }))).isError, true);
+  } finally {
+    await terms.accept(TERMS_VERSION);
+  }
+  assert.match((await result(call('get_page', { title: 'AI Test' }))).content[0].text, /Apples are red/);
+});
+
+test('an endpoint that nobody told about the terms refuses connected apps', async () => {
+  const e = endpoint({ termsAccepted: undefined }, [imageTool]);
+  assert.match((await e.tool({}, 'show_image')).content[0].text, /accept the terms/);
+});
+
 test('an MCP read carries a local image in a structured image block, not in note text', async () => {
   const e = endpoint({}, [imageTool]);
   const response = await e.tool({}, 'show_image');
@@ -95,13 +130,53 @@ test('an app is told to quote block text, not ids; the panel keeps its [[uuid]] 
   assert.ok(!tools.some((t) => /\[\[uuid\]\]/.test(t.description)), 'no tool asks for [[uuid]] citations');
 });
 
-test('a connected app gets the write tools and check_change, but not the memory tools', async () => {
-  const names = ((await result({ jsonrpc: '2.0', id: 1, method: 'tools/list' })).tools as { name: string }[]).map(
-    (t) => t.name,
-  );
+test('a tool that is only for connected apps is not offered to the models of the panel', async () => {
+  const runner = new ToolRunner({
+    tools: [{ ...imageTool, appsOnly: true }],
+    audit: new AuditLog(join(await mkdtemp(join(tmpdir(), 'lsq-ai-apps-only-')), 'audit.log')),
+    events: () => ({ append: () => {} }),
+  });
+  assert.deepEqual(await runner.toolsFor('local'), []);
+  assert.deepEqual(await runner.toolsFor('cloud'), []);
+  assert.equal((await runner.toolsFor('cloud', undefined, { forApp: true })).length, 1);
+});
+
+async function toolNames(caller: McpClient = app): Promise<string[]> {
+  const { body } = await rt.mcp.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, caller);
+  return (body as { result: { tools: { name: string }[] } }).result.tools.map(({ name }) => name);
+}
+
+test('an app on a whole graph reads memory and past chats like a cloud chat, and other apps do not', async () => {
+  const reads = ['read_memory', 'read_past_chats'];
+  const writes = ['remember', 'forget'];
+
+  for (const client of ['claude-desktop', 'codex', 'chatgpt']) {
+    const names = await toolNames({ ...app, client });
+    for (const name of reads) assert.ok(names.includes(name), `${client} ${name}`);
+    for (const name of writes) assert.ok(!names.includes(name), `${client} ${name}`);
+  }
+
+  const project = { uuid: '00000000-0000-4000-8000-000000000610', isLimited: false } as NonNullable<
+    McpClient['project']
+  >;
+  const others: McpClient[] = [
+    { ...app, client: 'claude-code' },
+    ...['claude-desktop', 'codex', 'claude-code'].map((client) => ({ ...app, client, project })),
+    { client: 'claude-desktop', locality: 'cloud' },
+  ];
+  for (const other of others) {
+    const names = await toolNames(other);
+    for (const name of [...reads, ...writes]) assert.ok(!names.includes(name), `${other.client} ${name}`);
+    const reply = (await rt.mcp.handle(call('read_past_chats'), other)).body as { result: { isError?: boolean } };
+    assert.equal(reply.result.isError, true, other.client);
+  }
+});
+
+test('a connected app gets the write tools and check_change, but none that saves a memory', async () => {
+  const names = await toolNames();
   assert.ok(names.includes('get_page') && names.includes('insert_blocks') && names.includes('check_change'));
   assert.ok(names.includes('search_knowledge'), 'search by meaning goes through the Connected apps channel');
-  assert.ok(!names.includes('remember') && !names.includes('read_memory'));
+  assert.ok(!names.includes('remember') && !names.includes('forget'));
   assert.ok(!names.includes('open_page') && !names.includes('query_graph'), 'no window control or raw graph tools');
   const r = await result(call('remember', { fact: 'x' }));
   assert.equal(r.isError, true);
@@ -115,7 +190,10 @@ test('with no panel watching, an app write is refused at once', async () => {
   assert.match(r.content[0].text, /Not applied: no-panel/);
 });
 
-function endpoint(opts: { appWaitMs?: number; appTurnIdleMs?: number }, tools: ToolDef[] = [cardTool]) {
+function endpoint(
+  opts: { appWaitMs?: number; appTurnIdleMs?: number; termsAccepted?: undefined },
+  tools: ToolDef[] = [cardTool],
+) {
   const logs = new Map<string, EventLog>();
   const events = (id: string): EventLog => {
     const log = logs.get(id) ?? new EventLog('e');
@@ -125,7 +203,10 @@ function endpoint(opts: { appWaitMs?: number; appTurnIdleMs?: number }, tools: T
   const approvals = new Approvals({ events });
   approvals.uiAttach(APPS_CHAT_ID);
   const runner = new ToolRunner({ tools, audit: new AuditLog(join(home, 'endpoint-audit.jsonl')), events, approvals });
-  const mcp = new McpEndpoint({ runner, ...opts });
+  const mcp = new McpEndpoint({
+    ...{ runner, termsAccepted: async () => true, runOnlyIn: (_only, work) => work() },
+    ...opts,
+  });
   const cards = (): any[] =>
     events(APPS_CHAT_ID)
       .since(0)
@@ -135,11 +216,8 @@ function endpoint(opts: { appWaitMs?: number; appTurnIdleMs?: number }, tools: T
     while (cards().length < n) await new Promise((r) => setTimeout(r, 2));
     return cards()[n - 1];
   };
-  const tool = async (
-    args: unknown,
-    name = 'insert_blocks',
-    who: { client: string; locality: 'cloud' } = app,
-  ): Promise<any> => ((await mcp.handle(call(name, args), who)).body as { result: unknown }).result;
+  const tool = async (args: unknown, name = 'insert_blocks', who: McpClient = app): Promise<any> =>
+    ((await mcp.handle(call(name, args), who)).body as { result: unknown }).result;
   return { approvals, cards, waitForCard, tool };
 }
 
@@ -168,8 +246,10 @@ test('a slow approval: the app is told to wait, not to repeat it, and check_chan
   assert.match((await e.tool({ id }, 'check_change')).content[0].text, /waiting for the user's approval/);
 
   // Another app can't read it.
-  const other = await e.tool({ id }, 'check_change', { client: 'codex', locality: 'cloud' });
+  const other = await e.tool({ id }, 'check_change', { ...app, client: 'codex' });
   assert.equal(other.isError, true);
+  const otherGraph = { ...app, connection: { server: 'logseq-Other', place: { graph: 'Other', root: null } } };
+  assert.equal((await e.tool({ id }, 'check_change', otherGraph)).isError, true, 'nor the same app for another graph');
 
   assert.equal(e.approvals.decide(card.id, 'apply'), true);
   assert.match((await e.tool({ id }, 'check_change')).content[0].text, /Applied: added a block/);
@@ -177,8 +257,11 @@ test('a slow approval: the app is told to wait, not to repeat it, and check_chan
   assert.equal(e.cards().length, 1, 'one change, one card');
 });
 
-test('"Apply all" from an app ends when the app goes quiet', async () => {
-  const e = endpoint({ appWaitMs: 2000, appTurnIdleMs: 30 });
+test('"Apply all" from an app ends when the app goes quiet', async (t) => {
+  // Only the test moves the clock, so a slow computer isn't taken for a quiet app.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const idleMs = 30;
+  const e = endpoint({ appWaitMs: 2000, appTurnIdleMs: idleMs });
   const first = e.tool({});
   const card = await e.waitForCard(1);
   assert.equal(e.approvals.decide(card.id, 'apply-all'), true);
@@ -187,7 +270,7 @@ test('"Apply all" from an app ends when the app goes quiet', async () => {
   await e.tool({});
   assert.equal(e.cards()[1].auto, true, 'trusted while the app keeps going');
 
-  await new Promise((r) => setTimeout(r, 50));
+  t.mock.timers.tick(idleMs);
   const later = e.tool({});
   const third = await e.waitForCard(3);
   assert.notEqual(third.auto, true, 'asks again after a quiet spell');
@@ -231,9 +314,9 @@ test('tokens: a plugin-sized wrong token is nobody, and a damaged token file mea
   assert.deepEqual(await rt.mcp.client(token), app);
   const damaged = join(home, 'damaged.json');
   await writeFile(damaged, '{ not json');
-  assert.deepEqual(await readClientTokens(damaged), {});
+  assert.deepEqual(await readConnections(damaged), []);
   await writeFile(damaged, JSON.stringify({ 'claude-desktop': 'short', unknown: 'y'.repeat(43) }));
-  assert.deepEqual(await readClientTokens(damaged), {});
+  assert.deepEqual(await readConnections(damaged), []);
 });
 
 async function stdio(lines: unknown[], t: string | undefined): Promise<any[]> {
@@ -271,22 +354,25 @@ test('connect for Claude Desktop keeps every other setting, keeps a backup and i
   const o = { ...opts(), home: h, tokensFile: join(h, 'tokens.json') };
 
   await connectClient('claude-desktop', o);
-  const first = (await readClientTokens(o.tokensFile))['claude-desktop'];
+  const first = await tokenOf(o.tokensFile, 'claude-desktop');
   await connectClient('claude-desktop', o);
-  assert.equal((await readClientTokens(o.tokensFile))['claude-desktop'], first, 'connecting again keeps the token');
+  assert.equal(await tokenOf(o.tokensFile, 'claude-desktop'), first, 'connecting again keeps the token');
   assert.equal((await stat(o.tokensFile)).mode & 0o777, 0o600);
   assert.equal((await stat(file)).mode & 0o777, 0o600);
 
   const c = JSON.parse(await readFile(file, 'utf8'));
   assert.deepEqual(c.preferences, { a: 1 });
   assert.deepEqual(c.mcpServers.other, { command: 'x' });
-  assert.deepEqual(c.mcpServers['logseq-ai'], { command: o.node, args: [o.script, 'mcp', 'claude-desktop'] });
+  assert.deepEqual(c.mcpServers['logseq-AI-Sandbox'], {
+    command: o.node,
+    args: [o.script, 'mcp', 'claude-desktop', '--server', 'logseq-AI-Sandbox'],
+  });
   assert.ok(!(await readFile(file, 'utf8')).includes(first as string), 'the token stays out of the app config');
 
   await disconnectClient('claude-desktop', o);
   const gone = JSON.parse(await readFile(file, 'utf8'));
   assert.deepEqual(Object.keys(gone.mcpServers), ['other']);
-  assert.deepEqual(await readClientTokens(o.tokensFile), {});
+  assert.deepEqual(await readConnections(o.tokensFile), []);
 });
 
 test('connect leaves a damaged Claude Desktop config alone', async () => {
@@ -297,7 +383,7 @@ test('connect leaves a damaged Claude Desktop config alone', async () => {
   const o = { ...opts(), home: h, tokensFile: join(h, 'tokens.json') };
   await assert.rejects(connectClient('claude-desktop', o), /isn't valid JSON/);
   assert.equal(await readFile(file, 'utf8'), '{ not json');
-  assert.deepEqual(await readClientTokens(o.tokensFile), {});
+  assert.deepEqual(await readConnections(o.tokensFile), []);
 });
 
 test('connect for Codex adds one table and disconnect removes only that table', async () => {
@@ -311,18 +397,19 @@ test('connect for Codex adds one table and disconnect removes only that table', 
   await connectClient('codex', o);
   await connectClient('codex', o);
   const text = await readFile(file, 'utf8');
-  assert.equal(text.match(/\[mcp_servers\.logseq-ai\]/g)?.length, 1);
+  assert.equal(text.match(/\[mcp_servers\.logseq-AI-Sandbox\]/g)?.length, 1);
   assert.ok(text.startsWith(original.trimEnd()));
   assert.ok(
     text.includes(
-      'command = "/opt/node 26/bin/node"\nargs = ["/opt/my repo/bin/logseq-ai-bridge.ts", "mcp", "codex"]\n',
+      'command = "/opt/node 26/bin/node"\n' +
+        'args = ["/opt/my repo/bin/logseq-ai-bridge.ts", "mcp", "codex", "--server", "logseq-AI-Sandbox"]\n',
     ),
   );
 
   await writeFile(file, `${text}\n[after]\nkeep = true\n`);
   await disconnectClient('codex', o);
   const left = await readFile(file, 'utf8');
-  assert.ok(!left.includes('logseq-ai'));
+  assert.ok(!left.includes('mcp_servers'));
   assert.ok(left.includes('trust_level = "trusted"') && left.includes('[after]\nkeep = true'));
 });
 
@@ -336,11 +423,11 @@ test('on Logseq’s own Node, both app configs carry the variable that runtime n
   };
   await connectClient('claude-desktop', o);
   const desktop = JSON.parse(await readFile(clientConfigPath('claude-desktop', { home: h }), 'utf8'));
-  assert.deepEqual(desktop.mcpServers['logseq-ai'].env, { ELECTRON_RUN_AS_NODE: '1' });
+  assert.deepEqual(desktop.mcpServers['logseq-AI-Sandbox'].env, { ELECTRON_RUN_AS_NODE: '1' });
 
   await connectClient('codex', o);
   const codexFile = clientConfigPath('codex', { home: h });
-  assert.match(await readFile(codexFile, 'utf8'), /"codex"\]\nenv = \{ ELECTRON_RUN_AS_NODE = "1" \}\n/);
+  assert.match(await readFile(codexFile, 'utf8'), /"logseq-AI-Sandbox"\]\nenv = \{ ELECTRON_RUN_AS_NODE = "1" \}\n/);
   await disconnectClient('codex', o);
   assert.doesNotMatch(await readFile(codexFile, 'utf8'), /ELECTRON_RUN_AS_NODE/);
 });
@@ -349,6 +436,32 @@ test('disconnect cuts an app off at once, without a bridge restart', async () =>
   assert.deepEqual(await rt.mcp.client(token), app);
   await disconnectClient('claude-desktop', opts());
   assert.equal(await rt.mcp.client(token), null);
+});
+
+test('read tools carry hints in a chat turn, and never for a connected app', async () => {
+  type Listed = { name: string; annotations?: { readOnlyHint?: boolean }; _meta?: Record<string, unknown> };
+  const list = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
+  const s = rt.mcp.sessions.create({
+    chatId: '00000000-0000-4000-8000-000000000001',
+    turnId: 'turn',
+    locality: 'cloud',
+  });
+
+  try {
+    const { tools } = ((await rt.mcp.handle(list, s)).body as { result: { tools: Listed[] } }).result;
+    const hinted = tools.filter((tool) => tool.annotations?.readOnlyHint === true).map((tool) => tool.name);
+    const loaded = tools.filter((tool) => tool._meta?.['anthropic/alwaysLoad'] === true).map((tool) => tool.name);
+    assert.deepEqual(hinted, loaded);
+    assert.ok(hinted.includes('get_page') && hinted.includes('search_knowledge'));
+    for (const name of ['insert_blocks', 'remove_pages', 'remember', 'next_notes']) assert.ok(!hinted.includes(name));
+  } finally {
+    rt.mcp.sessions.revoke(s);
+  }
+
+  for (const tool of (await result(list)).tools as Listed[]) {
+    assert.equal(tool.annotations, undefined);
+    assert.equal(tool._meta, undefined);
+  }
 });
 
 test('a launch allowlist constrains both discovery and direct calls even if caller data changes', async () => {

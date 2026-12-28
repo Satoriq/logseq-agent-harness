@@ -36,6 +36,8 @@ export const MCP_SERVER_ERROR = {
   unreachable: 'The server did not answer. Check the address. Redirects are not followed.',
   timeout: 'The server took too long to answer.',
   refused: 'The server refused access. Its token is missing, wrong or no longer valid.',
+  tokenNotNeeded:
+    'This server refused the token. It offers a browser sign-in: clear the Token field and the fields under "More", then press Connect.',
   tooLarge: 'The answer of the server is too large.',
   notMcp: 'The server did not answer as an MCP server (Streamable HTTP).',
   version: 'The server uses an MCP version that is not supported.',

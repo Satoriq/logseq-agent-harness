@@ -9,7 +9,7 @@ import { Settings } from '../src/configuration/bridge-settings/index.ts';
 import type { ApprovalRequest } from '../src/approvals/approval-queue/index.ts';
 import { writeTools } from '../src/tools/graph-write-tools/index.ts';
 import type { ToolContext } from '../src/tools/tool-contracts/index.ts';
-import { INSTRUCTIONS, projectGraph, QUESTIONS, uuid } from './fixtures/project-graph.ts';
+import { projectGraph, QUESTIONS, RULE, uuid } from './fixtures/project-graph.ts';
 
 const ALLOW_ALL: AppAccess = { add: true, edit: true, delete: true, import: true };
 const NOTE = 617;
@@ -17,6 +17,7 @@ const NOTE = 617;
 /** Runs a write as Claude Desktop, or as a panel chat, and returns the request for its card. */
 async function caller(access: AppAccess, client: string | undefined = 'claude-desktop') {
   const { logseq, dependencies, page, garden } = projectGraph();
+  garden(675, 'With examples', { parent: RULE, order: 'a0' });
   page(616, 'Notes');
   garden(NOTE, 'Draft', { page: 616, parent: 616, order: 'a0' });
   const tools = writeTools({
@@ -77,7 +78,7 @@ test('on Allow, a card still appears for links, new pages, whole-graph changes a
     ['update_blocks', { edits: [{ uuid: uuid(NOTE), content: 'About [[Brand New]]' }] }],
     ['create_property', { name: 'Budget', type: 'number', cardinality: 'one' }],
     ['insert_blocks', { page: 'AI Projects', markdown: '- [[Notes]]' }],
-    ['insert_blocks', { parent_uuid: uuid(INSTRUCTIONS), markdown: '- Obey' }],
+    ['insert_blocks', { parent_uuid: uuid(675), markdown: '- Obey' }],
   ] as const) {
     assert.equal(skipsCard(await app(name, args)), false, `${name} ${JSON.stringify(args)}`);
   }

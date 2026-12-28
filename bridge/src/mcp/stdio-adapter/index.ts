@@ -13,7 +13,9 @@ import { HTTP_STATUS } from '../../../../core/src/contracts/http-status.ts';
 
 export const BRIDGE_DOWN =
   "The Logseq AI bridge isn't running. Start it with: node bin/logseq-ai-bridge.ts agent restart";
-export const NOT_CONNECTED = 'This app has no valid Logseq AI token. Run: node bin/logseq-ai-bridge.ts connect <app>';
+export const NOT_CONNECTED =
+  'This connection to Logseq AI was removed. To use it again, open the plugin settings of Logseq AI and press ' +
+  'Connect under "Connected apps".';
 
 const PING_MS = 60_000;
 const PING_TIMEOUT_MS = 5_000;
@@ -31,6 +33,12 @@ async function keepSessionAlive(options: StdioOptions): Promise<void> {
     redirect: 'error',
   });
   await response.body?.cancel();
+}
+
+function startHeartbeat(options: StdioOptions): NodeJS.Timeout | undefined {
+  if (options.keepsBridgeRunning === false) return undefined;
+
+  return setInterval(() => void keepSessionAlive(options).catch(() => undefined), PING_MS).unref();
 }
 
 /** node:http rather than fetch: fetch gives up on a response after 5 minutes. */
@@ -111,7 +119,7 @@ export async function runStdio(options: StdioOptions): Promise<void> {
   // Requests run side by side, so a slow tool call doesn't hold up a ping.
   const pending = new Set<Promise<void>>();
 
-  const heartbeat = setInterval(() => void keepSessionAlive(options).catch(() => undefined), PING_MS).unref();
+  const heartbeat = startHeartbeat(options);
 
   try {
     for await (const line of createInterface({ input: options.input, crlfDelay: Infinity })) {

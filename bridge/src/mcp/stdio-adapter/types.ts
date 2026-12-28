@@ -6,4 +6,6 @@ export type StdioOptions = {
   token: () => Promise<string | undefined>;
   input: Readable;
   output: Writable;
+  /** An open app keeps a Bridge that ends with Logseq running. Not for an app that the Bridge started itself. */
+  keepsBridgeRunning?: boolean;
 };
