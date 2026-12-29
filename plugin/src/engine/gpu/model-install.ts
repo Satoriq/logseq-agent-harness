@@ -218,11 +218,11 @@ export async function installModel(manifest: NativeModelManifest, options: Model
 
 /** Deletes every cached file of this model (any revision) and what was remembered about it. */
 export async function removeModel(
-  manifest: NativeModelManifest,
+  { id }: Pick<NativeModelManifest, 'id'>,
   cache: Pick<CacheLike, 'keys' | 'delete'>,
   verified?: Pick<CacheLike, 'keys' | 'delete'> | null,
 ): Promise<number> {
-  const prefix = `/${manifest.id}/resolve/`;
+  const prefix = `/${id}/resolve/`;
 
   const belongsToModel = (raw: string): boolean => {
     try {

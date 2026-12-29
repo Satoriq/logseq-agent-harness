@@ -11,8 +11,9 @@ const PARENT = '00000000-0000-4000-8000-0000000000a1';
 const CREATED = ['00000000-0000-4000-8000-0000000000b1', '00000000-0000-4000-8000-0000000000c1'];
 const CREATED_CHILD = '00000000-0000-4000-8000-0000000000d1';
 
-function writer(options: { result?: unknown; graphError?: Error } = {}) {
+function writer(options: { result?: unknown; graphError?: Error; updateError?: Error } = {}) {
   const calls: Array<{ parent: string; batch: readonly SdkBatchBlock[]; options: SdkInsertOptions }> = [];
+  const updates: [uuid: string, content: string][] = [];
   let graphChecks = 0;
   const instance = new PluginEngineSdkInsertWriter({
     editor: {
@@ -20,13 +21,17 @@ function writer(options: { result?: unknown; graphError?: Error } = {}) {
         calls.push({ parent, batch, options: insertOptions });
         return (options.result ?? CREATED.map((uuid) => ({ uuid }))) as { uuid: unknown }[] | null;
       },
+      updateBlock: async (uuid, content) => {
+        if (options.updateError) throw options.updateError;
+        updates.push([uuid, content]);
+      },
     },
     ensureGraph: async () => {
       graphChecks += 1;
       if (options.graphError) throw options.graphError;
     },
   });
-  return { instance, calls, graphChecks: () => graphChecks };
+  return { instance, calls, updates, graphChecks: () => graphChecks };
 }
 
 test('the dormant SDK writer plans a strict outline without touching the graph', () => {
@@ -136,4 +141,24 @@ test('only the three insert calls verified on Logseq DB reach the editor', async
   }
   await assert.rejects(() => instance.insert(plan, { anchor: 'nope', options: { sibling: true } }), /target UUID/);
   assert.equal(calls.length, 3);
+});
+
+test('lines with a link or a tag are saved once more, because a batch insert links to no page', async () => {
+  const uuids = [CREATED[0], CREATED_CHILD, CREATED[1]];
+  const { instance, updates } = writer({ result: uuids.map((uuid) => ({ uuid })) });
+  const plan = instance.plan(PARENT, '- Plain\n  - See [[Alpha]]\n- Idea #fresh');
+  await instance.insert(plan, { anchor: PARENT, options: { sibling: false } });
+  assert.deepEqual(updates, [
+    [CREATED_CHILD, 'See [[Alpha]]'],
+    [CREATED[1], 'Idea #fresh'],
+  ]);
+});
+
+test('a link that Logseq refuses is reported together with the blocks that are there', async () => {
+  const { instance } = writer({ result: [{ uuid: CREATED[0] }], updateError: new Error('busy') });
+  const plan = instance.plan(PARENT, '- See [[Alpha]]');
+  await assert.rejects(
+    () => instance.insert(plan, { anchor: PARENT, options: { sibling: false } }),
+    /blocks were added, but .* links and tags: busy/,
+  );
 });

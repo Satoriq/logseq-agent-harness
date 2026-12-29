@@ -3,7 +3,9 @@ import { test } from 'node:test';
 import type { GraphPort } from '../../core/src/contracts/graph-port.ts';
 import { isPage } from '../../core/src/graph/graph-entities.ts';
 import type { GNode, PropertyInfo, Ref } from '../../core/src/graph/graph-entities.ts';
+import { journalDayAt } from '../../core/src/shared/journal-day.ts';
 import { Policy } from '../src/engine/privacy/index.ts';
+import { blockRefMark } from '../src/engine/read-only/block-ref-constants.ts';
 import {
   MAX_PLUGIN_ENGINE_PAGE_BLOCKS,
   PluginEngineReadOnlyTools,
@@ -132,6 +134,10 @@ class FakeGraphReader {
     );
   }
 
+  async journalByDay(day: number): Promise<GNode | null> {
+    return [...this.nodes.values()].find((candidate) => candidate.journalDay === day) ?? null;
+  }
+
   async pageBlocks(pageId: number): Promise<GNode[]> {
     return pageId === PUBLIC_PAGE_ID ? [...this.blocks] : [];
   }
@@ -203,6 +209,26 @@ test('plugin engine page reads rebuild a bounded outline and redact cloud-hidden
   const unresolvedTarget = await tools.getPage({ title: 'Public page' }, { locality: 'cloud' });
   assert.match(unresolvedTarget.text, /Visible link \[hidden\] and \[\[Visible child\]\]/);
   assert.equal(unresolvedTarget.text.includes('Secret page'), false);
+});
+
+test('a journal page opens by its day, and a private one looks missing to a cloud model', async () => {
+  const { reader, tools } = engine();
+  const today = journalDayAt(Date.now());
+  const todaysPage = node({ id: 20, title: 'Dec 28th, 2026', name: 'dec 28th, 2026', journalDay: today });
+  const privateDay = node({ id: 21, title: 'Nov 5th, 2026', name: 'nov 5th, 2026', journalDay: 20_261_105 });
+  privateDay.tags = [privateTag];
+  for (const page of [todaysPage, privateDay]) reader.nodes.set(page.id, page);
+  const read = async (title: string, locality: 'local' | 'cloud'): Promise<string> =>
+    (await tools.getPage({ title }, { locality })).text;
+
+  assert.match(await read('Today', 'local'), /^Page "Dec 28th, 2026"/u);
+  assert.match(await read('2026-11-05', 'local'), /^Page "Nov 5th, 2026"/u);
+  assert.equal(await read('2026-11-05', 'cloud'), 'No page named "2026-11-05".');
+  assert.equal(await read('2026-11-06', 'local'), 'No page named "2026-11-06".');
+
+  reader.nodes.set(22, node({ id: 22, title: 'Today', name: 'today', tags: [privateTag] }));
+  assert.match(await read('today', 'local'), /^Page "Today"/u);
+  assert.match(await read('today', 'cloud'), /^Page "Dec 28th, 2026"/u);
 });
 
 test('plugin engine page search hides cloud-only page names and a hidden page looks missing', async () => {
@@ -321,8 +347,7 @@ test('a selected writer route receives opaque append handles but never raw UUIDs
     { locality: 'cloud', chatId: 'plugin-chat', turnId: 'turn-2' },
   );
   assert.equal(result.isError, false);
-  assert.match(result.text, /append-ref:b2/);
-  assert.match(result.text, /append-ref:b3/);
+  for (const reference of ['b2', 'b3']) assert.ok(result.text.includes(blockRefMark(reference)), reference);
   assert.equal(result.text.includes(VISIBLE_BLOCK_UUID), false);
   assert.equal(result.text.includes(VISIBLE_CHILD_UUID), false);
 });

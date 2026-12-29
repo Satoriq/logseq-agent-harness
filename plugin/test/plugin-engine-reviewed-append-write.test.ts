@@ -4,7 +4,9 @@ import type { AuditEntry } from '../../core/src/contracts/audit.ts';
 import type { ApprovalRequest, ApprovalResponse, ApprovalView } from '../../core/src/contracts/approval.ts';
 import type { GraphPort } from '../../core/src/contracts/graph-port.ts';
 import type { GNode, PropertyInfo } from '../../core/src/graph/graph-entities.ts';
+import { CLOUD_READERS_WARNING } from '../../core/src/policy/cloud-readers.ts';
 import { Policy } from '../src/engine/privacy/index.ts';
+import { BLOCK_REF_DESCRIPTION } from '../src/engine/read-only/block-ref-constants.ts';
 import { pluginEngineReviewedAppendWriteTool } from '../src/engine/reviewed-append-write/index.ts';
 import { PluginEngineSdkInsertWriter } from '../src/engine/sdk-insert-writer/index.ts';
 import type { SdkInsertOptions } from '../src/engine/sdk-insert-writer/index.ts';
@@ -14,6 +16,8 @@ const uuidOf = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, 
 const PAGE = uuidOf(9);
 const PARENT = uuidOf(1);
 const CREATED = [uuidOf(101), uuidOf(102)];
+/** The day on which "Public page" is the journal page. */
+const JOURNAL_DAY = 20_261_105;
 
 function node(overrides: Partial<GNode> = {}): GNode {
   return {
@@ -100,6 +104,9 @@ function fixture(
         ) ?? null
       );
     },
+    async journalByDay(day: number): Promise<GNode | null> {
+      return day === JOURNAL_DAY ? page : null;
+    },
     async pageBlocks(id: number): Promise<GNode[]> {
       return id === list.id ? [projectLine] : blocks;
     },
@@ -117,6 +124,7 @@ function fixture(
         inserted.push({ anchor, options: insertOptions, batch });
         return CREATED.map((uuid) => ({ uuid }));
       },
+      updateBlock: async () => undefined,
     },
   });
   const tool = pluginEngineReviewedAppendWriteTool({
@@ -187,7 +195,7 @@ test('the selected add-blocks shape accepts only an opaque current-turn parent r
   const actual = fixture({ handles: true });
   assert.deepEqual((actual.tool.inputSchema.properties as Record<string, unknown>).parent_ref, {
     type: 'string',
-    description: 'Opaque append reference from get_page in this same turn',
+    description: BLOCK_REF_DESCRIPTION,
   });
   await actual.tool.run({ parent_ref: 'b1', markdown: '- Safe' }, actual.context(reject));
   await assert.rejects(
@@ -207,6 +215,19 @@ test('the card of a local model says when the page goes to cloud models with a p
   assert.equal(await warned('local', { isProject: true }), true);
   assert.equal(await warned('cloud', { isProject: true }), false);
   assert.equal(await warned('local', {}), false);
+});
+
+test('a local model is told on when it writes where cloud models read, and nobody else', async () => {
+  const offers = async (locality: 'local' | 'cloud', options: Parameters<typeof fixture>[0] = {}) => {
+    const { tool, context, requests } = fixture(options);
+    await tool.run({ parent_uuid: PARENT, markdown: '- Rent' }, context(reject, locality));
+    return [requests[0]?.warnings.includes(CLOUD_READERS_WARNING), requests[0]?.offersChat === true];
+  };
+
+  assert.deepEqual(await offers('local'), [true, true]);
+  assert.deepEqual(await offers('cloud'), [false, false]);
+  const targetTags = [{ id: 20, title: 'private', ident: null }] as GNode['tags'];
+  assert.deepEqual(await offers('local', { targetTags }), [false, false], 'a private block stays private');
 });
 
 test('every position lands through a verified call, with last-child after the existing children', async () => {
@@ -261,6 +282,19 @@ test('a page target goes to its end (after the last top-level block) or its top,
   assert.deepEqual(beside.inserted, []);
 });
 
+test('a journal day works as the page, and the card names the page that it opens', async () => {
+  const actual = fixture();
+  await actual.tool.run({ page: '2026-11-05', markdown: '- Rent' }, actual.context(apply, 'local'));
+  assert.equal(actual.requests[0]?.target, 'page "Public page", at the end');
+  assert.equal(actual.inserted.length, 1);
+
+  await assert.rejects(
+    () => actual.tool.run({ page: '2026-11-06', markdown: '- Rent' }, actual.context(apply, 'local')),
+    /"2026-11-06" is unavailable/u,
+  );
+  assert.equal(actual.inserted.length, 1);
+});
+
 test('new blocks may use links and tags; the card names new pages and tags, and unsafe text is refused', async () => {
   const actual = fixture();
   await actual.tool.run(
@@ -286,6 +320,7 @@ test('blocks placed beside a local-only block are flagged as not private', async
     actual.context(apply, 'local'),
   );
   assert.deepEqual(actual.requests[0]?.warnings, [
+    CLOUD_READERS_WARNING,
     'These blocks go beside, not inside, a block only local models can read, so they will not be private.',
   ]);
   const inside = fixture({ targetTags: [{ id: 20, title: 'private', ident: null }] as GNode['tags'] });

@@ -1,3 +1,4 @@
+import type { IndexedChunk } from './vector-views.ts';
 import type { RagChunk } from '../../../../core/src/rag/rag-chunker.ts';
 import { pluginEngineGraphStorageScope, ScopedFileStorage } from '../storage/index.ts';
 import type { FileStorageLike } from '../storage/index.ts';
@@ -18,7 +19,7 @@ type PageState = { shard: number; uuids: string[]; hashes: string[] };
  */
 export type IndexedPage = {
   pageId: number;
-  chunks: readonly RagChunk[];
+  chunks: readonly IndexedChunk[];
   vectors: readonly (Uint16Array | null)[];
   policy: number;
 };
@@ -65,7 +66,10 @@ export class StoredIndex {
   }
 
   get isOutdated(): boolean {
-    return this.#manifest !== null && this.#manifest.embedding < this.#options.profile.embedding;
+    return (
+      this.#manifest !== null &&
+      (!this.#manifest.privacyViews || this.#manifest.embedding < this.#options.profile.embedding)
+    );
   }
 
   hashOf(chunk: RagChunk): string {
@@ -188,6 +192,7 @@ export class StoredIndex {
       uuid: chunk.sourceUuid,
       ordinal: chunk.ordinal,
       hash: this.hashOf(chunk),
+      view: chunk.view,
       vector: vectors[index] ?? null,
     }));
     this.#dirtyShards.add(shard);

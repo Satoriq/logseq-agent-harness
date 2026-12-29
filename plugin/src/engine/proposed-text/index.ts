@@ -82,8 +82,8 @@ function uniqueTagNames(text: string): string[] {
   return [...names.values()];
 }
 
-function privacyTagWarnings(name: string, policy: Policy): string[] {
-  const level = policy.tagLevel(name);
+function privacyTagWarnings(name: string, above: GNode['tagsAbove'], policy: Policy): string[] {
+  const level = policy.tagLevel(name, above);
   if (level === 'hidden') return [`Adds #${name}, one of your privacy tags: no model can read this block afterwards.`];
 
   return level === 'local'
@@ -108,7 +108,10 @@ async function reviewTag(name: string, options: ProposedTextOptions): Promise<st
     );
   }
 
-  return [...(page ? [] : [`Creates a new tag #${name}.`]), ...(isNew ? privacyTagWarnings(name, options.policy) : [])];
+  return [
+    ...(page ? [] : [`Creates a new tag #${name}.`]),
+    ...(isNew ? privacyTagWarnings(name, page?.tagsAbove, options.policy) : []),
+  ];
 }
 
 async function reviewLink(title: string, options: ProposedTextOptions): Promise<string[]> {

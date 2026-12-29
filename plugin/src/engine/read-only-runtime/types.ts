@@ -1,3 +1,4 @@
+import type { LexicalLookup } from '../../../../core/src/tools/graph-read-contracts.ts';
 import type { AuditPort } from '../../../../core/src/contracts/audit.ts';
 import type { GraphPort } from '../../../../core/src/contracts/graph-port.ts';
 import type { IdentityPort } from '../../../../core/src/contracts/runtime.ts';
@@ -37,6 +38,7 @@ export type PluginEngineForgetAuditPort = AuditPort & {
  * adapter, so an app route must opt in deliberately later.
  */
 export type PluginEngineReadOnlyRuntimeOptions = {
+  lexical?: LexicalLookup;
   reader: GraphPort<GNode, PropertyInfo>;
   policy: Policy;
   ensureGraph: () => Promise<void>;
@@ -54,6 +56,8 @@ export type PluginEngineReadOnlyRuntimeOptions = {
   writeTools?: readonly ToolDef[];
   approvals?: ToolApprovalPort;
   projectAccess?: PluginEngineToolLoopOptions['projectAccess'];
+  /** Whether the user lets browser-local chats read the saved chats; they do without it. */
+  readsChats?: (() => boolean) | undefined;
   appendRef?: PluginEngineAppendRefFactory;
   identity?: IdentityPort;
   emit?: (event: PluginEngineTurnEvent) => void;

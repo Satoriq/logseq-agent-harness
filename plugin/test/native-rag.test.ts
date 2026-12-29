@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { CHAT_PAGE } from '../../core/src/contracts/chat-memory.ts';
 import { Policy } from '../../core/src/policy/privacy-policy.ts';
 import { parseRules } from '../../core/src/policy/privacy-rules.ts';
-import type { GNode } from '../../core/src/graph/graph-entities.ts';
+import { AGENT_INSTRUCTION_PROPERTY } from '../../core/src/contracts/projects.ts';
+import type { GNode, PropertyInfo } from '../../core/src/graph/graph-entities.ts';
 import { NATIVE_RAG_LEGACY_INDEX_KEY, NativeRag } from '../src/engine/native-rag.ts';
 import type { NativeRagOptions } from '../src/engine/native-rag.ts';
 import type { FileStorageLike } from '../src/engine/storage/index.ts';
@@ -13,6 +14,7 @@ import { RagVectorStore } from '../src/engine/native-rag/vector-store.ts';
 import { RagStoreConnection } from '../src/engine/native-rag/rag-store-client.ts';
 import { dotFloat16, toFloat16 } from '../src/engine/native-rag/vector-codec.ts';
 import { QWEN_NOTES_PROFILE } from '../src/engine/native-rag/embedding-profiles.ts';
+import { lexical } from '../src/engine/lexical/service.ts';
 import { exactMatches } from '../src/engine/native-rag/hit-ranking.ts';
 import { RagChunker } from '../../core/src/rag/rag-chunker.ts';
 
@@ -73,6 +75,7 @@ class FakeGraph {
 
   port(): SdkGraphPort {
     return {
+      pageByTitle: async (title: string) => [...this.pages.values()].find((page) => page.title === title) ?? null,
       indexPageIdsComplete: async () => [...this.pages.keys()],
       pageBlocksWithChainsComplete: async (pageId: number) => {
         this.pageReads.push(pageId);
@@ -378,7 +381,6 @@ test('a chat of a project finds only its notes, whatever ranks higher elsewhere'
   graph.addBlock(83, project.id, 'The launch budget and the garden recipe.');
   const port = graph.port();
   Object.assign(port, {
-    pageByTitle: async (title: string) => [...graph.pages.values()].find((page) => page.title === title) ?? null,
     childIds: async () => [],
     backlinks: async () => [graph.blocks.get(11)],
   });
@@ -390,8 +392,8 @@ test('a chat of a project finds only its notes, whatever ranks higher elsewhere'
   assert.deepEqual((await found(uuid(81))).sort(), [uuid(11), uuid(83)], 'its page, and a line that links to it');
   assert.deepEqual(await found(uuid(81), 'budget'), [uuid(83)]);
   assert.deepEqual(await found(uuid(99)), [], 'an unknown project finds nothing, not everything');
-  const everywhere = '[Note search: all, created any to any, outside the project too]\nbudget';
-  assert.ok((await found(uuid(81), everywhere)).includes(uuid(12)));
+  const chosen = `[Note search: all, created any to any, project ${uuid(81)}]\nbudget`;
+  assert.deepEqual(await found(undefined, chosen), [uuid(83)], 'a project that the user picked for this message');
 });
 
 test('a question gets only related notes: no unrelated ones, and a shared word alone is not enough', async () => {
@@ -406,6 +408,20 @@ test('a question gets only related notes: no unrelated ones, and a shared word a
     'the budget note shares the word "zucchini" but not the meaning',
   );
   assert.deepEqual(await instance.search('launch zucchini', { purpose: 'requested' }), results);
+});
+
+test('a score limit counts from the next search on, for its own kind of search, without a new index', async () => {
+  // The question scores 0.6 with the note about the launch and 0.4 with every other note.
+  const vector = (score: number): number[] => [score, Math.sqrt(1 - score ** 2)];
+  const embed = async (texts: readonly string[]): Promise<number[][]> =>
+    texts.map((text) => (text.startsWith('Instruct:') ? [1, 0] : vector(text.includes('launch moves') ? 0.6 : 0.4)));
+  let minScores = { automatic: 0.5, requested: 0.3 };
+  const { instance } = rag(sampleGraph(), storage(), { embed, minScores: () => minScores });
+  await instance.rebuild();
+  const count = async (purpose: 'automatic' | 'requested') => (await instance.search('when', { purpose })).length;
+  assert.deepEqual([await count('automatic'), await count('requested')], [1, 3]);
+  minScores = { automatic: 0.3, requested: 0.7 };
+  assert.deepEqual([await count('automatic'), await count('requested')], [3, 0]);
 });
 
 /** A fake vector worker: the real request handler, answering asynchronously like postMessage. */
@@ -811,6 +827,42 @@ test('a word says less about a block the more blocks have it, and a hidden word 
   assert.equal(await weight('which server is kestrel', 37), await weight('which server is kestrel', 32));
 });
 
+test('the rules for the AI under a field are not part of the index, and the notes of that field are', async () => {
+  const graph = sampleGraph();
+  const property = (id: number, title: string): PropertyInfo => {
+    graph.addPage(id, title);
+    return {
+      id,
+      ident: `user.property/p${id}`,
+      title,
+      type: 'default',
+      many: false,
+      builtIn: false,
+      choices: [],
+    };
+  };
+  const text = (value: string) => ({ text: value, raw: value, target: null, refs: [] });
+  const rule = property(70, AGENT_INSTRUCTION_PROPERTY);
+  const field = graph.addBlock(40, 1, 'Meetings', {
+    properties: [
+      { info: rule, values: [text('Copy my tasks')] },
+      { info: property(71, 'Room'), values: [text('Blue')] },
+    ],
+  });
+  const value = graph.addBlock(41, 1, 'Copy my tasks', { parentId: 40, parent: field, createdFromProperty: rule.id });
+  graph.addBlock(42, 1, 'Only those of today', { parentId: 41, parent: value });
+  graph.addBlock(43, 1, 'We chose the green logo', { parentId: 40, parent: field });
+  const chunker = new RagChunker(
+    { reader: graph.port() as never, policy: new Policy({ deny: [], allow: [] }), ensureGraph: async () => undefined },
+    { hash: (value) => value },
+  );
+  const indexed = (await chunker.chunks([...graph.blocks.values()])).map((chunk) => chunk.text).join('\n');
+
+  assert.match(indexed, /Room: Blue/);
+  assert.match(indexed, /We chose the green logo/);
+  assert.doesNotMatch(indexed, /Copy my tasks|Only those of today|Agent instruction/);
+});
+
 test('a large index gives the same best matches as scoring every vector exactly', () => {
   const dims = 320;
   let seed = 5;
@@ -907,4 +959,160 @@ test('a found child is shown once in its parent, and a child outside the search 
     [uuid(10)],
   );
   assert.match(tasks[0]?.text ?? '', /the launch is on Friday/u);
+});
+
+test('changing piece size reuses the full fragment and replaces extra pieces on rebuild', async () => {
+  const { noteContent } = await import('../src/engine/native-rag/past-chats.ts');
+  const { readPieceSize } = await import('../src/engine/native-rag/note-pieces.ts');
+  assert.equal(readPieceSize(0), 200);
+  assert.equal(readPieceSize('0'), 200);
+  const graph = new FakeGraph();
+  graph.addPage(1, 'Work');
+  graph.addBlock(11, 1, 'Background information. '.repeat(30) + 'Launch on Tuesday.');
+  graph.changedPages = [];
+  const store = storage();
+  const build = async (size: 140 | 200) => {
+    const content = noteContent(graph.port(), () => ({ questions: false, answers: false }), size);
+    const index = rag(graph, store, { content });
+    await index.instance.rebuild();
+    return index;
+  };
+  const legacy = rag(graph, store);
+  await legacy.instance.rebuild();
+  assert.equal(legacy.embedded.length, 1);
+  const extra = await build(200);
+  assert.ok(extra.embedded.length > 1);
+  assert.ok(extra.embedded.every((text) => text.length <= QWEN_NOTES_PROFILE.document('').length + 200));
+  assert.match((await extra.instance.search('launch'))[0]?.text ?? '', /Background information.*Tuesday/);
+  assert.equal((await build(200)).embedded.length, 0);
+  assert.ok((await build(140)).embedded.length > 0);
+  assert.ok((await build(200)).embedded.length > 0);
+});
+
+test('combined search caps visible lists independently and fusion votes only on visible ranks', async (t) => {
+  const graph = sampleGraph();
+  graph.addBlock(13, 1, 'Launch checklist');
+  const port = Object.assign(graph.port(), { graph: 'DB graph' });
+  const { instance } = rag(graph, storage(), { graph: port });
+  await instance.rebuild();
+  const scores = new Map([[99, 100], [12, 6], [13, 10], [21, 1]]);
+  t.mock.method(lexical, 'search', async () =>
+    [...scores].map(([id, score]) => ({ uuid: uuid(id), heading: false, phrase: false, score })),
+  );
+  const combined = await instance.search('launch', { rrf: false, hybridWords: 2, hybridVectors: 2, locality: 'cloud' });
+  assert.deepEqual(
+    combined.map((hit) => hit.uuid),
+    [uuid(12), uuid(13), uuid(11)],
+  );
+  const fused = await instance.search('launch', { rrf: true, limit: 1, locality: 'cloud' });
+  assert.deepEqual(
+    fused.map((hit) => hit.uuid),
+    [uuid(13), uuid(11), uuid(12)],
+  );
+  assert.equal(fused[0]?.score, 2 / 12);
+  const capped = await instance.search('launch', { hybridWords: 1, hybridVectors: 1, locality: 'cloud' });
+  assert.deepEqual(capped.map((hit) => hit.uuid).sort(), [uuid(11), uuid(12)].sort());
+  assert.deepEqual(capped.map((hit) => hit.score), [1 / 11, 1 / 11]);
+  const filtered = await instance.search('launch', { hybridWords: 2, hybridVectors: 1, locality: 'cloud', bm25Cutoff: 0.7 });
+  assert.deepEqual(filtered.map((hit) => hit.uuid).sort(), [uuid(11), uuid(13)].sort());
+});
+
+test('unlimited hybrid lists cross the old 200-hit boundary and support independent limits', async (t) => {
+  const graph = new FakeGraph();
+  graph.addPage(1, 'Notes');
+  for (let id = 2; id < 212; id++) graph.addBlock(id, 1, 'Launch');
+  graph.addBlock(212, 1, 'Garden');
+  graph.addBlock(213, 1, 'Budget');
+  const port = Object.assign(graph.port(), { graph: 'DB graph' });
+  let cutoff = 0.7;
+  const { instance } = rag(graph, storage(), { graph: port, bm25Cutoff: () => cutoff });
+  await instance.rebuild();
+  t.mock.method(lexical, 'search', async () =>
+    [212, 213].map((id) => ({ uuid: uuid(id), heading: false, phrase: false, score: id === 212 ? 10 : 6 })),
+  );
+  assert.equal((await instance.search('launch')).length, 211);
+  assert.equal((await instance.search('launch', { bm25Cutoff: 0 })).length, 212);
+  assert.equal((await instance.search('launch', { gemmaCutoff: 0 })).length, 212);
+  assert.equal((await instance.search('launch')).length, 211);
+  assert.equal((await instance.search('launch', { allowLexical: false, hybridVectors: 0 })).length, 210);
+  assert.equal((await instance.search('launch', { allowLexical: false, hybridVectors: 4 })).length, 4);
+  cutoff = 0.5;
+  assert.equal((await instance.search('launch')).length, 212);
+  assert.equal((await instance.search('launch', { hybridWords: 1, hybridVectors: 0 })).length, 211);
+  assert.equal((await instance.search('launch', { hybridVectors: 3, hybridWords: 0 })).length, 5);
+});
+
+test('private matches beyond the vector cutoff cannot displace a cloud result, including after reload', async (t) => {
+  const graph = new FakeGraph();
+  graph.addPage(1, 'Notes');
+  for (let id = 2; id < 212; id++) {
+    graph.addBlock(id, 1, 'Launch', { tags: [{ id: 999, title: 'private', ident: null }] });
+  }
+  graph.addBlock(212, 1, 'Launch budget');
+  const store = storage();
+  const port = Object.assign(graph.port(), { graph: 'DB graph' });
+  const { instance } = rag(graph, store, { graph: port });
+  await instance.rebuild();
+  t.mock.method(lexical, 'search', async () => []);
+  const loaded = rag(graph, store, { graph: port }).instance;
+  for (const rrf of [false, true]) {
+    const cloud = await loaded.search('launch', { locality: 'cloud', rrf });
+    assert.deepEqual(
+      cloud.map((hit) => hit.uuid),
+      [uuid(212)],
+    );
+    assert.equal((await loaded.search('launch', { locality: 'local', rrf }))[0]?.uuid, uuid(2));
+  }
+});
+
+test('a private child never supplies a semantic match for its public parent in cloud search', async (t) => {
+  const graph = new FakeGraph();
+  graph.addPage(1, 'Notes');
+  const parent = graph.addBlock(2, 1, 'Budget');
+  const child = graph.addBlock(3, 1, 'Launch', { parent, parentId: 2 });
+  const port = Object.assign(graph.port(), { graph: 'DB graph' });
+  const { instance } = rag(graph, storage(), { graph: port });
+  t.mock.method(lexical, 'search', async () => []);
+  await instance.rebuild();
+  const cloud = async () => (await instance.search('launch', { locality: 'cloud' })).map((hit) => hit.uuid);
+  assert.ok((await cloud()).includes(uuid(2)));
+  child.tags = [{ id: 99, title: 'private', ident: null }];
+  assert.deepEqual(await cloud(), [], 'before refresh, the stale parent vector is rejected');
+  await instance.refresh([uuid(3)]);
+  assert.deepEqual(await cloud(), []);
+  assert.ok((await instance.search('launch', { locality: 'local' })).some((hit) => hit.uuid === uuid(2)));
+  assert.equal((await instance.search('budget', { locality: 'cloud' }))[0]?.uuid, uuid(2));
+});
+
+test('fallback rarity and candidate selection ignore hidden matches', async () => {
+  const graph = new FakeGraph();
+  graph.addPage(1, 'Notes');
+  for (let id = 2; id < 105; id++) {
+    graph.addBlock(id, 1, 'Quartz secret', { tags: [{ id: 999, title: 'private', ident: null }] });
+  }
+  graph.addBlock(105, 1, 'Quartz on desk');
+  const reader = graph.port();
+  const chunker = new RagChunker(
+    { reader: reader as never, policy: new Policy({ deny: [], allow: [] }), ensureGraph: async () => {} },
+    { locality: 'cloud', hash: (text) => text },
+  );
+  const matches = await exactMatches('quartz', reader, { chunker });
+  assert.deepEqual([...matches.words], [[uuid(105), 1]]);
+});
+
+test('old local-only vectors are never assumed safe for cloud and a rebuild reuses unchanged embeddings', async () => {
+  const graph = sampleGraph();
+  const store = storage();
+  await rag(graph, store).instance.rebuild();
+  for (const [key, value] of store.values) {
+    store.values.set(key, value.replaceAll('"view":"both",', '').replace('"privacyViews":true,', ''));
+  }
+  const { instance, embedded } = rag(graph, store);
+  assert.equal(await instance.isOutdated(), true);
+  assert.deepEqual(await instance.search('launch', { locality: 'cloud' }), []);
+  embedded.length = 0;
+  await instance.rebuild();
+  assert.equal(embedded.length, 0);
+  assert.equal(await instance.isOutdated(), false);
+  assert.equal((await instance.search('launch', { locality: 'cloud' }))[0]?.uuid, uuid(11));
 });

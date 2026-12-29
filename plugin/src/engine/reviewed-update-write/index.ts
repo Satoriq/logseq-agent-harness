@@ -7,6 +7,7 @@ import { projectReaderWarnings } from '../../../../core/src/projects/project-rea
 import { plural } from '../../../../core/src/shared/text-format.ts';
 
 import { normalizeBlockText, reviewProposedText } from '../proposed-text/index.ts';
+import { BLOCK_REF_DESCRIPTION } from '../read-only/block-ref-constants.ts';
 import {
   assertOnlyFields,
   declinedText,
@@ -68,12 +69,15 @@ class UpdateBlock {
     return runReviewedWrite(context, this.#options.audit, {
       tool: PLUGIN_ENGINE_UPDATE_BLOCK_TOOL,
       noun: 'edit',
-      card: {
-        title: UPDATE_WRITE_TEXT.title,
-        target: `a block on page "${chainOf(node).at(-1)?.title ?? '?'}"`,
-        body: { kind: 'diff', before, after },
-        warnings: [...warnings, ...readers],
-      },
+      card: this.#notes.cardFor(
+        {
+          title: UPDATE_WRITE_TEXT.title,
+          target: `a block on page "${chainOf(node).at(-1)?.title ?? '?'}"`,
+          body: { kind: 'diff', before, after },
+          warnings: [...warnings, ...readers],
+        },
+        { places: [node], locality: context.locality },
+      ),
       targetUuids: [uuid],
       apply: async (change) => {
         const current = await this.#target(uuid, context);
@@ -122,7 +126,7 @@ class UpdateBlock {
   #assertKeepsPrivacyTags(block: GNode, before: string, after: string): void {
     const dropped = block.tags.find(
       (tag) =>
-        this.#options.policy.isProtectedTag(tag.title) &&
+        this.#options.policy.isProtectedTag(tag.title, tag.above) &&
         mentionsTag(before, tag.title) &&
         !mentionsTag(after, tag.title),
     );
@@ -151,12 +155,11 @@ export function pluginEngineReviewedUpdateWriteTool(options: PluginEngineReviewe
     name: PLUGIN_ENGINE_UPDATE_BLOCK_TOOL,
     kind: 'write',
     chatOnly: true,
-    description:
-      "Propose replacing the text of one visible block from this turn's page read. The text may span lines and use [[Page]] links and #tags; a missing page or tag is created, and the card says so. No block references, macros or property lines (use update_tags_and_properties). The user sees the exact diff and must approve it.",
+    description: UPDATE_WRITE_TEXT.description,
     inputSchema: objectInput(
       {
-        block_ref: { type: 'string', description: 'Opaque block reference from get_page in this same turn' },
-        text: { type: 'string', description: 'The new block text; [[Page]] links and #tags allowed' },
+        block_ref: { type: 'string', description: BLOCK_REF_DESCRIPTION },
+        text: { type: 'string', description: UPDATE_WRITE_TEXT.text },
       },
       ['block_ref', 'text'],
     ),

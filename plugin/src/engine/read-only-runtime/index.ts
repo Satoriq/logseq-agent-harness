@@ -3,6 +3,7 @@ import { isEngineChatId } from '../chat-store/index.ts';
 import { PluginEngineToolLoop } from '../tool-loop/index.ts';
 import { ToolRunner } from '../tool-runner/index.ts';
 import { PLUGIN_ENGINE_TURN_LOCK_PREFIX, PluginEngineTurnRunner } from '../turn-runner/index.ts';
+import { pagesWithoutChats } from '../../../../core/src/tools/past-chat-access.ts';
 import { editorTools } from '../../../../core/src/tools/editor-tools.ts';
 import { readTools as sharedReadTools } from '../../../../core/src/tools/graph-read-tools.ts';
 import type { PluginEngineReadOnlyRuntime, PluginEngineReadOnlyRuntimeOptions } from './types.ts';
@@ -58,13 +59,16 @@ function runtimeTools(
 ): Pick<PluginEngineReadOnlyRuntime, 'readTools' | 'toolDefinitions'> {
   const { reader, policy, ensureGraph } = options;
   const graphPorts = { reader, policy, ensureGraph };
-  const readTools = new PluginEngineReadOnlyTools(graphPorts);
+  const withheldPages = (): readonly string[] => pagesWithoutChats(options.readsChats?.());
+  const readTools = new PluginEngineReadOnlyTools({ ...graphPorts, withheldPages });
   const nativeReadDefinitions = pluginEngineReadOnlyToolDefinitions(readTools, options.appendRef);
   const nativeNames = new Set(nativeReadDefinitions.map((tool) => tool.name));
   // `get_page` and `search_pages` above deliberately replace their shared
   // counterparts: a native write must receive an opaque handle, never a raw
   // UUID. The rest is copied shared Bridge logic, not a second implementation.
-  const sharedReadDefinitions = sharedReadTools(graphPorts).filter((tool) => !nativeNames.has(tool.name));
+  const sharedReadDefinitions = sharedReadTools({ ...graphPorts, lexical: options.lexical }).filter(
+    (tool) => !nativeNames.has(tool.name),
+  );
   return {
     readTools,
     toolDefinitions: [
@@ -112,6 +116,7 @@ export function createPluginEngineReadOnlyRuntime(
     audit,
     events,
     ...optionalPorts,
+    readsChats: () => Promise.resolve(options.readsChats?.()),
     ...omitUndefined({ approvals: options.approvals, reportUnexpected: options.reportUnexpected }),
   });
   const toolLoop = new PluginEngineToolLoop({

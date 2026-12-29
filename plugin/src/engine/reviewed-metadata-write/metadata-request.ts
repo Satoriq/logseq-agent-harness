@@ -66,7 +66,7 @@ export function parseMetadataRequest(args: Record<string, unknown>): MetadataReq
   const blockRefs = parseList(
     args.blocks,
     MAX_METADATA_BLOCKS,
-    `"blocks" is a list of at most ${MAX_METADATA_BLOCKS} block_ref values`,
+    `"blocks" is a list of at most ${MAX_METADATA_BLOCKS} references from get_page, such as "b2"`,
   );
   const pageTitles = parseList(
     args.pages,

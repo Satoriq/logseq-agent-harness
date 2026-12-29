@@ -20,7 +20,7 @@ function lacksMethods(editor: unknown, methods: readonly string[]): boolean {
 }
 
 function assertWriteEditors(editors: NativeWriteEditors): void {
-  if (!hasMethods(editors.editor, ['insertBatchBlock']) || !editors.approvals) {
+  if (!hasMethods(editors.editor, ['insertBatchBlock', 'updateBlock']) || !editors.approvals) {
     throw new Error('plugin-engine native append write requires editor and approval ports');
   }
 

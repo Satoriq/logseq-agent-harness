@@ -309,3 +309,46 @@ test('@ai sends the rendered question with nearby page context, minus banned lin
   assert.equal(sent[1]?.question, 'Summarize this plan');
   assert.equal(sent[1]?.passages, '');
 });
+
+test('editing a running local request aborts it and only the replacement replies', async () => {
+  const node = { ...request };
+  let calls = 0;
+  const { automation, replies, clock } = automationWith({
+    graph: { byUuids: async () => [{ ...node }] } as unknown as SdkGraphPort,
+    chat: {
+      complete: async ({ signal }: { signal: AbortSignal }) => {
+        if (++calls === 1) await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve()));
+        return { text: 'Answer ' + calls };
+      },
+    } as unknown as NativeHuggingFaceChat,
+  });
+  automation.enqueue([node.uuid]);
+  clock.advance(1500);
+  await clock.fire();
+  assert.equal(calls, 1);
+  node.title = '@ai revised';
+  automation.enqueue([node.uuid]);
+  clock.advance(1500);
+  await clock.fire();
+  await automation.idle();
+  assert.deepEqual(replies, [[node.uuid, 'Answer 2']]);
+});
+
+test('browser @ai applies the editable prompt and retains the no-tools rule', async () => {
+  let system = '';
+  const { automation, clock } = automationWith({
+    systemPrompt: async () => 'Local rules\nCustom note prompt',
+    chat: {
+      complete: async (input: { messages: { content: string }[] }) => {
+        system = input.messages[0]!.content;
+        return { text: 'OK' };
+      },
+    } as unknown as NativeHuggingFaceChat,
+  });
+  automation.enqueue([request.uuid]);
+  clock.advance(1500);
+  await clock.fire();
+  await automation.idle();
+  assert.match(system, /Local rules\nCustom note prompt/);
+  assert.match(system, /cannot run tools/);
+});

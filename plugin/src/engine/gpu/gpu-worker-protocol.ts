@@ -42,7 +42,6 @@ export type GpuWorkerRequest =
   /** Answers one vector, or null for a file that is not a readable picture. */
   | { id: string; type: 'embed-picture'; picture: PictureInput }
   /** Frees the note-search models after a mode change. Answers true when the worker holds no model at all. */
-  | { id: string; type: 'release-search-models' }
   /** `model` is a voice model's id (speech-models.ts). */
   | { id: string; type: 'prepare-speech-model'; model: string }
   /** Answers true when the worker is left holding no model at all. */
@@ -129,7 +128,6 @@ const REQUEST_CHECKS = new Map<unknown, (request: RequestFields) => boolean>(
     probe: () => true,
     'prepare-rag-model': (request) => isSearchModelId(request.model),
     'reinstall-rag-model': (request) => isSearchModelId(request.model),
-    'release-search-models': () => true,
     'release-chat-model': () => true,
     'release-speech-model': () => true,
     'prepare-speech-model': (request) => isSpeechModelId(request.model),

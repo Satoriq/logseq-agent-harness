@@ -39,11 +39,19 @@ function overlap(words: Set<string>, seen: Set<string>): number {
   return count / Math.max(1, words.size);
 }
 
+export type SourceVariety = {
+  diverse: boolean;
+  /** A project keeps all its meetings on one page, so there each meeting counts as a source of its own. */
+  perItem?: boolean;
+  /** The same for this one page, such as the page with all saved chats. */
+  itemPage?: number | undefined;
+};
+
 /** Rerank only live, approved matches. Preserve the first hit and penalize repetition in rank positions. */
 export function selectSources(
   chunks: readonly RagChunk[],
   limit: number,
-  { diverse, perItem = false }: { diverse: boolean; perItem?: boolean },
+  { diverse, perItem = false, itemPage }: SourceVariety,
 ): RagChunk[] {
   if (!diverse) return chunks.slice(0, limit);
 
@@ -54,8 +62,7 @@ export function selectSources(
   }));
   const selected: RagChunk[] = [];
   const seen = new Set<string>();
-  // A project keeps all its meetings on one page, so there each meeting counts as a source of its own.
-  const origin = (chunk: RagChunk): number => (perItem ? chunk.itemId : chunk.pageId);
+  const origin = ({ itemId, pageId }: RagChunk): number => (perItem || pageId === itemPage ? itemId : pageId);
   const used = new Set<number>();
   const cost = ({ chunk, rank, words }: (typeof pool)[number]) =>
     rank + (used.has(origin(chunk)) ? REPEAT_COST : 0) + OVERLAP_COST * overlap(words, seen);

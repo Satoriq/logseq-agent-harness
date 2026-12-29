@@ -1,10 +1,14 @@
 import type { NativeRagContext, NativeRagResult } from './index.ts';
 import { NO_NOTES_FOUND } from './native-rag-constants.ts';
 
-/** The best notes stay first; pictures follow them, before the weaker notes a small prompt leaves out. */
+/** The best notes stay first; the best pictures follow them, before the weaker notes a small prompt leaves out. */
 const NOTES_BEFORE_PICTURES = 2;
+/** The other pictures come after all notes, so that many pictures never take the room of a note. */
+const PICTURES_BEFORE_OTHER_NOTES = 2;
 const PICTURE_LABEL = 'Picture: ';
-const PICTURE_NOTE = 'This block is a picture that matches the question. What it shows is not described here.';
+const pictureNote = (uuid: string): string =>
+  'This block is a picture that matches the question. What it shows is not described here. ' +
+  `To show it to the user, write ![short description](${uuid}) on its own line.`;
 
 export function toRefs(results: readonly NativeRagResult[]): { uuid: string; ordinal: number }[] {
   return results.map(({ uuid, ordinal }) => ({ uuid, ordinal }));
@@ -30,7 +34,12 @@ export function withPictures(
   const marked = pictures.map((picture) => ({
     ...picture,
     label: `${PICTURE_LABEL}${picture.label}`,
-    text: `${picture.text}\n${PICTURE_NOTE}`,
+    text: `${picture.text}\n${pictureNote(picture.uuid)}`,
   }));
-  return [...others.slice(0, NOTES_BEFORE_PICTURES), ...marked, ...others.slice(NOTES_BEFORE_PICTURES)];
+  return [
+    ...others.slice(0, NOTES_BEFORE_PICTURES),
+    ...marked.slice(0, PICTURES_BEFORE_OTHER_NOTES),
+    ...others.slice(NOTES_BEFORE_PICTURES),
+    ...marked.slice(PICTURES_BEFORE_OTHER_NOTES),
+  ];
 }

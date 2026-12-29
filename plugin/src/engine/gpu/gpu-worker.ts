@@ -290,10 +290,6 @@ const ANSWERS: { [Type in QueuedType]: (request: RequestOf<Type>) => Promise<Gpu
     await residentModels.release('chat');
     return null;
   },
-  'release-search-models': async () => {
-    await residentModels.release('search');
-    return residentModels.isEmpty;
-  },
   'embed-rag-batched': ({ id, model, texts }) => embedNativeRagBatched(model, texts, progressFor(id)),
   'embed-picture': ({ id, picture }) => embedPicture(picture, progressFor(id)),
   'prepare-speech-model': async ({ id, model }) => {

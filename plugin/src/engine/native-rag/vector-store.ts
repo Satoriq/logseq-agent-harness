@@ -1,3 +1,5 @@
+import type { Locality } from '../../../../core/src/policy/privacy-policy.ts';
+import type { VectorView } from './vector-views.ts';
 import { isRecord, isUuid } from '../../../../core/src/shared/guards.ts';
 import { parseJson } from '../../shared/json-utils.ts';
 import { embeddingOf } from './fragment-hash.ts';
@@ -18,32 +20,45 @@ import { decodeFloat16Base64, dotFloat16, encodeFloat16Base64, float16Lookup } f
 /** Saved with the manifest and every shard; an index of another version is rebuilt. */
 export const RAG_STORE_VERSION = 3;
 
-const MAX_HITS = 200;
-
-type StoredItem = { uuid: string; ordinal: number; hash: string; vector: Uint16Array };
+type StoredItem = { uuid: string; ordinal: number; view?: VectorView; hash: string; vector: Uint16Array };
 
 type StoredFragment = Omit<StoredItem, 'vector'>;
 
 /** Fragment n's vector is the packed vector at position n. */
 type StoredPage = { shard: number; fragments: readonly StoredFragment[]; vectors: PackedVectors };
 
-/** One fragment in a saved shard. Changing this shape needs a new `RAG_STORE_VERSION`. */
-type StoredEntry = { uuid: string; pageId: number; ordinal: number; hash: string; vector: string };
+/** Old v3 entries lack a view and are treated as local until re-rendered. */
+type StoredEntry = { uuid: string; pageId: number; ordinal: number; view?: VectorView; hash: string; vector: string };
 
 /** What the indexer keeps about a page: where it is stored and its fragments, without vectors. */
 export type RagPageMeta = { pageId: number; uuids: string[]; hashes: string[] };
 
 /** A fragment to store: a new vector, or null to keep the vector this page already has for that hash. */
-export type RagStoreItem = { uuid: string; ordinal: number; hash: string; vector: Uint16Array | null };
+export type RagStoreItem = {
+  uuid: string;
+  ordinal: number;
+  view?: VectorView;
+  hash: string;
+  vector: Uint16Array | null;
+};
 
 /** The best-scoring fragment of one block. */
-export type RagVectorHit = { uuid: string; ordinal: number; score: number };
+export type RagVectorHit = { hash?: string; uuid: string; ordinal: number; score: number };
 
 /** The only pages and blocks a search looks at: what belongs to a project. */
 export type SearchWithin = { pageIds: ReadonlySet<number>; uuids: ReadonlySet<string> };
 
-/** Limits a search to a project, or to vectors made in one way; without a limit it covers everything. */
-export type SearchLimits = { within?: SearchWithin | undefined; embedding?: number | undefined };
+/** The only blocks of one page that a search looks at. An empty set leaves the page out. */
+export type LimitedPage = { pageId: number; uuids: ReadonlySet<string> };
+
+/** Limits a search to a project, to vectors made in one way, or to a part of a page; without a limit it covers everything. */
+export type SearchLimits = {
+  minScore?: number;
+  locality?: Locality;
+  within?: SearchWithin | undefined;
+  limitedPage?: LimitedPage | undefined;
+  embedding?: number | undefined;
+};
 
 /** One stored shard, and the pages the manifest assigns to it. */
 export type RagShardSource = { shard: number; raw: string | undefined; dims: number; pageIds: readonly number[] };
@@ -65,12 +80,27 @@ function isStoredEntry(value: unknown): value is StoredEntry {
   );
 }
 
+type BlockIds = Pick<ReadonlySet<string>, 'has'>;
+
+const EVERY_BLOCK: BlockIds = { has: () => true };
+
+/** Which blocks of a page a search looks at. */
+function searchedBlocks(pageId: number, { within, limitedPage }: SearchLimits): BlockIds {
+  if (pageId === limitedPage?.pageId) return limitedPage.uuids;
+
+  return !within || within.pageIds.has(pageId) ? EVERY_BLOCK : within.uuids;
+}
+
+function permittedView(view: VectorView | undefined, locality: Locality = 'local'): boolean {
+  return view === 'both' || view === locality;
+}
+
 type FragmentVisitor = (page: StoredPage, position: number, visit: number) => void;
 
 function storedPage(shard: number, items: readonly StoredItem[]): StoredPage {
   return {
     shard,
-    fragments: items.map(({ uuid, ordinal, hash }) => ({ uuid, ordinal, hash })),
+    fragments: items.map(({ uuid, ordinal, hash, view = 'local' }) => ({ uuid, ordinal, hash, view })),
     vectors: packVectors(items.map((item) => item.vector)),
   };
 }
@@ -99,7 +129,9 @@ export class RagVectorStore {
       if (!vector) continue;
 
       const items = loaded.get(entry.pageId) ?? [];
-      items.push({ uuid: entry.uuid.toLowerCase(), ordinal: entry.ordinal, hash: entry.hash, vector });
+      // Old shards were rendered for local models only. Never grant cloud access by default.
+      const view = entry.view === 'both' || entry.view === 'cloud' ? entry.view : 'local';
+      items.push({ uuid: entry.uuid.toLowerCase(), ordinal: entry.ordinal, hash: entry.hash, view, vector });
       loaded.set(entry.pageId, items);
     }
 
@@ -118,7 +150,7 @@ export class RagVectorStore {
       const vector = item.vector ?? previous.get(item.hash);
       if (!vector) throw new Error('Native RAG store has no earlier vector to reuse for this fragment.');
 
-      return { uuid: item.uuid, ordinal: item.ordinal, hash: item.hash, vector };
+      return { uuid: item.uuid, ordinal: item.ordinal, hash: item.hash, view: item.view ?? 'local', vector };
     });
     if (storedItems.length === 0) this.#pages.delete(pageId);
     else this.#pages.set(pageId, storedPage(shard, storedItems));
@@ -149,7 +181,7 @@ export class RagVectorStore {
    */
   search(query: Float32Array, limit: number, limits: SearchLimits = {}): RagVectorHit[] {
     const table = float16Lookup();
-    const isClose = this.#closeVectors(query, limits);
+    const isClose = limit > MAX_EXACT_SCORES ? () => true : this.#closeVectors(query, limits);
     const best = new Map<string, RagVectorHit>();
 
     this.#eachFragment(query.length, limits, (page, position, visit) => {
@@ -157,15 +189,18 @@ export class RagVectorStore {
 
       const score = dotFloat16(vectorAt(page.vectors, position), query, table);
       const fragment = page.fragments[position];
-      if (!fragment || !Number.isFinite(score)) return;
+      if (!fragment || !Number.isFinite(score) || score < (limits.minScore ?? -Infinity)) return;
 
       const { uuid, ordinal } = fragment;
-      if (score > (best.get(uuid)?.score ?? Number.NEGATIVE_INFINITY)) best.set(uuid, { uuid, ordinal, score });
+
+      if (score > (best.get(uuid)?.score ?? Number.NEGATIVE_INFINITY)) {
+        best.set(uuid, { uuid, ordinal, score, hash: fragment.hash });
+      }
     });
 
     return [...best.values()]
-      .sort((first, second) => second.score - first.score)
-      .slice(0, Math.max(0, Math.min(limit, MAX_HITS)));
+      .sort((first, second) => second.score - first.score || first.uuid.localeCompare(second.uuid))
+      .slice(0, Math.max(0, limit));
   }
 
   /** Stored fragments in all pages (for tests and status). */
@@ -181,17 +216,20 @@ export class RagVectorStore {
   }
 
   /** Visits what a search may look at, always in the same order, and returns how many there were. */
-  #eachFragment(dims: number, { within, embedding }: SearchLimits, visit: FragmentVisitor): number {
+  #eachFragment(dims: number, limits: SearchLimits, visit: FragmentVisitor): number {
+    const { embedding, locality } = limits;
     let visits = 0;
 
     for (const [pageId, page] of this.#pages) {
       if (page.vectors.dims !== dims) continue;
 
-      const isWhole = !within || within.pageIds.has(pageId);
+      const searched = searchedBlocks(pageId, limits);
 
       for (let position = 0; position < page.fragments.length; position += 1) {
         const fragment = page.fragments[position];
-        if (!fragment || (!isWhole && !within.uuids.has(fragment.uuid))) continue;
+        if (!fragment || !searched.has(fragment.uuid)) continue;
+        // Exclude before both the approximate shortlist and the final top-k cutoff.
+        if (!permittedView(fragment.view, locality)) continue;
         if (embedding !== undefined && embeddingOf(fragment.hash) !== embedding) continue;
 
         visit(page, position, visits);

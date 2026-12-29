@@ -2,15 +2,21 @@ import { objectInput } from '../../../../core/src/tools/input-schema.ts';
 import { ToolInputError } from '../tool-runner/index.ts';
 import type { ToolContext, ToolDef, ToolOutput } from '../tool-runner/index.ts';
 import type { GNode } from '../../../../core/src/graph/graph-entities.ts';
+import { blockRefMark } from './block-ref-constants.ts';
 import { PluginEngineReadToolError } from './errors.ts';
 import type { PluginEngineGetPageInput, PluginEngineReadOnlyToolPort, PluginEngineSearchPagesInput } from './types.ts';
-import { MAX_QUOTED_TEXT_CHARS } from '../../../../core/src/shared/text-limits.ts';
+import { MAX_PAGE_TITLE_CHARS, MAX_QUOTED_TEXT_CHARS } from '../../../../core/src/shared/text-limits.ts';
 import { displayText } from '../../../../core/src/shared/text-format.ts';
+
+const SEARCH_PAGES_DESCRIPTION = 'Find pages by text in their title. It shows only titles: read a page with get_page.';
+const GET_PAGE_DESCRIPTION =
+  "Read a page as an outline, with the status of its tasks. The page's tags and other properties are not shown.";
+const GET_PAGE_REFS = ` ${blockRefMark('b2')} after a block is its reference for the write tools.`;
 
 const CONTROL_CHARACTER_RUN = /(?:(?![\u0080-\u009F])\p{Cc})+/gu;
 
-function labelText(value: unknown): string {
-  return displayText(value).replace(CONTROL_CHARACTER_RUN, ' ').trim().slice(0, MAX_QUOTED_TEXT_CHARS);
+function labelText(value: unknown, maxChars = MAX_QUOTED_TEXT_CHARS): string {
+  return displayText(value).replace(CONTROL_CHARACTER_RUN, ' ').trim().slice(0, maxChars);
 }
 
 function onlyArguments(argumentsRecord: Record<string, unknown>, allowed: readonly string[]): void {
@@ -40,8 +46,7 @@ function searchPagesDefinition(tools: PluginEngineReadOnlyToolPort): ToolDef {
   return {
     name: 'search_pages',
     kind: 'read',
-    description:
-      'Search titles of privacy-visible pages. This beta read does not include properties, tags, assets, or internal IDs.',
+    description: SEARCH_PAGES_DESCRIPTION,
     inputSchema: objectInput(
       {
         query: { type: 'string', description: 'Text to search page titles for' },
@@ -63,16 +68,15 @@ function getPageDefinition(tools: PluginEngineReadOnlyToolPort, appendRef?: Plug
   return {
     name: 'get_page',
     kind: 'read',
-    description:
-      'Read a privacy-visible page outline. This beta read does not include properties, tags, assets, or internal IDs.',
+    description: `${GET_PAGE_DESCRIPTION}${appendRef ? GET_PAGE_REFS : ''}`,
     inputSchema: objectInput(
       {
-        title: { type: 'string', description: 'Exact page title (case-insensitive)' },
+        title: { type: 'string', description: 'Page title, or a journal day: "today", "yesterday" or YYYY-MM-DD' },
         depth: { type: 'integer', minimum: 1, maximum: 20, description: 'Outline depth (default 10)' },
       },
       ['title'],
     ),
-    label: (argumentsRecord) => `reading page "${labelText(argumentsRecord.title)}"`,
+    label: (argumentsRecord) => `reading page "${labelText(argumentsRecord.title, MAX_PAGE_TITLE_CHARS)}"`,
     run: async (argumentsRecord, context: ToolContext): Promise<ToolOutput> => {
       onlyArguments(argumentsRecord, ['title', 'depth']);
       const { locality, chatId, turnId } = context;

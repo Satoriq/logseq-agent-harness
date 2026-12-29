@@ -3,6 +3,7 @@ import { chainOf } from '../../../../core/src/graph/graph-entities.ts';
 import type { GNode } from '../../../../core/src/graph/graph-entities.ts';
 import { plural, truncate } from '../../../../core/src/shared/text-format.ts';
 
+import { BLOCK_REFS_DESCRIPTION } from '../read-only/block-ref-constants.ts';
 import {
   assertOnlyFields,
   hasMethods,
@@ -26,7 +27,13 @@ const MAX_BLOCKS = 20;
 
 const BLOCK_CHANGED = 'A selected block changed while approval was open. Read it again first.';
 
-const BLOCK_REFERENCES_SCHEMA = { type: 'array', minItems: 1, maxItems: MAX_BLOCKS, items: { type: 'string' } };
+const BLOCK_REFERENCES_SCHEMA = {
+  type: 'array',
+  minItems: 1,
+  maxItems: MAX_BLOCKS,
+  items: { type: 'string' },
+  description: BLOCK_REFS_DESCRIPTION,
+};
 
 export type SdkBlockStructureEditor = {
   removeBlock(uuid: string): Promise<void>;
@@ -178,12 +185,14 @@ class BlockStructureWrites {
 
   async #selected(references: unknown, context: ToolContext): Promise<GNode[]> {
     if (!Array.isArray(references) || references.length === 0 || references.length > MAX_BLOCKS) {
-      throw new ToolInputError(`"block_refs" must contain 1 to ${MAX_BLOCKS} opaque block references`);
+      throw new ToolInputError(
+        `"block_refs" must be a list of 1 to ${MAX_BLOCKS} references from get_page, such as "b2"`,
+      );
     }
 
     const uuids = references.map((reference) => {
       if (typeof reference !== 'string' || reference.length > MAX_BLOCK_REF_CHARS) {
-        throw new ToolInputError('"block_refs" must contain opaque block references');
+        throw new ToolInputError('"block_refs" must hold references from get_page, such as "b2"');
       }
 
       return this.#options.resolveBlockRef(reference, context).toLowerCase();
@@ -193,7 +202,7 @@ class BlockStructureWrites {
 
   async #destination(reference: unknown, context: ToolContext): Promise<GNode> {
     if (typeof reference !== 'string' || reference.length > MAX_BLOCK_REF_CHARS) {
-      throw new ToolInputError('"target_ref" must be an opaque block reference');
+      throw new ToolInputError('"target_ref" must be a reference from get_page, such as "b2"');
     }
 
     return this.#target(this.#options.resolveBlockRef(reference, context), context);
@@ -221,8 +230,7 @@ export function pluginEngineReviewedBlockStructureWriteTools(
       name: 'remove_blocks',
       kind: 'write',
       chatOnly: true,
-      description:
-        'Propose deleting visible blocks and their children. Use only opaque block references from this turn. The user must approve it.',
+      description: 'Delete blocks you read with get_page, with everything under them. The user approves it first.',
       inputSchema: objectInput({ block_refs: BLOCK_REFERENCES_SCHEMA }, ['block_refs']),
       label: () => 'proposing block deletion',
       run: (args, context) => writes.remove(args, context),
@@ -232,12 +240,12 @@ export function pluginEngineReviewedBlockStructureWriteTools(
       kind: 'write',
       chatOnly: true,
       description:
-        'Propose moving visible blocks relative to another visible block from this turn. The user must approve it.',
+        'Move blocks you read with get_page, with everything under them, beside or under another block. The user approves it first.',
       inputSchema: objectInput(
         {
           block_refs: BLOCK_REFERENCES_SCHEMA,
-          target_ref: { type: 'string' },
-          position: { type: 'string', enum: [...MOVE_POSITIONS] },
+          target_ref: { type: 'string', description: 'The [ref:...] of the block to move them to' },
+          position: { type: 'string', enum: [...MOVE_POSITIONS], description: 'Beside or under that block' },
         },
         ['block_refs', 'target_ref', 'position'],
       ),

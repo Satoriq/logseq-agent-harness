@@ -13,10 +13,6 @@ import {
 import type { NativeRagOptions } from '../src/engine/native-rag.ts';
 import type { SdkGraphPort } from '../src/engine/sdk-graph/index.ts';
 import type { FileStorageLike } from '../src/engine/storage/index.ts';
-import {
-  NOTE_SEARCH_MODES,
-  noteSearchModeForSetting,
-} from '../src/settings/plugin-settings-schema/note-search-settings.ts';
 
 const uuid = (id: number) => `00000000-0000-4000-8000-${String(id).padStart(12, '0')}`;
 const file = (id: number) => `assets/${uuid(id)}.png`;
@@ -217,8 +213,38 @@ test('when the picture search fails, the question still gets its notes', async (
   assert.equal(errors.length, 1);
 });
 
-test('an unknown or missing search mode means notes only, so nothing new is downloaded', () => {
-  assert.equal(noteSearchModeForSetting(undefined).searchesPictures, false);
-  assert.equal(noteSearchModeForSetting('something else').searchesPictures, false);
-  for (const mode of NOTE_SEARCH_MODES) assert.equal(noteSearchModeForSetting(mode.choice), mode);
+/** Six notes and 25 pictures that all match "beach". */
+function manyPictures(maxPictures?: () => number): NoteSearch {
+  const page = node({ id: 1, title: 'Trip', name: 'trip' });
+  const block = (id: number, title: string, fields: Partial<GNode> = {}): GNode =>
+    node({ id, title, pageId: 1, parentId: 1, parent: page, ...fields });
+  const notes = Array.from({ length: 6 }, (_, index) => block(30 + index, `beach note ${index}`));
+  const pictures = Array.from({ length: 25 }, (_, index) => block(50 + index, `IMG_${index}`, { assetType: 'png' }));
+  const indexes = setup([page, ...notes, ...pictures]);
+  return new NoteSearch({ notes: indexes.notes, pictures: indexes.pictures, ...(maxPictures ? { maxPictures } : {}) });
+}
+
+test('a search adds at most the number of pictures that the user set, 10 by default', async () => {
+  let limit = 1000;
+  const countPictures = async (search: NoteSearch) =>
+    (await search.search('beach')).filter(({ label }) => label.startsWith('Picture: ')).length;
+
+  const byDefault = manyPictures();
+  await byDefault.rebuild();
+  assert.equal(await countPictures(byDefault), 10);
+
+  const search = manyPictures(() => limit);
+  await search.rebuild();
+  assert.equal(await countPictures(search), 25, 'every picture that matches well enough');
+  limit = 3;
+  assert.equal(await countPictures(search), 3, 'a changed setting counts at the next search');
+  limit = 0;
+  assert.equal(await countPictures(search), 0);
+});
+
+test('only two pictures come before the weaker notes; the others follow all notes', async () => {
+  const search = manyPictures(() => 5);
+  await search.rebuild();
+  const kinds = (await search.search('beach')).map(({ label }) => (label.startsWith('Picture: ') ? 'P' : 'n'));
+  assert.equal(kinds.join(''), 'nnPPnnnnPPP');
 });

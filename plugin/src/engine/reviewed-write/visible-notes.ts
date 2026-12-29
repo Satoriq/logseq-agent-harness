@@ -1,7 +1,11 @@
 import { chainOf, isPage } from '../../../../core/src/graph/graph-entities.ts';
 import type { GNode, PropertyInfo } from '../../../../core/src/graph/graph-entities.ts';
+import { pageByTitleOrDay } from '../../../../core/src/graph/page-lookup.ts';
+import type { ApprovalRequest } from '../../../../core/src/contracts/approval.ts';
 import type { GraphPort } from '../../../../core/src/contracts/graph-port.ts';
 import type { Locality } from '../../../../core/src/policy/privacy-policy.ts';
+import { isOpenToCloud, withCloudReadersWarning } from '../../../../core/src/policy/cloud-readers.ts';
+import { PROJECT_READERS_WARNING } from '../../../../core/src/projects/project-readers.ts';
 import { visibleTo } from '../privacy/index.ts';
 import type { Policy } from '../privacy/index.ts';
 
@@ -24,6 +28,15 @@ export class VisibleNotes {
     return visibleTo(this.#policy.evaluate({ node, chain }).visibility, locality);
   }
 
+  /** The card of a change that puts words of the model in these places. A local model may have read private notes. */
+  cardFor<Card extends Pick<ApprovalRequest, 'warnings'>>(
+    card: Card,
+    { places, locality }: { places: readonly GNode[]; locality: Locality },
+  ): Card {
+    const isSafe = locality !== 'local' || card.warnings.includes(PROJECT_READERS_WARNING);
+    return isSafe || !isOpenToCloud(this.#policy, places) ? card : withCloudReadersWarning(card);
+  }
+
   /** A page or an ordinary block; property values are never targets. */
   async node(uuid: string, locality: Locality): Promise<GNode | null> {
     const node = (await this.#reader.byUuids([uuid])).find(
@@ -37,8 +50,8 @@ export class VisibleNotes {
     return node && !isPage(node) ? node : null;
   }
 
+  /** By its title, or a journal page by its day. */
   async page(title: string, locality: Locality): Promise<GNode | null> {
-    const page = await this.#reader.pageByTitle(title);
-    return page && isPage(page) && this.canSee(page, locality) ? page : null;
+    return pageByTitleOrDay(this.#reader, title, (page) => isPage(page) && this.canSee(page, locality));
   }
 }

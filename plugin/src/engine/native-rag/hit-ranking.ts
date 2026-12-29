@@ -1,10 +1,9 @@
-import type { GNode } from '../../../../core/src/graph/graph-entities.ts';
 import type { SearchWithin } from './vector-store.ts';
-import type { SdkGraphPort } from '../sdk-graph/index.ts';
+import { SDK_GRAPH_PAGE_SIZE, type SdkGraphPort } from '../sdk-graph/index.ts';
 import type { RagChunker } from '../../../../core/src/rag/rag-chunker.ts';
 import { HIDDEN_MARK } from '../../../../core/src/policy/privacy-redaction.ts';
 const EXACT_CANDIDATES = 30;
-const MAX_PROJECT_CANDIDATES = 1_000;
+
 /** Exact-word lookup terms, and how they lift vector hits. */
 
 const TRAILING_QUESTION = /[?？]$/u;
@@ -109,7 +108,14 @@ export function matchesHeading(title: string, terms: readonly string[]): boolean
 }
 
 /** One candidate block: its score and the fragment to show. */
-export type RankedHit = { uuid: string; score: number; ordinal: number };
+export type RankedHit = {
+  hash?: string;
+  lexicalQuery?: string;
+  exactText?: boolean;
+  uuid: string;
+  score: number;
+  ordinal: number;
+};
 
 export type ExactMatches = {
   /** How much the question's words say about each block that has them. */
@@ -141,16 +147,6 @@ export function relatedHits(
   return [...[...headings].map((uuid) => ({ uuid, ordinal: 0, score: HEADING_SCORE })), ...related];
 }
 
-/** The best matches. Inside a project they can be far down a list of the whole graph. */
-async function candidates(graph: SdkGraphPort, ranked: readonly number[], within?: SearchWithin): Promise<GNode[]> {
-  if (!within) return graph.byIds(ranked.slice(0, EXACT_CANDIDATES));
-
-  const nodes = await graph.byIds(ranked.slice(0, MAX_PROJECT_CANDIDATES));
-  return nodes
-    .filter(({ pageId, uuid }) => within.pageIds.has(pageId ?? -1) || within.uuids.has(uuid?.toLowerCase() ?? ''))
-    .slice(0, EXACT_CANDIDATES);
-}
-
 /**
  * Each term's blocks. Exact matching is an extra signal: a term too common to list (or any lookup
  * failure) just contributes nothing, without taking the other terms with it.
@@ -171,52 +167,55 @@ async function blocksWithTerms(graph: SdkGraphPort, terms: readonly string[]): P
   }
 }
 
-type WeighedTerm = { term: string; blocks: readonly number[]; weight: number };
+type TitleScope = { chunker: RagChunker; within?: SearchWithin | undefined };
 
-/**
- * Block ids, the most telling matches first. Full phrases fill the front of the bounded lookup, even
- * when a dotted spelling matches more individual words than its compact form.
- */
-function rankedIds(terms: readonly WeighedTerm[], phrases: readonly string[]): number[] {
-  const weights = new Map<number, number>();
+/** Keep only the visible titles between batches, not the graph nodes and their ancestry. */
+async function candidateTitles(ids: number[], graph: SdkGraphPort, { chunker, within }: TitleScope) {
+  const titles: { uuid: string; title: string }[] = [];
 
-  for (const { term, blocks, weight } of terms) {
-    const priority = phrases.includes(term) ? terms.length + 1 : weight;
-    for (const id of blocks) weights.set(id, (weights.get(id) ?? 0) + priority);
+  for (let start = 0; start < ids.length; start += SDK_GRAPH_PAGE_SIZE) {
+    const nodes = await graph.byIds(ids.slice(start, start + SDK_GRAPH_PAGE_SIZE));
+    const scoped = !within
+      ? nodes
+      : nodes.filter(
+          ({ pageId, uuid }) => within.pageIds.has(pageId ?? -1) || within.uuids.has(uuid?.toLowerCase() ?? ''),
+        );
+    titles.push(...(await chunker.visibleTitles(scoped)));
   }
 
-  return [...weights.entries()].sort((first, second) => second[1] - first[1]).map(([id]) => id);
+  return titles;
 }
 
-/** The blocks whose text contains the question's most distinctive words, or is the question itself. */
+/** Only an authorized, rendered title can add to a term count or take a candidate slot. */
 export async function exactMatches(
   query: string,
   graph: SdkGraphPort,
-  { chunker, within }: { chunker: RagChunker; within?: SearchWithin | undefined },
+  { chunker, within }: TitleScope,
 ): Promise<ExactMatches> {
   const phrases = headingTerms(query);
   const terms = [...new Set([...phrases, ...exactTerms(query)])];
-  const found = await blocksWithTerms(graph, terms);
-  const weighed = terms.map((term, index) => {
-    const blocks = found[index] ?? [];
-    return { term, blocks, weight: rarity(blocks.length) };
-  });
-  const ranked = rankedIds(weighed, phrases);
-  if (ranked.length === 0) return NO_EXACT_MATCHES;
+  const ids = new Set((await blocksWithTerms(graph, terms)).flat());
+  if (!ids.size) return NO_EXACT_MATCHES;
 
-  const words = new Map<string, number>();
-  const headings = new Set<string>();
-
-  for (const { uuid, title } of await chunker.visibleTitles(await candidates(graph, ranked, within))) {
+  const titles = await candidateTitles([...ids], graph, { chunker, within });
+  const frequency = new Map<string, number>();
+  const matches = titles.map(({ uuid, title }) => {
     const parts = title.toLowerCase().split(HIDDEN_MARK);
-    // Only words this model may see count.
-    const visible = weighed.filter(({ term }) => parts.some((part) => part.includes(term)));
+    const visible = terms.filter((term) => parts.some((part) => part.includes(term)));
+    for (const term of visible) frequency.set(term, (frequency.get(term) ?? 0) + 1);
 
-    if (parts.length === 1 && matchesHeading(title, phrases)) headings.add(uuid);
-    else if (visible.length > 0) {
+    return { uuid, visible, heading: parts.length === 1 && matchesHeading(title, phrases) };
+  });
+  const headings = new Set<string>();
+  const words = new Map<string, number>();
+  const weight = (term: string) => rarity(frequency.get(term) ?? 0);
+
+  for (const { uuid, visible, heading } of matches) {
+    if (heading && headings.size < EXACT_CANDIDATES) headings.add(uuid);
+    else if (visible.length) {
       words.set(
         uuid,
-        visible.reduce((sum, { weight }) => sum + weight, 0),
+        visible.reduce((sum, term) => sum + weight(term), 0),
       );
     }
   }

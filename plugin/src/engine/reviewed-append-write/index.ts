@@ -6,6 +6,7 @@ import { projectReaderWarnings } from '../../../../core/src/projects/project-rea
 import { plural } from '../../../../core/src/shared/text-format.ts';
 
 import { reviewProposedText } from '../proposed-text/index.ts';
+import { BLOCK_REF_DESCRIPTION } from '../read-only/block-ref-constants.ts';
 import {
   assertOnlyFields,
   declinedText,
@@ -111,22 +112,24 @@ class AppendBlocks {
       policy: this.#options.policy,
       locality: context.locality,
     });
-    const readers = await projectReaderWarnings(this.#options, {
-      notes: [isBeside(position) ? (chainOf(target)[0] ?? target) : target],
-      locality: context.locality,
-    });
+    const { locality } = context;
+    const places = [isBeside(position) ? (chainOf(target)[0] ?? target) : target];
+    const readers = await projectReaderWarnings(this.#options, { notes: places, locality });
     // A target that cannot be located fails now, not after the user approved.
     await this.#placement(target, position);
     return runReviewedWrite(context, this.#options.audit, {
       tool: PLUGIN_ENGINE_APPEND_BLOCKS_TOOL,
       noun: 'change',
       declinedAdvice: APPEND_WRITE_TEXT.declinedAdvice,
-      card: {
-        title: `Add ${plan.blocks} ${plural(plan.blocks, 'block')}?`,
-        target: placeLabel(request),
-        body: { kind: 'blocks', text: plan.markdown },
-        warnings: [...warnings, ...readers, ...this.#privacyWarnings(request)],
-      },
+      card: this.#notes.cardFor(
+        {
+          title: `Add ${plan.blocks} ${plural(plan.blocks, 'block')}?`,
+          target: placeLabel(request),
+          body: { kind: 'blocks', text: plan.markdown },
+          warnings: [...warnings, ...readers, ...this.#privacyWarnings(request)],
+        },
+        { places, locality },
+      ),
       targetUuids: target.uuid ? [target.uuid] : [],
       apply: async (change) => this.#apply({ target, position, plan }, change, context),
     });
@@ -248,17 +251,16 @@ export function pluginEngineReviewedAppendWriteTool(options: PluginEngineReviewe
     name: PLUGIN_ENGINE_APPEND_BLOCKS_TOOL,
     kind: 'write',
     chatOnly: true,
-    description:
-      'Propose adding blocks next to or under one block from this turn\'s page read, or at the top or end of an existing visible page. "position": last-child (default: after the block\'s existing children, or at the end of the page), first-child (first under the block, or the top of the page), before or after (beside the block; blocks only). Text may use [[Page]] links and #tags; a missing page or tag is created, and the card says so. No block references, macros or property lines. The user always sees the exact outline and must approve it.',
+    description: APPEND_WRITE_TEXT.description,
     inputSchema: objectInput(
       {
         [append.parentField]: {
           type: 'string',
-          description: 'Opaque append reference from get_page in this same turn',
+          description: BLOCK_REF_DESCRIPTION,
         },
-        page: { type: 'string', description: 'Existing visible page title; use instead of the block reference' },
+        page: { type: 'string', description: APPEND_WRITE_TEXT.page },
         markdown: { type: 'string', description: 'Outline, e.g. "- Summary [[Project]]\\n  - point one #idea"' },
-        position: { type: 'string', enum: [...POSITIONS], description: 'Where the blocks go; default last-child' },
+        position: { type: 'string', enum: [...POSITIONS], description: APPEND_WRITE_TEXT.position },
       },
       ['markdown'],
     ),

@@ -1,4 +1,5 @@
 export {
+  mentionDelay,
   NATIVE_AI_MENTION,
   NATIVE_AI_MENTION_RE,
   NATIVE_AI_QUIET_MS,

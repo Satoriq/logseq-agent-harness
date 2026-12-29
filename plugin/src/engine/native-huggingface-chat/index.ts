@@ -26,7 +26,8 @@ import { GenerationLog, nativeDebug } from './generation-log.ts';
 import type { NativeChatModel } from '../gpu/native-chat-models-constants.ts';
 import { asNativeMessages, selectedNativeTools } from './native-messages.ts';
 import { PromptTrimmer } from './prompt-trimmer.ts';
-import { needsRag, ragPassages } from './rag-passages.ts';
+import { needsRag } from '../automatic-note-search.ts';
+import { ragPassages } from './rag-passages.ts';
 import type { NativeRagContext } from './rag-passages.ts';
 import { ReplyStream } from './reply-stream.ts';
 
@@ -37,12 +38,15 @@ export type { NativeRagContext } from './rag-passages.ts';
 const GPU_FAILURE =
   /\b(?:webgpu|gpubuffer|buffer mapping|mapasync|failed to allocate memory|failed to call ortrun)\b/iu;
 
+/** What the search before a reply depends on. */
+export type RetrievalRequest = Pick<PluginOllamaChatRequest, 'project' | 'isMention'>;
+
 export type NativeHuggingFaceChatOptions = {
   worker: () => GpuWorkerClient;
   /** Recreates a worker after WebGPU reports a device/buffer failure. */
   resetWorker?: () => void;
   /** RAG is optional during the first empty-index chat, but never delegates elsewhere. */
-  retrieve?: (query: string, project?: string) => Promise<NativeRagContext>;
+  retrieve?: (query: string, request: RetrievalRequest) => Promise<NativeRagContext>;
 };
 
 export type NativeHuggingFaceChatStatus = 'not-prepared' | 'preparing' | 'ready';
@@ -314,7 +318,7 @@ export class NativeHuggingFaceChat {
   /** The given passages plus what note search finds for this question. */
   async #passagesFor(
     question: string,
-    request: Pick<PluginOllamaChatRequest, 'signal' | 'passages' | 'project'>,
+    request: Pick<PluginOllamaChatRequest, 'signal' | 'passages' | 'project' | 'isMention'>,
   ): Promise<PluginOllamaContextPassage[]> {
     const given = [...(request.passages ?? [])];
 
@@ -327,7 +331,8 @@ export class NativeHuggingFaceChat {
     if (prior?.question === question) return [...given, ...prior.passages];
 
     nativeDebug('rag:start', { queryChars: question.length });
-    const context = await abortable(this.#options.retrieve(question, request.project), request.signal);
+    const { project, isMention } = request;
+    const context = await abortable(this.#options.retrieve(question, { project, isMention }), request.signal);
     nativeDebug('rag:complete', { contextChars: context.text.length, sources: context.sources.length });
     const passages = ragPassages(context);
     this.#retrieval.set(request.signal, { question, passages });
@@ -359,7 +364,7 @@ export class NativeHuggingFaceChat {
     const model = this.#assertModel(request.model);
     const messages = asNativeMessages(request.messages);
     const question = latestQuestion(messages);
-    const tools = model.tools ? selectedNativeTools(question, request.tools) : undefined;
+    const tools = selectedNativeTools(question, request.tools);
     const prompt = { messages, tools, images: this.#imagesFor(model, request.signal) };
     const passages = await this.#passagesFor(question, request);
 
@@ -379,7 +384,7 @@ export class NativeHuggingFaceChat {
   }
 
   async #generate(
-    request: Pick<PluginOllamaChatRequest, 'model' | 'signal' | 'passages' | 'project'>,
+    request: Pick<PluginOllamaChatRequest, 'model' | 'signal' | 'passages' | 'project' | 'isMention'>,
     messages: readonly PluginOllamaToolRoundRequest['messages'][number][],
     tools?: readonly PluginOllamaToolRoundRequest['tools'][number][],
   ): Promise<GeneratedReply> {
@@ -388,8 +393,7 @@ export class NativeHuggingFaceChat {
     const startedAt = Date.now();
     const nativeMessages = asNativeMessages(messages);
     const question = latestQuestion(nativeMessages);
-    // A model whose tool calls can't be read back is offered no tools at all.
-    const nativeTools = model.tools ? selectedNativeTools(question, tools) : undefined;
+    const nativeTools = selectedNativeTools(question, tools);
     nativeDebug('turn:start', {
       messages: nativeMessages.length,
       userChars: question.length,

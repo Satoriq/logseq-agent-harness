@@ -194,6 +194,7 @@ test('the selected native factory offers append_blocks only with an injected edi
     appendWrite: {
       editor: {
         insertBatchBlock: async () => [],
+        updateBlock: async () => undefined,
       },
       updateEditor: {
         updateBlock: async () => undefined,

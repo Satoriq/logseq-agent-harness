@@ -31,6 +31,7 @@ export type Manifest = {
   /** The profile's `embedding` when the last complete build finished. */
   embedding: number;
   dims: number;
+  privacyViews: boolean;
   complete: boolean;
   /** When the pass that last completed started; edits after it are picked up by the next build. */
   checkpoint: number;
@@ -92,6 +93,7 @@ export function parseManifest(raw: string): Manifest | null {
     chunkFormat: value.chunkFormat,
     embedding: isInteger(value.embedding) ? value.embedding : FIRST_EMBEDDING,
     dims: value.dims,
+    privacyViews: value.privacyViews === true,
     complete: value.complete,
     checkpoint: value.checkpoint,
     passStartedAt: isInteger(value.passStartedAt) ? value.passStartedAt : null,
@@ -112,6 +114,7 @@ export function emptyManifest(
     chunkFormat: RAG_CHUNK_FORMAT_VERSION,
     embedding,
     dims: 0,
+    privacyViews: true,
     complete: false,
     checkpoint: 0,
     passStartedAt: null,

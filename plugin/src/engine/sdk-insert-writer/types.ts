@@ -11,13 +11,14 @@ export type SdkInsertOptions = { sibling: true; before: true } | { sibling: true
 /** Where one approved batch goes: an anchor block or page and one verified call. */
 export type SdkInsertPlacement = { anchor: string; options: SdkInsertOptions };
 
-/** The one SDK call this boundary needs; it has no Logseq global. */
+/** The SDK calls this boundary needs; it has no Logseq global. */
 export type SdkInsertBatchEditor = {
   insertBatchBlock(
     anchor: string,
     batch: readonly SdkBatchBlock[],
     options: SdkInsertOptions,
   ): Promise<readonly SdkInsertedBlock[] | null>;
+  updateBlock(uuid: string, content: string): Promise<void>;
 };
 
 /** The portable, DB-safe subset of Logseq's batch block input. */
@@ -26,7 +27,7 @@ export type SdkBatchBlock = {
   children?: readonly SdkBatchBlock[];
 };
 
-/** Every created batch-block identity returned by the DB host. */
+/** Every created batch-block identity returned by the DB host, in the order of the outline (Logseq 2.0.4). */
 export type SdkInsertedBlock = { uuid?: unknown };
 
 export type PluginEngineSdkAppendPlan = {

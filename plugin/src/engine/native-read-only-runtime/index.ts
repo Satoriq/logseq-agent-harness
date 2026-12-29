@@ -1,3 +1,4 @@
+import { lexical } from '../lexical/service.ts';
 import { createPluginEngineAuditStore } from '../audit-store/index.ts';
 import { createPluginEngineChatStore } from '../chat-store/index.ts';
 import { ContentReview } from '../content-review/index.ts';
@@ -71,6 +72,15 @@ async function assertActiveGraph(options: CheckedRuntimeOptions): Promise<void> 
  * The saved privacy snapshot this runtime was built for. Every read checks
  * that the stored one is still the same; a change means building a new runtime.
  */
+function wordLookup(guard: PrivacyGuard, graph: string): NonNullable<PluginEngineReadOnlyRuntimeOptions['lexical']> {
+  return async (request) => {
+    const epoch = lexical.epoch;
+    const snapshot = await guard.currentSnapshot();
+    const hits = await lexical.search({ ...request, graph, policyKey: guard.policy.lexicalKey(snapshot.bannedWords) });
+    return hits && { uuids: hits.map((hit) => hit.uuid), current: () => epoch === lexical.epoch };
+  };
+}
+
 class PrivacyGuard {
   readonly privacy: PluginPrivacySnapshotStore;
   readonly policy: Policy;
@@ -166,9 +176,7 @@ export async function createPluginEngineNativeReadOnlyRuntime(
   const ports: ReviewedWritePorts = { reader: graph, policy: guard.policy, ensureGraph, audit };
   const review = new ContentReview({
     ...options.review,
-    // Check the same imported snapshot again immediately before a rendered
-    // note result crosses the model boundary. A drift error is returned as a
-    // tool failure, never as stale note text.
+    // Recheck snapshot drift immediately before note text reaches a model.
     words: async () => {
       await assertActiveGraph(options);
       return bannedWordsFromPluginPrivacySnapshot(await guard.currentSnapshot());
@@ -180,6 +188,7 @@ export async function createPluginEngineNativeReadOnlyRuntime(
     ...ports,
     audit,
     beforeTurn: ensureGraph,
+    lexical: wordLookup(guard, options.graph),
     chats,
     lock: createWebExclusiveLock(options.locks),
     ollama: options.ollama,
@@ -188,10 +197,11 @@ export async function createPluginEngineNativeReadOnlyRuntime(
     events: options.events,
     ...reviewedWrites(options.appendWrite, ports),
     projectAccess: projectAccessIn(ports, graph),
+    readsChats: options.readsChats,
     ...omitUndefined({ identity: options.identity, emit: options.emit, reportUnexpected: options.reportUnexpected }),
   });
   return {
     ...{ ...runtime, ...stores, graph, readiness, privacy: guard.privacy },
-    ...nativeFollowedNotes({ ...ports, reader: graph }, review),
+    ...nativeFollowedNotes({ ...ports, reader: graph, readsChats: options.readsChats }, review),
   };
 }

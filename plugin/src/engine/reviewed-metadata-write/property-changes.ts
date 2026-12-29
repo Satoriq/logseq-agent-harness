@@ -1,7 +1,7 @@
-import { canSet, parseDateTime, parseDay } from '../../../../core/src/graph/graph-properties.ts';
+import { canSet, parseDateTime, parseDay, resolveProperty } from '../../../../core/src/graph/graph-properties.ts';
 import type { PropertyInfo } from '../../../../core/src/graph/graph-entities.ts';
 import type { Locality } from '../../../../core/src/policy/privacy-policy.ts';
-import { PAGE_LINK_WRAPPER, TRAILING_PROPERTY_MARKER } from '../../../../core/src/shared/text-patterns.ts';
+import { PAGE_LINK_WRAPPER } from '../../../../core/src/shared/text-patterns.ts';
 import {
   normalizeHttpUrlPropertyValue,
   parseNumberPropertyValue,
@@ -122,10 +122,7 @@ export class PropertyChanges {
   }
 
   async #find(raw: string): Promise<PropertyInfo> {
-    const requested = raw.trim().replace(TRAILING_PROPERTY_MARKER, '').trim().toLowerCase();
-    const info = [...(await this.#options.reader.properties()).values()].find(
-      (candidate) => candidate.ident.toLowerCase() === requested || candidate.title.toLowerCase() === requested,
-    );
+    const info = resolveProperty(await this.#options.reader.properties(), raw);
     if (!info) throw new ToolInputError(`There is no property "${raw}". Only existing properties can be changed.`);
 
     if (this.#options.policy.isProtectedProperty(info.title)) {

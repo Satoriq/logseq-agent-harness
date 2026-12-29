@@ -106,12 +106,15 @@ class PageWrites {
     return runReviewedWrite(context, this.#options.audit, {
       tool: 'create_page',
       noun: 'page creation',
-      card: {
-        title: PAGE_WRITE_TEXT.createTitle,
-        target: 'new page',
-        body: { kind: 'text', text: title },
-        warnings: [],
-      },
+      card: this.#notes.cardFor(
+        {
+          title: PAGE_WRITE_TEXT.createTitle,
+          target: 'new page',
+          body: { kind: 'text', text: title },
+          warnings: [],
+        },
+        { places: [syntheticPage(title)], locality: context.locality },
+      ),
       targetUuids: [],
       apply: async () => {
         await ensureGraph();
@@ -147,12 +150,15 @@ class PageWrites {
     return runReviewedWrite(context, this.#options.audit, {
       tool: 'rename_page',
       noun: 'rename',
-      card: {
-        title: PAGE_WRITE_TEXT.renameTitle,
-        target: `page "${page.title}"`,
-        body: { kind: 'diff', before: page.title, after: newTitle },
-        warnings: [],
-      },
+      card: this.#notes.cardFor(
+        {
+          title: PAGE_WRITE_TEXT.renameTitle,
+          target: `page "${page.title}"`,
+          body: { kind: 'diff', before: page.title, after: newTitle },
+          warnings: [],
+        },
+        { places: [page], locality: context.locality },
+      ),
       targetUuids: [uuid],
       apply: async () => {
         const current = await this.#existingPage(oldTitle, context);
@@ -169,7 +175,14 @@ class PageWrites {
   }
 
   async remove(args: Record<string, unknown>, context: ToolContext): Promise<ToolOutput> {
-    const pages = await Promise.all(uniquePageTitles(args).map((title) => this.#existingPage(title, context)));
+    const named = await Promise.all(uniquePageTitles(args).map((title) => this.#existingPage(title, context)));
+    // "today" and the title of today's journal are one page.
+    const pages = [...new Map(named.map((page) => [page.id, page])).values()];
+
+    if (pages.some((page) => this.#options.policy.isProtectedTagPage(page))) {
+      throw new ToolInputError('A privacy tag can only be added to notes; only the user may delete it.');
+    }
+
     return runReviewedWrite(context, this.#options.audit, {
       tool: 'remove_pages',
       noun: 'deletion',
@@ -213,7 +226,7 @@ export function pluginEngineReviewedPageWriteTools(options: PluginEngineReviewed
       name: 'create_page',
       kind: 'write',
       chatOnly: true,
-      description: 'Propose creating a new empty page. The user sees the title and must approve it.',
+      description: 'Create a new, empty page. The user approves it first.',
       inputSchema: objectInput({ title: { type: 'string' } }, ['title']),
       label: (args) => `proposing page "${displayText(args.title).slice(0, MAX_QUOTED_TEXT_CHARS)}"`,
       run: (args, context) => pages.create(args, context),
@@ -222,8 +235,14 @@ export function pluginEngineReviewedPageWriteTools(options: PluginEngineReviewed
       name: 'rename_page',
       kind: 'write',
       chatOnly: true,
-      description: 'Propose renaming one visible page. The user must approve it.',
-      inputSchema: objectInput({ page: { type: 'string' }, title: { type: 'string' } }, ['page', 'title']),
+      description: 'Rename a page. The user approves it first.',
+      inputSchema: objectInput(
+        {
+          page: { type: 'string', description: 'Its title now' },
+          title: { type: 'string', description: 'Its new title' },
+        },
+        ['page', 'title'],
+      ),
       label: () => 'proposing a page rename',
       run: (args, context) => pages.rename(args, context),
     },
@@ -231,7 +250,7 @@ export function pluginEngineReviewedPageWriteTools(options: PluginEngineReviewed
       name: 'remove_pages',
       kind: 'write',
       chatOnly: true,
-      description: 'Propose deleting one or more visible pages, including their blocks. The user must approve it.',
+      description: 'Delete pages with all their blocks. The user approves it first.',
       inputSchema: objectInput(
         { pages: { type: 'array', minItems: 1, maxItems: MAX_PAGE_REMOVALS, items: { type: 'string' } } },
         ['pages'],

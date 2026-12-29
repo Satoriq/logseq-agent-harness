@@ -46,6 +46,16 @@ export class TagChanges {
     return tags;
   }
 
+  /** A tag below a privacy tag protects its notes too, which only a note that has it can tell. */
+  assertRemovable(node: GNode, removed: readonly ExistingTag[]): void {
+    const protectedTag = node.tags
+      .filter((tag) => removed.some(({ id }) => id === tag.id))
+      .find((tag) => this.#policy.isProtectedTag(tag.title, tag.above));
+    if (!protectedTag) return;
+
+    throw new ToolInputError(`#${protectedTag.title} is one of the user's privacy tags. It can only be added.`);
+  }
+
   /**
    * Creates the tags that still do not exist. It checks again first: the user
    * may have made the name a page or tag while the card was open.

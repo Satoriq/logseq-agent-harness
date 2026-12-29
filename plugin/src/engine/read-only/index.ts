@@ -1,12 +1,14 @@
 import { plainOutput } from '../../../../core/src/tools/plain-output.ts';
 import { isPage } from '../../../../core/src/graph/graph-entities.ts';
 import type { GNode, Ref } from '../../../../core/src/graph/graph-entities.ts';
+import { pageByTitleOrDay } from '../../../../core/src/graph/page-lookup.ts';
 import { UUID_PATTERN, isRecord } from '../../../../core/src/shared/guards.ts';
 import { escapeRegularExpression } from '../../../../core/src/shared/string-utils.ts';
 import { truncate } from '../../../../core/src/shared/text-format.ts';
 import { GraphReadCollector, hiddenRefTargets } from '../../../../core/src/tools/graph-read-rendering.ts';
 import { searchedPlace } from '../../../../core/src/tools/graph-read-request.ts';
 import { redactRefs, visibleTo } from '../privacy/index.ts';
+import { blockRefMark } from './block-ref-constants.ts';
 import { PluginEngineReadToolError } from './errors.ts';
 import type {
   PluginEngineGetPageInput,
@@ -236,11 +238,12 @@ export class PluginEngineReadOnlyTools implements PluginEngineReadOnlyToolPort {
     const normalizedContext = readContext(context);
     const normalizedInput = getPageInput(input);
     await this.#options.ensureGraph();
-    const page = await this.#options.reader.pageByTitle(normalizedInput.title);
-
-    if (!page || !isPage(page) || !this.#isVisible(page, [], normalizedContext)) {
-      return notFoundPage(normalizedInput.title);
-    }
+    const page = await pageByTitleOrDay(
+      this.#options.reader,
+      normalizedInput.title,
+      (found) => isPage(found) && this.#isVisible(found, [], normalizedContext),
+    );
+    if (!page) return notFoundPage(normalizedInput.title);
 
     const rendered = await this.#renderPage(page, normalizedInput.depth, normalizedContext);
     const lines = [`Page "${oneLine(page.title, MAX_INPUT_TEXT_LENGTH)}"`];
@@ -248,7 +251,7 @@ export class PluginEngineReadOnlyTools implements PluginEngineReadOnlyToolPort {
     for (const { node, depth: blockDepth, text } of rendered.lines) {
       const status = node.status ? `  (status: ${oneLine(node.status, MAX_INPUT_TEXT_LENGTH)})` : '';
       const appendRef = normalizedContext.appendRef?.(node);
-      const handle = appendRef ? `  [append-ref:${appendRef}]` : '';
+      const handle = appendRef ? `  ${blockRefMark(appendRef)}` : '';
       lines.push(`${'  '.repeat(blockDepth)}- ${text}${status}${handle}`);
     }
 
@@ -347,7 +350,14 @@ export class PluginEngineReadOnlyTools implements PluginEngineReadOnlyToolPort {
     );
   }
 
+  #withheldPages(): readonly string[] {
+    return this.#options.withheldPages?.() ?? [];
+  }
+
   #isVisible(node: GNode, chain: GNode[], context: PluginEngineReadContext): boolean {
+    const page = chain.at(-1) ?? node;
+    if (this.#withheldPages().includes(page.title)) return false;
+
     return visibleTo(this.#options.policy.evaluate({ node, chain }).visibility, context.locality);
   }
 
@@ -382,7 +392,9 @@ export class PluginEngineReadOnlyTools implements PluginEngineReadOnlyToolPort {
   }
 
   async #hiddenReferences(nodes: readonly GNode[], context: PluginEngineReadContext): Promise<Ref[]> {
-    const collector = new GraphReadCollector(this.#options.policy, context.locality);
+    const collector = new GraphReadCollector(this.#options.policy, context.locality, {
+      withheldPages: this.#withheldPages(),
+    });
     return [...(await hiddenRefTargets(this.#options, collector, nodes)).values()];
   }
 }

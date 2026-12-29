@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ApprovalRequest, ApprovalResponse } from '../../core/src/contracts/approval.ts';
 import type { GraphPort } from '../../core/src/contracts/graph-port.ts';
+import { AGENT_INSTRUCTION_PROPERTY } from '../../core/src/contracts/projects.ts';
 import type { GNode, PropertyInfo } from '../../core/src/graph/graph-entities.ts';
 import { Policy } from '../src/engine/privacy/index.ts';
 import { pluginEngineReviewedMetadataWriteTool } from '../src/engine/reviewed-metadata-write/index.ts';
+import { METADATA_TEXT } from '../src/engine/reviewed-metadata-write/reviewed-metadata-write-constants.ts';
 import type { ToolContext } from '../src/engine/tool-runner/index.ts';
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -19,6 +21,9 @@ const status: PropertyInfo = {
     { id: 1, title: 'Todo' },
     { id: 2, title: 'Done' },
   ],
+};
+const pluginStatus: PropertyInfo = {
+  ...status, id: 90, ident: 'plugin.property.other/status', title: 'status', builtIn: false, choices: [],
 };
 const owner: PropertyInfo = {
   id: 41,
@@ -66,6 +71,15 @@ const website: PropertyInfo = {
   builtIn: false,
   choices: [],
 };
+const agentInstruction: PropertyInfo = {
+  id: 46,
+  ident: 'plugin.property.logseq-ai-panel/agentinstruction',
+  title: AGENT_INSTRUCTION_PROPERTY,
+  type: 'default',
+  many: false,
+  builtIn: false,
+  choices: [],
+};
 
 function entity(id: number, title: string, extra: Partial<GNode> = {}): GNode {
   return {
@@ -91,7 +105,7 @@ function entity(id: number, title: string, extra: Partial<GNode> = {}): GNode {
   };
 }
 
-function graph() {
+function graph(bookParents: Pick<GNode['tags'][number], 'above'> = {}) {
   const page = entity(9, 'Reading', { name: 'reading' });
   const maria = entity(10, 'Maria', { name: 'maria' });
   const secret = entity(11, 'Diary', {
@@ -106,7 +120,7 @@ function graph() {
     pageId: 9,
     parentId: 9,
     parent: page,
-    tags: [{ id: 20, title: 'book', ident: 'user.class/book-x1' }],
+    tags: [{ id: 20, title: 'book', ident: 'user.class/book-x1', ...bookParents }],
   });
   const all = [page, maria, secret, book, privateTag, taskTag, first, second];
   const reader = {
@@ -117,17 +131,19 @@ function graph() {
     searchTags: async (text: string) =>
       [book, privateTag, taskTag].filter((tag) => tag.title.toLowerCase().includes(text)).map((tag) => tag.id),
     properties: async () =>
-      new Map([status, owner, deck, access, published, website].map((info) => [info.ident, info])),
+      new Map(
+        [pluginStatus, status, owner, deck, access, published, website, agentInstruction].map((info) => [info.ident, info]),
+      ),
     journalByDay: async () => null,
   } as unknown as GraphPort<GNode, PropertyInfo>;
   return { reader, first, second };
 }
 
-function setup() {
+function setup(bookParents?: Parameters<typeof graph>[0]) {
   const calls: string[] = [];
   const cards: ApprovalRequest[] = [];
   let decision: 'apply' | 'reject' = 'apply';
-  const { reader } = graph();
+  const { reader, second } = graph(bookParents);
   const tool = pluginEngineReviewedMetadataWriteTool({
     reader,
     policy: new Policy({ deny: [], allow: [] }),
@@ -162,7 +178,7 @@ function setup() {
       };
     },
   };
-  return { tool, calls, cards, context, reject: () => void (decision = 'reject') };
+  return { tool, calls, cards, context, second, reject: () => void (decision = 'reject') };
 }
 
 test('one card tags many blocks and a page, creates a new tag, and sets properties', async () => {
@@ -195,6 +211,44 @@ test('one card tags many blocks and a page, creates a new tag, and sets properti
   assert.ok(calls.includes('set 01 user.property/owner-q3=10'), 'a page value goes by db id, never a title');
   assert.ok(calls.includes('set 09 plugin.property.anki-sync/deck=Novels'), "another plugin's property can be set");
   assert.ok(calls.includes('set 02 logseq.property/status=Done'));
+});
+
+test('the card says that a rule the AI follows is about to change', async () => {
+  const { tool, cards, context } = setup();
+  await tool.run({ blocks: ['b1'], set_properties: { 'agent instruction': 'Copy my tasks.' } }, context);
+  await tool.run({ blocks: ['b1'], remove_properties: ['Agent instruction'] }, context);
+  await tool.run({ blocks: ['b1'], set_properties: { deck: 'Novels' } }, context);
+
+  const [set, removed, other] = cards.map((card) => card.warnings);
+  assert.deepEqual(set, [METADATA_TEXT.agentInstruction]);
+  assert.deepEqual(removed, [METADATA_TEXT.agentInstruction]);
+  assert.ok(!other?.includes(METADATA_TEXT.agentInstruction));
+});
+
+test('a tag that stands below a privacy tag cannot be taken off a note either', async () => {
+  const change = { blocks: ['b2'], remove_tags: ['book'] };
+  const below = setup({ above: [{ id: 50, title: 'private', ident: 'user.class/private' }] });
+  await assert.rejects(
+    () => below.tool.run(change, { ...below.context, locality: 'local' }),
+    /privacy tags.*only be added/,
+  );
+  assert.deepEqual([below.cards.length, below.calls.length], [0, 0]);
+
+  const plain = setup();
+  await plain.tool.run(change, { ...plain.context, locality: 'local' });
+  assert.deepEqual(plain.calls, ['tag 02 -20']);
+
+  const moved = setup();
+  const out = await moved.tool.run(change, {
+    ...moved.context,
+    locality: 'local',
+    approve: async (request) => {
+      moved.second.tags[0]!.above = [{ id: 50, title: 'private', ident: 'user.class/private' }];
+      return moved.context.approve!(request);
+    },
+  });
+  assert.match(out.text, /privacy tags/, 'the tag got a private parent while the card was open');
+  assert.deepEqual(moved.calls, []);
 });
 
 test('privacy limits hold, and a rejected card changes nothing', async () => {

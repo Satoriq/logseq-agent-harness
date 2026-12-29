@@ -24,7 +24,7 @@ export async function assertSafeRename(
     throw new ToolInputError(`A page or tag named "${newTitle}" already exists.`);
   }
 
-  if (page.ident?.includes('class/') && [page.title, newTitle].some((title) => policy.tagWrite(title) !== 'normal')) {
+  if (page.ident?.includes('class/') && (policy.isProtectedTagPage(page) || policy.isProtectedTag(newTitle))) {
     throw new ToolInputError('A privacy tag can only be added to notes; only the user may rename it.');
   }
 

@@ -2,7 +2,7 @@ import { NATIVE_RAG_EMBEDDING_MODEL } from './native-models.ts';
 
 /** The models that turn notes and pictures into vectors for note search. */
 
-/** Text and pictures in one vector space; loaded without its audio encoder. */
+/** The model note search uses, for notes and pictures alike: one vector space. Loaded without its audio encoder. */
 export const PICTURE_EMBEDDING_MODEL = {
   id: 'onnx-community/embeddinggemma-2-ONNX',
   revision: 'daa72c5',

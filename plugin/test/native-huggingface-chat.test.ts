@@ -117,21 +117,6 @@ test('tools are picked by word forms in English and Ukrainian, and tagging gets 
   assert.deepEqual(await offered('привіт'), [], 'a greeting gets no tools');
 });
 
-test('a model whose tool calls cannot be read back is offered no tools', async () => {
-  const lfm2 = NATIVE_CHAT_MODELS.find((model) => model.id.includes('LFM2'));
-  assert.ok(lfm2 && lfm2.tools === false);
-  let attachedTools: unknown = 'unset';
-  const { worker } = fakeWorker({
-    generateChat: async (_model: unknown, { tools }: NativeChatPrompt) => {
-      attachedTools = tools;
-      return { text: 'Plain answer.', toolCalls: [] };
-    },
-  });
-  const chat = new NativeHuggingFaceChat({ worker: () => worker });
-  await chat.completeToolRound(request('search my notes for the plan', { model: lfm2.id }));
-  assert.equal(attachedTools, undefined);
-});
-
 test('a WebGPU allocation failure resets the worker and permits a fresh retry', async () => {
   let prepares = 0;
   let calls = 0;

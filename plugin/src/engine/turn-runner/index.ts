@@ -18,7 +18,7 @@ import type {
 } from './types.ts';
 
 import { omitUndefined } from '../../../../core/src/shared/objects.ts';
-import { searchProject, splitQuestion } from '../../../../core/src/tools/search-scope.ts';
+import { splitQuestion } from '../../../../core/src/tools/search-scope.ts';
 import { CONTROL_CHARACTER } from '../../../../core/src/shared/text-patterns.ts';
 
 export type {
@@ -43,7 +43,7 @@ export const PLUGIN_ENGINE_TURN_LOCK_PREFIX = 'turns/';
 
 /** Control characters beyond ASCII (U+0080 to U+009F) were always accepted in an id. */
 const MODEL_ID = /^(?:[\u0080-\u009F]|[^\s\p{Cc}]){1,256}$/u;
-const EFFORTS = new Set(['auto', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']);
+const EFFORTS = new Set(['auto', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'ultracode']);
 
 function defaultIdentity(): IdentityPort {
   return {
@@ -135,13 +135,9 @@ function messagesFor(
 /** A turn whose user message is saved: its visible id and the prompt the model gets. */
 type StartedTurn = PluginEngineTurnInput & { callId: string; messages: PluginOllamaMessage[] };
 
-/** The chat's project, unless the user let this message search outside it too. */
-export function searchedProject({
-  project,
-  text,
-}: Pick<PluginEngineTurnInput, 'project' | 'text'>): string | undefined {
-  const { scope } = splitQuestion(text);
-  return searchProject(scope, project?.uuid);
+/** The only project that this message searches, if the user picked one. */
+export function searchedProject({ text }: Pick<PluginEngineTurnInput, 'text'>): string | undefined {
+  return splitQuestion(text).scope?.project;
 }
 
 function failedEvent({ callId, contextTokens }: StartedTurn, cancelled: boolean): PluginEngineTurnEvent {

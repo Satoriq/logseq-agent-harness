@@ -5,6 +5,7 @@ import type { ApprovalRequest, ApprovalResponse, ApprovalView } from '../../core
 import type { GraphPort } from '../../core/src/contracts/graph-port.ts';
 import type { GNode, PropertyInfo } from '../../core/src/graph/graph-entities.ts';
 import { policyLevelsFromPills } from '../../core/src/policy/privacy-levels.ts';
+import { CLOUD_READERS_WARNING } from '../../core/src/policy/cloud-readers.ts';
 import { Policy } from '../src/engine/privacy/index.ts';
 import { pluginEngineReviewedPageWriteTools } from '../src/engine/reviewed-page-write/index.ts';
 import type { ToolContext } from '../src/engine/tool-runner/index.ts';
@@ -54,6 +55,7 @@ function fixture(
   const resolved: Array<[string, string]> = [];
   const reader = {
     pageByTitle: async (title: string) => existing[title.toLowerCase()] ?? null,
+    journalByDay: async (day: number) => Object.values(existing).find((page) => page.journalDay === day) ?? null,
     pageBlocksWithChains: async () => setup.blocks ?? [],
   } as unknown as GraphPort<GNode, PropertyInfo>;
   const tools = pluginEngineReviewedPageWriteTools({
@@ -102,7 +104,8 @@ test('native page creation is previewed, policy checked, and only reaches the SD
       title: 'Create a page?',
       target: 'new page',
       body: { kind: 'text', text: 'Plan 2027' },
-      warnings: [],
+      warnings: [CLOUD_READERS_WARNING],
+      offersChat: true,
       alwaysAsk: true,
     },
   ]);
@@ -151,6 +154,17 @@ test('native page rename and deletion retain their separate reviewed SDK actions
       ['remove_pages', 'rejected', [PAGE_UUID]],
     ],
   );
+});
+
+test('a page named by its title and by its day is deleted once', async () => {
+  const actual = fixture({ 'nov 5th, 2026': page('Nov 5th, 2026', { journalDay: 20_261_105 }) });
+  const result = await actual.tools
+    .get('remove_pages')
+    ?.run({ pages: ['2026-11-05', 'Nov 5th, 2026'] }, actual.context());
+
+  assert.equal(actual.requests[0]?.title, 'Delete 1 page?');
+  assert.deepEqual(actual.deleted, ['Nov 5th, 2026']);
+  assert.equal(result?.text.startsWith('Applied'), true);
 });
 
 test('native page deletion refuses a page that changed while its approval card was open', async () => {
@@ -238,4 +252,22 @@ test('a rename that would make the page or a block more visible, or touch a priv
   const plainTag = await run(page('reading', { ident: 'user.class/reading-x' }), 'reading-list');
   assert.equal((await plainTag.result).text, 'Applied: renamed page "reading" to "reading-list".');
   assert.deepEqual(plainTag.actual.renamed, [['reading', 'reading-list', PAGE_UUID]]);
+});
+
+test('the page of a privacy tag, or of a tag below one, can be neither renamed nor deleted', async () => {
+  const ident = 'user.class/session-x';
+  const tagsAbove = [{ id: 30, title: 'private', ident: 'user.class/private-x' }];
+  for (const target of [page('session', { ident, tagsAbove }), page('private', { ident })]) {
+    const { tools, context, deleted, renamed } = fixture({ [target.title]: target });
+    await assert.rejects(tools.get('remove_pages')!.run({ pages: [target.title] }, context()), /privacy tag/);
+    await assert.rejects(
+      tools.get('rename_page')!.run({ page: target.title, title: 'meeting' }, context()),
+      /privacy tag/,
+    );
+    assert.deepEqual([deleted, renamed], [[], []]);
+  }
+
+  const plain = fixture({ session: page('session', { ident }) });
+  await plain.tools.get('remove_pages')!.run({ pages: ['session'] }, plain.context());
+  assert.deepEqual(plain.deleted, ['session']);
 });

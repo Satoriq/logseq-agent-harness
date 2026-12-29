@@ -5,6 +5,7 @@ import { goalsSection } from '../../../../core/src/goals/goals-prompt.ts';
 import { wholePages } from '../../../../core/src/graph/whole-pages.ts';
 import { SHORT_BRIEF } from '../../../../core/src/projects/project-brief.ts';
 import { readProject } from '../../../../core/src/projects/project-page.ts';
+import { pagesWithoutChats } from '../../../../core/src/tools/past-chat-access.ts';
 import type { ProjectText } from '../../../../core/src/projects/project-page.ts';
 import { formatProject } from '../../../../core/src/projects/project-prompt.ts';
 import { readSkills } from '../../../../core/src/skills/skill-page.ts';
@@ -22,7 +23,10 @@ const REVIEWED_AS = {
 } as const;
 
 type FollowedPlace = { chatId: string; turnId: string; preview?: boolean };
-type FollowedPorts = Omit<ReviewedWritePorts, 'reader'> & { reader: SdkGraphPort };
+type FollowedPorts = Omit<ReviewedWritePorts, 'reader'> & {
+  reader: SdkGraphPort;
+  readsChats?: (() => boolean) | undefined;
+};
 type Sent = { tool: 'goals' | 'skills' | 'project'; sentUuids: string[]; hiddenCount: number };
 
 /** Notes whose instructions a browser-local model follows, under the same privacy rules as the notes it reads. */
@@ -76,7 +80,11 @@ export function nativeGoals(ports: FollowedPorts, review: Pick<ContentReview, 'r
 export function nativeProject(ports: FollowedPorts, review: Pick<ContentReview, 'reviewText'>): NativeProject {
   const dependencies = { ...ports, pages: wholePages(ports.reader) };
   return {
-    read: (uuid) => readProject(dependencies, { uuid, locality: LOCALITY, plan: SHORT_BRIEF }),
+    read: (uuid) =>
+      readProject(dependencies, {
+        ...{ uuid, locality: LOCALITY, plan: SHORT_BRIEF },
+        withheldPages: pagesWithoutChats(ports.readsChats?.()),
+      }),
     async review({ brief, instructions, sentUuids, hiddenCount }, place) {
       const facts = await review.reviewText(brief, { ...place, what: REVIEWED_AS.brief });
       // Abort on that card has already stopped the turn, so nothing goes out and the instructions need no second one.

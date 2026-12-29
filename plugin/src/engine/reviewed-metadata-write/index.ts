@@ -1,7 +1,9 @@
 import { objectInput } from '../../../../core/src/tools/input-schema.ts';
 import type { GNode } from '../../../../core/src/graph/graph-entities.ts';
+import { isAgentInstruction } from '../../../../core/src/projects/agent-instruction.ts';
 import { plural } from '../../../../core/src/shared/text-format.ts';
 
+import { BLOCK_REFS_DESCRIPTION } from '../read-only/block-ref-constants.ts';
 import { hasMethods, hasWritePorts, runReviewedWrite, VisibleNotes, WriteStopped } from '../reviewed-write/index.ts';
 import type { ReviewedWrite, ReviewedWritePorts } from '../reviewed-write/index.ts';
 import { metadataPreview } from './metadata-preview.ts';
@@ -67,6 +69,14 @@ function newTagWarnings(tags: readonly RequestedTag[]): string[] {
   return created.length === 0 ? [] : [`Creates the new ${plural(created.length, 'tag')} ${created.join(', ')}.`];
 }
 
+function warningsFor({ addedTags, sets, removals }: MetadataChange): string[] {
+  const properties = [...sets.map(({ info }) => info), ...removals];
+  return [
+    ...(properties.some(isAgentInstruction) ? [METADATA_TEXT.agentInstruction] : []),
+    ...newTagWarnings(addedTags),
+  ];
+}
+
 class MetadataWrites {
   readonly #options: PluginEngineReviewedMetadataWriteOptions;
   readonly #notes: VisibleNotes;
@@ -91,16 +101,21 @@ class MetadataWrites {
       removals: await this.#properties.toRemove(request.removeProperties),
     };
     assertNoRepeatedProperty(change);
+    for (const { node } of targets) this.#tags.assertRemovable(node, change.removedTags);
+
     const [onlyLabel] = targets.length === 1 ? targets.map((target) => target.label) : [];
     return runReviewedWrite(context, this.#options.audit, {
       tool: 'update_tags_and_properties',
       noun: 'change',
-      card: {
-        title: onlyLabel ? METADATA_TEXT.oneTitle : `Change tags or properties on ${targets.length} items?`,
-        target: onlyLabel ?? `${targets.length} privacy-visible blocks and pages`,
-        body: metadataPreview(targets, change),
-        warnings: newTagWarnings(change.addedTags),
-      },
+      card: this.#notes.cardFor(
+        {
+          title: onlyLabel ? METADATA_TEXT.oneTitle : `Change tags or properties on ${targets.length} items?`,
+          target: onlyLabel ?? `${targets.length} privacy-visible blocks and pages`,
+          body: metadataPreview(targets, change),
+          warnings: warningsFor(change),
+        },
+        { places: targets.map(({ node }) => node), locality: context.locality },
+      ),
       targetUuids: targets.flatMap((target) => (target.node.uuid ? [target.node.uuid] : [])),
       ...this.#applySteps(targets, change, context),
     });
@@ -117,7 +132,7 @@ class MetadataWrites {
 
   async #blockTarget(reference: unknown, context: ToolContext): Promise<MetadataTarget> {
     if (typeof reference !== 'string' || reference.length > MAX_BLOCK_REF_CHARS) {
-      throw new ToolInputError('"blocks" holds block_ref values from get_page');
+      throw new ToolInputError('"blocks" must hold references from get_page, such as "b2"');
     }
 
     const node = await this.#notes.block(this.#options.resolveBlockRef(reference, context), context.locality);
@@ -194,6 +209,8 @@ class MetadataWrites {
     change: Omit<MetadataChange, 'addedTags'> & { addedTags: { title: string; uuid: string }[] },
   ): Promise<void> {
     const { editor } = this.#options;
+    // Again: the tag can have come to stand below a privacy tag while the card was open.
+    this.#tags.assertRemovable(node, change.removedTags);
 
     for (const tag of change.addedTags) {
       const isPresent = node.tags.some((existing) => existing.title.toLowerCase() === tag.title.toLowerCase());
@@ -237,16 +254,23 @@ export function pluginEngineReviewedMetadataWriteTool(options: PluginEngineRevie
     name: 'update_tags_and_properties',
     kind: 'write',
     chatOnly: true,
-    description:
-      'Propose one change for many blocks and/or pages at once: add or remove tags, set or remove properties. One card for the user to approve. ' +
-      'blocks: block_ref values from get_page. pages: exact page titles. A tag that does not exist yet is created. ' +
-      'Property values: numbers, true/false, YYYY-MM-DD (that journal page must exist), an existing page title for page properties, a full URL; status takes Backlog, Todo, Doing, In Review, Done or Canceled.',
+    description: METADATA_TEXT.description,
     inputSchema: objectInput({
-      blocks: { type: 'array', items: { type: 'string' }, maxItems: MAX_METADATA_BLOCKS },
-      pages: { type: 'array', items: { type: 'string' }, maxItems: MAX_METADATA_PAGES },
+      blocks: {
+        type: 'array',
+        items: { type: 'string' },
+        maxItems: MAX_METADATA_BLOCKS,
+        description: BLOCK_REFS_DESCRIPTION,
+      },
+      pages: {
+        type: 'array',
+        items: { type: 'string' },
+        maxItems: MAX_METADATA_PAGES,
+        description: 'Exact page titles',
+      },
       add_tags: { type: 'array', items: { type: 'string' } },
       remove_tags: { type: 'array', items: { type: 'string' } },
-      set_properties: { type: 'object' },
+      set_properties: { type: 'object', description: 'Property names with values, e.g. {"status":"Done"}' },
       remove_properties: { type: 'array', items: { type: 'string' } },
     }),
     label: ({ blocks, pages }) => {

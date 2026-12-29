@@ -4,9 +4,10 @@ import { isGpuWorkerReply, isSpeechSamples, MAX_SPEECH_TRANSCRIPT_CHARS } from '
 import type { GpuWorkerRequest, GpuWorkerResult } from './gpu-worker-protocol.ts';
 import { isRecord } from '../../../../core/src/shared/guards.ts';
 import { assertLocalEmbeddingTexts } from './embedding-input.ts';
-import { NATIVE_CHAT_MODEL, NATIVE_RAG_EMBEDDING_MODEL } from './native-huggingface-runtime.ts';
+import { NATIVE_CHAT_MODEL } from './native-huggingface-runtime.ts';
 import { isPictureInput } from './picture-input.ts';
 import type { PictureInput } from './picture-input.ts';
+import { PICTURE_EMBEDDING_MODEL } from './search-models.ts';
 import type { SearchModelId } from './search-models.ts';
 import type {
   NativeChatGeneration,
@@ -219,7 +220,7 @@ export class GpuWorkerClient {
 
   async prepareNativeRagModel(
     onProgress?: (progress: NativeModelProgress) => void,
-    model: SearchModelId = NATIVE_RAG_EMBEDDING_MODEL.id,
+    model: SearchModelId = PICTURE_EMBEDDING_MODEL.id,
   ): Promise<void> {
     const result = await this.#request({ type: 'prepare-rag-model', model }, { onProgress });
     if (result !== null) throw new Error('GPU worker returned an invalid RAG model preparation result.');
@@ -234,7 +235,7 @@ export class GpuWorkerClient {
   }
 
   /** Removes only this search model's Cache Storage entries. */
-  async reinstallNativeRagModel(model: SearchModelId = NATIVE_RAG_EMBEDDING_MODEL.id): Promise<void> {
+  async reinstallNativeRagModel(model: SearchModelId = PICTURE_EMBEDDING_MODEL.id): Promise<void> {
     const result = await this.#request({ type: 'reinstall-rag-model', model });
     if (result !== null) throw new Error('GPU worker returned an invalid RAG reinstall result.');
   }
@@ -293,7 +294,7 @@ export class GpuWorkerClient {
   async embedRagBatched(
     texts: readonly string[],
     onEmbedded?: (count: number) => void,
-    model: SearchModelId = NATIVE_RAG_EMBEDDING_MODEL.id,
+    model: SearchModelId = PICTURE_EMBEDDING_MODEL.id,
   ): Promise<number[][]> {
     assertLocalEmbeddingTexts(texts);
     const result = await this.#request(
@@ -323,14 +324,6 @@ export class GpuWorkerClient {
     if (!isEmbeddingResult([result], 1)) throw new Error('GPU worker returned an invalid picture vector.');
 
     return result as number[];
-  }
-
-  /** True when the worker is left holding no model at all. */
-  async releaseSearchModels(): Promise<boolean> {
-    const result = await this.#request({ type: 'release-search-models' });
-    if (typeof result !== 'boolean') throw new Error('GPU worker returned an invalid search-model release result.');
-
-    return result;
   }
 
   async generateChat(

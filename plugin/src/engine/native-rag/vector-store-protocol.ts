@@ -29,6 +29,7 @@ function validItems(value: unknown): value is RagStoreItem[] {
         typeof item.uuid === 'string' &&
         isCount(item.ordinal) &&
         typeof item.hash === 'string' &&
+        (item.view === undefined || item.view === 'local' || item.view === 'cloud' || item.view === 'both') &&
         (item.vector === null || item.vector instanceof Uint16Array),
     )
   );
@@ -38,10 +39,23 @@ function isWithin(value: unknown): boolean {
   return value === undefined || (isRecord(value) && value.pageIds instanceof Set && value.uuids instanceof Set);
 }
 
+function isLimitedPage(value: unknown): boolean {
+  return value === undefined || (isRecord(value) && isCount(value.pageId) && value.uuids instanceof Set);
+}
+
+function isThreshold(value: unknown) {
+  return value === undefined || Number.isFinite(value);
+}
+
 function isLimits(value: unknown): value is SearchLimits | undefined {
   return (
     value === undefined ||
-    (isRecord(value) && isWithin(value.within) && (value.embedding === undefined || isCount(value.embedding)))
+    (isRecord(value) &&
+      (value.locality === undefined || value.locality === 'local' || value.locality === 'cloud') &&
+      isThreshold(value.minScore) &&
+      isWithin(value.within) &&
+      isLimitedPage(value.limitedPage) &&
+      (value.embedding === undefined || isCount(value.embedding)))
   );
 }
 

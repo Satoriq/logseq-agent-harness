@@ -5,6 +5,7 @@ import type { ApprovalRequest, ApprovalResponse, ApprovalView } from '../../core
 import type { GraphPort } from '../../core/src/contracts/graph-port.ts';
 import type { GNode, PropertyInfo, Ref } from '../../core/src/graph/graph-entities.ts';
 import { policyLevelsFromPills } from '../../core/src/policy/privacy-levels.ts';
+import { CLOUD_READERS_WARNING } from '../../core/src/policy/cloud-readers.ts';
 import { Policy } from '../src/engine/privacy/index.ts';
 import { pluginEngineReviewedUpdateWriteTool } from '../src/engine/reviewed-update-write/index.ts';
 import type { ToolContext } from '../src/engine/tool-runner/index.ts';
@@ -148,6 +149,7 @@ test('links, tags and several lines are written, and the card names every new pa
     'the card shows titles, not stored UUID links',
   );
   assert.deepEqual(card.warnings, [
+    CLOUD_READERS_WARNING,
     'Contains 1 web link(s): https://example.com',
     'Creates a new tag #fresh.',
     'Creates a new page "Launch Notes".',
@@ -184,6 +186,7 @@ test('adding a privacy tag is allowed and explained; dropping one is refused', a
   const adding = setup(block(), [privateTag]);
   await adding.tool.run({ block_ref: 'b1', text: 'Salary notes #private' }, adding.context);
   assert.deepEqual(adding.cards[0]?.warnings, [
+    CLOUD_READERS_WARNING,
     'Adds #private, one of your privacy tags: only local models can read this block afterwards.',
   ]);
 

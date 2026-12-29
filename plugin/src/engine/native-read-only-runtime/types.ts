@@ -57,6 +57,8 @@ export type PluginEngineNativeReadOnlyRuntimeOptions = {
     metadataEditor?: SdkMetadataEditor;
   };
   events: (chatId: string) => ToolEventSink;
+  /** See PluginEngineReadOnlyRuntimeOptions. */
+  readsChats?: () => boolean;
   identity?: IdentityPort;
   emit?: (event: PluginEngineTurnEvent) => void;
   reportUnexpected?: (error: unknown, toolName: string) => void;

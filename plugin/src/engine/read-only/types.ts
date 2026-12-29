@@ -41,6 +41,8 @@ export type PluginEngineReadOnlyToolsOptions = {
   policy: Policy;
   /** Confirms the host graph is the active supported DB graph before each read. */
   ensureGraph: () => Promise<void>;
+  /** Pages that are never read here, asked again for each block, so a switch counts at once. */
+  withheldPages?: (() => readonly string[]) | undefined;
 };
 
 export type PluginEngineHiddenReference = Ref;

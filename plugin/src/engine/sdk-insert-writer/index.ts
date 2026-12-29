@@ -1,4 +1,5 @@
-import { isUuid } from '../../../../core/src/shared/guards.ts';
+import { errorMessage } from '../../../../core/src/shared/errors.ts';
+import { hasMethods, isUuid } from '../../../../core/src/shared/guards.ts';
 import { normalizeOutline } from '../../../../core/src/tools/graph-write-text.ts';
 import { ToolInputError } from '../../../../core/src/tools/tool-contracts.ts';
 import type {
@@ -12,6 +13,10 @@ import type {
 const OUTLINE_LINE = /^( *)(?:- )(.*)$/u;
 
 const INDENT_SPACES = 2;
+
+/** What Logseq turns into a link or a tag. */
+const LINK_OR_TAG = /\[\[|#/u;
+const LINKS_NOT_SET = 'The blocks were added, but Logseq could not set all their links and tags';
 
 export type {
   PluginEngineSdkAppendPlan,
@@ -66,6 +71,11 @@ function toBatch(markdown: string): SdkBatchBlock[] {
   return roots;
 }
 
+/** The text of each block, parents before their children. */
+function contentsOf(batch: readonly SdkBatchBlock[]): string[] {
+  return batch.flatMap(({ content, children = [] }) => [content, ...contentsOf(children)]);
+}
+
 function assertTargetUuid(value: string): void {
   if (!isUuid(value)) throw new ToolInputError('native batch insert needs a valid target UUID');
 }
@@ -110,7 +120,7 @@ export class PluginEngineSdkInsertWriter {
     if (
       !options ||
       !options.editor ||
-      typeof options.editor.insertBatchBlock !== 'function' ||
+      !hasMethods(options.editor, ['insertBatchBlock', 'updateBlock']) ||
       typeof options.ensureGraph !== 'function'
     ) {
       throw new Error('plugin-engine SDK insert writer requires an editor port and graph guard');
@@ -168,6 +178,19 @@ export class PluginEngineSdkInsertWriter {
       throw new Error('Logseq returned an invalid inserted block UUID');
     }
 
-    return (uuids as string[]).map((uuid) => uuid.toLowerCase());
+    const createdUuids = (uuids as string[]).map((uuid) => uuid.toLowerCase());
+    await this.#setLinks(createdUuids, contentsOf(plan.batch));
+    return createdUuids;
+  }
+
+  /** A batch insert stores a link to no page. Saving the text once more makes the real link. */
+  async #setLinks(uuids: readonly string[], contents: readonly string[]): Promise<void> {
+    try {
+      for (const [index, content] of contents.entries()) {
+        if (LINK_OR_TAG.test(content)) await this.#options.editor.updateBlock(uuids[index] as string, content);
+      }
+    } catch (error) {
+      throw new Error(`${LINKS_NOT_SET}: ${errorMessage(error, 'unknown error')}`, { cause: error });
+    }
   }
 }

@@ -1,4 +1,4 @@
-import type { RagChunk } from '../../../../core/src/rag/rag-chunker.ts';
+import type { IndexedChunk } from './vector-views.ts';
 import type { StoredIndex } from './stored-index.ts';
 import { toFloat16 } from './vector-codec.ts';
 
@@ -7,7 +7,7 @@ const CHECKPOINT_EVERY_MS = 30_000;
 
 type PendingPage = {
   pageId: number;
-  chunks: RagChunk[];
+  chunks: IndexedChunk[];
   /** Null means the page already has this fragment's vector. */
   vectors: (Uint16Array | null)[];
   missing: number;
@@ -50,7 +50,7 @@ export class IndexingPass {
     return { ...this.#progress };
   }
 
-  async add(pageId: number, chunks: RagChunk[]): Promise<void> {
+  async add(pageId: number, chunks: IndexedChunk[]): Promise<void> {
     const known = new Set(this.#options.index.fragmentHashes(pageId));
     const page: PendingPage = { pageId, chunks, vectors: chunks.map(() => null), missing: 0, unreadable: new Set() };
     chunks.forEach((chunk, index) => {

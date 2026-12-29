@@ -85,7 +85,9 @@ export type PluginOllamaChatRequest = {
    */
   passages?: readonly PluginOllamaContextPassage[];
   /** Browser-local transport only: note search stays inside this project. */
-  project?: string;
+  project?: string | undefined;
+  /** Browser-local transport only: a reply to @ai, which has its own switch for past chats. */
+  isMention?: boolean | undefined;
 };
 
 /**

@@ -2,7 +2,11 @@ import type { GNode } from '../../../../core/src/graph/graph-entities.ts';
 import { isUuid } from '../../../../core/src/shared/guards.ts';
 import { ToolInputError } from '../tool-runner/index.ts';
 
-const BLOCK_REFERENCE_LABEL = /^b[1-9][0-9]{0,3}$/u;
+/** b2, or the whole mark [ref:b2], which small models sometimes copy. */
+const BLOCK_REFERENCE_LABEL = /^(?:\[?ref:)?(b[1-9][0-9]{0,3})\]?$/u;
+
+const REFERENCE_UNAVAILABLE =
+  'That block reference is unavailable in this turn. Read the page again with get_page and use the [ref:...] of the block.';
 
 type AppendTurnHandles = { byRef: Map<string, string>; byUuid: Map<string, string> };
 
@@ -44,12 +48,11 @@ export class PluginEngineAppendHandleStore {
   }
 
   resolve(chatId: string | undefined, turnId: string | undefined, reference: string): string {
-    if (!chatId || !turnId || !BLOCK_REFERENCE_LABEL.test(reference)) {
-      throw new ToolInputError('The append target reference is unavailable. Read the page again.');
-    }
+    const label = BLOCK_REFERENCE_LABEL.exec(reference.trim())?.[1];
+    if (!chatId || !turnId || !label) throw new ToolInputError(REFERENCE_UNAVAILABLE);
 
-    const uuid = this.#turns.get(this.#turnKey(chatId, turnId))?.byRef.get(reference);
-    if (!uuid) throw new ToolInputError('The append target reference is unavailable. Read the page again.');
+    const uuid = this.#turns.get(this.#turnKey(chatId, turnId))?.byRef.get(label);
+    if (!uuid) throw new ToolInputError(REFERENCE_UNAVAILABLE);
 
     return uuid;
   }
