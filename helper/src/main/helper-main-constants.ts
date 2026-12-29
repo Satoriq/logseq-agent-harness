@@ -48,7 +48,7 @@ export function contentSecurityPolicy(bridgeUrl: string): string {
     "default-src 'self'",
     "script-src 'self' 'wasm-unsafe-eval'",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
+    "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
     "media-src 'self' blob: mediastream:",
     `connect-src 'self' ${bridgeUrl} https://huggingface.co https://*.hf.co blob: data:`,

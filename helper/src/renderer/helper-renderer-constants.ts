@@ -59,9 +59,9 @@ export const BYTES_PER_MB = 1_000_000;
 /** The app window's settings menu. */
 export const APP_MENU_TEXT = {
   menu: 'Window settings',
-  pinNote: 'Above every app, on every desktop.',
+  pinNote: 'Above every app, on every desktop. Idle opacity applies when the window loses focus.',
   notes: [
-    'Change the global shortcut in Logseq Settings → Keyboard shortcuts. Manage startup in Logseq Settings → Logseq AI app.',
+    'Change the global shortcuts in Logseq Settings → Keyboard shortcuts. Manage startup in Logseq Settings → Logseq AI app.',
   ],
 } as const;
 
@@ -77,9 +77,11 @@ export const HELPER_WINDOW_TEXT = {
   bridge: 'Bridge',
   bridgeConnected: 'Connected. The chat window reaches its chats.',
   bridgeMissing: 'Not connected. Start Logseq (its Bridge), and check that the helper app is installed there.',
-  shortcut: 'Shortcut',
+  shortcut: 'Shortcuts',
   shortcutNone: 'No shortcut is set. Set one in Logseq Settings → Keyboard shortcuts.',
   shortcutRegistered: (keys: string) => `${keys} shows and hides the chat from any app.`,
+  voiceShortcutNone: 'No shortcut for the mic is set.',
+  voiceShortcutRegistered: (keys: string) => `${keys} opens the chat with the mic on; pressed again, it stops the mic.`,
   shortcutFailed: (keys: string, why: string) => `${keys} could not be registered: ${why}`,
   microphone: 'Microphone',
   microphoneState: (state: string) => `System permission: ${state}.`,
@@ -97,6 +99,3 @@ export const HELPER_WINDOW_TEXT = {
   voiceInstall: 'Install voice model',
   version: (electron: string) => `Electron ${electron}`,
 } as const;
-
-/** The Bridge's longest note-search query: a longer message is searched by its start. */
-export const MAX_NOTE_QUERY_CHARS = 2_000;

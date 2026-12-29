@@ -1,6 +1,10 @@
+import { ARCHIVE_TOOL } from '../../runtime/pinned-archive/pinned-archive-constants.ts';
+
 /** Names, places and limits of the Logseq AI helper app (`docs/FLOATING-CHAT-PLAN.md`, Phase 2). */
 
 export const HELPER_APP_NAME = 'Logseq AI';
+/** What the install downloads, for its messages. */
+export const ELECTRON_PRODUCT = 'Electron';
 
 /** Official Electron releases. The pinned SHA-256 decides whether a download is used, not this host. */
 export const ELECTRON_DOWNLOAD_BASE = 'https://github.com/electron/electron/releases/download';
@@ -61,15 +65,11 @@ export const MACOS_PLIST_BOOLEANS: readonly (readonly [key: string, value: boole
 
 /** System programs, by full path, so PATH cannot swap them. */
 export const SYSTEM_TOOL = {
-  ditto: '/usr/bin/ditto',
+  ditto: ARCHIVE_TOOL.ditto,
   plutil: '/usr/bin/plutil',
   codesign: '/usr/bin/codesign',
-  unzip: '/usr/bin/unzip',
   open: '/usr/bin/open',
-  windowsTar: 'System32\\tar.exe',
 } as const;
-
-export const UNIX_TOOL_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
 
 /** Command-line switches the helper understands (`helper/src/main`). */
 export const HELPER_ARGUMENT = {
@@ -78,8 +78,6 @@ export const HELPER_ARGUMENT = {
   toggle: '--toggle',
   x11: '--ozone-platform=x11',
 } as const;
-
-export const WINDOWS_ROOT_FALLBACK = 'C:\\Windows';
 
 /** Owner-only for what decides which code runs (the location file) and for downloads; readable for the loader. */
 export const HELPER_FILE_MODE = { private: 0o600, public: 0o644 } as const;
@@ -114,8 +112,6 @@ export const LINUX_SANDBOX = {
 export const HELPER_LIMIT = {
   /** About 160 MB at a slow 100 kB/s takes under half an hour. */
   downloadTimeoutMs: 45 * 60_000,
-  /** Extracting, signing and verifying 120 MB of Electron takes well under this. */
-  toolTimeoutMs: 5 * 60_000,
   /** Electron's zips unpack to about 300 MB; anything far larger is not a real release. */
   maxUnpackedBytes: 2 * 1024 ** 3,
   maxZipEntries: 20_000,
@@ -142,15 +138,7 @@ export const HELPER_SUPERVISION = {
 export const HELPER_TEXT = {
   unsupported: (system: string) => `The helper app has no pinned Electron for ${system}.`,
   busy: (pid: number) => `An install of the helper app is already running (process ${pid}).`,
-  sizeMismatch: (bytes: number, expected: number) =>
-    `The download has ${bytes} bytes, but the pinned Electron has ${expected}. Nothing was installed.`,
-  checksumMismatch:
-    'The download does not match the pinned fingerprint (SHA-256). It was deleted; nothing was installed.',
-  httpError: (status: number) => `Electron's download answered HTTP ${status}. Nothing was installed.`,
-  unzipMissing:
-    '`unzip` is not installed. Install it with your package manager (for example `sudo apt install unzip`), then try again.',
   badLayout: (path: string) => `Electron's zip does not hold ${path}. Nothing was installed.`,
-  toolFailed: (tool: string, detail: string) => `${tool} failed: ${detail}`,
   noFuses: "Electron's fuses were not found in its framework, so the app could not be secured. Nothing was installed.",
   missingLoader: 'This Bridge was installed without the helper loader script.',
   installRunning: 'The helper app is being installed. Wait until that has finished.',

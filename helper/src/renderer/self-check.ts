@@ -31,6 +31,14 @@ function shortcutText(checks: HelperChecks): string {
     : TEXT.shortcutFailed(checks.shortcutText, checks.shortcutProblem ?? '');
 }
 
+function voiceShortcutText({ voiceShortcut, voiceShortcutText: keys, voiceShortcutProblem }: HelperChecks): string {
+  if (voiceShortcut === 'none') return TEXT.voiceShortcutNone;
+
+  return voiceShortcut === 'registered'
+    ? TEXT.voiceShortcutRegistered(keys)
+    : TEXT.shortcutFailed(keys, voiceShortcutProblem ?? '');
+}
+
 function rootMeanSquare(samples: Float32Array): number {
   let sum = 0;
   for (const sample of samples) sum += sample * sample;
@@ -139,7 +147,7 @@ export async function showSelfCheck(doc: Document, api: HelperWindowApi): Promis
       children: [
         createElement(doc, 'h1', { text: TEXT.title }),
         section(doc, TEXT.bridge, paragraph(doc, bridge)),
-        section(doc, TEXT.shortcut, paragraph(doc, shortcutText(checks))),
+        section(doc, TEXT.shortcut, paragraph(doc, shortcutText(checks)), paragraph(doc, voiceShortcutText(checks))),
         microphoneSection(doc, checks),
         await gpuSection(doc),
         voiceSection(doc, createVoiceServices()),

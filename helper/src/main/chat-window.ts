@@ -5,6 +5,7 @@ import {
   MIN_PANEL_WIDTH_PX,
 } from '../../../plugin/src/panel/floating-panel/geometry.ts';
 import type { Bounds } from '../../../plugin/src/panel/floating-panel/geometry.ts';
+import { HELPER_OPACITY } from '../../../core/src/contracts/helper-app.ts';
 import { HELPER_CHANNEL } from '../shared/helper-api.ts';
 import { readWindowBounds, saveWindowBounds } from './helper-files.ts';
 import { CHAT_WINDOW, HELPER_NAME, RENDERER } from './helper-main-constants.ts';
@@ -27,8 +28,11 @@ export class ChatWindow {
   readonly #options: ChatWindowOptions;
   #window: BrowserWindow | null = null;
   #onTop = true;
+  #idleOpacity = 1;
   #saveTimer: ReturnType<typeof setTimeout> | undefined;
   #quitting = false;
+  /** The combination opened the window, so its last step hides it. */
+  #openedByCombination = false;
 
   constructor(options: ChatWindowOptions) {
     this.#options = options;
@@ -45,9 +49,35 @@ export class ChatWindow {
 
   async show(): Promise<void> {
     const window = await this.#ensure();
+    if (!window.isVisible()) this.#openedByCombination = false;
+
     window.show();
     window.focus();
     window.webContents.send(HELPER_CHANNEL.shown);
+  }
+
+  /** The voice shortcut: the window comes to the front, and its page turns the mic on or off. */
+  async toggleVoice(): Promise<void> {
+    await this.show();
+    this.#window?.webContents.send(HELPER_CHANNEL.voice);
+  }
+
+  /** The main shortcut with the combination on: opens the window, or has its page do the next step. */
+  async continueCombination(): Promise<void> {
+    const window = this.#window;
+
+    if (!window || window.isDestroyed() || !window.isVisible()) {
+      await this.show();
+      this.#openedByCombination = true;
+      return;
+    }
+
+    if (!window.isFocused()) {
+      window.show();
+      window.focus();
+    }
+
+    window.webContents.send(HELPER_CHANNEL.combination, this.#openedByCombination);
   }
 
   hide(): void {
@@ -64,6 +94,11 @@ export class ChatWindow {
   setAlwaysOnTop(onTop: boolean): void {
     this.#onTop = onTop;
     if (this.#window && !this.#window.isDestroyed()) this.#placeAbove(this.#window);
+  }
+
+  setIdleOpacity(percent: number): void {
+    this.#idleOpacity = percent / HELPER_OPACITY.max;
+    if (this.isOpen && !this.#window?.isFocused()) this.#window?.setOpacity(this.#idleOpacity);
   }
 
   /** A new token: the page asks for its configuration again. */
@@ -124,6 +159,8 @@ export class ChatWindow {
   }
 
   #bind(window: BrowserWindow): void {
+    window.on('focus', () => window.setOpacity(1));
+    window.on('blur', () => window.setOpacity(this.#idleOpacity));
     window.on('show', () => this.#placeAbove(window));
     // Not `moved` and `resized`: Linux has neither. The timer waits for the last of these.
     window.on('move', () => this.#scheduleSave());

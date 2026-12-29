@@ -11,20 +11,15 @@ import {
   MACOS_PLIST_BOOLEANS,
   MACOS_PLIST_STRINGS,
   SYSTEM_TOOL,
-  WINDOWS_ROOT_FALLBACK,
 } from './helper-app-constants.ts';
 import { executableIn, resourcesIn } from './helper-paths.ts';
 import type { HelperSystem } from './helper-paths.ts';
 import { writeJson } from './helper-files.ts';
-import type { RunTool } from './types.ts';
+import { runOrThrow } from '../../runtime/pinned-archive/run-tool.ts';
+import type { RunTool } from '../../runtime/pinned-archive/types.ts';
 
 /** Electron apps hold `.asar` archives: see archiveSafeFileSystem. */
 const { access, copyFile, mkdir, rename, rm } = archiveSafeFileSystem();
-
-async function runOrThrow(runTool: RunTool, program: string, args: readonly string[]): Promise<void> {
-  const run = await runTool(program, args);
-  if (!run.ok) throw new Error(HELPER_TEXT.toolFailed(program, run.stderr.trim().split('\n').at(-1) ?? ''));
-}
 
 async function exists(path: string): Promise<boolean> {
   try {
@@ -33,30 +28,6 @@ async function exists(path: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-export type ExtractRequest = { zip: string; into: string; system: HelperSystem; windowsRoot?: string };
-
-/**
- * Unpacks with the system's own tool: `ditto` keeps the macOS bundle's links and attributes, Windows' built-in
- * `tar.exe` reads zips, and Linux uses `unzip`, which some desktops lack.
- */
-export async function extractZip(request: ExtractRequest, runTool: RunTool): Promise<void> {
-  await rm(request.into, { recursive: true, force: true });
-  await mkdir(request.into, { recursive: true });
-
-  if (request.system === 'darwin') {
-    return runOrThrow(runTool, SYSTEM_TOOL.ditto, ['-x', '-k', request.zip, request.into]);
-  }
-
-  if (request.system === 'win32') {
-    const tar = join(request.windowsRoot ?? WINDOWS_ROOT_FALLBACK, SYSTEM_TOOL.windowsTar);
-    return runOrThrow(runTool, tar, ['-xf', request.zip, '-C', request.into]);
-  }
-
-  if (!(await exists(SYSTEM_TOOL.unzip))) throw new Error(HELPER_TEXT.unzipMissing);
-
-  return runOrThrow(runTool, SYSTEM_TOOL.unzip, ['-q', request.zip, '-d', request.into]);
 }
 
 /** The extracted folder holds Electron's program where this system's release keeps it. */

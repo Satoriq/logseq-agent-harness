@@ -20,9 +20,10 @@ import { acquireInstallLock, isProcessAlive } from './install-lock.ts';
 import { assembleAndPlace, fetchCheckedZip } from './install-steps.ts';
 import type { InstallStep } from './install-steps.ts';
 import { checkLinuxSandbox } from './linux-sandbox.ts';
-import { realLaunchHelper, realRunTool } from './system-tools.ts';
+import { realLaunchHelper } from './system-tools.ts';
+import { realRunTool } from '../../runtime/pinned-archive/run-tool.ts';
+import type { PinnedAsset } from '../../runtime/pinned-archive/types.ts';
 import type {
-  ElectronAsset,
   HelperAppControl,
   HelperAppDeps,
   HelperProgress,
@@ -53,7 +54,7 @@ class HelperApp implements HelperAppControl {
   readonly #dependencies: HelperAppDeps;
   readonly #paths: HelperPaths;
   readonly #system: HelperSystem | null;
-  readonly #asset: ElectronAsset | undefined;
+  readonly #asset: PinnedAsset | undefined;
   readonly #listeners = new Set<(progress: HelperProgress) => void>();
   #progress: HelperProgress | null = null;
   #running: Promise<HelperStatus> | null = null;
@@ -167,7 +168,7 @@ class HelperApp implements HelperAppControl {
   }
 
   /** Another process installing is a failure the panel must see, without touching that install's files. */
-  async #lockOrReport(asset: ElectronAsset): Promise<() => Promise<void>> {
+  async #lockOrReport(asset: PinnedAsset): Promise<() => Promise<void>> {
     try {
       return await this.#lock();
     } catch (error) {

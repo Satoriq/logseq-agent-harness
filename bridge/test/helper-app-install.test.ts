@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { after, test } from 'node:test';
-import { downloadElectron } from '../src/automation/helper-app/electron-download.ts';
+import { downloadAsset } from '../src/runtime/pinned-archive/download-asset.ts';
 import { readNodeFuses } from '../src/automation/helper-app/electron-fuses.ts';
 import { createHelperApp, HELPER_LOADER_SCRIPT } from '../src/automation/helper-app/index.ts';
 import type { HelperAppDeps, HelperProgress } from '../src/automation/helper-app/types.ts';
@@ -69,21 +69,27 @@ test('a download that matches the pin is kept; a different one is deleted and st
   const asset = manifestFor(ZIP).assets['darwin-arm64'];
   assert.ok(asset);
   const seen: number[] = [];
-  const request = { asset, fetch: globalThis.fetch, timeoutMs: 10_000, onBytes: (bytes: number) => seen.push(bytes) };
+  const request = {
+    product: 'Electron',
+    asset,
+    fetch: globalThis.fetch,
+    timeoutMs: 10_000,
+    onBytes: (bytes: number) => seen.push(bytes),
+  };
 
-  await downloadElectron({ ...request, url: `${server.base}/v45.8.2/${MAC_ASSET}`, file: join(folder, 'ok.zip') });
+  await downloadAsset({ ...request, url: `${server.base}/v45.8.2/${MAC_ASSET}`, file: join(folder, 'ok.zip') });
   assert.deepEqual(await readFile(join(folder, 'ok.zip')), ZIP);
   assert.equal(seen.at(-1), ZIP.length);
 
   const changed = join(folder, 'changed.zip');
   await assert.rejects(
-    downloadElectron({ ...request, url: `${server.base}/wrong/v45.8.2/${MAC_ASSET}`, file: changed }),
+    downloadAsset({ ...request, url: `${server.base}/wrong/v45.8.2/${MAC_ASSET}`, file: changed }),
     /fingerprint/u,
   );
   assert.equal(await exists(changed), false);
 
   const missing = join(folder, 'missing.zip');
-  await assert.rejects(downloadElectron({ ...request, url: `${server.base}/nothing`, file: missing }), /HTTP 404/u);
+  await assert.rejects(downloadAsset({ ...request, url: `${server.base}/nothing`, file: missing }), /HTTP 404/u);
   assert.equal(await exists(missing), false);
 });
 
@@ -96,7 +102,8 @@ test('a download larger than the pin stops as soon as it passes the pinned size'
   };
   const file = join(folder, 'big.zip');
   await assert.rejects(
-    downloadElectron({
+    downloadAsset({
+      product: 'Electron',
       asset,
       url: `${server.base}/v45.8.2/${MAC_ASSET}`,
       file,
@@ -282,12 +289,17 @@ test('the helper token is kept across restarts, renewed on request and deleted w
   await helper.renewToken();
   assert.equal(await helper.matchesToken(first), false);
 
-  await helper.saveSettings({ autoStart: false, shortcut: 'Alt+Space', idleOpacity: 60, alwaysOnTop: false });
+  await helper.saveSettings({
+    ...{ autoStart: false, shortcut: 'Alt+Space', voiceShortcut: '', shortcutCombination: true },
+    ...{ idleOpacity: 60, alwaysOnTop: false },
+  });
   await helper.remove();
   assert.equal(await exists(tokenFile), false);
   assert.deepEqual(await createHelperApp(dependencies).settings(), {
     autoStart: false,
     shortcut: 'Alt+Space',
+    voiceShortcut: '',
+    shortcutCombination: true,
     idleOpacity: 60,
     alwaysOnTop: false,
   });

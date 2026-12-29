@@ -16,6 +16,8 @@ export const HELPER_CHANNEL = {
   checks: 'logseq-ai-helper:checks',
   openSelfCheck: 'logseq-ai-helper:open-self-check',
   shown: 'logseq-ai-helper:shown',
+  voice: 'logseq-ai-helper:voice',
+  combination: 'logseq-ai-helper:combination',
 } as const;
 
 /** How the window reaches the Bridge: the helper's own token, which reaches only its chats. */
@@ -26,11 +28,17 @@ export type HelperChecks = {
   shortcut: ShortcutState;
   shortcutText: string;
   shortcutProblem: string | null;
+  voiceShortcut: ShortcutState;
+  voiceShortcutText: string;
+  voiceShortcutProblem: string | null;
   /** macOS and Windows: granted, denied, restricted, not-determined; on Linux: unknown. */
   microphone: string;
   bridgeConnected: boolean;
   electronVersion: string;
 };
+
+/** `wasHidden`: the shortcut itself opened the window, so its last step hides it again. */
+export type CombinationPress = { wasHidden: boolean };
 
 export type HelperWindowApi = {
   config: () => Promise<HelperWindowConfig>;
@@ -43,4 +51,8 @@ export type HelperWindowApi = {
   openSelfCheck: () => void;
   /** The window was shown (by the shortcut, the tray or Logseq). */
   onShown: (listener: () => void) => void;
+  /** The voice shortcut was pressed: the mic goes on, or off when it is on. */
+  onVoice: (listener: () => void) => void;
+  /** The main shortcut was pressed with the window open and the combination on: its next step. */
+  onCombination: (listener: (press: CombinationPress) => void) => void;
 };

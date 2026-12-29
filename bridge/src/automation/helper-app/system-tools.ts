@@ -1,44 +1,8 @@
-import { execFile, spawn } from 'node:child_process';
-import { join } from 'node:path';
-import { HELPER_ARGUMENT, HELPER_LIMIT, SYSTEM_TOOL, UNIX_TOOL_PATH } from './helper-app-constants.ts';
+import { spawn } from 'node:child_process';
+import { HELPER_ARGUMENT, SYSTEM_TOOL } from './helper-app-constants.ts';
 import { executableIn } from './helper-paths.ts';
 import type { HelperSystem } from './helper-paths.ts';
-import type { LaunchHelper, RunTool } from './types.ts';
-
-/** Only what the system tools need. Windows' tools need SystemRoot; the others HOME and the system folders. */
-function toolEnvironment(home: string): Record<string, string> {
-  const root = process.env.SystemRoot;
-
-  if (process.platform === 'win32' && root) {
-    return Object.fromEntries([
-      ['SystemRoot', root],
-      ['PATH', join(root, 'System32')],
-    ]);
-  }
-
-  return Object.fromEntries([
-    ['HOME', home],
-    ['PATH', UNIX_TOOL_PATH],
-  ]);
-}
-
-export function realRunTool(home: string): RunTool {
-  return (program, args) =>
-    new Promise((resolve) => {
-      execFile(
-        program,
-        args,
-        {
-          shell: false,
-          windowsHide: true,
-          timeout: HELPER_LIMIT.toolTimeoutMs,
-          encoding: 'utf8',
-          env: toolEnvironment(home),
-        },
-        (error, stdout, stderr) => resolve({ ok: !error, stdout, stderr: stderr || (error?.message ?? '') }),
-      );
-    });
-}
+import type { LaunchHelper } from './types.ts';
 
 /** Variables that would turn the helper into plain Node, or load other code into it. */
 const UNSAFE_VARIABLE = /^(ELECTRON_|NODE_OPTIONS$)/u;

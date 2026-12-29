@@ -7,8 +7,8 @@ import { disableNodeFuses, readNodeFuses } from '../src/automation/helper-app/el
 import { ELECTRON_MANIFEST } from '../src/automation/helper-app/electron-manifest.ts';
 import { acquireInstallLock } from '../src/automation/helper-app/install-lock.ts';
 import { linuxSandboxState } from '../src/automation/helper-app/linux-sandbox.ts';
-import { listZipEntries } from '../src/automation/helper-app/zip-entries.ts';
-import { checkZipEntries } from '../src/automation/helper-app/zip-safety.ts';
+import { listZipEntries } from '../src/runtime/pinned-archive/zip-entries.ts';
+import { checkZipEntries } from '../src/runtime/pinned-archive/zip-safety.ts';
 import { buildZip, ELECTRON_42_WIRE, fakeFramework, SENTINEL } from './fixtures/fake-electron.ts';
 import type { FixtureEntry } from './fixtures/fake-electron.ts';
 

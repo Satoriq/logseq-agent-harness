@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { dirname, join } from 'node:path';
-import type { ElectronManifest, RunTool, ToolRun } from '../../src/automation/helper-app/types.ts';
+import type { PinnedRelease, RunTool, ToolRun } from '../../src/runtime/pinned-archive/types.ts';
 
 /** A zip entry for the writer: a file, or a symlink whose content is its target. */
 export type FixtureEntry = { name: string; content?: string; linkTarget?: string };
@@ -65,7 +65,7 @@ export function fakeFramework(wire: readonly number[] = ELECTRON_42_WIRE): Buffe
   ]);
 }
 
-export function manifestFor(zip: Buffer, system = 'darwin-arm64'): ElectronManifest {
+export function manifestFor(zip: Buffer, system = 'darwin-arm64'): PinnedRelease {
   return {
     version: '45.8.2',
     assets: {

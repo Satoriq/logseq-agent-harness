@@ -1,14 +1,16 @@
 import { archiveSafeFileSystem } from '../../runtime/logseq-runtime.ts';
 import { join } from 'node:path';
-import { downloadElectron } from './electron-download.ts';
-import { assembleMacApp, checkLayout, extractZip, moveIntoPlace, writeLoader } from './helper-assembly.ts';
-import { HELPER_LIMIT, REMOVE_APP_FOLDER } from './helper-app-constants.ts';
+import { downloadAsset } from '../../runtime/pinned-archive/download-asset.ts';
+import { extractZip } from '../../runtime/pinned-archive/extract-zip.ts';
+import type { PinnedAsset } from '../../runtime/pinned-archive/types.ts';
+import { listZipEntries } from '../../runtime/pinned-archive/zip-entries.ts';
+import { checkZipEntries } from '../../runtime/pinned-archive/zip-safety.ts';
+import { assembleMacApp, checkLayout, moveIntoPlace, writeLoader } from './helper-assembly.ts';
+import { ELECTRON_PRODUCT, HELPER_LIMIT, REMOVE_APP_FOLDER } from './helper-app-constants.ts';
 import { writeRecord } from './helper-files.ts';
 import { installedPath, stagedRoot } from './helper-paths.ts';
 import type { HelperPaths, HelperSystem } from './helper-paths.ts';
-import type { ElectronAsset, HelperAppDeps, HelperProgress } from './types.ts';
-import { checkZipEntries } from './zip-safety.ts';
-import { listZipEntries } from './zip-entries.ts';
+import type { HelperAppDeps, HelperProgress } from './types.ts';
 
 /** Electron apps hold `.asar` archives: see archiveSafeFileSystem. */
 const { mkdir, rm } = archiveSafeFileSystem();
@@ -17,7 +19,7 @@ export type InstallStep = {
   dependencies: HelperAppDeps;
   paths: HelperPaths;
   system: HelperSystem;
-  asset: ElectronAsset;
+  asset: PinnedAsset;
 };
 export type ReportProgress = (progress: HelperProgress) => void;
 
@@ -28,7 +30,8 @@ export async function fetchCheckedZip(step: InstallStep, report: ReportProgress)
   const totalBytes = asset.size;
   await mkdir(paths.downloads, { recursive: true });
   report({ phase: 'downloading', bytes: 0, totalBytes });
-  await downloadElectron({
+  await downloadAsset({
+    product: ELECTRON_PRODUCT,
     url: `${dependencies.downloadBase}/v${dependencies.manifest.version}/${asset.name}`,
     asset,
     file: zip,
@@ -41,18 +44,13 @@ export async function fetchCheckedZip(step: InstallStep, report: ReportProgress)
   return zip;
 }
 
-function windowsRoot(): { windowsRoot?: string } {
-  const root = process.env.SystemRoot;
-  return root ? { windowsRoot: root } : {};
-}
-
 /** Unpacks, adds the loader (and on macOS names, secures and signs the app), then moves it into place. */
 export async function assembleAndPlace(step: InstallStep, zip: string, report: ReportProgress): Promise<void> {
   const { dependencies, paths, system, asset } = step;
   const { version } = dependencies.manifest;
   const done = { bytes: asset.size, totalBytes: asset.size };
   report({ phase: 'extracting', ...done });
-  await extractZip({ zip, into: paths.staging, system, ...windowsRoot() }, dependencies.runTool);
+  await extractZip({ zip, into: paths.staging, system }, dependencies.runTool);
   const staged = stagedRoot(paths, system);
   await checkLayout(staged, system);
   report({ phase: 'assembling', ...done });

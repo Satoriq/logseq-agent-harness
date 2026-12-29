@@ -10,7 +10,7 @@ import { HELPER_CHANNEL } from '../shared/helper-api.ts';
 import type { HelperChecks, HelperWindowConfig } from '../shared/helper-api.ts';
 import { BridgeLink } from './bridge-link.ts';
 import { ChatWindow } from './chat-window.ts';
-import { registerShortcut } from './global-shortcut.ts';
+import { registerShortcuts } from './global-shortcut.ts';
 import { readSettings, readToken } from './helper-files.ts';
 import { LOGSEQ_URL } from './helper-main-constants.ts';
 import { SelfCheckWindow } from './self-check-window.ts';
@@ -23,7 +23,7 @@ const IS_MAC = process.platform === 'darwin';
 /** Linux has no permission to ask about: Electron offers the call on macOS and Windows only. */
 const HAS_MICROPHONE_PERMISSION = IS_MAC || process.platform === 'win32';
 
-/** What runs while the app runs: the chat window, the tray icon, the shortcut and the line to the Bridge. */
+/** What runs while the app runs: the chat window, the tray icon, the shortcuts and the line to the Bridge. */
 export class HelperApp {
   readonly #location: HelperLocation;
   readonly #chat: ChatWindow;
@@ -94,10 +94,19 @@ export class HelperApp {
     const previous = this.#settings;
     this.#settings = settings;
     this.#chat.setAlwaysOnTop(settings.alwaysOnTop !== false);
-    if (previous?.shortcut === settings.shortcut) return;
+    this.#chat.setIdleOpacity(settings.idleOpacity);
+    if (previous?.shortcut === settings.shortcut && previous.voiceShortcut === settings.voiceShortcut) return;
 
-    this.#report = registerShortcut(settings.shortcut, () => void this.#chat.toggle());
+    this.#report = registerShortcuts(settings, {
+      toggle: () => void this.#pressShortcut(),
+      voice: () => void this.#chat.toggleVoice(),
+    });
     await this.#link.report(this.#report);
+  }
+
+  /** Reads the setting at each press, so switching it needs no new registration. */
+  #pressShortcut(): Promise<void> {
+    return this.#settings?.shortcutCombination === true ? this.#chat.continueCombination() : this.#chat.toggle();
   }
 
   /** The window's few requests, each from the helper's own pages only. */
@@ -145,6 +154,9 @@ export class HelperApp {
       shortcut: this.#report.shortcut,
       shortcutText: this.#settings?.shortcut ?? '',
       shortcutProblem: this.#report.shortcutProblem ?? null,
+      voiceShortcut: this.#report.voiceShortcut ?? 'none',
+      voiceShortcutText: this.#settings?.voiceShortcut ?? '',
+      voiceShortcutProblem: this.#report.voiceShortcutProblem ?? null,
       microphone: HAS_MICROPHONE_PERMISSION ? systemPreferences.getMediaAccessStatus('microphone') : 'unknown',
       bridgeConnected: this.#link.connected,
       electronVersion: process.versions.electron ?? '',

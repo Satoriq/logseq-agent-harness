@@ -343,7 +343,14 @@ test('the panel toggles the helper and saves its settings; the helper app report
   });
   assert.equal(saved.status, 200);
   assert.deepEqual(JSON.parse(saved.body), {
-    settings: { autoStart: false, shortcut: 'Alt+Space', idleOpacity: 20, alwaysOnTop: true },
+    settings: {
+      autoStart: false,
+      shortcut: 'Alt+Space',
+      idleOpacity: 20,
+      alwaysOnTop: true,
+      voiceShortcut: 'Alt+Shift+Space',
+      shortcutCombination: false,
+    },
   });
 
   const overview = JSON.parse((await call('GET', '/v1/helper', tokens.plugin)).body) as {

@@ -5,22 +5,12 @@ import type {
   HelperStatus,
   LinuxSandbox,
 } from '../../../../core/src/contracts/helper-app.ts';
-
-/** One release zip of Electron for one system, as pinned in the repo. */
-export type ElectronAsset = { name: string; size: number; sha256: string };
-
-/** The pinned Electron release. `assets` is keyed by `<platform>-<arch>`, as Node names them. */
-export type ElectronManifest = { version: string; assets: Readonly<Record<string, ElectronAsset>> };
+import type { PinnedRelease, RunTool } from '../../runtime/pinned-archive/types.ts';
 
 export type { HelperInstallPhase, HelperProgress, HelperStatus, LinuxSandbox };
 
 /** What an install leaves behind, read back by `status`. */
 export type HelperInstallRecord = { version: string; path: string; installedAt: string };
-
-export type ToolRun = { ok: boolean; stdout: string; stderr: string };
-
-/** Runs a system program with fixed arguments, never through a shell, with a minimal environment. */
-export type RunTool = (program: string, args: readonly string[]) => Promise<ToolRun>;
 
 /** Starts the installed helper (the app on macOS, the Electron folder elsewhere), detached. */
 export type LaunchHelper = (root: string, background: boolean) => void;
@@ -37,7 +27,7 @@ export type HelperAppDeps = {
   bridgeUrl: string;
   /** The loader shipped beside `bin/`, copied into Electron's `resources/app/`. */
   loaderScript: string;
-  manifest: ElectronManifest;
+  manifest: PinnedRelease;
   /** Where the release zips are downloaded from; only tests change it. */
   downloadBase: string;
   fetch: typeof fetch;

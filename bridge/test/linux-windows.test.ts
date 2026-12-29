@@ -209,7 +209,8 @@ test('Claude Desktop’s settings file is looked for where each system keeps it'
 test('Windows: Claude Desktop is connected in every folder its versions made, and in no other', async () => {
   const home = await mkdtemp(join(tmpdir(), 'lsai-claude-windows-'));
   const place = { home, platform: 'win32', env: {} } as const;
-  const options = { ...place, tokensFile: join(home, 'tokens.json'), node: 'C:\\Logseq.exe', script: 'C:\\bridge.ts' };
+  const program = { node: 'C:\\Logseq.exe', script: 'C:\\bridge.ts' };
+  const options = { ...place, ...program, tokensFile: join(home, 'tokens.json'), graph: { graph: 'Demo', root: null } };
   const store = join(home, 'AppData/Local/Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude');
   const newer = join(home, 'AppData/Local/Claude-Data/Claude_pzs8sxrjxfjjc');
   const usual = clientConfigPath('claude-desktop', place);
@@ -222,9 +223,9 @@ test('Windows: Claude Desktop is connected in every folder its versions made, an
     await mkdir(newer, { recursive: true });
     await writeFile(configIn(store), '');
     await writeFile(configIn(newer), JSON.stringify({ mcpServers: { other: { command: 'x' } } }));
-    assert.deepEqual(await connectClient('claude-desktop', options), [configIn(store), configIn(newer)]);
-    assert.deepEqual(await servers(configIn(store)), ['logseq-ai'], 'an empty file counts as no settings');
-    assert.deepEqual(await servers(configIn(newer)), ['other', 'logseq-ai']);
+    assert.deepEqual((await connectClient('claude-desktop', options)).files, [configIn(store), configIn(newer)]);
+    assert.deepEqual(await servers(configIn(store)), ['logseq-Demo'], 'an empty file counts as no settings');
+    assert.deepEqual(await servers(configIn(newer)), ['other', 'logseq-Demo']);
     await assert.rejects(stat(usual), 'a folder the app never made is not made for it');
 
     await disconnectClient('claude-desktop', options);
@@ -237,7 +238,7 @@ test('Windows: Claude Desktop is connected in every folder its versions made, an
     assert.equal(await readFile(configIn(store), 'utf8'), before, 'one damaged file leaves all of them alone');
 
     await rm(join(home, 'AppData'), { recursive: true });
-    assert.deepEqual(await connectClient('claude-desktop', options), [usual]);
+    assert.deepEqual((await connectClient('claude-desktop', options)).files, [usual]);
   } finally {
     await rm(home, { recursive: true, force: true });
   }

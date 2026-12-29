@@ -17,6 +17,12 @@ const api: HelperWindowApi = {
   onShown: (listener) => {
     ipcRenderer.on(HELPER_CHANNEL.shown, () => listener());
   },
+  onVoice: (listener) => {
+    ipcRenderer.on(HELPER_CHANNEL.voice, () => listener());
+  },
+  onCombination: (listener) => {
+    ipcRenderer.on(HELPER_CHANNEL.combination, (_event, wasHidden) => listener({ wasHidden: wasHidden === true }));
+  },
 };
 
 contextBridge.exposeInMainWorld(HELPER_API_NAME, api);

@@ -9,7 +9,7 @@ import { APP_MENU_TEXT } from './helper-renderer-constants.ts';
 type WindowClient = Pick<BridgeClient, 'helperWindowSettings' | 'saveHelperWindowSettings'>;
 
 function stateOf(settings: HelperSettings): WindowSettingsPort['state'] {
-  return { pinned: settings.alwaysOnTop !== false };
+  return { pinned: settings.alwaysOnTop !== false, opacity: settings.idleOpacity ?? DEFAULT_HELPER_SETTINGS.idleOpacity };
 }
 
 /** The app applies pinning immediately and saves it through the Bridge. */
@@ -36,17 +36,20 @@ export class AppWindowMenu implements WindowSettingsPort {
     if (settings) this.#state = stateOf(settings);
   }
 
-  configure({ pinned }: Partial<{ pinned: boolean }>): void {
-    if (pinned === undefined) return;
-
-    this.#state = { pinned };
-    this.#pin(pinned);
+  configure({ pinned, opacity }: Partial<WindowSettingsPort['state']>): void {
+    if (pinned === undefined && opacity === undefined) return;
+    const change = {
+      ...(pinned === undefined ? {} : { alwaysOnTop: pinned }),
+      ...(opacity === undefined ? {} : { idleOpacity: opacity }),
+    };
+    this.#state = { ...this.#state, pinned: pinned ?? this.#state.pinned, opacity: opacity ?? this.#state.opacity };
+    if (pinned !== undefined) this.#pin(pinned);
     // Apply immediately even while the Bridge reconnects. Serialize rapid clicks.
     this.#saving = this.#saving.then(async () => {
       try {
-        await this.#bridge?.saveHelperWindowSettings({ alwaysOnTop: pinned });
+        await this.#bridge?.saveHelperWindowSettings(change);
       } catch {
-        console.warn('Window pinning changed for this session. Update or reconnect the Bridge to save it.');
+        console.warn('Window settings could not be saved. Update or reconnect the Bridge to save it.');
       }
     });
   }

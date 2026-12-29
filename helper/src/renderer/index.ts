@@ -12,8 +12,12 @@ const doc = view.document;
 if (api && view.location.hash === SELF_CHECK_HASH) {
   void showSelfCheck(doc, api);
 } else if (api) {
-  void HelperPanel.mount({ doc, api, storage: view.localStorage }).then((panel) => {
-    api.onShown(() => void panel.refresh());
+  const mounted = HelperPanel.mount({ doc, api, storage: view.localStorage });
+  // The shortcut can open the window for the first time: that press waits for the panel.
+  api.onVoice(() => void mounted.then((panel) => panel.toggleMicrophone()));
+  api.onCombination((press) => void mounted.then((panel) => panel.continueCombination(press)));
+  void mounted.then((panel) => {
+    api.onShown(() => void panel.shown());
     view.addEventListener('focus', () => void panel.refresh());
   });
 }

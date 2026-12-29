@@ -1,7 +1,7 @@
 # `helper/`: the Logseq AI app
 
 The chat panel in its own small Electron app: above every other app and desktop, shown and hidden with a global
-shortcut, with its own microphone permission. Plan: [`docs/FLOATING-CHAT-PLAN.md`](../docs/FLOATING-CHAT-PLAN.md).
+shortcut, with its own microphone permission. [Design and lifecycle](../docs/FLOATING-CHAT-PLAN.md).
 
 The Bridge builds the app from the official Electron release it pins (`bridge/src/automation/helper-app/`), starts it
 and keeps it running. The app is only Electron plus a loader; the loader runs `plugin/helper/main.js`, which the
@@ -11,7 +11,7 @@ changing the app or its signature.
 ## Folders
 
 - `src/main/`: the main process (Node and Electron). One instance; the frameless, always-on-top chat window; the tray
-  icon; the global shortcut; the `logseq-ai-helper://app` scheme that serves the window with a strict CSP; the event
+  icon; the two global shortcuts (show or hide, and voice); the `logseq-ai-helper://app` scheme that serves the window with a strict CSP; the event
   stream to the Bridge (`/v1/helper/events`), which is how the Bridge knows the app runs.
 - `src/preload/`: the only bridge from the window to the main process: a few fixed requests (`helper-api.ts`).
 - `src/renderer/`: the window. It mounts the plugin's own `Panel` with helper services: the Bridge with the helper's
@@ -24,9 +24,11 @@ changing the app or its signature.
 - Security first. The window is sandboxed (`contextIsolation`, `sandbox`, no Node), loads only from its own scheme,
   navigates nowhere and opens no windows; http(s) links go to the default browser. Permissions: the microphone (audio
   only) and clipboard writes, for its own origin only. Every IPC message is checked for its sender.
-- The helper's token (`helper/helper-token.json` in the Bridge data folder, owner-only) reaches only its chats, their
-  approvals and what the chat view reads (`HELPER_SCOPE_ROUTES` in `bridge/src/http/routes/api-router.ts`). Settings,
-  API keys, the login agent and installing stay with the Logseq panel.
+- The Bridge stores the helper token in `helper/` under its data folder, in the owner-only file
+  `helper-token.json`. [HELPER_SCOPE_ROUTES](../bridge/src/http/routes/api-router.ts) allows chats,
+  reviews, shared tabs, note search, jobs, the Inbox, diagnostics and reads such as settings and
+  provider status. Use the Logseq panel for shared preferences, API keys and installations.
+
 - No Logseq SDK here. Code shared with the plugin is imported from `plugin/src/` only where it has no SDK use at
   runtime (the build fails loudly if `@logseq/libs` sneaks in: check `plugin/helper/renderer/*.js`).
 - The same code standards as the rest (`docs/CODE-STANDARDS.md`); the renderer follows the plugin's DOM rules.

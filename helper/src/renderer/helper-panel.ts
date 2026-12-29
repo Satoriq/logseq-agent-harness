@@ -7,19 +7,23 @@ import {
   PANEL_MOUNT_TEXT,
 } from '../../../plugin/src/app/panel-mount/panel-mount-constants.ts';
 import { POPOUT_CLASS } from '../../../plugin/src/app/popout-mount/popout-mount-constants.ts';
-import type { Draft } from '../../../plugin/src/chat/chat-view/composer.ts';
 import type { ProjectsPort } from '../../../plugin/src/chat/project-picker/types.ts';
 import type { SkillsPort } from '../../../plugin/src/chat/skill-picker/types.ts';
 import type { EditorPort } from '../../../plugin/src/contracts/plugin-contracts.ts';
 import { Panel } from '../../../plugin/src/panel/panel-shell/index.ts';
 import { createElement, DOM_ATTRIBUTE } from '../../../plugin/src/shared/dom/element.ts';
+import {
+  ErrorReports,
+  startErrorReports,
+  watchUncaughtErrors,
+} from '../../../plugin/src/shared/error-reports/index.ts';
 import { sharedRead } from '../../../plugin/src/shared/shared-read.ts';
 import { BridgeClient } from '../../../plugin/src/transport/bridge-client/index.ts';
-import type { HelperWindowApi, HelperWindowConfig } from '../shared/helper-api.ts';
+import type { CombinationPress, HelperWindowApi, HelperWindowConfig } from '../shared/helper-api.ts';
 import { LayoutSync } from '../../../plugin/src/workspace/panel-sync/index.ts';
 import { HELPER_WINDOW_TEXT } from './helper-renderer-constants.ts';
-import { notesFromLogseq } from './helper-note-search.ts';
 import { preferencesIn, takeSharedState } from './helper-preferences.ts';
+import { ShortcutCombination } from './shortcut-combination.ts';
 import { AppWindowMenu } from './window-menu.ts';
 import { createVoiceServices } from './voice-services.ts';
 import { prepareWindow } from './window-theme.ts';
@@ -110,7 +114,11 @@ export class HelperPanel {
   readonly #voice = createVoiceServices();
   readonly #layout: LayoutSync;
   readonly #windowMenu: AppWindowMenu;
+  readonly #combination: ShortcutCombination;
   #panel: Panel | null = null;
+  #graph: string | undefined;
+  /** One at a time: the window's show and its focus both ask for a refresh. */
+  #refreshing: Promise<void> = Promise.resolve();
 
   private constructor(options: HelperPanelOptions, config: HelperWindowConfig) {
     this.#options = options;
@@ -119,11 +127,16 @@ export class HelperPanel {
       ? new BridgeClient({
           baseUrl: config.bridgeUrl,
           token: config.token,
-          prepareSend: notesFromLogseq(() => this.#bridge),
         })
       : null;
+    startErrorReports(new ErrorReports(() => this.#bridge?.errorLog ?? null));
+    watchUncaughtErrors(globalThis);
     this.#layout = new LayoutSync(() => this.#bridge, 'app');
     this.#windowMenu = new AppWindowMenu(this.#bridge, options.api.pin);
+    this.#combination = new ShortcutCombination({
+      chat: () => this.#panel?.microphone.chat ?? null,
+      hide: () => options.api.hide(),
+    });
     this.#root = createRoot(options.doc);
   }
 
@@ -131,15 +144,42 @@ export class HelperPanel {
     prepareWindow(options.doc, [POPOUT_CLASS.window]);
     const helper = new HelperPanel(options, await options.api.config());
     options.doc.body.append(helper.#root);
-    applyActivityDefault(helper.#root, true, {});
     await helper.#takeSharedState();
-    await helper.#build(new Map());
+    await helper.#build();
     return helper;
   }
 
+  shown(): Promise<void> {
+    this.#combination.restart();
+    return this.refresh();
+  }
+
   /** The window was shown or got focus: Logseq may have changed the tabs or preferences since. */
-  async refresh(): Promise<void> {
-    if (await this.#takeSharedState()) await this.#build(this.#panel?.drafts() ?? new Map());
+  refresh(): Promise<void> {
+    this.#refreshing = this.#refreshing.then(() => this.#refresh()).catch(() => undefined);
+    return this.#refreshing;
+  }
+
+  /** The voice shortcut. A refresh that is under way may still replace the panel, and its mic with it. */
+  async toggleMicrophone(): Promise<void> {
+    await this.#refreshing;
+    void this.#panel?.microphone.toggle();
+  }
+
+  /** The main shortcut, with the combination on. The panel is brought up to date first, as after a focus. */
+  async continueCombination(press: CombinationPress): Promise<void> {
+    await this.#combination.press(press, () => this.refresh());
+  }
+
+  async #refresh(): Promise<void> {
+    // A new panel would cut off the recording; the next refresh takes the changes.
+    if (this.#panel?.microphone.isOn) return;
+
+    if (await this.#takeSharedState()) {
+      await this.#build();
+    } else {
+      await this.#panel?.refreshWindow();
+    }
 
     this.#panel?.setCurrentPage(
       await editorFor(this.#options.api, this.#bridge)
@@ -150,7 +190,11 @@ export class HelperPanel {
   }
 
   async #takeSharedState(): Promise<boolean> {
-    const state = await this.#bridge?.panelState().catch(() => null);
+    const [state, settings] = await Promise.all([
+      this.#bridge?.panelState().catch(() => null),
+      this.#bridge?.settings().catch(() => null),
+    ]);
+    this.#graph = settings?.graph ?? undefined;
     if (!state) return false;
 
     return takeSharedState(this.#options.storage, {
@@ -159,11 +203,14 @@ export class HelperPanel {
     });
   }
 
-  async #build(drafts: ReadonlyMap<string, Draft>): Promise<void> {
+  async #build(): Promise<void> {
     await this.#windowMenu.load();
+    const drafts = this.#panel?.drafts() ?? new Map();
     this.#panel?.destroy();
     const { doc, api, storage } = this.#options;
     const editor = editorFor(api, this.#bridge);
+    const prefs = preferencesIn(storage, (layout) => this.#layout.save(layout));
+    applyActivityDefault(this.#root, true, prefs.get());
     const panel = new Panel(
       { root: this.#root, floating: null },
       {
@@ -173,7 +220,8 @@ export class HelperPanel {
         bridgeSetup: bridgeSetupFor(this.#config),
         bridgeProbe: () => probeBridge(this.#config.bridgeUrl),
         editor,
-        prefs: preferencesIn(storage, (layout) => this.#layout.save(layout)),
+        prefs,
+        showsGraph: async (name) => this.#graph === name,
         dictation: this.#voice.dictation,
         ...(this.#bridge ? { skills: skillsFor(api, this.#bridge), projects: projectsFor(api, this.#bridge) } : {}),
         onClose: () => api.hide(),
