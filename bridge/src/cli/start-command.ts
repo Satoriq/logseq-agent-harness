@@ -1,6 +1,7 @@
 import type { Server } from 'node:http';
 import { createRuntime } from '../application/bridge-runtime/index.ts';
 import type { Runtime } from '../application/bridge-runtime/index.ts';
+import type { SystemControls } from '../application/bridge-runtime/types.ts';
 import { agentControllerFor } from '../automation/agent-control.ts';
 import { SessionLifetime, sessionController } from '../automation/session.ts';
 import { isBridgeHealthy } from '../automation/bridge-process.ts';
@@ -8,8 +9,10 @@ import { createHelperApp, defaultHelperAppDeps, helperLauncher } from '../automa
 import { createHelperSupervisor } from '../automation/helper-app/helper-supervisor.ts';
 import { createMicrophoneLauncher, defaultMicrophoneLauncherDeps } from '../automation/microphone-launcher/index.ts';
 import { BRIDGE_NAME, BRIDGE_VERSION, MAX_PORT, MIN_PORT } from '../configuration/bridge-configuration/index.ts';
+import { ConnectedWindow } from '../configuration/connected-window/index.ts';
+import { createConnectedApps } from '../mcp/connected-apps/index.ts';
 import { shutdown } from '../http/bridge-http-server/index.ts';
-import { log, startErrorDocument } from '../observability/bridge-logger/index.ts';
+import { log, recordCrash, startErrorDocument } from '../observability/bridge-logger/index.ts';
 import { createPanelPairing, PAIRING_REQUEST_FILE } from '../security/panel-pairing/index.ts';
 import { loadOrCreateTokens } from '../security/token-authentication/index.ts';
 import { readFlagValue } from './command-arguments.ts';
@@ -23,6 +26,19 @@ const REPLACE_POLL_MS = 250;
 
 /** `start`: serves the panel and connected apps until it is told to stop. */
 export async function runStartCommand(context: CommandContext): Promise<void> {
+  const diagnostics = startErrorDocument(context.paths.logs);
+  // Only watches: the process still ends as it would without this.
+  process.on('uncaughtExceptionMonitor', (error) => recordCrash('Bridge stopped by an error', error));
+
+  try {
+    await startBridge(context, () => diagnostics.flush());
+  } catch (error) {
+    recordCrash('Bridge could not start', error);
+    throw error;
+  }
+}
+
+async function startBridge(context: CommandContext, flush: () => Promise<void>): Promise<void> {
   const { args, config, paths } = context;
   const port = requestedPort(args, config.port);
   if (args.includes(REPLACE_FLAG)) await waitForOldBridge(port);
@@ -44,21 +60,24 @@ export async function runStartCommand(context: CommandContext): Promise<void> {
     };
   }
 
-  const diagnostics = startErrorDocument(paths.logs);
+  const { connectedWindow, graph, graphRoot } = await startingGraph(context, port);
   const runtime: Runtime = await createRuntime({
-    config,
+    config: { ...config, graph },
+    graphRoot,
     paths,
     tokens: await loadOrCreateTokens(paths.tokens),
     ...controls,
+    ...(connectedWindow ? { connectedWindow } : {}),
     ...(lifetime ? { beginRequest: () => lifetime.begin() } : {}),
   });
   const actualPort = await listenOrExit(runtime, port);
   log.info(`${BRIDGE_NAME} ${BRIDGE_VERSION} listening on http://127.0.0.1:${actualPort}`, {
     dataDir: paths.root,
     allowedOrigins: config.allowedOrigins,
-    graph: config.graph,
+    graph,
   });
-  stopOnSignals(runtime, () => diagnostics.flush());
+  void controls.connectedApps?.start();
+  stopOnSignals(runtime, { flush, stopApps: () => controls.connectedApps?.stop() });
 
   if (lifetime) {
     runtime.server.once(
@@ -66,6 +85,15 @@ export async function runStartCommand(context: CommandContext): Promise<void> {
       lifetime.watch(runtime.busy, () => process.emit('SIGTERM', 'SIGTERM')),
     );
   }
+}
+
+/** The graph of the window that had the Bridge last, else the one in config.json. A one-off Bridge follows no window. */
+async function startingGraph({ config, paths }: CommandContext, port: number) {
+  if (port !== config.port) return { graph: config.graph, graphRoot: null };
+
+  const connectedWindow = await ConnectedWindow.open(paths.connectedWindow);
+  const { graph, root } = connectedWindow.place ?? { graph: config.graph, root: null };
+  return { connectedWindow, graph, graphRoot: root };
 }
 
 async function waitForOldBridge(port: number): Promise<void> {
@@ -88,19 +116,14 @@ function requestedPort(args: readonly string[], configuredPort: number): number 
  * A plugin may manage only the login agent that launched this exact configured bridge, and pair only with
  * it. A one-off `start --port` is deliberately given neither.
  */
-function systemControls(
-  { config, paths }: CommandContext,
-  port: number,
-): Pick<
-  Parameters<typeof createRuntime>[0],
-  'agentControl' | 'microphoneLauncher' | 'helperApp' | 'helperSupervisor' | 'pairing'
-> {
+function systemControls({ config, paths }: CommandContext, port: number): SystemControls {
   if (port !== config.port) return {};
 
   const microphoneLauncher = createMicrophoneLauncher(defaultMicrophoneLauncherDeps());
   const { helperApp, helperSupervisor } = helperControls(paths.root, port);
   return {
     agentControl: agentControllerFor({ paths, port }),
+    connectedApps: createConnectedApps(paths),
     pairing: createPanelPairing({ file: PAIRING_REQUEST_FILE, userId: process.getuid?.() }),
     helperApp,
     helperSupervisor,
@@ -128,6 +151,7 @@ async function listenOrExit(runtime: Runtime, port: number): Promise<number> {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error;
 
+    recordCrash('Bridge port is already in use', error);
     process.stderr.write(`${BRIDGE_NAME}: port ${port} is already in use (another bridge running?).\n`);
     // Under the login agent, exit "successfully" so launchd or systemd doesn't retry every 10 s.
     process.exit(process.env.LOGSEQ_AI_AGENT === '1' ? 0 : 1);
@@ -136,11 +160,12 @@ async function listenOrExit(runtime: Runtime, port: number): Promise<number> {
 
 function stopOnSignals(
   { server, turns }: { server: Server; turns: Runtime['turns'] },
-  flush: () => Promise<void>,
+  { flush, stopApps }: { flush: () => Promise<void>; stopApps: () => void },
 ): void {
   const stop = (): void => {
     log.info('shutting down');
-    turns.cancelAll();
+    turns.close();
+    stopApps();
     void shutdown(server)
       .then(flush)
       .then(() => process.exit(0));

@@ -30,6 +30,7 @@ export type ProviderDependencies = {
   runner: ToolRunner;
   bridgeUrl: () => string;
   findCodex: () => Promise<CodexStatus>;
+  mentionPrompt: () => Promise<string>;
   systemPrompt: (turn: TurnInfo) => Promise<string>;
   renderContext: (items: ContextItem[], turn: TurnInfo) => Promise<string>;
   /** A provider's session ended or was compressed, so what it was sent no longer counts as known. */
@@ -73,6 +74,7 @@ export function createApiProviders(dependencies: ProviderDependencies): ApiProvi
 export function createLocalProviders(dependencies: ProviderDependencies): Provider[] {
   const { config, paths, settings, store, mcp, runner, systemPrompt, renderContext } = dependencies;
   const mcpClient = {
+    mentionPrompt: dependencies.mentionPrompt,
     catalogTimeout: catalogTimeout(settings),
     runDir: paths.run,
     bridgeUrl: dependencies.bridgeUrl,

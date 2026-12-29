@@ -34,6 +34,10 @@ export const JOB_ROUTES: Routes = {
     changed(context, 'job_changed', async (jobs, id) => {
       await jobs.update(id, await readJsonBody(context.request));
     }),
+  'POST jobs/:id/prompt': (context) =>
+    changed(context, 'job_changed', async (jobs, id) => {
+      await jobs.editPrompt(id, (await readJsonBody(context.request)).text);
+    }),
   'POST jobs/:id/delete': (context) => changed(context, 'job_deleted', (jobs, id) => jobs.remove(id)),
   'POST jobs/:id/action': (context) => changed(context, 'job_action', (jobs, id) => act(context, jobs, id)),
   'POST job-trigger': readTrigger,

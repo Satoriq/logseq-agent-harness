@@ -36,10 +36,11 @@ Usage:
                                                the Logseq AI helper app: downloads the pinned Electron from GitHub,
                                                checks its fingerprint and builds the app on this computer (asks first)
   node bin/logseq-ai-bridge.ts helper toggle   show or hide the helper's chat window (starts it when needed)
-  node bin/logseq-ai-bridge.ts connect ${MCP_CLIENTS.join('|')}
-                                               let that app use the graph tools (privacy-filtered; writes need your approval); changes its config file
+  node bin/logseq-ai-bridge.ts connect claude-desktop|codex
+                                               let that app use the graph open in Logseq, as its own MCP server such as "logseq-Demo"
+                                               (privacy-filtered; writes need your approval); changes its config file
   node bin/logseq-ai-bridge.ts disconnect ${MCP_CLIENTS.join('|')}
-                                               cut that app off at once and remove it from its config file
+                                               cut that app off from every graph at once and clean its config file
   node bin/logseq-ai-bridge.ts token          print the plugin token (paste it into the plugin settings)
   node bin/logseq-ai-bridge.ts rotate-token   make new tokens (the old ones stop working)
   node bin/logseq-ai-bridge.ts keys           which API keys are set, and how to add one

@@ -39,43 +39,45 @@ function createBothKinds(
   services: Services,
   turnRunner: TurnRunner,
 ): Pick<RuntimeJobs, 'scheduled' | 'tagged'> {
-  const { store, approvals, audit, graph } = services;
+  const { store, settings, approvals, audit, graph } = services;
   const { actions } = graph;
   if (!actions?.memoryDependencies) return { scheduled: undefined, tagged: undefined };
 
-  const shared: Omit<JobDependencies, 'file' | 'writable' | 'aiTag'> = {
+  const shared: Omit<JobDependencies, 'file' | 'writable'> = {
     ...{ store, turns: turnRunner, approvals, audit, actions, writes: actions.memoryDependencies },
     ...{ reader: graph.reader, policy: graph.policy },
     ensureGraph: () => graph.guard.ensureGraphOpen(),
     graph: () => graph.guard.graph,
+    aiTagNames: () => settings.aiTag.names(options.config.aiTag),
     // The plugin follows this channel while Logseq runs, so its index and the user's cards are there too.
     isLogseqOpen: () => approvals.hasUi(APPS_CHAT_ID),
   };
   const scheduled: Jobs = new Jobs({
     ...shared,
-    ...{ file: options.paths.scheduledJobs, aiTag: options.config.aiTag },
+    file: options.paths.scheduledJobs,
     isOtherWorking: async (): Promise<boolean> => (await tagged?.isWorking()) === true,
     get writable() {
       return isGraphWritable(options, services);
     },
   });
-  const settings = taskSettings(services);
+  const taskRules = taskSettings(services);
   const tagged: TaskJobs | undefined =
-    settings &&
+    taskRules &&
     new TaskJobs({
-      ...{ ...shared, settings, scheduled, file: options.paths.taskJobs },
+      ...{ ...shared, settings: taskRules, scheduled, file: options.paths.taskJobs },
     });
   return { scheduled, tagged };
 }
 
-/** What the user chose elsewhere: the default model of new chats, and the permissions of @ai in notes. */
+/** What the user chose elsewhere: the default model of new chats, and the rules for these tasks. */
 function taskSettings({ graph, settings, panelState }: Services): TaskJobDependencies['settings'] | undefined {
   const getBlock = graph.tools.find(({ name }) => name === 'get_block');
   if (!getBlock) return undefined;
 
   return {
     defaultModel: async () => defaultModelFrom((await panelState.read()).preferences),
-    rules: async () => ({ allow: await settings.workerAuto(), web: await settings.workerWeb() }),
+    rules: () => settings.taskJobs.rules(),
+    saveRules: (value) => settings.taskJobs.save(value),
     read: (uuid, locality) => getBlock.run({ uuid, depth: TASK_DEPTH, include_ids: true }, { locality }),
   };
 }

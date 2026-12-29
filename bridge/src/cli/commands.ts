@@ -1,19 +1,24 @@
+import { isProjectApp } from '../../../core/src/contracts/project-access.ts';
 import { homedir } from 'node:os';
 import { buildGraph } from '../application/bridge-runtime/index.ts';
 import { runAgentCommandFor } from '../automation/agent-control.ts';
 import { startSession } from '../automation/session.ts';
 import { BRIDGE_SCRIPT } from '../automation/bridge-process.ts';
 import type { DataPaths } from '../configuration/bridge-configuration/index.ts';
+import { ConnectedWindow } from '../configuration/connected-window/index.ts';
 import { runDoctor } from '../diagnostics/bridge-doctor/index.ts';
 import { checkClaude } from '../diagnostics/verify-claude.ts';
 import { checkCodex } from '../diagnostics/verify-codex.ts';
 import {
+  CHATGPT_CLIENT,
   CLAUDE_CODE_CLIENT,
   connectClient,
   disconnectClient,
   isMcpClient,
   MCP_CLIENTS,
-  readClientTokens,
+  readConnections,
+  SERVER_FLAG,
+  OLD_SERVER_NAME,
 } from '../mcp/client-connections/index.ts';
 import { runStdio } from '../mcp/stdio-adapter/index.ts';
 import { ProjectConnections } from '../projects/project-connections.ts';
@@ -23,6 +28,7 @@ import { isEffort } from '../providers/provider-utils.ts';
 import { runtimeEnvironment, runtimeProgram } from '../runtime/logseq-runtime.ts';
 import { addKeyCommand, keychain } from '../security/keychain-secrets/index.ts';
 import { loadOrCreateTokens, rotateTokens } from '../security/token-authentication/index.ts';
+import type { GraphPlace } from '../tools/graph-read-tools.ts';
 import { print, readFlagValue, setExitCode } from './command-arguments.ts';
 import type { Command, CommandContext } from './command-arguments.ts';
 import { runHelperCommand } from './helper-command.ts';
@@ -30,6 +36,8 @@ import { runStartCommand } from './start-command.ts';
 import { runToolCommand } from './tool-command.ts';
 
 const DEFAULT_CHECK_PAGE = 'AI Test';
+const CHATGPT_FROM_SETTINGS =
+  "connect chatgpt: use the plugin's settings, under Connected apps. ChatGPT also needs a tunnel, which the Bridge runs.";
 type McpClientName = (typeof MCP_CLIENTS)[number];
 
 async function printToken(paths: DataPaths): Promise<void> {
@@ -77,7 +85,7 @@ async function runCheckClaudeCommand({ args, config, paths }: CommandContext): P
   const effort = readFlagValue(args, '--effort') ?? 'low';
 
   if (!isEffort(effort) || effort === 'off') {
-    throw new Error('--effort must be auto, low, medium, high, xhigh or max');
+    throw new Error('--effort must be auto, low, medium, high, xhigh, max or ultracode');
   }
 
   const page = readFlagValue(args, '--page') ?? DEFAULT_CHECK_PAGE;
@@ -94,7 +102,7 @@ async function runAgentCommand({ args, config, paths }: CommandContext): Promise
 }
 
 function requireClient(command: string, name: string | undefined): McpClientName {
-  if (!isMcpClient(name)) throw new Error(`${command}: name an app: ${MCP_CLIENTS.join(' or ')}`);
+  if (!isMcpClient(name)) throw new Error(`${command}: name an app: ${MCP_CLIENTS.join(', ')}`);
 
   return name;
 }
@@ -103,9 +111,22 @@ function backupNote(files: readonly string[]): string {
   return `(changed ${files.join(' and ')}; the old version is next to it, ending in .logseq-ai.bak).`;
 }
 
-async function runConnectCommand({ args, paths }: CommandContext): Promise<void> {
+/** The graph of the window that has the Bridge, else the configured one. */
+async function graphToConnect({ config, paths }: Pick<CommandContext, 'config' | 'paths'>): Promise<GraphPlace> {
+  const { place } = await ConnectedWindow.open(paths.connectedWindow);
+  if (place) return place;
+  if (config.graph === null) throw new Error('connect: open your graph in Logseq and start the Bridge there first.');
+
+  return { graph: config.graph, root: null };
+}
+
+async function runConnectCommand({ args, config, paths }: CommandContext): Promise<void> {
   const client = requireClient('connect', args[0]);
-  const files = await connectClient(client, {
+  if (client === CHATGPT_CLIENT) throw new Error(CHATGPT_FROM_SETTINGS);
+
+  const graph = await graphToConnect({ config, paths });
+  const { files, server } = await connectClient(client, {
+    graph,
     tokensFile: paths.mcpClients,
     home: homedir(),
     env: process.env,
@@ -113,7 +134,7 @@ async function runConnectCommand({ args, paths }: CommandContext): Promise<void>
     script: BRIDGE_SCRIPT,
     runtimeEnvironment: runtimeEnvironment(),
   });
-  print(`Connected ${client} ${backupNote(files)}`);
+  print(`Connected ${client} to the graph "${graph.graph}" as "${server}" ${backupNote(files)}`);
   print('Quit and reopen the app. No bridge restart is needed.');
 }
 
@@ -121,22 +142,30 @@ async function runDisconnectCommand({ args, paths }: CommandContext): Promise<vo
   const client = requireClient('disconnect', args[0]);
   const place = { home: homedir(), env: process.env };
   const files = await disconnectClient(client, { ...place, tokensFile: paths.mcpClients });
-  print(`Disconnected ${client} ${backupNote(files)}`);
+  print(files.length > 0 ? `Disconnected ${client} ${backupNote(files)}` : `Disconnected ${client}.`);
   print('Its token stopped working right away.');
 }
 
 /** Read again for every message, so a new or removed connection counts at once. */
 function clientToken({ args, paths }: CommandContext): () => Promise<string | undefined> {
-  if (args[0] !== CLAUDE_CODE_CLIENT) {
-    const client = requireClient('mcp', args[0]);
-    return async () => (await readClientTokens(paths.mcpClients))[client];
+  const [name] = args;
+  const project = readFlagValue(args, '--project');
+
+  if (project !== undefined && isProjectApp(name)) {
+    const connections = new ProjectConnections(paths.projectConnections);
+    return () => connections.token(project, name);
   }
 
-  const project = readFlagValue(args, '--project');
-  if (project === undefined) throw new Error(`mcp ${CLAUDE_CODE_CLIENT}: copy the command from the project's menu`);
+  // Claude Code connects only to a project. Codex can also connect without one.
+  if (name === CLAUDE_CODE_CLIENT) throw new Error(`mcp ${name}: copy the command from the project's menu`);
 
-  const connections = new ProjectConnections(paths.projectConnections);
-  return () => connections.token(project);
+  const client = requireClient('mcp', name);
+  const server = readFlagValue(args, SERVER_FLAG) ?? OLD_SERVER_NAME;
+
+  return async () => {
+    const connections = await readConnections(paths.mcpClients);
+    return connections.find((connection) => connection.client === client && connection.server === server)?.token;
+  };
 }
 
 /** Started by a connected app. stdout carries MCP messages only. */
@@ -146,6 +175,7 @@ async function runMcpCommand(context: CommandContext): Promise<void> {
     token: clientToken(context),
     input: process.stdin,
     output: process.stdout,
+    keepsBridgeRunning: context.args[0] !== CHATGPT_CLIENT,
   });
 }
 

@@ -1,3 +1,4 @@
+import { PAUSED_FEATURES } from '../../../../core/src/contracts/paused-features.ts';
 import { MINUTES_PER_HOUR, MS_PER_MINUTE } from '../../../../core/src/shared/units.ts';
 import { JournalSummaries, SUMMARY_ERROR } from '../../journal-summaries/index.ts';
 import { SummaryStore } from '../../journal-summaries/summary-store.ts';
@@ -68,8 +69,8 @@ export class BackgroundWork {
     if (!this.#isLogseqOpen()) return;
 
     try {
-      await this.pins.runDaily();
-      await this.summaries?.runDaily();
+      if (!PAUSED_FEATURES.pinnedAnswers) await this.pins.runDaily();
+      if (!PAUSED_FEATURES.journalSummaries) await this.summaries?.runDaily();
     } catch (error) {
       log.warn('daily background work failed', safeException(error));
     }

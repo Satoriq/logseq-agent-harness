@@ -1,8 +1,11 @@
+import type { ContinueMode, OtherModel } from '../../../../core/src/contracts/chat-records.ts';
+import { readRecord } from '../../../../core/src/shared/field-readers.ts';
+import { isRecord } from '../../../../core/src/shared/guards.ts';
 import { MAX_GRAPH_NAME_CHARS } from '../../../../core/src/shared/text-limits.ts';
 import { HTTP_STATUS } from '../../../../core/src/contracts/http-status.ts';
 import { INBOX_CHAT_ID } from '../../automation/graph-request-worker/index.ts';
 import { isChatId } from '../../chats/chat-store/index.ts';
-import type { ChatMeta } from '../../chats/chat-store/index.ts';
+import type { ChatMeta, StoredMessage } from '../../chats/chat-store/index.ts';
 import type { StartTurnInput } from '../../chats/turn-runner/index.ts';
 import { APPS_CHAT_ID } from '../../mcp/client-connections/index.ts';
 import { isEffort } from '../../providers/provider-utils.ts';
@@ -14,6 +17,7 @@ import {
   parseImportedMessages,
   parsePickedSkills,
   parseProject,
+  parseSearchChoice,
 } from '../chat-request-parsers.ts';
 import { isUuid, MAX_HTTP_BODY_BYTES, optionalString, readJsonBody } from '../request-body.ts';
 import { badRequest, HttpError, notFound } from '../http-error.ts';
@@ -24,6 +28,7 @@ import type { RouteContext, RouteHandler, Routes } from './route-context.ts';
 const MAX_CHAT_TITLE_CHARS = 200;
 
 const MAX_STEER_CHARS = 16000;
+const STEER_REFUSED = 'This Codex turn cannot accept steering. Send a regular follow-up instead.';
 const MAX_ID_CHARS = 64;
 
 /** Chats the Bridge itself keeps: they are not listed with yours and can't be deleted. */
@@ -31,7 +36,15 @@ const BUILT_IN_CHAT_IDS: ReadonlySet<string> = new Set([APPS_CHAT_ID, INBOX_CHAT
 
 /** Chats, their messages and the turn that runs in each. */
 export const CHAT_ROUTES: Routes = {
+  'GET continuous': ({ dependencies, reply }) => reply([...dependencies.turns.continuous.values()]),
   'GET chats': listChats,
+  'POST prepare-filter': async ({ request, dependencies, reply }) => {
+    const body = await chatBody(request);
+    const provider = optionalString(body, 'provider', MAX_ID_CHARS);
+    if (!provider) throw badRequest('A chat provider is required');
+    await dependencies.turns.prepareFilter(provider, parseSearchChoice(body.search).settings);
+    reply({ ok: true });
+  },
   'POST preview': async ({ request, dependencies, reply }) =>
     reply(await dependencies.turns.preview(null, turnInputFrom(await chatBody(request)))),
   'POST chats/:id/preview': forChat(async ({ request, dependencies, reply }, chat) =>
@@ -55,12 +68,8 @@ export const CHAT_ROUTES: Routes = {
     const turnId = optionalString(body, 'turnId', MAX_ID_CHARS);
     if (!text || !turnId || !isUuid(turnId)) throw badRequest('A turn ID and text are required');
 
-    if (!(await dependencies.turns.steer(chat.id, turnId, text))) {
-      throw new HttpError(
-        HTTP_STATUS.conflict,
-        'This Codex turn cannot accept steering. Send a regular follow-up instead.',
-      );
-    }
+    const { ok, reason } = await dependencies.turns.steer(chat.id, turnId, text);
+    if (!ok) throw new HttpError(HTTP_STATUS.conflict, reason ?? STEER_REFUSED);
 
     reply({ ok: true });
   }),
@@ -144,6 +153,10 @@ async function branchChat({ request, dependencies, reply }: RouteContext, source
   reply({ chat }, HTTP_STATUS.created);
 }
 
+function isReplyOf({ role, meta }: StoredMessage, turnId: string): boolean {
+  return role === 'assistant' && meta?.turnId === turnId;
+}
+
 async function showChat({ dependencies, reply }: RouteContext, chat: ChatMeta): Promise<void> {
   const { store, turns, approvals } = dependencies;
   const { queue, ...view } = chat;
@@ -151,14 +164,19 @@ async function showChat({ dependencies, reply }: RouteContext, chat: ChatMeta): 
   // delivered by the subscription, rather than rendered twice from the saved receipt.
   const eventLog = turns.eventLog(chat.id);
   const { lastSeq } = eventLog;
+  const isBusy = turns.isBusy(chat.id);
+  const running = isBusy ? eventLog.runningReply() : null;
   const [messages, activity] = await Promise.all([store.messages(chat.id), store.activities(chat.id)]);
   reply({
     chat: view,
-    messages,
+    // A reply that was stored during this read also arrives as events after lastSeq.
+    messages: running ? messages.filter((message) => !isReplyOf(message, running.turnId)) : messages,
     activity: activity.filter((event) => event.epoch !== eventLog.epoch || event.seq <= lastSeq),
-    busy: turns.isBusy(chat.id),
+    busy: isBusy,
     queue: queue ?? [],
     lastSeq,
+    ...(running?.preview ? { replyPreview: running.preview } : {}),
+    ...(running?.text ? { replyText: running.text } : {}),
     epoch: eventLog.epoch,
     approvals: approvals?.pending(chat.id) ?? [],
     timeoutWarning: turns.timeoutWarning(chat.id),
@@ -180,15 +198,16 @@ function turnInputFrom(body: Record<string, unknown>): StartTurnInput {
     text,
     ...(attachments.length > 0 ? { attachments } : {}),
     ...modelRequestFrom(body),
+    ...parseContinueMode(body.continueMode),
     ...noteReferencesFrom(body),
     options: parseChatOptions(body),
   };
 }
 
-/** Which model answers, how hard it thinks, and whether it may search the web, send Kraken first or let another model plan. */
+/** Which model answers, how hard it thinks, and whether it may search the web or let another model plan. */
 function modelRequestFrom(
   body: Record<string, unknown>,
-): Pick<StartTurnInput, 'providerId' | 'effort' | 'model' | 'web' | 'kraken' | 'planner'> {
+): Pick<StartTurnInput, 'providerId' | 'effort' | 'model' | 'web' | 'planner'> {
   const providerId = optionalString(body, 'provider', MAX_ID_CHARS);
   if (!providerId) throw badRequest('"provider" is required');
 
@@ -203,8 +222,40 @@ function modelRequestFrom(
     ...(model !== undefined ? { model } : {}),
     ...(switchedOn(body, 'web') ? { web: true } : {}),
     ...(planner ? { planner } : {}),
-    ...(switchedOn(body, 'kraken') ? { kraken: true } : {}),
   };
+}
+
+function parseContinueMode(value: unknown): Pick<StartTurnInput, 'continueMode'> {
+  if (value === undefined) return {};
+  if (!isRecord(value)) throw badRequest('Invalid Continue mode');
+
+  const { checker, second } = value;
+  return {
+    continueMode: {
+      ...(checker === undefined ? {} : { checker: parseOtherModel(checker) }),
+      ...(second === undefined ? {} : { second: parseSecondProvider(second) }),
+    },
+  };
+}
+
+function parseSecondProvider(value: unknown): NonNullable<ContinueMode['second']> {
+  const { shareContext } = readRecord(value);
+  if (typeof shareContext !== 'boolean') throw badRequest('Invalid second provider settings');
+
+  return { ...parseOtherModel(value), shareContext };
+}
+
+function parseOtherModel(value: unknown): OtherModel {
+  if (!isRecord(value)) throw badRequest('Invalid provider for Continue');
+
+  const { provider, effort } = value;
+  const model = optionalString(value, 'model', MAX_HTTP_BODY_BYTES);
+
+  if ((provider !== 'claude' && provider !== 'codex') || !model || !isEffort(effort)) {
+    throw badRequest('Invalid model settings for Continue');
+  }
+
+  return { provider, model, effort };
 }
 
 function switchedOn(body: Record<string, unknown>, name: string): boolean {

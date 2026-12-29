@@ -54,6 +54,10 @@ export type DataPaths = {
   projectConnections: string;
   /** MCP servers whose tools chats can use. Their tokens are in the password store. */
   mcpServers: string;
+  /** The id of the user's tunnel to ChatGPT. Its key is in the password store. */
+  chatgptTunnel: string;
+  /** The folder with OpenAI's tunnel program, which the Bridge downloads. */
+  tunnelProgram: string;
   chats: string;
   audit: string;
   /** Content-free per-turn timing and usage records. */
@@ -66,8 +70,11 @@ export type DataPaths = {
   doctor: string;
   /** Your own instructions for the AI (edited in the panel). */
   instructions: string;
-  /** The built-in rules, once you've edited them. */
+  /** The default system prompt, once you've edited it. */
   rules: string;
+  /** The same for the other two system prompts: each keeps its own edit. */
+  companionAndTasksRules: string;
+  tasksRules: string;
   /** The Local, Cloud and None lists from the plugin settings. */
   privacy: string;
   chatMemory: string;
@@ -90,4 +97,6 @@ export type DataPaths = {
   journalSummaries: string;
   /** The tabs and preferences shared between the panel in Logseq and the Logseq AI app. */
   panelState: string;
+  /** The Logseq window that the Bridge works for, and its graph. */
+  connectedWindow: string;
 };

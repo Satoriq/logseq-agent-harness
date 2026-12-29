@@ -1,11 +1,12 @@
+import { readSearchChoice } from '../../../core/src/contracts/search-settings.ts';
+import type { SearchChoice } from '../../../core/src/contracts/search-settings.ts';
 import type { ProjectChoice } from '../../../core/src/contracts/projects.ts';
-import { MAX_SKILLS_PER_MESSAGE } from '../../../core/src/contracts/skills.ts';
 import { COMPACT_SIZES, MAX_CHAT_INSTRUCTIONS } from '../chats/chat-store/index.ts';
 import type { ChatOptions, ContextItem } from '../chats/chat-store/index.ts';
 import { cleanAutoApprove } from '../configuration/bridge-settings/index.ts';
 import type { AutoApprove } from '../configuration/bridge-settings/index.ts';
 import { badRequest } from './http-error.ts';
-import { isUuid, optionalString, requireObject, MAX_HTTP_BODY_BYTES } from './request-body.ts';
+import { isUuid, optionalString, requireObject } from './request-body.ts';
 
 const MAX_FRAGMENT_ORDINAL = 10_000;
 
@@ -16,9 +17,6 @@ const INCLUDED = true;
 
 export type ParsedChatContext = { uuids: string[]; items: ContextItem[] };
 
-/** The panel's native index sends at most this many retrieved sources per turn. */
-export const MAX_CLIENT_RETRIEVED_SOURCES = 12;
-
 /**
  * Optional `retrieved`: block references the panel found in its native index.
  * Only UUIDs and fragment numbers cross the wire; the bridge reads the text itself.
@@ -26,9 +24,8 @@ export const MAX_CLIENT_RETRIEVED_SOURCES = 12;
 export function parseClientRetrieved(body: Record<string, unknown>): { uuid: string; ordinal: number }[] | undefined {
   if (body.retrieved === undefined) return undefined;
 
-  if (!Array.isArray(body.retrieved) || body.retrieved.length > MAX_CLIENT_RETRIEVED_SOURCES) {
-    throw badRequest(`"retrieved" must be a list of at most ${MAX_CLIENT_RETRIEVED_SOURCES} block references`);
-  }
+  // The HTTP body budget bounds the request. Hybrid search can return every qualifying UUID.
+  if (!Array.isArray(body.retrieved)) throw badRequest('"retrieved" must be a list of block references');
 
   return body.retrieved.map((item) => {
     const candidate = item !== null && typeof item === 'object' ? (item as { uuid?: unknown; ordinal?: unknown }) : {};
@@ -54,9 +51,7 @@ export function parseClientRetrieved(body: Record<string, unknown>): { uuid: str
 export function parsePickedSkills(body: Record<string, unknown>): string[] | undefined {
   if (body.skills === undefined) return undefined;
 
-  if (!Array.isArray(body.skills) || body.skills.length > MAX_SKILLS_PER_MESSAGE) {
-    throw badRequest(`"skills" must be a list of at most ${MAX_SKILLS_PER_MESSAGE} skill ids`);
-  }
+  if (!Array.isArray(body.skills)) throw badRequest('"skills" must be a list of skill ids');
 
   return [...new Set(body.skills.map((uuid) => requireUuidValue(uuid, '"skills" must contain UUIDs')))];
 }
@@ -174,17 +169,24 @@ export function parseChatOptions(body: Record<string, unknown>): ChatOptions {
   if (body.options === undefined || body.options === null) return {};
 
   const options = requireObject(body.options, '"options" must be an object');
-  const fallback = optionalString(options, 'fallback', MAX_HTTP_BODY_BYTES);
   const compact = parseCompactSize(options.compact);
   const instructions = optionalString(options, 'instructions', MAX_CHAT_INSTRUCTIONS)?.trim();
   const autoApprove = parseAutoApprove(options.auto);
   return {
-    ...(fallback ? { fallback } : {}),
     ...(compact ? { compact } : {}),
     ...(instructions ? { instructions } : {}),
     ...(options.fast === true ? { fast: true } : {}),
     ...(autoApprove ? { auto: autoApprove } : {}),
+    ...(options.search === undefined ? {} : { search: parseSearchChoice(options.search) }),
   };
+}
+
+export function parseSearchChoice(value: unknown): SearchChoice {
+  try {
+    return readSearchChoice(value);
+  } catch (error) {
+    throw badRequest((error as Error).message);
+  }
 }
 
 function parseCompactSize(value: unknown): ChatOptions['compact'] {

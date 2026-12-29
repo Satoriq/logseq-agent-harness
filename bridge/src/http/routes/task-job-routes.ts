@@ -14,12 +14,26 @@ export const TASK_JOB_ROUTES: Routes = {
     context.reply(await requireTasks(context).list());
   },
   'POST job-tasks/:id/action': act,
+  'POST job-task-rules': saveRules,
 };
 
 function requireTasks({ dependencies }: RouteContext): TaskJobs {
   if (!dependencies.taskJobs) throw notFound();
 
   return dependencies.taskJobs;
+}
+
+async function saveRules(context: RouteContext): Promise<void> {
+  const tasks = requireTasks(context);
+
+  try {
+    await tasks.saveRules(await readJsonBody(context.request));
+  } catch (error) {
+    throw error instanceof JobSettingsError ? badRequest(error.message) : error;
+  }
+
+  recordSettingChange(context.dependencies, 'job_task_rules', 'saved');
+  context.reply(await tasks.list());
 }
 
 async function act(context: RouteContext): Promise<void> {

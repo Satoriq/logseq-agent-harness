@@ -1,6 +1,8 @@
+import { BackgroundQuestions } from '../../providers/background-questions.ts';
 import { ChatSchedules } from '../../providers/claude-cli-provider/chat-schedules.ts';
 import { HELPER_ORIGIN } from '../../../../core/src/contracts/helper-app.ts';
 import { claudePrograms, claudeStatus } from '../../providers/claude-cli-provider/claude-source.ts';
+import { codexPlan } from '../../providers/codex-cli-provider/codex-login.ts';
 import { codexLogin } from '../../providers/codex-cli-provider/codex-process.ts';
 import { randomUUID } from 'node:crypto';
 import { ProjectImporter } from '../../projects/project-importer.ts';
@@ -25,7 +27,7 @@ import { removeStaleRunArtifacts } from '../../runtime/turn-artifacts.ts';
 import { keychain } from '../../security/keychain-secrets/index.ts';
 import type { ToolContext } from '../../tools/tool-contracts/index.ts';
 import { createApiKeys } from './api-key-store.ts';
-import { AttachedContext } from './attached-context.ts';
+import { createAttachedContext } from './attached-context.ts';
 import { BackgroundWork } from './background-work.ts';
 import { createJobs, isGraphWritable } from './runtime-jobs.ts';
 import type { RuntimeJobs } from './runtime-jobs.ts';
@@ -39,7 +41,8 @@ import type { ProviderDependencies } from './runtime-providers.ts';
 import { connectGraph, createToolServices, openStorage, RuntimeLinks } from './runtime-services.ts';
 import type { RuntimeGraph, RuntimeStorage, RuntimeTools } from './runtime-services.ts';
 import { createSystemPrompt } from './turn-prompts.ts';
-import type { Runtime, RuntimeOptions } from './types.ts';
+import { graphControls } from './graph-factory.ts';
+import type { Runtime, RuntimeOptions, SystemControls } from './types.ts';
 
 export type { Graph, Runtime, RuntimeOptions } from './types.ts';
 export { graphNamesFromList } from '../../graph/graph-list-utils.ts';
@@ -78,6 +81,7 @@ export async function createRuntime(options: RuntimeOptions): Promise<Runtime> {
   const jobs = createJobs(options, services, turnRunner);
   const server = createServer(options, services, { ...models, jobs, background });
   server.once('close', () => {
+    for (const provider of turnRunner.providers()) provider.closeWorker?.();
     jobs.stop();
     services.chatMemory?.stop();
     models.schedules.clear();
@@ -96,9 +100,7 @@ export async function createRuntime(options: RuntimeOptions): Promise<Runtime> {
       background.isBusy ||
       services.mcp.sessions.size > 0,
     turns: turnRunner,
-    store: services.store,
-    mcp: services.mcp,
-    approvals: services.approvals,
+    ...{ store: services.store, mcp: services.mcp, approvals: services.approvals },
     listen: async (requestedPort: number) => {
       links.port = await listen(server, requestedPort);
       services.chatMemory?.start();
@@ -142,16 +144,7 @@ function createSchedules({ store }: RuntimeServices, links: RuntimeLinks): ChatS
 function createModels(options: RuntimeOptions, services: RuntimeServices, links: RuntimeLinks): ModelProviders {
   const { config, paths } = options;
   const { store, settings, audit, review, graph, mcp, runner, instructions } = services;
-  const attachedContext = new AttachedContext({
-    graph: {
-      reader: graph.reader,
-      policy: graph.policy,
-      ensureGraph: () => graph.guard.ensureGraphOpen(),
-      propertyMode: config.readProperties,
-    },
-    review,
-    audit,
-  });
+  const attachedContext = createAttachedContext(options, services);
   const findCodex = createCodexFinder(config, settings);
   const schedules = createSchedules(services, links);
   graph.guard.onMove(() => schedules.clear());
@@ -167,6 +160,13 @@ function createModels(options: RuntimeOptions, services: RuntimeServices, links:
     runner,
     bridgeUrl: () => `http://127.0.0.1:${links.port}`,
     findCodex,
+    // Quick @ai gets the user's rules and adaptation without reading goals, memory or other notes.
+    mentionPrompt: async () =>
+      [
+        await instructions.systemPrompt(),
+        await settings.modePrompt('mention'),
+        'No tools or web access are available in this reply.',
+      ].join('\n\n'),
     systemPrompt: createSystemPrompt({
       chatMemory: services.chatMemory,
       instructions,
@@ -195,6 +195,7 @@ function createInvestigator(
   if (!investigations || !writes) return undefined;
 
   const investigator = new InvestigationRunner({
+    prompt: () => settings.modePrompt('investigation'),
     ...{ investigations, writes, review, audit, providers: () => providers, limits: () => settings.workLimits() },
   });
   graph.guard.onMove(() => void investigator.stop(RUNNER_ERROR.stopped));
@@ -208,6 +209,14 @@ function createTurnRunner(
 ): TurnRunner {
   const { store, settings, audit, traces, notes, skills, projects, review, approvals } = services;
   return new TurnRunner({
+    searchReviewer: new BackgroundQuestions({
+      tool: 'filter_search_results',
+      providers: () => providers,
+      limits: () => settings.workLimits(),
+      policy: services.graph.policy,
+      review,
+      audit,
+    }),
     currentGraph: () => services.graph.guard.graph,
     chatMemory: services.chatMemory,
     reviewMemory: (turn, messages) => reviewMemory(services, turn, messages),
@@ -219,10 +228,13 @@ function createTurnRunner(
     epoch: randomUUID(),
     runDir: options.paths.run,
     limits: () => settings.workLimits(),
+    modePrompt: (key) => settings.modePrompt(key),
+    claudeGoal: () => settings.claudeGoal(),
     apiTimeoutMs: async () => (await settings.apiTimeoutMinutes()) * MS_PER_MINUTE,
     notes,
     skills,
     projects,
+    readsChats: (mode) => settings.chatHistory.readsChats(mode),
     review,
     // A cancelled or finished turn can't apply anything any more.
     onSettled: (chatId) => approvals.rejectAll(chatId, 'cancelled'),
@@ -269,7 +281,7 @@ function createWorker(options: RuntimeOptions, services: RuntimeServices, turnRu
     get writable() {
       return isGraphWritable(options, services);
     },
-    aiTag: options.config.aiTag,
+    aiTagNames: () => settings.aiTag.names(options.config.aiTag),
   });
 }
 
@@ -306,16 +318,17 @@ function createSaveChat(
 /** What only the normal Bridge CLI passes in; without them their routes answer "not found" or refuse. */
 function systemControls({
   agentControl,
+  connectedApps,
+  connectedWindow,
   microphoneLauncher,
   helperApp,
   helperSupervisor,
   pairing,
-}: RuntimeOptions): Pick<
-  RuntimeOptions,
-  'agentControl' | 'microphoneLauncher' | 'helperApp' | 'helperSupervisor' | 'pairing'
-> {
+}: SystemControls): SystemControls {
   return {
     ...(agentControl ? { agentControl } : {}),
+    ...(connectedApps ? { connectedApps } : {}),
+    ...(connectedWindow ? { connectedWindow } : {}),
     ...(microphoneLauncher ? { microphoneLauncher } : {}),
     ...(helperApp ? { helperApp } : {}),
     ...(helperSupervisor ? { helperSupervisor } : {}),
@@ -357,6 +370,14 @@ function createForgetter(
   });
 }
 
+function createKeyStore({ secrets = keychain, checkApiKey }: RuntimeOptions, apiProviders: readonly ApiProvider[]) {
+  return createApiKeys({
+    secrets,
+    checkKey: checkApiKey,
+    forgetCached: (providerId) => apiProviders.find((provider) => provider.id === providerId)?.forgetKeyCache(),
+  });
+}
+
 function createServer(
   options: RuntimeOptions,
   services: RuntimeServices,
@@ -366,10 +387,7 @@ function createServer(
   const { store, mcp, approvals, instructions, settings, consult, noteSearch, privacy, graph, audit } = services;
   const worker = createWorker(options, services, turnRunner);
   const saveChatAction = createSaveChat(services, turnRunner);
-  const forgetCachedKey = (providerId: string): void =>
-    apiProviders.find((provider) => provider.id === providerId)?.forgetKeyCache();
-
-  return createBridgeServer({
+  const server = createBridgeServer({
     chatMemory: services.chatMemory,
     ...(options.beginRequest ? { beginRequest: options.beginRequest } : {}),
     port: config.port,
@@ -385,17 +403,15 @@ function createServer(
     consult,
     claudeStatus: async () =>
       claudeStatus(await claudePrograms(config.claudeBin), await settings.claudeSource(), paths.claudeCwd),
-    codex: { status: findCodex, login: (path) => codexLogin(path, paths.codexCwd) },
-    apiKeys: createApiKeys(options.secrets ?? keychain, forgetCachedKey),
+    codex: { status: findCodex, plan: () => codexPlan(process.env), login: (path) => codexLogin(path, paths.codexCwd) },
+    apiKeys: createKeyStore(options, apiProviders),
     ...userLists(services, { turnRunner, pins: background.pins }),
     ...{ investigator, noteSearch, privacy, pins: background.pins, summaries: background.summaries },
     ...(worker ? { worker } : {}),
     ...{ jobs: jobs.scheduled, taskJobs: jobs.tagged, panelState: services.panelState },
     ...(saveChatAction ? { saveChat: saveChatAction } : {}),
     ...(graph.actions ? { undoChange: graph.actions.undoChange } : {}),
-    followGraph: (expectedGraph) =>
-      expectedGraph === undefined ? graph.guard.refresh() : graph.guard.selectOpenGraph(expectedGraph),
-    graphName: () => graph.guard.graph,
+    ...graphControls(graph),
     ...(graph.assets ? { graphAssets: graph.assets } : {}),
     get writable() {
       return isGraphWritable(options, services);
@@ -406,4 +422,6 @@ function createServer(
     memoryPage: graph.memory?.title ?? null,
     ...systemControls(options),
   });
+  server.once('listening', () => worker?.warm());
+  return server;
 }

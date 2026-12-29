@@ -1,4 +1,6 @@
 import { HTTP_STATUS } from '../../../../core/src/contracts/http-status.ts';
+import { PROJECT_ERROR } from '../../../../core/src/projects/project-constants.ts';
+import { ProjectError } from '../../../../core/src/projects/project-page.ts';
 import { ToolInputError } from '../../tools/tool-contracts/index.ts';
 import { badRequest, HttpError } from '../http-error.ts';
 import type { ModelChoice } from '../../../../core/src/contracts/bridge-settings.ts';
@@ -9,8 +11,16 @@ export async function explained(run: () => Promise<void>): Promise<void> {
   try {
     await run();
   } catch (error) {
-    throw error instanceof ToolInputError ? new HttpError(HTTP_STATUS.conflict, error.message) : error;
+    const reason = reasonFor(error);
+    throw reason === null ? error : new HttpError(HTTP_STATUS.conflict, reason);
   }
+}
+
+function reasonFor(error: unknown): string | null {
+  if (error instanceof ToolInputError) return error.message;
+  if (!(error instanceof ProjectError)) return null;
+
+  return error.message === PROJECT_ERROR.missing ? PROJECT_ERROR.notOpen : error.message;
 }
 
 export function readChoice(value: unknown): ModelChoice {

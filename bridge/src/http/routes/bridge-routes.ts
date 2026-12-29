@@ -18,7 +18,8 @@ export const BRIDGE_ROUTES: Routes = {
 
     const status = await codex.status();
     const login = status.path && codex.login ? await codex.login(status.path) : 'unknown';
-    reply({ ...status, login });
+    const plan = login === 'chatgpt' ? await codex.plan?.() : undefined;
+    reply({ ...status, login, ...(plan && { plan }) });
   },
   'GET claude-status': async ({ dependencies, reply }) => {
     if (!dependencies.claudeStatus) throw notFound();

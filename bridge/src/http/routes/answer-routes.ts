@@ -1,3 +1,4 @@
+import { APPROVAL_USER_DECISIONS } from '../../../../core/src/contracts/approval.ts';
 import { HTTP_STATUS } from '../../../../core/src/contracts/http-status.ts';
 import { MAX_ERROR_TEXT_CHARS, MAX_FAILURE_DETAIL_CHARS } from '../../../../core/src/shared/text-limits.ts';
 import { parseClientRetrieved } from '../chat-request-parsers.ts';
@@ -25,11 +26,8 @@ export const ANSWER_ROUTES: Routes = {
 async function answerApproval(context: RouteContext): Promise<void> {
   const approvalId = requireUuid(context, 'approval not found');
   const body = await readJsonBody(context.request);
-  const { decision } = body;
-
-  if (decision !== 'apply' && decision !== 'reject' && decision !== 'apply-all' && decision !== 'abort') {
-    throw badRequest('"decision" must be "apply", "reject", "apply-all" or "abort"');
-  }
+  const decision = APPROVAL_USER_DECISIONS.find((answer) => answer === body.decision);
+  if (!decision) throw badRequest(`"decision" must be one of ${APPROVAL_USER_DECISIONS.join(', ')}`);
 
   const note = optionalString(body, 'note', MAX_APPROVAL_NOTE_CHARS);
   const accepted = acceptedItems(body.accepted);
@@ -75,7 +73,10 @@ async function answerNoteSearch(context: RouteContext): Promise<void> {
   const body = await readJsonBody(context.request);
   const result =
     body.ok === true
-      ? { refs: parseClientRetrieved({ retrieved: body.refs ?? [] }) ?? [] }
+      ? {
+          refs: parseClientRetrieved({ retrieved: body.refs ?? [] }) ?? [],
+          ...(body.lexical === true ? { lexical: true } : {}),
+        }
       : {
           error: optionalString(body, 'message', MAX_ERROR_TEXT_CHARS) ?? 'The panel could not search its note index.',
         };

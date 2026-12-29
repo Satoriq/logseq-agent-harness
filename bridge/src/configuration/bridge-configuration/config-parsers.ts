@@ -1,12 +1,12 @@
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
+import { parseAiTagName } from '../../../../core/src/contracts/ai-tag.ts';
 import { isRecord, isStringArray } from '../../../../core/src/shared/guards.ts';
 import { parseRule } from '../../policy/privacy-rules/index.ts';
 import type { AutoApplyMode, BridgeConfig, PolicyConfig, ReadPropertiesMode } from './types.ts';
 
 /** One validator per `config.json` key. Each returns the checked value or throws what to fix. */
 
-const AI_TAG_NAME = /^[A-Za-z0-9][A-Za-z0-9_\-/]{0,59}$/;
 const MEMORY_PAGE_TITLE = /^[^\n\r[\]#]{1,120}$/;
 const LOCAL_OLLAMA_URL = /^http:\/\/127\.0\.0\.1:\d{1,5}$/;
 const MODEL_ID = /^[\w.:/-]{1,100}$/;
@@ -85,11 +85,10 @@ function parseWriteGraphs(value: unknown): string[] {
 }
 
 function parseAiTag(value: unknown): string {
-  if (typeof value !== 'string' || !AI_TAG_NAME.test(value)) {
-    throw configError('"aiTag" must be a tag name like "ai" (letters, digits, - _ /)');
-  }
+  const name = parseAiTagName(value);
+  if (name === null) throw configError('"aiTag" must be a tag name like "ai" (letters, digits, - _ /)');
 
-  return value;
+  return name;
 }
 
 function parseMemoryPage(value: unknown): string | null {

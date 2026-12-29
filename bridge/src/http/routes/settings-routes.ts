@@ -1,3 +1,6 @@
+import { MODE_PROMPTS } from '../../../../core/src/contracts/mode-prompts.ts';
+import { parseSystemPromptId } from '../../../../core/src/contracts/system-prompts.ts';
+import type { SystemPromptId } from '../../../../core/src/contracts/system-prompts.ts';
 import { secretStoreFailure } from '../../security/keychain-secrets/index.ts';
 import { HTTP_STATUS } from '../../../../core/src/contracts/http-status.ts';
 import { SettingsError } from '../../configuration/bridge-settings/index.ts';
@@ -10,8 +13,12 @@ import { badRequest, HttpError, notFound } from '../http-error.ts';
 import { recordSettingChange } from './route-context.ts';
 import type { RouteContext, Routes } from './route-context.ts';
 import { applySettingUpdate } from './setting-updates.ts';
+import { rememberWindowLists } from './window-routes.ts';
 
 const MAX_KEY_PROVIDER_ID_CHARS = 40;
+
+/** Settings that change how the ready @ai process is started, so a new one is made ready at once. */
+const QUICK_REPLY_SETTINGS: ReadonlySet<string> = new Set(['codexSource', 'claudeSource', 'systemPrompt']);
 
 /** What the user chooses in the panel: settings, API keys and their own instructions. */
 export const SETTINGS_ROUTES: Routes = {
@@ -30,8 +37,10 @@ export const SETTINGS_ROUTES: Routes = {
 
     reply({ ok: true });
   },
+  'GET mode-prompts/:id': modePrompt,
+  'POST mode-prompts/:id': modePrompt,
   'GET settings': async (context) => {
-    const settings = await settingsForOpenGraph(context.dependencies);
+    const settings = await settingsForOpenGraph(context);
     context.reply(await describeSettings(context.dependencies, settings));
   },
   'POST settings': updateSettings,
@@ -46,20 +55,48 @@ export const SETTINGS_ROUTES: Routes = {
 };
 
 /** What's shown and saved here is per graph. With nothing open, it stays on the last one. */
-async function settingsForOpenGraph({ settings, followGraph }: ServerDeps): Promise<Settings> {
+async function settingsForOpenGraph({ dependencies, scope }: RouteContext): Promise<Settings> {
+  const { settings, followGraph, followActiveGraph } = dependencies;
   if (!settings) throw notFound();
 
-  await followGraph?.().catch(() => undefined);
+  const follow = scope === 'plugin' ? (followActiveGraph ?? followGraph) : followGraph;
+  await follow?.().catch(() => undefined);
   return settings;
 }
 
-async function updateSettings({ request, dependencies, reply }: RouteContext): Promise<void> {
-  const settings = await settingsForOpenGraph(dependencies);
+async function modePrompt(context: RouteContext) {
+  const { dependencies, resourceId, request, reply } = context;
+  const key = MODE_PROMPTS.find((id) => id === resourceId);
+  const { settings } = dependencies;
+  if (!key || !settings) throw notFound();
+
+  if (request.method === 'POST') {
+    const { text } = await readJsonBody(request);
+    try {
+      await settings.setModePrompt(key, text);
+    } catch (error) {
+      throw error instanceof SettingsError ? badRequest(error.message) : error;
+    }
+
+    if (key === 'mention') dependencies.worker?.warm();
+
+    recordSettingChange(dependencies, 'mode_prompt', 'saved');
+  }
+
+  reply({ text: await settings.modePrompt(key) });
+}
+
+async function updateSettings(context: RouteContext): Promise<void> {
+  const { request, url, dependencies, reply } = context;
+  const settings = await settingsForOpenGraph(context);
   const body = await readJsonBody(request);
 
   try {
-    const { tool, outcome } = await applySettingUpdate(body, { settings, dependencies });
+    const { tool, outcome, syncedGraph } = await applySettingUpdate(body, { settings, dependencies });
     recordSettingChange(dependencies, tool, outcome);
+    if (syncedGraph !== undefined) await rememberWindowLists(dependencies, url, syncedGraph);
+
+    if (QUICK_REPLY_SETTINGS.has(tool)) dependencies.worker?.warm();
   } catch (error) {
     throw error instanceof SettingsError ? badRequest(error.message) : error;
   }
@@ -80,21 +117,33 @@ async function describeSettings(dependencies: ServerDeps, settings: Settings) {
     bannedWords: await settings.bannedWords().catch(() => []),
     workerAuto: await settings.workerAuto(),
     appAccess: await settings.appAccess(),
-    aiTagEnabled: await settings.aiTagEnabled(),
+    aiTagEnabled: await settings.aiTag.isEnabled(),
     workerWeb: await settings.workerWeb(),
     workLimits: await settings.workLimits(),
     apiTimeoutMinutes: await settings.apiTimeoutMinutes(),
     sandbox: await settings.sandbox(),
     memoryWords: await settings.memoryWords(),
     chatMemory: await settings.chatMemory(),
+    chatHistory: await settings.chatHistory.access(),
+    claudeGoal: await settings.claudeGoal(),
     memoryAuto: await settings.memoryAuto(),
+    systemPrompt: await settings.systemPrompt.chosen(),
     ...(codex ? { codex: await codex.status() } : {}),
     ...(privacy ? { privacy: privacy.state() } : {}),
   };
 }
 
-function modelChoice(target: { provider: { id: string }; model: string } | null | undefined) {
-  return target ? { provider: target.provider.id, model: target.model } : null;
+function modelChoice(
+  target: { provider: { id: string }; model: string; effort?: string; fast?: boolean } | null | undefined,
+) {
+  return target
+    ? {
+        provider: target.provider.id,
+        model: target.model,
+        ...(target.fast ? { fast: true } : {}),
+        ...(target.effort ? { effort: target.effort } : {}),
+      }
+    : null;
 }
 
 function requireApiKeys({ dependencies }: RouteContext): ApiKeys {
@@ -120,6 +169,12 @@ async function changeApiKey(context: RouteContext): Promise<void> {
     throw badRequest("That doesn't look like an API key: paste it as one line, without spaces.");
   }
 
+  if (outcome === 'refused') {
+    throw badRequest(
+      'The provider refused this key, so it was not saved. Copy the whole key again, or make a new one.',
+    );
+  }
+
   if (outcome === 'failed') {
     throw new HttpError(HTTP_STATUS.badGateway, secretStoreFailure(isRemoval ? 'remove' : 'save'));
   }
@@ -137,20 +192,36 @@ function requireInstructions({ dependencies }: RouteContext): Instructions {
 async function updateInstructions(context: RouteContext): Promise<void> {
   const instructions = requireInstructions(context);
   const body = await readJsonBody(context.request);
+  const systemPrompt = namedSystemPrompt(body);
 
   try {
-    await saveInstructions(context.dependencies, instructions, body);
+    await saveInstructions({ dependencies: context.dependencies, instructions, systemPrompt }, body);
   } catch (error) {
     throw error instanceof InstructionsError ? badRequest(error.message) : error;
   }
 
-  context.reply(await describeInstructions(context.dependencies, instructions));
+  context.reply(await describeInstructions(context.dependencies, instructions, systemPrompt));
 }
+
+/** The prompt an edit was made to: the user can pick another one while the editor is open. */
+function namedSystemPrompt({ systemPrompt }: Record<string, unknown>): SystemPromptId | undefined {
+  if (systemPrompt === undefined) return undefined;
+
+  const id = parseSystemPromptId(systemPrompt);
+  if (id === null) throw badRequest('"systemPrompt" must name one of the system prompts');
+
+  return id;
+}
+
+type InstructionsUpdate = {
+  dependencies: ServerDeps;
+  instructions: Instructions;
+  systemPrompt: SystemPromptId | undefined;
+};
 
 /** Audits the length only: the audit log never holds text. */
 async function saveInstructions(
-  dependencies: ServerDeps,
-  instructions: Instructions,
+  { dependencies, instructions, systemPrompt }: InstructionsUpdate,
   body: Record<string, unknown>,
 ): Promise<void> {
   if (body.rules === undefined) {
@@ -159,18 +230,24 @@ async function saveInstructions(
     return;
   }
 
-  const saved = await instructions.setRules(body.rules);
-  recordSettingChange(dependencies, 'rules', saved.edited ? `saved ${saved.text.length} chars` : 'default');
+  const saved = await instructions.setRules(body.rules, systemPrompt);
+  const outcome = saved.edited ? `saved ${saved.text.length} chars` : 'default';
+  recordSettingChange(dependencies, 'rules', `${saved.systemPrompt}: ${outcome}`);
 }
 
-async function describeInstructions({ memoryPage }: ServerDeps, instructions: Instructions) {
+async function describeInstructions(
+  { memoryPage }: ServerDeps,
+  instructions: Instructions,
+  systemPrompt?: SystemPromptId,
+) {
   const { text, updatedAt } = await instructions.get();
-  const rules = await instructions.rules();
+  const rules = await instructions.rules(systemPrompt);
   return {
     text,
     updatedAt,
     maxChars: MAX_INSTRUCTION_CHARS,
-    builtIn: instructions.builtIn,
+    builtIn: rules.builtIn,
+    systemPrompt: rules.systemPrompt,
     rules: rules.text,
     rulesEdited: rules.edited,
     maxRules: MAX_RULES_CHARS,

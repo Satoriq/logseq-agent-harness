@@ -1,8 +1,12 @@
+import { MEETING_PROMPT_LIMIT } from '../../../../core/src/contracts/project-import.ts';
+import { isRecord } from '../../../../core/src/shared/guards.ts';
+import { isEffort } from '../../providers/provider-utils.ts';
 import type { PickedImport } from '../../../../core/src/contracts/project-import.ts';
 import { MAX_ATTACHMENT_NAME_CHARS } from '../../../../core/src/contracts/attachment-limits.ts';
 import type { ProjectImporter } from '../../projects/project-importer.ts';
+import { explained, readChoice } from './explained.ts';
 import { badRequest, notFound } from '../http-error.ts';
-import { readJsonBody } from '../request-body.ts';
+import { isUuid, readJsonBody } from '../request-body.ts';
 import { requireUuid } from './route-context.ts';
 import type { RouteContext, Routes } from './route-context.ts';
 
@@ -10,7 +14,38 @@ const NO_PROJECT = 'This project is not in the graph that the Bridge has open.';
 
 /** Files that the user brings into a project. Only the panel's own token reaches this, never a model or an app. */
 export const IMPORT_ROUTES: Routes = {
-  'POST project-private/:id': markPrivate,
+  'POST project-import/:id/generate': (context) =>
+    explained(async () => {
+      const project = requireUuid(context, NO_PROJECT);
+      const { uuid, prompt, choice, saveChat } = await readJsonBody(context.request);
+
+      if (
+        typeof uuid !== 'string' ||
+        !isUuid(uuid) ||
+        typeof prompt !== 'string' ||
+        !prompt.trim() ||
+        prompt.length > MEETING_PROMPT_LIMIT
+      ) {
+        throw badRequest('A meeting and prompt are required.');
+      }
+
+      if (!isRecord(choice) || !isEffort(choice.effort)) throw badRequest('Invalid effort.');
+
+      const { turns, store } = context.dependencies;
+      context.reply(
+        await requireImporter(context).generate(
+          project,
+          {
+            uuid: uuid.toLowerCase(),
+            prompt,
+            choice: { ...readChoice(choice), effort: choice.effort },
+            saveChat: saveChat === true,
+          },
+          { providers: turns.providers(), store, guidance: await context.dependencies.settings?.modePrompt('meeting') },
+        ),
+      );
+    }),
+  'POST project-private/:id': (context) => explained(() => markPrivate(context)),
   'POST project-import/:id': async (context) => {
     const uuid = requireUuid(context, NO_PROJECT);
     const importer = requireImporter(context);

@@ -8,6 +8,8 @@ import { sendJson } from '../http-response-utils.ts';
 import { ANSWER_ROUTES } from './answer-routes.ts';
 import { BRIDGE_ROUTES } from './bridge-routes.ts';
 import { CHAT_ROUTES } from './chat-routes.ts';
+import { CONNECTED_APP_ROUTES } from './connected-app-routes.ts';
+import { ERROR_LOG_ROUTES } from './error-log-routes.ts';
 import { FORGET_ROUTES } from './forget-routes.ts';
 import { IMPORT_ROUTES } from './import-routes.ts';
 import { INVESTIGATION_ROUTES } from './investigation-routes.ts';
@@ -21,6 +23,7 @@ import { PROJECT_ROUTES } from './project-routes.ts';
 import type { RouteHandler } from './route-context.ts';
 import { SETTINGS_ROUTES } from './settings-routes.ts';
 import { TASK_JOB_ROUTES } from './task-job-routes.ts';
+import { requireConnectedWindow, WINDOW_ROUTES, windowIdOf } from './window-routes.ts';
 
 const HEALTH_ROUTE = 'GET health';
 
@@ -40,14 +43,17 @@ const PANEL_ROUTES: ReadonlyMap<string, RouteHandler> = new Map(
     CHAT_ROUTES,
     PANEL_STATE_ROUTES,
     MCP_SERVER_ROUTES,
+    CONNECTED_APP_ROUTES,
     JOB_ROUTES,
     TASK_JOB_ROUTES,
+    ERROR_LOG_ROUTES,
+    WINDOW_ROUTES,
   ].flatMap((routes) => Object.entries(routes)),
 );
 
 /**
  * What the helper app's token reaches: its chats, their approval cards and what the chat view reads, plus its
- * own event stream and reports. Never API keys, MCP servers, settings changes (privacy rules come from Logseq), the login
+ * own event stream and reports. Never API keys, MCP servers, connected apps, settings changes (privacy rules come from Logseq), the login
  * agent, launchers, installing the helper, graph events or the browser index's answers.
  */
 const HELPER_SCOPE_ROUTES: ReadonlySet<string> = new Set([
@@ -70,6 +76,8 @@ const HELPER_SCOPE_ROUTES: ReadonlySet<string> = new Set([
   ...Object.keys(TASK_JOB_ROUTES),
   // Answers from chats that this window shows anyway.
   ...Object.keys(PINNED_ROUTES),
+  // Holds no chat or note text; the app reports its errors like the panel does.
+  ...Object.keys(ERROR_LOG_ROUTES),
   'GET providers',
   'GET codex-status',
   'GET claude-status',
@@ -113,7 +121,22 @@ export async function routeRequest(
   if (!handler) throw notFound();
   if (!isAllowed(scope, route)) throw new HttpError(HTTP_STATUS.forbidden, 'token scope does not allow this');
 
+  // The Logseq AI app has no window of Logseq: it works with the graph of the connected one.
+  if (scope === 'plugin') {
+    requireConnectedWindow(dependencies, url, route);
+    dependencies.connectedWindow?.track(windowIdOf(url), response);
+  }
+
   await handler({ request, response, url, resourceId, corsHeaders, dependencies, scope, reply });
+}
+
+/** The pattern of the route a request asked for, without its ids. Undefined for a path that is no route. */
+export function routeName({ method = 'GET', url = '/' }: IncomingMessage): string | undefined {
+  const [path = ''] = url.split('?');
+  const [, , resource = '', resourceId, ...actions] = path.split('/');
+  const pattern = resourceId === undefined ? [resource] : [resource, ':id', ...actions];
+  const route = `${method} ${pattern.join('/')}`;
+  return PANEL_ROUTES.has(route) ? route : undefined;
 }
 
 /** "POST chats/:id/messages" for POST /v1/chats/<id>/messages, with the id apart. */

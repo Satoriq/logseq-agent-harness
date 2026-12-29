@@ -1,5 +1,7 @@
-import type { ProjectAppSettings, ProjectAppState } from '../../../../core/src/contracts/project-access.ts';
+import { isProjectApp, isSavedChatScope, SAVED_CHAT_SCOPES } from '../../../../core/src/contracts/project-access.ts';
+import type { ProjectApp, ProjectAppSettings, ProjectAppState } from '../../../../core/src/contracts/project-access.ts';
 import { HTTP_STATUS } from '../../../../core/src/contracts/http-status.ts';
+import { PROJECT_ERROR } from '../../../../core/src/projects/project-constants.ts';
 import { connectCommand } from '../../projects/connect-command.ts';
 import type { ProjectConnections } from '../../projects/project-connections.ts';
 import { badRequest, HttpError, notFound } from '../http-error.ts';
@@ -7,14 +9,13 @@ import { readJsonBody } from '../request-body.ts';
 import { recordSettingChange, requireUuid } from './route-context.ts';
 import type { RouteContext, Routes } from './route-context.ts';
 
-const NO_PROJECT = 'This project is not in the graph that the Bridge has open. Open its graph in Logseq and try again.';
-const SETTING_NAMES = ['isLimited', 'readsChats'] as const satisfies readonly (keyof ProjectAppSettings)[];
+const NO_PROJECT = PROJECT_ERROR.notOpen;
 
 /** What connected apps may do with one project. Only the panel's own token reaches these. */
 export const PROJECT_ROUTES: Routes = {
   'GET project-access/:id': async (context) => {
     const uuid = requireUuid(context, NO_PROJECT);
-    context.reply(await describe(requireConnections(context), uuid));
+    context.reply(await describe(context, uuid));
   },
   'POST project-access/:id': changeAccess,
 };
@@ -25,8 +26,17 @@ function requireConnections({ dependencies }: RouteContext): ProjectConnections 
   return dependencies.projectConnections;
 }
 
-async function describe(connections: ProjectConnections, uuid: string): Promise<ProjectAppState> {
-  return { ...(await connections.settings(uuid)), command: connectCommand(uuid) };
+async function describe(context: RouteContext, uuid: string): Promise<ProjectAppState> {
+  const { isLimited, savedChats, connected } = await requireConnections(context).settings(uuid);
+  // Codex often comes with another app and is then not on the PATH, so its own path is named.
+  const codex = (await context.dependencies.codex?.status().catch(() => null))?.path ?? undefined;
+  return {
+    ...{ isLimited, savedChats },
+    apps: {
+      'claude-code': { isConnected: connected['claude-code'], command: connectCommand('claude-code', uuid) },
+      codex: { isConnected: connected.codex, command: connectCommand('codex', uuid, { codex }) },
+    },
+  };
 }
 
 /** Only a page that "AI Projects" lists in the open graph can be connected. */
@@ -41,18 +51,20 @@ async function requireProjectGraph({ dependencies }: RouteContext, uuid: string)
   return graph;
 }
 
-function readSettings(body: Record<string, unknown>): Partial<ProjectAppSettings> {
-  const settings: Partial<ProjectAppSettings> = {};
+function readSettings({ isLimited, savedChats }: Record<string, unknown>): Partial<ProjectAppSettings> {
+  if (isLimited !== undefined && typeof isLimited !== 'boolean') throw badRequest('"isLimited" must be true or false');
 
-  for (const name of SETTING_NAMES) {
-    const value = body[name];
-    if (value === undefined) continue;
-    if (typeof value !== 'boolean') throw badRequest(`"${name}" must be true or false`);
-
-    settings[name] = value;
+  if (savedChats !== undefined && !isSavedChatScope(savedChats)) {
+    throw badRequest(`"savedChats" must be one of: ${SAVED_CHAT_SCOPES.join(', ')}`);
   }
 
-  return settings;
+  return { ...(isLimited === undefined ? {} : { isLimited }), ...(savedChats === undefined ? {} : { savedChats }) };
+}
+
+function readApp({ app }: Record<string, unknown>): ProjectApp {
+  if (!isProjectApp(app)) throw badRequest('"app" must be claude-code or codex');
+
+  return app;
 }
 
 async function changeAccess(context: RouteContext): Promise<void> {
@@ -61,8 +73,9 @@ async function changeAccess(context: RouteContext): Promise<void> {
   const body = await readJsonBody(context.request);
   const { action } = body;
 
-  if (action === 'connect') await connections.connect(uuid, await requireProjectGraph(context, uuid));
-  else if (action === 'disconnect') await connections.disconnect(uuid, context.dependencies.graphName?.() ?? '');
+  if (action === 'connect') {
+    await connections.connect(uuid, readApp(body), await requireProjectGraph(context, uuid));
+  } else if (action === 'disconnect') await connections.disconnect(uuid, readApp(body));
   else if (action === 'remove') {
     await connections.remove(uuid);
     await context.dependencies.investigator?.forgetProject(uuid);
@@ -71,5 +84,5 @@ async function changeAccess(context: RouteContext): Promise<void> {
   } else throw badRequest('"action" must be connect, disconnect, remove or save');
 
   recordSettingChange(context.dependencies, 'projectAccess', action);
-  context.reply(await describe(connections, uuid));
+  context.reply(await describe(context, uuid));
 }

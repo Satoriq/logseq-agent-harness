@@ -3,11 +3,13 @@ import { PAIRING_PATH } from '../../../../core/src/contracts/bridge-pairing.ts';
 import { HTTP_STATUS } from '../../../../core/src/contracts/http-status.ts';
 import { TurnError } from '../../chats/turn-runner/index.ts';
 import { BRIDGE_NAME } from '../../configuration/bridge-configuration/index.ts';
+import type { McpCaller, McpEndpoint } from '../../mcp/mcp-endpoint/index.ts';
 import { log } from '../../observability/bridge-logger/index.ts';
 import { bearerFrom, scopeForToken } from '../../security/token-authentication/index.ts';
 import type { ClientScope } from '../../security/token-authentication/index.ts';
 import { readJsonBody } from '../request-body.ts';
 import { HttpError } from '../http-error.ts';
+import { RequestFailures } from '../request-failures.ts';
 import { pairingReply } from '../pairing-route.ts';
 import { corsHeaders, sendJson } from '../http-response-utils.ts';
 import { routeRequest } from '../routes/api-router.ts';
@@ -29,6 +31,7 @@ export class RequestHandler {
   readonly #allowedOrigins: ReadonlySet<string>;
   /** The port in use, which differs from the configured one when that is 0. */
   readonly #port: () => number;
+  readonly #failures = new RequestFailures();
 
   constructor(dependencies: ServerDeps, port: () => number) {
     this.#dependencies = dependencies;
@@ -70,6 +73,8 @@ export class RequestHandler {
     // The helper's event stream counts too: while the app runs, a session Bridge keeps serving it.
     this.#track(response);
     await routeRequest({ request, response, url, scope, corsHeaders: headers }, this.#dependencies);
+    // Some routes answer with a failure instead of throwing one.
+    if (response.statusCode >= HTTP_STATUS.badRequest) this.#failures.record(request, response.statusCode);
   }
 
   /** The panel's token, else the helper app's, which lives in its own file. */
@@ -109,10 +114,7 @@ export class RequestHandler {
   async #handleMcp(request: IncomingMessage, response: ServerResponse): Promise<void> {
     if (request.headers.origin !== undefined) throw new HttpError(HTTP_STATUS.forbidden, 'no browser access to /mcp');
 
-    const { mcp } = this.#dependencies;
-    const token = bearerFrom(request.headers.authorization);
-    const session = mcp?.sessions.find(token) ?? (await mcp?.client(token)) ?? null;
-    if (!mcp || !session) throw new HttpError(HTTP_STATUS.unauthorized, 'missing or invalid token');
+    const { mcp, caller } = await this.#requireMcpCaller(request);
 
     if (request.method !== 'POST') {
       response.writeHead(HTTP_STATUS.methodNotAllowed, { Allow: 'POST' });
@@ -121,7 +123,8 @@ export class RequestHandler {
     }
 
     this.#track(response);
-    const { status, body } = await mcp.handle(await readJsonBody(request), session);
+    const message = await readJsonBody(request);
+    const { status, body } = await mcp.handle(message, this.#recordAppRequest(caller, message));
 
     if (body === undefined) {
       response.writeHead(status);
@@ -131,14 +134,31 @@ export class RequestHandler {
     }
   }
 
+  async #requireMcpCaller(request: IncomingMessage): Promise<{ mcp: McpEndpoint; caller: McpCaller }> {
+    const { mcp } = this.#dependencies;
+    const token = bearerFrom(request.headers.authorization);
+    const caller = mcp?.sessions.find(token) ?? (await mcp?.client(token)) ?? null;
+    if (!mcp || !caller) throw new HttpError(HTTP_STATUS.unauthorized, 'missing or invalid token');
+
+    return { mcp, caller };
+  }
+
+  /** For the settings page. A connection that belongs to a project is shown in the project's own menu. */
+  #recordAppRequest(caller: McpCaller, message: unknown): McpCaller {
+    const { connectedApps } = this.#dependencies;
+    if (!connectedApps || !('client' in caller) || !caller.connection) return caller;
+
+    const id = { client: caller.client, server: caller.connection.server };
+    connectedApps.recordRequest(id, message);
+    return { ...caller, onRefused: (refusal) => connectedApps.recordRefusal(id, refusal) };
+  }
+
   /** Answers a request that failed. Only errors meant for the client say why. */
   fail(request: IncomingMessage, response: ServerResponse, error: unknown): void {
     const isClientError = error instanceof HttpError || error instanceof TurnError;
     const status = isClientError ? error.status : HTTP_STATUS.internalServerError;
     const isInternal = status === HTTP_STATUS.internalServerError;
-    // Request URLs can include a chat id and an error can echo user-controlled input. Neither
-    // belongs in the persistent LaunchAgent log, especially after that chat is deleted.
-    if (isInternal) log.error('request failed', { method: request.method, status });
+    this.#failures.record(request, status, error);
 
     if (response.headersSent) {
       response.end();

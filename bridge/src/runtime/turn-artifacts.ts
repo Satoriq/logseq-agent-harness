@@ -14,6 +14,31 @@ const TURN_ARTIFACT = new RegExp(
 );
 const LEGACY_BLOCKS = new RegExp(`^blocks-${TURN}\\.md$`, 'i');
 
+/** `codex-<process id>-<random>`. Earlier Bridges left the process id out. */
+const CODEX_HOME = /^codex-(?:(\d+)-)?[a-z0-9]{6}$/i;
+
+/** Codex's private folders carry the Bridge's process id, so another Bridge can tell which ones are in use. */
+export function codexHomePrefix(): string {
+  return `codex-${process.pid}-`;
+}
+
+function isRunning(processId: number): boolean {
+  try {
+    return process.kill(processId, 0);
+  } catch (error) {
+    // EPERM: it runs, under another user.
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+function isAbandonedCodexHome(name: string): boolean {
+  const match = CODEX_HOME.exec(name);
+  if (!match) return false;
+
+  const [, owner] = match;
+  return owner === undefined || Number(owner) === process.pid || !isRunning(Number(owner));
+}
+
 function turnFromArtifact(artifactName: string): string | null {
   const match = TURN_ARTIFACT_NAME.exec(artifactName);
   return match?.[1] && isUuid(match[1]) ? match[1].toLowerCase() : null;
@@ -52,5 +77,11 @@ export async function removeStaleRunArtifacts(directoryPath: string): Promise<vo
     artifactNames
       .filter((artifactName) => TURN_ARTIFACT.test(artifactName) || LEGACY_BLOCKS.test(artifactName))
       .map((artifactName) => rm(join(directoryPath, artifactName), { force: true })),
+  );
+  // The login inside is a link: removing the folder leaves the user's own file alone.
+  await Promise.all(
+    artifactNames
+      .filter(isAbandonedCodexHome)
+      .map((artifactName) => rm(join(directoryPath, artifactName), { recursive: true, force: true })),
   );
 }

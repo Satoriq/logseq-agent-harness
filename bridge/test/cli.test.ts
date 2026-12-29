@@ -89,6 +89,25 @@ test('runs the binary without a shell and parses JSON output', async () => {
   assert.ok(json.argv.some((a) => a.startsWith('--timeout-ms=')));
 });
 
+test('every request goes to the data folder that was followed when it was made', async () => {
+  const cli = new LogseqCli({ bin: FAKE, writeGraphs: [], timeoutMs: 10000, concurrency: 1 });
+  const rootsOf = async (root?: string | null) => {
+    const { json } = await cli.run({
+      command: ['list', 'page'],
+      graph: 'Demo',
+      ...(root === undefined ? {} : { root }),
+    });
+    return JSON.stringify(json).match(/--root-dir=[^"]*/g);
+  };
+  assert.equal(await rootsOf(), null);
+  cli.useRoot('/second');
+  const followed = rootsOf();
+  cli.useRoot(null);
+  assert.deepEqual(await followed, ['--root-dir=/second']);
+  assert.deepEqual(await rootsOf('/third'), ['--root-dir=/third']);
+  assert.throws(() => cli.useRoot('relative'), CliError);
+});
+
 test('reports non-zero exit codes and stderr', async () => {
   const cli = new LogseqCli({ bin: FAKE, writeGraphs: [], timeoutMs: 10000, concurrency: 1 });
   const r = await cli.run({ command: ['show'], graph: null, options: { page: '__fail__' } });

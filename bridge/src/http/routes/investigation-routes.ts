@@ -61,7 +61,7 @@ function readMaximum(value: unknown): number | undefined {
   return value;
 }
 
-function readRequest({ question, scope, words, choice, maxNotes }: Record<string, unknown>): InvestigationRequest {
+function readRequest({ question, scope, words = '', choice, maxNotes }: Record<string, unknown>): InvestigationRequest {
   if (
     typeof question !== 'string' ||
     question.trim() === '' ||

@@ -9,9 +9,11 @@ import { MAX_CONTEXT_CHARS, renderAttachedContextUpdates } from '../../chats/con
 import type { AttachedContextVersion, IncrementalAttachedContext } from '../../chats/context-renderer.ts';
 import type { AuditLog } from '../../observability/audit-log/index.ts';
 import type { TurnInfo } from '../../providers/provider-types.ts';
-import { recipientKey } from '../../providers/turn-prompt.ts';
+import { answeringRecipients, recipientKey } from '../../providers/turn-prompt.ts';
 import { deleteOldest } from '../../shared/map-utils.ts';
 import type { ReadToolDeps } from '../../tools/graph-read-contracts.ts';
+import type { RuntimeGraph, RuntimeStorage, RuntimeTools } from './runtime-services.ts';
+import type { RuntimeOptions } from './types.ts';
 import { WithheldNotes } from './withheld-notes.ts';
 
 const MAX_CONTEXT_RECIPIENTS = 160;
@@ -80,7 +82,7 @@ export class AttachedContext {
 
   /** The recipient no longer holds what it was sent, so the next message repeats it in full. */
   forget(chatId: string, recipient: string): void {
-    this.#versionsByRecipient.delete(`${chatId}:${recipient}`);
+    for (const key of answeringRecipients(chatId, recipient)) this.#versionsByRecipient.delete(key);
   }
 
   async render(items: ContextItem[], turn: TurnInfo): Promise<string> {
@@ -220,4 +222,20 @@ function rememberDelivered(versions: ContextVersions, rendered: IncrementalAttac
   }
 
   while (versions.size > MAX_CONTEXT_VERSIONS_PER_RECIPIENT) deleteOldest(versions);
+}
+
+export function createAttachedContext(
+  { config }: RuntimeOptions,
+  { graph, review, audit }: Pick<RuntimeStorage & RuntimeGraph & RuntimeTools, 'graph' | 'review' | 'audit'>,
+): AttachedContext {
+  return new AttachedContext({
+    graph: {
+      reader: graph.reader,
+      policy: graph.policy,
+      ensureGraph: () => graph.guard.ensureGraphOpen(),
+      propertyMode: config.readProperties,
+    },
+    review,
+    audit,
+  });
 }

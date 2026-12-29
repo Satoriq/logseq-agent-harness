@@ -1,3 +1,8 @@
+import { MODE_PROMPT_LIMIT, type ModePrompt } from '../../../../core/src/contracts/mode-prompts.ts';
+import { DEFAULT_PROMPTS } from '../../prompts/mode-prompts.ts';
+import type { Effort } from '../../providers/provider-types.ts';
+import { isEffort } from '../../providers/provider-utils.ts';
+import { readClaudeGoal } from '../../../../core/src/contracts/chat-commands.ts';
 import { DEFAULT_OPTIONS } from '../../../../core/src/contracts/chat-memory.ts';
 import type { MemoryOptions } from '../../../../core/src/contracts/chat-memory.ts';
 import { isRecord } from '../../../../core/src/shared/guards.ts';
@@ -12,12 +17,18 @@ import { isExtraSource } from '../../providers/installed-programs.ts';
 import { isCodexSource } from '../../providers/codex-locator/index.ts';
 import { DEFAULT_MEMORY_WORDS, MEMORY_WORD_CHOICES } from '../../memory/memory-page/index.ts';
 import type { CodexSource } from '../../providers/codex-locator/index.ts';
+import { ChatHistorySettings } from './chat-history-settings.ts';
+import { AiTagSettings } from './ai-tag-settings.ts';
+import { SystemPromptSettings } from './system-prompt-settings.ts';
+import { TaskJobSettings } from './task-job-settings.ts';
+import { TermsSettings } from './terms-settings.ts';
 import type {
   AdvancedGraphTools,
   AppAccess,
   AutoApprove,
   ModelChoice,
   SandboxChoice,
+  SettingsFile,
   SettingsOptions,
   StoredSettings,
 } from './types.ts';
@@ -32,12 +43,13 @@ import {
   joinedGraphBannedWords,
   NO_SANDBOX,
   parseMemoryOptions,
+  savedAdvancedGraphTools,
   SettingsError,
 } from './setting-values.ts';
 
+export type WorkerChoice = ModelChoice & { effort?: Effort; fast?: boolean };
 export type { AdvancedGraphTools, AutoApprove, ModelChoice, SandboxChoice } from './types.ts';
 export {
-  cleanAdvancedGraphTools,
   cleanApiTimeoutMinutes,
   cleanAutoApprove,
   cleanBannedWordsSetting,
@@ -57,7 +69,6 @@ export {
  * one Logseq has open.
  */
 
-export const DEFAULT_ADVANCED_GRAPH_TOOLS: AdvancedGraphTools = { enabled: false, localOnly: false };
 /** Shown instead of an answer: without the list, nothing can say which text must stay out. */
 const DAMAGED_BANNED_WORDS =
   "Your banned words can't be read because settings.json is damaged, so nothing was sent. Restore a valid settings.json before retrying.";
@@ -80,6 +91,21 @@ export class Settings {
   #lastGood: StoredSettings | null = null;
   /** One settings file belongs to this instance: serialize updates so their read/merge/write cycle is whole. */
   #writes: Promise<void> = Promise.resolve();
+  readonly #groupFile: SettingsFile = {
+    read: () => this.#read(),
+    update: (patch) => this.#enqueueWrite(async () => this.#write(patch(await this.#read()))),
+  };
+  readonly aiTag = new AiTagSettings(this.#groupFile);
+  readonly systemPrompt = new SystemPromptSettings(this.#groupFile);
+  readonly terms = new TermsSettings(this.#groupFile);
+  readonly chatHistory = new ChatHistorySettings({
+    update: this.#groupFile.update,
+    readIntact: () => this.#readIntact(),
+  });
+  readonly taskJobs = new TaskJobSettings({
+    ...this.#groupFile,
+    graph: () => this.graph,
+  });
 
   constructor(options: SettingsOptions) {
     this.#file = options.file;
@@ -161,17 +187,10 @@ export class Settings {
     });
   }
 
-  /** Raw query/tree access is an explicit per-graph choice. A malformed saved value means off. */
+  /** Raw query/tree access is an explicit per-graph choice. */
   async advancedGraphTools(): Promise<AdvancedGraphTools> {
-    if (this.graph === null) return { ...DEFAULT_ADVANCED_GRAPH_TOOLS };
-
-    try {
-      const all = (await this.#read()).advancedGraphTools as Record<string, unknown> | undefined;
-      const entry = all?.[this.graph];
-      return entry === undefined ? { ...DEFAULT_ADVANCED_GRAPH_TOOLS } : cleanAdvancedGraphTools(entry);
-    } catch {
-      return { ...DEFAULT_ADVANCED_GRAPH_TOOLS };
-    }
+    const all = (await this.#read()).advancedGraphTools as Record<string, unknown> | undefined;
+    return savedAdvancedGraphTools(this.graph === null ? undefined : all?.[this.graph]);
   }
 
   async setAdvancedGraphTools(raw: unknown): Promise<AdvancedGraphTools> {
@@ -287,17 +306,22 @@ export class Settings {
   }
 
   /** undefined: never chosen. null: off, and a damaged value counts as off. */
-  async worker(): Promise<ModelChoice | null | undefined> {
+  async worker(): Promise<WorkerChoice | null | undefined> {
     const { worker: storedWorker } = await this.#read();
     if (storedWorker === undefined) return undefined;
 
-    const workerChoice = storedWorker as Partial<ModelChoice> | null;
+    const workerChoice = storedWorker as Partial<WorkerChoice> | null;
     return typeof workerChoice?.provider === 'string' && typeof workerChoice.model === 'string'
-      ? { provider: workerChoice.provider, model: workerChoice.model }
+      ? {
+          provider: workerChoice.provider,
+          model: workerChoice.model,
+          ...(workerChoice.provider === 'codex' && workerChoice.fast === true ? { fast: true } : {}),
+          ...(isEffort(workerChoice.effort) ? { effort: workerChoice.effort } : {}),
+        }
       : null;
   }
 
-  async setWorker(target: ModelChoice | null): Promise<void> {
+  async setWorker(target: WorkerChoice | null): Promise<void> {
     await this.#enqueueWrite(async () => this.#write({ worker: target }));
   }
 
@@ -361,19 +385,6 @@ export class Settings {
     });
   }
 
-  async aiTagEnabled(): Promise<boolean> {
-    return (await this.#read()).aiTagEnabled !== false;
-  }
-
-  async setAiTagEnabled(on: unknown): Promise<boolean> {
-    if (typeof on !== 'boolean') throw new SettingsError('"aiTagEnabled" must be true or false');
-
-    return this.#enqueueWrite(async () => {
-      await this.#write({ aiTagEnabled: on });
-      return on;
-    });
-  }
-
   /** Whether @ai may search the web, for a model that can. Off unless you turn it on. */
   async workerWeb(): Promise<boolean> {
     return (await this.#read()).workerWeb === true;
@@ -434,6 +445,42 @@ export class Settings {
     return this.#enqueueWrite(async () => {
       await this.#write({ memoryAuto: on });
       return on;
+    });
+  }
+
+  async modePrompt(key: ModePrompt): Promise<string> {
+    const { modePrompts } = await this.#read();
+    const value = isRecord(modePrompts) ? modePrompts[key] : undefined;
+    return typeof value === 'string' && value.trim() && value.length <= MODE_PROMPT_LIMIT && !value.includes('\0')
+      ? value
+      : DEFAULT_PROMPTS[key];
+  }
+
+  async setModePrompt(key: ModePrompt, value: unknown): Promise<void> {
+    if (typeof value !== 'string' || value.length > MODE_PROMPT_LIMIT || value.includes('\0')) {
+      throw new SettingsError('Invalid prompt.');
+    }
+
+    const text = value.trim();
+    await this.#groupFile.update(({ modePrompts }) => {
+      const prompts = isRecord(modePrompts) ? { ...modePrompts } : {};
+      if (text && text !== DEFAULT_PROMPTS[key]) prompts[key] = text;
+      else delete prompts[key];
+
+      return { modePrompts: prompts };
+    });
+  }
+
+  async claudeGoal() {
+    return readClaudeGoal((await this.#read()).claudeGoal);
+  }
+
+  async setClaudeGoal(raw: unknown) {
+    const claudeGoal = readClaudeGoal(raw);
+    if (!claudeGoal) throw new SettingsError('Invalid Claude Code goal settings.');
+    return this.#enqueueWrite(async () => {
+      await this.#write({ claudeGoal });
+      return claudeGoal;
     });
   }
 

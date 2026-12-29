@@ -10,6 +10,7 @@ import type { DataPaths } from '../src/configuration/bridge-configuration/index.
 import { GraphReader } from '../src/graph/graph-reader/index.ts';
 import { shutdown } from '../src/http/bridge-http-server/index.ts';
 import { Policy } from '../src/policy/privacy-policy/index.ts';
+import { PAUSED_FEATURES } from '../../core/src/contracts/paused-features.ts';
 import { autoApproveFrom, Settings } from '../src/configuration/bridge-settings/index.ts';
 import type { AutoApprove } from '../src/configuration/bridge-settings/index.ts';
 import type { ToolContext, ToolDef } from '../src/tools/tool-contracts/index.ts';
@@ -61,6 +62,9 @@ function http(method: string, path: string, token: string, body?: unknown): Prom
     req.end(text);
   });
 }
+
+/** They come back with the raw graph tools. */
+const RAW_TOOLS = { skip: PAUSED_FEATURES.rawGraphTools };
 
 test('the panel reads and saves the boxes; the file is private and the change is logged', async () => {
   const first = await http('GET', '/v1/settings', tokens.plugin);
@@ -160,31 +164,43 @@ test('boxes are per graph; a damaged file grants nothing beyond config.json', as
   assert.deepEqual(await test_.autoApprove(), OFF);
 });
 
-test('advanced raw graph access is off by default, per graph, and can be limited to local models', async () => {
+test('raw graph tools are paused: an old setting that turned them on counts as off', async () => {
   const file = join(await mkdtemp(join(tmpdir(), 'lsai-settings-')), 'settings.json');
   const sandbox = new Settings({ file, graph: 'AI Sandbox', fallback: () => OFF });
+  await writeFile(file, JSON.stringify({ advancedGraphTools: { 'AI Sandbox': { enabled: true, localOnly: false } } }));
+  assert.equal(PAUSED_FEATURES.rawGraphTools, true);
   assert.deepEqual(await sandbox.advancedGraphTools(), { enabled: false, localOnly: false });
-  assert.deepEqual(await sandbox.setAdvancedGraphTools({ enabled: true, localOnly: true }), {
-    enabled: true,
-    localOnly: true,
-  });
-  const other = new Settings({ file, graph: 'Real notes', fallback: () => OFF });
-  assert.deepEqual(
-    await other.advancedGraphTools(),
-    { enabled: false, localOnly: false },
-    'enabling a sandbox does not enable another graph',
-  );
-  await assert.rejects(sandbox.setAdvancedGraphTools({ enabled: true, localOnly: 'yes' }), /localOnly/);
-  // Existing saved settings retain their former all-model scope when this switch is introduced.
-  await writeFile(file, JSON.stringify({ advancedGraphTools: { 'AI Sandbox': { enabled: true, banWords: [] } } }));
-  assert.deepEqual(await sandbox.advancedGraphTools(), { enabled: true, localOnly: false });
-  await writeFile(file, JSON.stringify({ advancedGraphTools: { 'AI Sandbox': { enabled: 'yes', banWords: [] } } }));
-  assert.deepEqual(
-    await sandbox.advancedGraphTools(),
-    { enabled: false, localOnly: false },
-    'a damaged value fails closed',
-  );
 });
+
+test(
+  'advanced raw graph access is off by default, per graph, and can be limited to local models',
+  RAW_TOOLS,
+  async () => {
+    const file = join(await mkdtemp(join(tmpdir(), 'lsai-settings-')), 'settings.json');
+    const sandbox = new Settings({ file, graph: 'AI Sandbox', fallback: () => OFF });
+    assert.deepEqual(await sandbox.advancedGraphTools(), { enabled: false, localOnly: false });
+    assert.deepEqual(await sandbox.setAdvancedGraphTools({ enabled: true, localOnly: true }), {
+      enabled: true,
+      localOnly: true,
+    });
+    const other = new Settings({ file, graph: 'Real notes', fallback: () => OFF });
+    assert.deepEqual(
+      await other.advancedGraphTools(),
+      { enabled: false, localOnly: false },
+      'enabling a sandbox does not enable another graph',
+    );
+    await assert.rejects(sandbox.setAdvancedGraphTools({ enabled: true, localOnly: 'yes' }), /localOnly/);
+    // Existing saved settings retain their former all-model scope when this switch is introduced.
+    await writeFile(file, JSON.stringify({ advancedGraphTools: { 'AI Sandbox': { enabled: true, banWords: [] } } }));
+    assert.deepEqual(await sandbox.advancedGraphTools(), { enabled: true, localOnly: false });
+    await writeFile(file, JSON.stringify({ advancedGraphTools: { 'AI Sandbox': { enabled: 'yes', banWords: [] } } }));
+    assert.deepEqual(
+      await sandbox.advancedGraphTools(),
+      { enabled: false, localOnly: false },
+      'a damaged value fails closed',
+    );
+  },
+);
 
 test('banned words are one global list; older per-graph raw-tool lists carry over', async () => {
   const file = join(await mkdtemp(join(tmpdir(), 'lsai-settings-')), 'settings.json');
@@ -245,6 +261,10 @@ test('simultaneous settings changes preserve each change', async () => {
   await Promise.all([s.setAutoApprove(ALL), s.setWorkerAuto(worker), s.setSandbox(sandbox)]);
   assert.deepEqual(await s.autoApprove(), ALL);
   assert.deepEqual(await s.workerAuto(), worker);
+  await s.setWorkerWeb(true);
+  const taskRules = await s.taskJobs.rules();
+  assert.deepEqual(taskRules.allow, { writes: false, edits: false, deletes: false });
+  assert.equal(taskRules.web, false);
   assert.deepEqual(await s.sandbox(), sandbox);
 });
 
@@ -385,4 +405,32 @@ test('automatic AI tagging defaults on and persists a boolean choice', async () 
   assert.equal((await http('GET', path, tokens.plugin)).json.aiTagEnabled, false);
   assert.equal((await http('POST', path, tokens.plugin, { aiTagEnabled: 'false' })).status, 400);
   assert.equal(JSON.parse(await readFile(paths.settings, 'utf8')).aiTagEnabled, false);
+});
+
+test('the AI tag can be renamed, but not to a tag that already means something else', async () => {
+  for (const [aiTagName, saved] of [
+    ['#claude', 'claude'],
+    [' notes-by-ai ', 'notes-by-ai'],
+  ]) {
+    assert.equal((await http('POST', '/v1/settings', tokens.plugin, { aiTagName })).status, 200);
+    assert.equal(JSON.parse(await readFile(paths.settings, 'utf8')).aiTagName, saved);
+  }
+  for (const aiTagName of ['private', 'Job', 'two words', '', '#', 7, null]) {
+    assert.equal((await http('POST', '/v1/settings', tokens.plugin, { aiTagName })).status, 400, String(aiTagName));
+  }
+  assert.equal(JSON.parse(await readFile(paths.settings, 'utf8')).aiTagName, 'notes-by-ai');
+});
+
+test('Claude goal settings persist and invalid limits do not overwrite them', async () => {
+  const claudeGoal = { runs: 125, report: 'Brief updates', finish: 'Full goal verified', criteria: 'Check links.' };
+  const saved = await http('POST', '/v1/settings', tokens.plugin, { claudeGoal });
+  assert.equal(saved.status, 200);
+  for (const runs of [0, -1, 2.5, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(
+      (await http('POST', '/v1/settings', tokens.plugin, { claudeGoal: { ...claudeGoal, runs } })).status,
+      400,
+    );
+  }
+  assert.deepEqual((await http('GET', '/v1/settings', tokens.plugin)).json.claudeGoal, claudeGoal);
+  assert.doesNotMatch(await readFile(paths.audit, 'utf8'), /Check links\./);
 });

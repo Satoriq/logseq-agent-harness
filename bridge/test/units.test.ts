@@ -116,3 +116,23 @@ test('event log: sequence, since, gap, wait', async () => {
   assert.ok(Date.now() - t0 < 1000);
   await log.waitForNew(99, 20); // times out quietly
 });
+
+test('event log: the running reply is the text of the turn that has not ended', () => {
+  const log = new EventLog('epoch-1');
+  assert.equal(log.runningReply(), null);
+
+  const start = (turnId: string): unknown => log.append('turn.start', { provider: 'echo', model: 'echo' }, turnId);
+  start('first');
+  log.append('text.delta', { text: 'Old' }, 'first');
+  log.append('turn.end', { stopReason: 'end' }, 'first');
+  assert.equal(log.runningReply(), null);
+
+  start('second');
+  log.append('text.delta', { text: 'New ' }, 'second');
+  log.append('text.delta', { text: 'text' }, 'second');
+  log.append('text.preview', { text: 'One ' }, 'second');
+  log.append('text.preview', { text: 'draft' }, 'second');
+  assert.deepEqual(log.runningReply(), { turnId: 'second', text: 'New text', preview: 'One draft' });
+  log.append('text.preview', { text: '' }, 'second');
+  assert.deepEqual(log.runningReply(), { turnId: 'second', text: 'New text' });
+});

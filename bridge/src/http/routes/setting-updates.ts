@@ -3,10 +3,16 @@ import type { AppAccess } from '../../../../core/src/contracts/bridge-settings.t
 import type { AutoApprove, Settings } from '../../configuration/bridge-settings/index.ts';
 import type { PrivacyRules } from '../../policy/privacy-levels/index.ts';
 import type { ServerDeps } from '../bridge-http-server/types.ts';
+import { PAUSED_FEATURES } from '../../../../core/src/contracts/paused-features.ts';
 import { badRequest } from '../http-error.ts';
 
 /** What the audit log keeps of a saved setting. */
-export type SettingChange = { tool: string; outcome: string };
+export type SettingChange = {
+  tool: string;
+  outcome: string;
+  /** The graph whose privacy lists were stored. */
+  syncedGraph?: string;
+};
 
 type UpdateContext = { settings: Settings; dependencies: ServerDeps };
 
@@ -15,12 +21,16 @@ type SettingUpdate = (value: unknown, context: UpdateContext) => Promise<Setting
 
 type PrivacyState = Awaited<ReturnType<PrivacyRules['set']>>;
 
+function updateAdvancedGraphTools(value: unknown, { settings }: UpdateContext): Promise<SettingChange> {
+  return change('advancedGraphTools', settings.setAdvancedGraphTools(value), ({ enabled, localOnly }) =>
+    enabled ? `on${localOnly ? ', local models only' : ''}` : 'off',
+  );
+}
+
 /** The settings a request may change, by their key in the body. A request changes the first one it has. */
 const SETTING_UPDATES: Readonly<Record<string, SettingUpdate>> = {
-  advancedGraphTools: (value, { settings }) =>
-    change('advancedGraphTools', settings.setAdvancedGraphTools(value), ({ enabled, localOnly }) =>
-      enabled ? `on${localOnly ? ', local models only' : ''}` : 'off',
-    ),
+  ...(PAUSED_FEATURES.rawGraphTools ? {} : { advancedGraphTools: updateAdvancedGraphTools }),
+  acceptedTerms: (value, { settings }) => change('acceptedTerms', settings.terms.accept(value), (version) => version),
   bannedWords: (value, { settings }) =>
     change('bannedWords', settings.setBannedWords(value), (words) => `${words.length} banned word(s)`),
   workerAuto: (value, { settings }) => change('workerAuto', settings.setWorkerAuto(value), describeAutoApprove),
@@ -28,11 +38,20 @@ const SETTING_UPDATES: Readonly<Record<string, SettingUpdate>> = {
   workLimits: (value, { settings }) => change('workLimits', settings.setWorkLimits(value), () => 'updated'),
   apiTimeoutMinutes: (value, { settings }) =>
     change('apiTimeoutMinutes', settings.setApiTimeoutMinutes(value), (minutes) => `${minutes} minutes`),
-  aiTagEnabled: (value, { settings }) => change('aiTagEnabled', settings.setAiTagEnabled(value), describeSwitch),
+  systemPrompt: (value, { settings }) => change('systemPrompt', settings.systemPrompt.choose(value), (id) => id),
+  aiTagEnabled: (value, { settings }) => change('aiTagEnabled', settings.aiTag.setEnabled(value), describeSwitch),
+  aiTagName: (value, { settings }) => change('aiTagName', settings.aiTag.rename(value), () => 'updated'),
   workerWeb: (value, { settings }) => change('workerWeb', settings.setWorkerWeb(value), describeSwitch),
   memoryWords: (value, { settings }) =>
     change('memoryWords', settings.setMemoryWords(value), (words) => `${words} words`),
   chatMemory: (value, { settings }) => change('chatMemory', settings.setChatMemory(value), () => 'updated'),
+  chatHistory: (value, { settings }) =>
+    change(
+      'chatHistory',
+      settings.chatHistory.save(value),
+      ({ mentions, jobs }) => `mentions=${mentions} jobs=${jobs}`,
+    ),
+  claudeGoal: (value, { settings }) => change('claudeGoal', settings.setClaudeGoal(value), () => 'updated'),
   memoryAuto: (value, { settings }) => change('memoryAuto', settings.setMemoryAuto(value), describeSwitch),
   claudeSource: (value, { settings }) => change('claudeSource', settings.setClaudeSource(value), (source) => source),
   codexSource: (value, { settings }) => change('codexSource', settings.setCodexSource(value), (source) => source),
@@ -79,7 +98,11 @@ async function syncPrivacy(value: unknown, settings: Settings, privacy: PrivacyR
   // setForGraph has checked that `graph` is a graph name.
   const savedWords = bannedWords === undefined ? null : await settings.setBannedWords(bannedWords, graph as string);
   const wordsOutcome = savedWords ? `, ${savedWords.length} banned word(s)` : '';
-  return { tool: 'privacy', outcome: `synced from the panel: ${describePrivacy(privacyState)}${wordsOutcome}` };
+  return {
+    tool: 'privacy',
+    outcome: `synced from the panel: ${describePrivacy(privacyState)}${wordsOutcome}`,
+    syncedGraph: graph as string,
+  };
 }
 
 function describeAutoApprove({ writes, edits, deletes }: AutoApprove): string {

@@ -40,6 +40,8 @@ export function dataPaths(root: string): DataPaths {
     mcpClients: join(secrets, 'mcp-clients.json'),
     projectConnections: join(secrets, 'project-connections.json'),
     mcpServers: join(root, 'mcp-servers.json'),
+    chatgptTunnel: join(root, 'chatgpt-tunnel.json'),
+    tunnelProgram: join(root, 'tunnel-client'),
     chats: join(root, 'chats'),
     audit: join(root, 'audit.jsonl'),
     traces: join(root, 'traces.jsonl'),
@@ -50,6 +52,8 @@ export function dataPaths(root: string): DataPaths {
     doctor: join(root, 'doctor'),
     instructions: join(root, 'instructions.md'),
     rules: join(root, 'rules.md'),
+    companionAndTasksRules: join(root, 'rules-companion-and-tasks.md'),
+    tasksRules: join(root, 'rules-tasks.md'),
     privacy: join(root, 'privacy.json'),
     chatMemory: join(root, 'chat-memory.json'),
     memorySuggestions: join(root, 'memory-suggestions.json'),
@@ -63,6 +67,7 @@ export function dataPaths(root: string): DataPaths {
     pinnedAnswers: join(root, 'pinned-answers'),
     journalSummaries: join(root, 'journal-summaries.json'),
     panelState: join(root, 'panel-state.json'),
+    connectedWindow: join(root, 'connected-window.json'),
   };
 }
 

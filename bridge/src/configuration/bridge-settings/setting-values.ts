@@ -1,5 +1,6 @@
 import { SIZE_LIMITS } from '../../../../core/src/contracts/chat-memory.ts';
 import type { MemoryOptions } from '../../../../core/src/contracts/chat-memory.ts';
+import { PAUSED_FEATURES } from '../../../../core/src/contracts/paused-features.ts';
 import { isRecord } from '../../../../core/src/shared/guards.ts';
 import { HOURS_PER_DAY, MINUTES_PER_HOUR } from '../../../../core/src/shared/units.ts';
 import { BannedWordError, cleanBannedWords } from '../../policy/banned-words/index.ts';
@@ -79,6 +80,19 @@ export function cleanAppAccess(raw: unknown): AppAccess {
   }
 
   return { add: add === true, edit: edit === true, delete: remove === true, import: imports === true };
+}
+
+const RAW_GRAPH_TOOLS_OFF: AdvancedGraphTools = { enabled: false, localOnly: false };
+
+/** What the file holds for one graph. Off while the feature is paused, for a graph without one, and when damaged. */
+export function savedAdvancedGraphTools(entry: unknown): AdvancedGraphTools {
+  if (PAUSED_FEATURES.rawGraphTools || entry === undefined) return { ...RAW_GRAPH_TOOLS_OFF };
+
+  try {
+    return cleanAdvancedGraphTools(entry);
+  } catch {
+    return { ...RAW_GRAPH_TOOLS_OFF };
+  }
 }
 
 export function cleanAdvancedGraphTools(raw: unknown): AdvancedGraphTools {

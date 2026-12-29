@@ -1,14 +1,18 @@
+import type { LexicalLookup } from '../../../../core/src/tools/graph-read-contracts.ts';
 import type { ChatMemory } from '../../memory/chat-memory/index.ts';
 import type { Server } from 'node:http';
 import type { Approvals } from '../../approvals/approval-queue/index.ts';
 import type { ChatStore } from '../../chats/chat-store/index.ts';
 import type { TurnRunner } from '../../chats/turn-runner/index.ts';
 import type { BridgeConfig, DataPaths } from '../../configuration/bridge-configuration/index.ts';
+import type { ConnectedWindow } from '../../configuration/connected-window/index.ts';
 import type { GraphPort, PageBatchPort } from '../../../../core/src/contracts/graph-port.ts';
 import type { GNode, PropertyInfo } from '../../../../core/src/graph/graph-entities.ts';
+import type { ConnectedApps } from '../../mcp/connected-apps/index.ts';
 import type { McpEndpoint } from '../../mcp/mcp-endpoint/index.ts';
 import type { PrivacyRules } from '../../policy/privacy-levels/index.ts';
 import type { Policy } from '../../policy/privacy-policy/index.ts';
+import type { CheckProviderKey } from './api-key-store.ts';
 import type { Secrets } from '../../security/keychain-secrets/index.ts';
 import type { PanelPairing } from '../../security/panel-pairing/index.ts';
 import type { Tokens } from '../../security/token-authentication/index.ts';
@@ -26,6 +30,7 @@ import type { GraphAssets } from '../../graph/graph-assets/index.ts';
 
 /** The graph-facing services shared by the bridge's command and HTTP entry points. */
 export type Graph = {
+  lexical?: LexicalLookup;
   /** The local CLI adapter used for graph operations. */
   cli: LogseqCli;
   reader: GraphPort<GNode, PropertyInfo> & PageBatchPort<GNode>;
@@ -61,12 +66,31 @@ export type RuntimeOptions = {
   paths: DataPaths;
   tokens: Tokens;
   graph?: Graph;
+  /** The data folder of the configured graph; the default one when left out. */
+  graphRoot?: string | null;
   secrets?: Secrets;
+  /** Tests answer here, so a made-up key never goes to a real provider. */
+  checkApiKey?: CheckProviderKey;
   /** Present only for the normal bridge CLI: tests and embedded runtimes expose no OS controls. */
   agentControl?: AgentController;
   beginRequest?: () => () => void;
+  connectedApps?: ConnectedApps;
   microphoneLauncher?: MicrophoneLauncherControl;
   helperApp?: HelperAppControl;
   helperSupervisor?: HelperSupervisorControl;
   pairing?: PanelPairing;
+  /** The one Logseq window that this Bridge works for. */
+  connectedWindow?: ConnectedWindow;
 };
+
+/** What only the normal Bridge CLI passes in. */
+export type SystemControls = Pick<
+  RuntimeOptions,
+  | 'agentControl'
+  | 'connectedApps'
+  | 'connectedWindow'
+  | 'microphoneLauncher'
+  | 'helperApp'
+  | 'helperSupervisor'
+  | 'pairing'
+>;

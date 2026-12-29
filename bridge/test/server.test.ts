@@ -13,6 +13,7 @@ import { TurnRunner } from '../src/chats/turn-runner/index.ts';
 import { dataPaths, ensureDataDirs } from '../src/configuration/bridge-configuration/index.ts';
 import { createBridgeServer, listen, shutdown } from '../src/http/bridge-http-server/index.ts';
 import type { Server } from 'node:http';
+import { startErrorDocument } from '../src/observability/bridge-logger/index.ts';
 import { EchoProvider } from '../src/providers/echo-provider.ts';
 
 const ORIGIN = 'lsp://logseq.com';
@@ -320,6 +321,34 @@ test('end to end: create chat, stream an echo turn over SSE, transcript stored',
   assert.equal(tail.json.events.length, 0);
 });
 
+test('a chat opened during a reply gives each part of it once: here or in the events after it', async () => {
+  const created = await call('POST', '/v1/chats', { headers: auth(), body: { title: 'Opened midway' } });
+  const path = `/v1/chats/${created.json.chat.id}`;
+  let isEnded = false;
+  const streamed = readSse(`${path}/events?after=0`, 'turn.end').finally(() => (isEnded = true));
+  await call('POST', `${path}/messages`, {
+    headers: auth(),
+    body: { text: 'one two three four five', provider: 'echo', effort: 'auto' },
+  });
+
+  const states: any[] = [];
+  while (!isEnded) states.push((await call('GET', path, { headers: auth() })).json);
+
+  const deltas = (await streamed).filter((event) => event.type === 'text.delta');
+  assert.ok(
+    states.some(({ replyText }) => replyText),
+    'the chat was read while the reply was written',
+  );
+
+  for (const { messages, replyText = '', lastSeq, busy } of states) {
+    const stored = messages.filter(({ role }: { role: string }) => role === 'assistant');
+    const later = deltas.filter(({ seq }) => seq > lastSeq).map(({ data }) => data.text);
+    const text = [...stored.map(({ parts }: any) => parts[0].text), replyText, ...later].join('');
+    assert.equal(text, 'You said: one two three four five');
+    if (busy) assert.equal(stored.length, 0);
+  }
+});
+
 test('text attachments are stored with the message, and image/type limits are enforced', async () => {
   const created = await call('POST', '/v1/chats', { headers: auth(), body: { title: 'Attachments' } });
   const chatId: string = created.json.chat.id;
@@ -547,4 +576,20 @@ test('a chat can be branched from one of its replies over HTTP', async () => {
   assert.equal((await from(messages[0].id)).status, 404, 'a question is no reply');
   assert.equal((await from('../x')).status, 400);
   assert.equal((await from(undefined)).status, 400);
+});
+
+test('the error log takes panel errors, and names refused requests by route without ids', async () => {
+  startErrorDocument(await mkdtemp(join(tmpdir(), 'lsai-error-log-')));
+  const missing = await call('GET', '/v1/chats/PRIVATE-id/prompt?turn=PRIVATE', { headers: auth() });
+  assert.equal(missing.status, 404);
+  await call('GET', '/v1/PRIVATE', { headers: auth() });
+  assert.equal((await call('GET', '/v1/error-log')).status, 401);
+  assert.equal((await call('POST', '/v1/error-log', { headers: auth(), body: { errors: 'PRIVATE' } })).status, 400);
+  const error = { at: Date.now(), panel: '1.2.3', source: 'chat', reason: 'timeout', message: 'PRIVATE' };
+  assert.equal((await call('POST', '/v1/error-log', { headers: auth(), body: { errors: [error] } })).status, 200);
+  const { log } = (await call('GET', '/v1/error-log', { headers: auth() })).json;
+  assert.match(log, /request refused · GET chats\/:id\/prompt · HTTP 404/);
+  assert.match(log, /request refused · GET error-log · HTTP 401/);
+  assert.match(log, /Panel 1\.2\.3 · chat · timeout/);
+  assert.doesNotMatch(log, /PRIVATE/);
 });

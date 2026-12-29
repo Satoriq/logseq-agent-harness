@@ -153,3 +153,57 @@ test('graph failure timeline includes worker counts, attempts and process detail
   assert.match(text, /server list · (ENOENT|launch-error)/);
   assert.doesNotMatch(text, /PRIVATE/);
 });
+
+import { recentErrors, recordCrash, recordPanelErrors } from '../src/observability/bridge-logger/index.ts';
+import { safeException } from '../src/observability/bridge-logger/graph-exception.ts';
+import { readPanelError } from '../../core/src/contracts/panel-errors.ts';
+import { errorReason } from '../../core/src/observability/error-reasons.ts';
+
+test('panel errors keep fixed words and numbers, and no field lets text through', async (t) => {
+  startErrorDocument(await directory(t));
+  const at = Date.now() - 1000;
+  const hostile = {
+    ...{ at, panel: '0.30.234', source: 'send', status: 429, code: 'PRIVATE', message: 'PRIVATE', text: 'PRIVATE' },
+    ...{ reason: 'PRIVATE', provider: 'PRIVATE', exception: 'PRIVATE', label: 'x\nPRIVATE', level: 'PRIVATE' },
+    frames: ['index.js:3:4', '/Users/PRIVATE/index.js:1:2'],
+  };
+  const errors = [hostile, { ...hostile, source: 'PRIVATE' }, { ...hostile, panel: 'PRIVATE' }, null, 'PRIVATE'];
+  recordPanelErrors(errors.map(readPanelError).filter((error) => error !== null));
+  const text = await recentErrors();
+  assert.equal(text.split('\n').length, 2);
+  assert.ok(text.includes(new Date(at).toISOString()));
+  assert.match(text, /\*\*ERROR\*\* · Bridge [\d.]+ · Panel 0\.30\.234 · send · other · HTTP 429 · at index\.js:3:4$/);
+  assert.doesNotMatch(text, /PRIVATE/);
+});
+
+test('a crash is on disk at once, with its place and without its text', async (t) => {
+  const folder = await directory(t);
+  startErrorDocument(folder);
+  recordCrash('Bridge could not start', new TypeError('PRIVATE'));
+  const text = await readFile(join(folder, 'Errors.md'), 'utf8');
+  assert.match(text, /Bridge could not start · TypeError/);
+  assert.doesNotMatch(text, /PRIVATE/);
+});
+
+test('an exception names only places in this repository', () => {
+  const error = new Error('PRIVATE');
+  error.stack =
+    'Error: PRIVATE\n    at run (file:///Users/PRIVATE/x/bridge/src/http/a.ts:3:4)\n    at /PRIVATE/b.ts:1:2';
+  assert.deepEqual(safeException(error), { exception: 'Error', frames: ['bridge/src/http/a.ts:3:4'] });
+});
+
+test('the recent part of a long log is whole entries, the newest last', async (t) => {
+  const doc = new ErrorDocument(await directory(t));
+  assert.equal(await doc.recent(), '');
+  for (let i = 0; i < 400; i++) doc.record('WARN', `Проба ${i} ${'я'.repeat(100)}`);
+  const lines = (await doc.recent()).split('\n');
+  assert.ok(lines.length > 50 && lines.length <= 100);
+  assert.ok(lines.every((line) => line.startsWith('- ') && !line.includes('\uFFFD')));
+  assert.match(lines.at(-1)!, /Проба 399 /);
+});
+
+test('a reason is a fixed word', () => {
+  assert.equal(errorReason('HTTP 429 for "PRIVATE"'), 'rate-limit');
+  assert.equal(errorReason('Request timed out after 10 ms'), 'timeout');
+  assert.equal(errorReason('PRIVATE'), 'other');
+});
