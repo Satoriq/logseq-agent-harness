@@ -1,10 +1,12 @@
+import { hasAiTag } from '../../../../core/src/contracts/ai-tag.ts';
+import type { AiTagNames } from '../../../../core/src/contracts/ai-tag.ts';
 import { chainOf } from '../../../../core/src/graph/graph-entities.ts';
 import type { GNode } from '../../../../core/src/graph/graph-entities.ts';
 import { ConditionError } from '../../../../core/src/jobs/condition/index.ts';
 import type { CodeRule, SimpleRule } from '../../../../core/src/jobs/trigger-rule.ts';
 import { conditionChanged, conditionLater, conditionMatches } from './condition-watch.ts';
 import type { ConditionMoment, ReportedNote } from './condition-watch.ts';
-import { settleTime, startingNote, stillWaiting } from './job-triggers.ts';
+import { settleTime, startingNote } from './job-triggers.ts';
 import { JOB_NOTE, MAX_PENDING_NOTES } from './jobs-constants.ts';
 import type { JobDependencies, StoredJob } from './types.ts';
 
@@ -12,12 +14,19 @@ type Clock = { now: () => number; today: () => number };
 /** What a look at the notes changed about a job. `problem` is a condition that cannot be used. */
 type Seen = { isChanged: boolean; problem?: string };
 
+type WrittenNote = { node: GNode; isByAi: boolean };
+
+/** The note, or something above it, has the AI's tag. */
+function isByAi(node: GNode, names: AiTagNames): boolean {
+  return [node, ...chainOf(node)].some(({ tags }) => hasAiTag(tags, names));
+}
+
 /** Compares changed notes with what a job waits for, and puts those that start it in its queue. */
 export class NoteTriggers {
-  readonly #dependencies: Pick<JobDependencies, 'reader' | 'actions' | 'aiTag'>;
+  readonly #dependencies: Pick<JobDependencies, 'reader' | 'actions' | 'aiTagNames'>;
   readonly #clock: Clock;
 
-  constructor(dependencies: Pick<JobDependencies, 'reader' | 'actions' | 'aiTag'>, clock: Clock) {
+  constructor(dependencies: Pick<JobDependencies, 'reader' | 'actions' | 'aiTagNames'>, clock: Clock) {
     this.#dependencies = dependencies;
     this.#clock = clock;
   }
@@ -27,9 +36,14 @@ export class NoteTriggers {
     if (start.on !== 'change') return { isChanged: false };
 
     const { rule } = start;
-    if (rule.on !== 'code') return { isChanged: this.#compare(job, rule, nodes) };
+    const names = await this.#dependencies.aiTagNames();
+    const written = nodes.map((node): WrittenNote => ({ node, isByAi: isByAi(node, names) }));
+    if (rule.on !== 'code') return { isChanged: this.#compare(job, rule, written) };
 
-    const reported = nodes.map((node): ReportedNote => ({ node, isByUser: !this.#isOwn(node) && !this.#isByAi(node) }));
+    const reported = written.map((note): ReportedNote => ({
+      node: note.node,
+      isByUser: !this.#isOwn(note.node) && !note.isByAi,
+    }));
     return this.#ask(job, (moment) => conditionChanged(job, { rule, reported }, moment));
   }
 
@@ -51,12 +65,13 @@ export class NoteTriggers {
   }
 
   async #ask(job: StoredJob, find: (moment: ConditionMoment) => Promise<string[]>): Promise<Seen> {
-    const before = JSON.stringify([job.known, job.watched]);
+    const { known } = job;
+    const before = JSON.stringify(job.watched);
 
     try {
       const notes = await find(this.#moment);
-      this.#enqueue(job, job.pending, notes);
-      return { isChanged: notes.length > 0 || before !== JSON.stringify([job.known, job.watched]) };
+      this.#enqueue(job, notes);
+      return { isChanged: notes.length > 0 || known !== job.known || before !== JSON.stringify(job.watched) };
     } catch (error) {
       if (error instanceof ConditionError) return { isChanged: true, problem: JOB_NOTE.condition(error.message) };
 
@@ -65,21 +80,19 @@ export class NoteTriggers {
   }
 
   /** True when something about the job has to be saved. */
-  #compare(job: StoredJob, rule: SimpleRule, nodes: readonly GNode[]): boolean {
-    const { known, pending } = job;
+  #compare(job: StoredJob, rule: SimpleRule, written: readonly WrittenNote[]): boolean {
+    const { known } = job;
     const today = this.#clock.today();
-    const notes = nodes.flatMap(
-      (node) =>
-        startingNote(job, rule, { node, today, isOwnChange: this.#isOwn(node), isByAi: this.#isByAi(node) }) ?? [],
+    const notes = written.flatMap(
+      (note) => startingNote(job, rule, { ...note, today, isOwnChange: this.#isOwn(note.node) }) ?? [],
     );
-    const waiting = stillWaiting(job, rule, { nodes, today });
-    this.#enqueue(job, waiting, notes);
-    return notes.length > 0 || waiting.length < pending.length || job.known !== known;
+    this.#enqueue(job, notes);
+    return notes.length > 0 || job.known !== known;
   }
 
-  #enqueue(stored: StoredJob, waiting: readonly string[], notes: readonly string[]): void {
+  #enqueue(stored: StoredJob, notes: readonly string[]): void {
     const job = stored;
-    job.pending = [...new Set([...waiting, ...notes])].slice(0, MAX_PENDING_NOTES);
+    job.pending = [...new Set([...job.pending, ...notes])].slice(0, MAX_PENDING_NOTES);
     if (job.pending.length === 0) job.nextRunAt = null;
     else if (notes.length > 0 && job.start.on === 'change') job.nextRunAt = this.#clock.now() + settleTime(job.start);
   }
@@ -87,11 +100,5 @@ export class NoteTriggers {
   /** The AI wrote to this very note a moment ago. */
   #isOwn({ id }: GNode): boolean {
     return this.#dependencies.actions.recentlyWritten?.(id) === true;
-  }
-
-  /** The note, or something above it, has the AI's tag. */
-  #isByAi(node: GNode): boolean {
-    const aiTag = this.#dependencies.aiTag.toLowerCase();
-    return [node, ...chainOf(node)].some(({ tags }) => tags.some(({ title }) => title.toLowerCase() === aiTag));
   }
 }

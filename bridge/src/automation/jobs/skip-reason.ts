@@ -1,3 +1,4 @@
+import { MS_PER_SECOND } from '../../../../core/src/shared/units.ts';
 import type { GraphPort } from '../../../../core/src/contracts/graph-port.ts';
 import { JOBS_PAGE } from '../../../../core/src/contracts/scheduled-jobs.ts';
 import { isPage } from '../../../../core/src/graph/graph-entities.ts';
@@ -28,8 +29,17 @@ async function hasNewChanges({ lastEndedAt }: StoredJob, { reader }: Moment): Pr
 /** Why a job that is due doesn't run, or null. */
 export async function skipReason(job: StoredJob, moment: Moment): Promise<string | null> {
   const { due, now, today } = moment;
-  if (!job.runsMissed && job.start.on !== 'change' && now - due > MISSED_MS) return JOB_NOTE.missed;
-  if (job.today?.day === today && job.today.runs >= job.maxPerDay) return JOB_NOTE.limit;
+  if (
+    !job.runsMissed &&
+    job.start.on !== 'change' &&
+    now - due > MISSED_MS + (job.checkEverySeconds ?? 0) * MS_PER_SECOND
+  )
+    return JOB_NOTE.missed;
+
+  if (job.maxPerDay !== 'unlimited' && job.today?.day === today && job.today.runs >= job.maxPerDay) {
+    return JOB_NOTE.limit;
+  }
+
   if (job.onlyAfterChanges && !(await hasNewChanges(job, moment))) return JOB_NOTE.unchanged;
 
   return null;

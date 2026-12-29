@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { aiTagNames } from '../../core/src/contracts/ai-tag.ts';
 import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +14,7 @@ import { AuditLog } from '../src/observability/audit-log/index.ts';
 import { Policy } from '../src/policy/privacy-policy/index.ts';
 import { graphWrites } from '../src/tools/graph-write-tools/index.ts';
 import { FakeOllama } from './fixtures/fake-ollama.ts';
+import { AI_ACCESS } from './fixtures/fake-graph.ts';
 import type { E } from './fixtures/fake-graph.ts';
 import { writeRuntime } from './fixtures/worker-runtime.ts';
 import type { WriteRuntime } from './fixtures/worker-runtime.ts';
@@ -47,12 +49,19 @@ function bridge(): Jobs {
   const policy = new Policy({ deny: [], allow: [] });
   const writes = {
     ...{ run: w.logseq.run, reader, policy, ensureGraph: async () => undefined },
-    ...{ graph: GRAPH, writeGraphs: [GRAPH], runDir: w.paths.run, aiTag: 'ai' },
+    ...{ graph: GRAPH, writeGraphs: [GRAPH], runDir: w.paths.run },
   };
   const { actions } = graphWrites(writes);
   const jobs = new Jobs({
     ...{ file, store: w.rt.store, turns: w.rt.turns, approvals: w.rt.approvals },
-    ...{ audit: new AuditLog(w.paths.audit), reader, policy, writes, aiTag: 'ai', writable: true },
+    ...{
+      audit: new AuditLog(w.paths.audit),
+      reader,
+      policy,
+      writes,
+      aiTagNames: async () => aiTagNames('ai', []),
+      writable: true,
+    },
     actions: { ...actions, recentlyWritten: (id) => isByAi || actions.recentlyWritten?.(id) === true },
     ensureGraph: async () => undefined,
     graph: () => graph,
@@ -80,6 +89,9 @@ async function finished(jobs: Jobs, runs = 1): Promise<ScheduledJob> {
   }
   return assert.fail('the run did not end');
 }
+
+/** The value "local-only" of ai-access in the sample graph. */
+const LOCAL_ONLY_VALUE = 203;
 
 function block(title: string, patch: Partial<E> = {}): E {
   const id = nextId++;
@@ -134,6 +146,7 @@ afterEach(() => {
 
 test('a job runs at its time, writes the answer under its task and sets the next time', async () => {
   const jobs = bridge();
+  await w.api('POST', '/v1/mode-prompts/jobs', { text: 'Shared job instructions' });
   await jobs.create(settings());
   const planned = await only(jobs);
   assert.equal(planned.nextRunAt, now + HOUR);
@@ -149,6 +162,9 @@ test('a job runs at its time, writes the answer under its task and sets the next
   assert.equal(job.nextRunAt, new Date(2026, 11, 25, 8).getTime());
   assert.deepEqual(childrenOf(taskOf(job)), ['2026-12-24 08:00\nTwo tasks are due.']);
   assert.match(JSON.stringify(ollama.chats[0]), /Tell me what is due today/);
+  assert.match(ollama.chats[0].messages[0].content, /Shared job instructions/);
+  assert.match(ollama.chats[0].messages[0].content, /only read notes/);
+  await w.api('POST', '/v1/mode-prompts/jobs', { text: '' });
 });
 
 test('a restart between the claim and the end never runs a job twice', async () => {
@@ -169,6 +185,23 @@ test('a restart between the claim and the end never runs a job twice', async () 
   assert.equal(ollama.chats.length, 1);
   assert.equal((await only(second)).runs.length, 1);
   w.rt.turns.cancelAll();
+});
+
+test('a run that ends after the Bridge stopped starts no other job', async () => {
+  const jobs = bridge();
+  await jobs.create(settings());
+  now += HOUR;
+  ollama.hang = true;
+  await jobs.tick();
+  while (ollama.chats.length === 0) await pause();
+  // The next run is due by the time this one ends.
+  now += 24 * HOUR;
+  jobs.stop();
+  w.rt.turns.cancelAll();
+  await finished(jobs);
+  await pause(50);
+  assert.equal(ollama.chats.length, 1);
+  assert.equal((await only(jobs)).runs.length, 1);
 });
 
 test('a missed run happens once as soon as Logseq is open, or is skipped', async () => {
@@ -260,6 +293,11 @@ test('the limit for a day holds, and only new changes make a careful job run', a
   now += HOUR;
   await jobs.tick();
   assert.equal((await only(jobs)).runs[0]?.note, JOB_NOTE.limit);
+
+  await jobs.update(id, settings({ start: hourly, maxPerDay: 'unlimited' }));
+  now += HOUR;
+  await jobs.tick();
+  assert.equal((await finished(jobs)).runs[0]?.state, 'done');
 
   await jobs.update(id, settings({ start: hourly, onlyAfterChanges: true }));
   now += HOUR;
@@ -440,6 +478,9 @@ test('the panel sets up a job over HTTP, and no page or connected app can', asyn
   assert.equal((await w.api('POST', `/v1/jobs/${id}/action`, { action: 'explode' })).status, 400);
   const paused = await w.api('POST', `/v1/jobs/${id}/action`, { action: 'pause' });
   assert.equal(paused.json.jobs[0].state, 'paused');
+  const edited = await w.api('POST', '/v1/jobs/' + id + '/prompt', { text: 'New prompt' });
+  assert.deepEqual(edited.json.jobs[0], { ...paused.json.jobs[0], instructions: 'New prompt' });
+  assert.equal((await w.api('POST', '/v1/jobs/' + id + '/prompt', { text: ' ' })).status, 409);
   assert.deepEqual((await w.api('POST', `/v1/jobs/${id}/delete`, {})).json.jobs, []);
   detach();
 });
@@ -476,7 +517,8 @@ test('a tag that is gone again before the wait is over starts nothing', async ()
 
 for (const edits of [true, false]) {
   test(`a job ${edits ? 'with' : 'without'} "Allow" for edits ${edits ? 'changes a note at once' : 'asks'}`, async () => {
-    const target = block('Old words');
+    // Cloud models can't read it, so "Allow" is enough for a local model.
+    const target = block('Old words', { props: { [AI_ACCESS]: LOCAL_ONLY_VALUE } });
     ollama.script = [
       {
         toolCalls: [{ name: 'update_blocks', arguments: { edits: [{ uuid: target.uuid, content: 'New words' }] } }],
@@ -496,6 +538,20 @@ for (const edits of [true, false]) {
     await finished(jobs);
   });
 }
+
+test('a job with "Allow" still asks when its local model writes where cloud models read', async () => {
+  const target = block('Old words');
+  const edits = [{ uuid: target.uuid, content: 'New words' }];
+  ollama.script = [{ toolCalls: [{ name: 'update_blocks', arguments: { edits } }] }, { content: 'Done.' }];
+  const jobs = bridge();
+  await jobs.create(settings({ permission: 'change', allow: { writes: true, edits: true, deletes: true } }));
+  now += HOUR;
+  await jobs.tick();
+  while (jobs.inbox().length === 0 && (await only(jobs)).runs[0]?.state === 'working') await pause();
+  assert.deepEqual([target.title, jobs.inbox().length], ['Old words', 1]);
+  await jobs.act((await only(jobs)).id, 'stop');
+  await finished(jobs);
+});
 
 test('a job from an older Bridge keeps what it was allowed', async () => {
   const first = bridge();
@@ -562,6 +618,42 @@ test('a condition about a note starts once until it was false in between', async
   assert.ok((await only(jobs)).nextRunAt);
 });
 
+test('undoing a block match drops only that run, including after a restart', async () => {
+  let jobs = bridge();
+  const start = codeStart('note', 'contains(note.text, "urgent")');
+  await jobs.create(settings({ start, place: 'note' }));
+  const first = block('Urgent: call');
+  const second = block('Urgent: pay');
+  await jobs.notesChanged([first.uuid, second.uuid]);
+  const due = (await only(jobs)).nextRunAt;
+  assert.ok(due);
+  first.title = 'Later';
+  await jobs.notesChanged([first.uuid]);
+  jobs.stop();
+  jobs = bridge();
+  now = due;
+  await jobs.tick();
+  await finished(jobs);
+  assert.deepEqual(childrenOf(first), []);
+  assert.ok(childrenOf(second).includes('Two tasks are due.'));
+  assert.equal((await only(jobs)).nextRunAt, null);
+});
+
+test('a new edit cancels a queued page run and starts its quiet period again', async () => {
+  const jobs = bridge();
+  await jobs.create(settings({ start: codeStart('page', 'minutesSince(page.changedAt) >= 1') }));
+  await jobs.notesChanged([block('Last change').uuid]);
+  now += MINUTE;
+  await jobs.tick();
+  assert.ok((await only(jobs)).nextRunAt);
+  await jobs.notesChanged([block('One more change').uuid]);
+  assert.equal((await only(jobs)).nextRunAt, null);
+  now += MINUTE;
+  await jobs.tick();
+  assert.equal((await only(jobs)).runs.length, 0);
+  assert.ok((await only(jobs)).nextRunAt);
+});
+
 test('a condition that fails on a real note pauses its job and says why', async () => {
   const jobs = bridge();
   await jobs.create(
@@ -584,4 +676,54 @@ test('a condition can be tried on a page, and nothing starts', async () => {
   assert.ok(trial.checked >= 1);
   await assert.rejects(jobs.tryCondition({ on: 'journal' }, page.uuid));
   assert.equal(ollama.chats.length, 0);
+});
+
+test('one-second and hourly checks are independent and an intentional wait is not a missed run', async () => {
+  const jobs = bridge();
+  const start = { on: 'once', at: now + 1000 } as const;
+  await jobs.create(settings({ name: 'Hourly', start, checkEverySeconds: 3600, runsMissed: false }));
+  await jobs.create(settings({ name: 'Fast', start, checkEverySeconds: 1 }));
+  ollama.script = [{ content: 'Fast' }, { content: 'Hourly' }];
+  now += 1000;
+  await jobs.tick(true);
+  assert.equal((await only(jobs)).runs.length, 0);
+  assert.equal((await jobs.list()).jobs[1]?.runs.length, 1);
+  for (let i = 0; i < 400 && (await jobs.isWorking()); i++) await pause();
+  now += HOUR - 1001;
+  await jobs.tick(true);
+  assert.equal((await only(jobs)).runs.length, 0);
+  now += 1;
+  await jobs.tick(true);
+  assert.equal((await finished(jobs)).runs[0]?.state, 'done');
+  assert.equal(ollama.chats.length, 2);
+});
+
+test('check interval survives restart, can be cleared, and never delays Run now', async () => {
+  let jobs = bridge();
+  await assert.rejects(jobs.create({ ...settings(), checkEverySeconds: 0 }), /check interval/);
+  const id = await jobs.create(settings({ checkEverySeconds: 3600 }));
+  jobs.stop();
+  jobs = bridge();
+  assert.equal((await only(jobs)).checkEverySeconds, 3600);
+  await jobs.act(id, 'run');
+  await finished(jobs);
+  await jobs.update(id, settings());
+  assert.equal((await only(jobs)).checkEverySeconds, undefined);
+});
+
+test('an hourly clock condition waits for its check, then only for the note to settle', async () => {
+  const jobs = bridge();
+  await jobs.create(
+    settings({ start: codeStart('note', 'minutesSince(note.changedAt) >= 1'), checkEverySeconds: 3600 }),
+  );
+  await jobs.notesChanged([block('Watched').uuid]);
+  now += 2 * MINUTE;
+  await jobs.tick(true);
+  assert.equal((await only(jobs)).nextRunAt, null);
+  now += HOUR - 2 * MINUTE;
+  await jobs.tick(true);
+  assert.ok((await only(jobs)).nextRunAt);
+  now += MINUTE;
+  await jobs.tick(true);
+  await finished(jobs);
 });

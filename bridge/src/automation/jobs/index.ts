@@ -1,3 +1,4 @@
+import { MS_PER_SECOND } from '../../../../core/src/shared/units.ts';
 import { randomUUID } from 'node:crypto';
 import { BRIDGE_EVENT } from '../../../../core/src/contracts/bridge-events.ts';
 import { INBOX_CHAT_ID } from '../../../../core/src/contracts/fixed-chats.ts';
@@ -54,7 +55,11 @@ export class Jobs {
   #checks: Promise<void> = Promise.resolve();
   #timer: NodeJS.Timeout | undefined;
   #isTicking = false;
-  #askedAt = 0;
+  /** A run that ends after `stop` must not start the next one. */
+  #isShutDown = false;
+  readonly #conditionChecked = new WeakMap<StoredJob, number>();
+  readonly #nextRunCheck = new WeakMap<StoredJob, number>();
+  #lastDefaultTick = 0;
 
   constructor(dependencies: JobDependencies) {
     this.#dependencies = dependencies;
@@ -65,11 +70,13 @@ export class Jobs {
   }
 
   start(): void {
-    this.#timer ??= setInterval(() => void this.tick(), TICK_MS);
+    this.#isShutDown = false;
+    this.#timer ??= setInterval(() => void this.tick(true), MS_PER_SECOND);
     this.#timer.unref();
   }
 
   stop(): void {
+    this.#isShutDown = true;
     clearInterval(this.#timer);
     this.#timer = undefined;
   }
@@ -107,12 +114,24 @@ export class Jobs {
     return job.id;
   }
 
+  /** Editing the prompt must not reschedule a job or require its model to be online. */
+  async editPrompt(id: string, value: unknown): Promise<void> {
+    const job = await this.#require(id);
+
+    if (typeof value !== 'string' || !value.trim() || value.trim().length > JOB_LIMIT.instructionChars) {
+      throw new JobSettingsError(JOB_PROBLEM.instructions);
+    }
+
+    job.instructions = value.trim();
+    await this.#changed(job);
+  }
+
   async update(id: string, value: unknown): Promise<void> {
     const job = await this.#require(id);
     const settings = await checkedSettings(value, this.#dependencies);
     const isNewStart = JSON.stringify(settings.start) !== JSON.stringify(job.start);
     const before: JobSettings = { ...job };
-    Object.assign(job, settings);
+    Object.assign(job, settings, { checkEverySeconds: settings.checkEverySeconds });
 
     try {
       if (isNewStart && job.state !== 'paused') await this.#arm(job);
@@ -121,6 +140,10 @@ export class Jobs {
       throw error;
     }
 
+    if (before.checkEverySeconds !== job.checkEverySeconds) {
+      this.#conditionChecked.delete(job);
+      this.#nextRunCheck.delete(job);
+    }
     await this.#changed(job);
   }
 
@@ -197,19 +220,27 @@ export class Jobs {
 
   /** Asks conditions with the clock in them again. After a change they wait for their time, not for another change. */
   async #askLater(): Promise<void> {
-    if (this.#now() - this.#askedAt < ASK_AGAIN_MS) return;
-
-    this.#askedAt = this.#now();
+    const now = this.#now();
     const graph = this.#dependencies.graph();
-    const jobs = (await this.#store.all()).filter(
-      (job) => job.graph === graph && job.state === 'on' && job.watched !== undefined && job.watched.length > 0,
-    );
+    const jobs = (await this.#store.all()).filter((job) => {
+      if (job.graph !== graph || job.state !== 'on' || !job.watched?.length) return false;
+      const interval = job.checkEverySeconds ? job.checkEverySeconds * MS_PER_SECOND : ASK_AGAIN_MS;
+      return now - (this.#conditionChecked.get(job) ?? job.createdAt) >= interval;
+    });
     if (jobs.length === 0) return;
 
     await this.#dependencies.ensureGraph();
     if (this.#dependencies.graph() !== graph) return;
 
-    for (const job of jobs) await this.#seen(job, await this.#triggers.later(job));
+    for (const job of jobs) {
+      this.#conditionChecked.set(job, now);
+      const before = job.nextRunAt;
+      await this.#seen(job, await this.#triggers.later(job));
+      // A clock check already found a match. Wait for settling, not a second full check interval.
+      if (job.checkEverySeconds && job.nextRunAt !== null && job.nextRunAt !== before) {
+        this.#nextRunCheck.set(job, job.nextRunAt);
+      }
+    }
   }
 
   async #seen(job: StoredJob, { isChanged, problem }: Awaited<ReturnType<NoteTriggers['later']>>): Promise<void> {
@@ -256,8 +287,8 @@ export class Jobs {
   // ---------- running ----------
 
   /** Starts the next job that is due, if none is working. */
-  async tick(): Promise<void> {
-    if (this.#isTicking || !this.#dependencies.isLogseqOpen()) return;
+  async tick(fromTimer = false): Promise<void> {
+    if (this.#isShutDown || this.#isTicking || !this.#dependencies.isLogseqOpen()) return;
 
     this.#isTicking = true;
 
@@ -266,7 +297,10 @@ export class Jobs {
         .then(() => this.#askLater())
         .catch((error: unknown) => log.warn('could not ask the conditions of jobs', safeException(error)));
       await this.#checks;
-      await this.#startNext();
+      const now = this.#now();
+      const checkDefaults = !fromTimer || now - this.#lastDefaultTick >= TICK_MS;
+      if (checkDefaults) this.#lastDefaultTick = now;
+      await this.#startNext(checkDefaults);
     } catch (error) {
       log.warn('could not start a job', safeException(error));
     } finally {
@@ -274,23 +308,42 @@ export class Jobs {
     }
   }
 
-  async #startNext(): Promise<void> {
+  /** Check each job on its own clock. A due job stays ready while another run owns the worker. */
+  #due(job: StoredJob, checkDefaults: boolean): boolean {
+    if (job.state !== 'on' || isRunning(job.runs[0])) return false;
+    const now = this.#now();
+    if (!job.checkEverySeconds) return checkDefaults && job.nextRunAt !== null && job.nextRunAt <= now;
+
+    const interval = job.checkEverySeconds * MS_PER_SECOND;
+    if (now < (this.#nextRunCheck.get(job) ?? job.createdAt + interval)) return false;
+    if (job.nextRunAt !== null && job.nextRunAt <= now) return true;
+
+    this.#nextRunCheck.set(job, now + interval);
+    return false;
+  }
+
+  async #startNext(checkDefaults: boolean): Promise<void> {
     const jobs = await this.#store.all();
-    const isDue = (job: StoredJob): boolean =>
-      job.state === 'on' && job.nextRunAt !== null && job.nextRunAt <= this.#now() && !isRunning(job.runs[0]);
-    if (this.#asked.length === 0 && !jobs.some(isDue)) return;
+    const graphAtCheck = this.#dependencies.graph();
+    const ready = jobs.filter((job) => job.graph === graphAtCheck && this.#due(job, checkDefaults));
+    if (this.#asked.length === 0 && !ready.length) return;
     // One at a time: they share the user's plan and this computer. A run that waits for a card makes room.
     if ((await this.isWorking()) || (await this.#dependencies.isOtherWorking?.())) return;
 
     await this.#dependencies.ensureGraph();
+    if (this.#isShutDown) return;
+
     const graph = this.#dependencies.graph();
     const asked = this.#asked.shift();
     const wanted = asked && jobs.find((job) => job.id === asked.id && job.graph === graph && !isRunning(job.runs[0]));
     if (wanted) return this.#begin(wanted, asked.note);
 
-    const [job] = jobs
-      .filter((candidate) => candidate.graph === graph && isDue(candidate))
-      .sort((first, second) => (first.nextRunAt ?? 0) - (second.nextRunAt ?? 0));
+    const open = ready.filter((job) => job.graph === graph && jobs.includes(job));
+    await this.#startFirst(open.filter((job) => this.#due(job, checkDefaults)));
+  }
+
+  async #startFirst(due: readonly StoredJob[]): Promise<void> {
+    const [job] = due.toSorted((first, second) => (first.nextRunAt ?? 0) - (second.nextRunAt ?? 0));
     if (job && (await this.#mayRun(job))) await this.#startDue(job);
   }
 
@@ -307,8 +360,13 @@ export class Jobs {
     const due = job.nextRunAt ?? now;
     const today = this.#today();
     const reason = await skipReason(job, { due, now, today, reader: this.#dependencies.reader });
+    if (this.#isShutDown) return;
+
     // Claimed before anything starts.
     const note = job.pending.shift();
+    if (job.checkEverySeconds) {
+      this.#nextRunCheck.set(job, job.pending.length ? now : now + job.checkEverySeconds * MS_PER_SECOND);
+    }
     job.nextRunAt = job.pending.length > 0 ? now : nextRunTime(job.start, now, job.createdAt);
 
     if (reason === null) return this.#begin(job, note);
@@ -409,6 +467,8 @@ export class Jobs {
     if (start.on === 'once' && nextRunAt === null) throw new JobSettingsError(JOB_PROBLEM.past);
 
     const known = start.on === 'change' ? await knownNotes(start.rule, this.#dependencies.reader, this.#today()) : [];
+    this.#nextRunCheck.set(job, this.#now() + (job.checkEverySeconds ?? 0) * MS_PER_SECOND);
+    this.#conditionChecked.set(job, this.#now());
     Object.assign(job, { known, nextRunAt, pending: [], watched: [], state: 'on', note: undefined });
   }
 

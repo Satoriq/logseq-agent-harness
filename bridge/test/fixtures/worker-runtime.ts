@@ -78,11 +78,11 @@ export async function writeRuntime(
     graph: 'AI Sandbox',
     writeGraphs: ['AI Sandbox'],
     runDir: paths.run,
-    aiTag: 'ai',
+    aiTag: { names: () => settings.aiTag.names('ai'), used: (name) => settings.aiTag.addUsed(name) },
     jobTasks: new Map(),
     // Without a record of what a chat added, there is no tool that updates a plan.
     ...(withPlans ? { own: { list: async () => new Set<string>(), add: async () => undefined } } : {}),
-    aiTagEnabled: () => settings.aiTagEnabled(),
+    aiTagEnabled: () => settings.aiTag.isEnabled(),
     ...(withMemory
       ? {
           memory: {

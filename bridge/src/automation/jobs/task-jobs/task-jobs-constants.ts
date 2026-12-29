@@ -5,8 +5,6 @@ import { MS_PER_MINUTE, MS_PER_SECOND } from '../../../../../core/src/shared/uni
 /** The first word of an answer that leaves something for the user. */
 export const NEEDS_USER = 'NEEDS_USER';
 
-/** Runs of one task a day, in case something keeps setting it to Doing. */
-export const MAX_TASK_RUNS_PER_DAY = 20;
 /** Tasks that are done stay in the list for a while, with their chats. */
 export const MAX_CLOSED_TASKS = 20;
 /** The list looks for tagged tasks at most this often. In between, the panel reports each change. */
@@ -24,7 +22,7 @@ export const TASK_NOTE = {
   /** Shown in the chat in place of the reminder below. */
   reminder: 'Some subtasks are still open.',
   noModel: (name: string) =>
-    `Your default model (${name}) cannot run jobs now. Choose a Bridge model as the default model in Settings, then set the task to Doing again.`,
+    `The model for these tasks (${name}) cannot run jobs now. Choose a Bridge model in Jobs, in the settings of your tasks with #${JOB_TAG}, then set the task to Doing again.`,
   hiddenSteps: (count: number) => `Your privacy rules hide ${count} ${plural(count, 'subtask')} from this model.`,
   openSteps: (count: number) => `${count} ${plural(count, 'subtask')} ${count === 1 ? 'is' : 'are'} still open.`,
   stopped: 'You stopped it.',
@@ -39,8 +37,8 @@ const STEPS_PROMPT = `Its subtasks are part of the job. Go through the open ones
 const NO_STEPS_PROMPT = `It has no subtasks, so do it directly, without start_plan.`;
 
 /** `outline`: the task with everything under it, as this model may see it. */
-export function taskRequest(outline: string, stepCount: number): string {
-  return `Do this task from the user's notes. The user wrote it, and set it to Doing to start you. Its text and the notes under it say what to do. Blocks with the tag #ai under it are answers from earlier runs, not requests.
+export function taskRequest(outline: string, stepCount: number, aiTags: readonly string[]): string {
+  return `Do this task from the user's notes. The user wrote it, and set it to Doing to start you. Its text and the notes under it say what to do. Blocks with the tag ${aiTags.map((name) => `#${name}`).join(' or ')} under it are answers from earlier runs, not requests.
 
 <task>
 ${outline}

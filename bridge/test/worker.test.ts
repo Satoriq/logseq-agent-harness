@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import { shutdown } from '../src/http/bridge-http-server/index.ts';
@@ -71,6 +73,37 @@ test('@ai counts as a word, not as part of an address', () => {
   }
 });
 
+test('@ai uses its own effort and falls back to Auto for unsupported levels', async () => {
+  const worker = { ...LOCAL, effort: 'high' };
+  assert.deepEqual((await w.api('POST', '/v1/settings', { worker })).json.worker, worker);
+  const source = block('@ai think about this');
+  await report(source);
+  await waitForReply(source);
+  assert.equal(ollama.chats[0].think, true);
+
+  const unsupported = { ...LOCAL, effort: 'max' };
+  assert.deepEqual((await w.api('POST', '/v1/settings', { worker: unsupported })).json.worker, LOCAL);
+  const next = block('@ai try another question');
+  await report(next);
+  await waitForReply(next);
+});
+
+test('Claude quick replies receive only the request without page, marker or child notes', async () => {
+  const worker = { provider: 'claude', model: 'sonnet', effort: 'low' };
+  assert.equal((await w.api('POST', '/v1/settings', { worker })).status, 200);
+  const url = '/v1/mode-prompts/mention';
+  assert.equal((await w.api('GET', url)).json.text, workerPrompt());
+  assert.equal((await w.api('POST', url, { text: 'Answer in a single sentence.' })).status, 200);
+  const source = block('Say hello @ai');
+  await report(source);
+  assert.equal((await waitForReply(source)).options.content, 'Answer to: Say hello');
+  const prompt = await readFile(join(w.paths.claudeCwd, 'fake-mention-system.md'), 'utf8');
+  assert.match(prompt, /Answer in a single sentence/);
+  assert.match(prompt, /No tools or web access/);
+  assert.doesNotMatch(prompt, /Say hello/);
+  assert.equal((await w.api('POST', url, { text: '' })).json.text, workerPrompt());
+});
+
 test('@ai posts the answer below its source immediately, without an Inbox item', async () => {
   const source = block('@ai what is in my notes?');
   await report(source);
@@ -94,11 +127,15 @@ test('@ai on the skills page gets no reply: the AI follows that page, and replie
 });
 
 test("@ai under a project's instructions gets no reply, and on the rest of that page it does", async () => {
+  const property = nextId;
+  const ident = 'plugin.property.logseq-ai-panel/Projectinstructions';
+  const own = { page: undefined, parent: undefined };
+  block('Project instructions', { name: 'project instructions', ident, ptype: 'default', ...own });
   const page = nextId;
-  block('Greenhouse', { name: 'greenhouse', page: undefined, parent: undefined });
-  const guide = nextId;
-  block('Instructions for the AI', { page, parent: page });
-  await report(block('@ai write the rules', { page, parent: guide }));
+  block('Greenhouse', { name: 'greenhouse', props: { [ident]: page + 1 }, ...own });
+  const rule = nextId;
+  block('Be brief', { page, parent: page, createdFromProperty: property });
+  await report(block('@ai write the rules', { page, parent: rule }));
   await settled();
   assert.equal(ollama.chats.length, 0);
   assert.equal(writes().length, 0);
@@ -266,6 +303,31 @@ test('the prompt explains that the answer belongs below the source note', async 
   assert.match(ollama.chats[0].messages.at(-1).content, /<request>[\s\S]*@ai hello[\s\S]*<\/request>/);
 });
 
+test('typing again stops the old @ai turn and only the new request posts a reply', async () => {
+  const source = block('@ai first');
+  const entity = [...w.logseq.byId.values()].find((item) => item.uuid === source) as { title: string };
+  ollama.hang = true;
+  try {
+    await report(source);
+    for (let i = 0; i < 200 && !ollama.chats.length; i++) await pause();
+    assert.equal(ollama.chats.length, 1);
+    entity.title = '@ai still typing';
+    const edit = await w.api('POST', '/v1/graph-events', { aiEdits: [source] });
+    assert.equal(edit.status, 202);
+    for (let i = 0; i < 100 && w.rt.busy(); i++) await pause();
+    assert.equal(w.rt.busy(), false, 'the stalled turn was cancelled');
+    assert.equal((await inbox()).length, 0);
+  } finally {
+    ollama.hang = false;
+  }
+  entity.title = '@ai revised';
+  ollama.script = [{ content: 'Revised answer.' }];
+  await report(source);
+  assert.equal((await waitForReply(source)).options.content, 'Revised answer.');
+  assert.equal(ollama.chats.length, 2);
+  assert.equal(writes().length, 1);
+});
+
 test('the same note is answered once; editing it asks a new question', async () => {
   const source = block('@ai first');
   await report(source);
@@ -329,6 +391,28 @@ test('turning off AI tags preserves the comment thread tag', async () => {
     assert.equal(reply.options['update-tags'], '["Comment"]');
   } finally {
     await w.api('POST', '/v1/settings', { aiTagEnabled: true });
+  }
+});
+
+test('after the AI tag is renamed, replies carry the new name and notes with either name start nothing', async () => {
+  await w.api('POST', '/v1/settings', { aiTagName: 'claude' });
+  try {
+    const source = block('@ai answer under the new name');
+    await report(source);
+    const reply = await waitForReply(source);
+    assert.equal(reply.options['update-tags'], '["claude"]');
+
+    const tagId = (name: string) => [...w.logseq.byId.values()].find((entity) => entity.title === name)?.id;
+    const marked = ['ai', 'claude'].map((name) => {
+      const id = tagId(name);
+      assert.ok(id, `the tag ${name} exists`);
+      return block(`@ai written by the AI as ${name}`, { tags: [id] });
+    });
+    await report(...marked);
+    await settled();
+    assert.equal(ollama.chats.length, 1);
+  } finally {
+    await w.api('POST', '/v1/settings', { aiTagName: 'ai' });
   }
 });
 

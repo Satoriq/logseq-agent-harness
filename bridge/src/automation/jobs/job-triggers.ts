@@ -16,7 +16,6 @@ import type { StoredJob } from './types.ts';
 const NOT_FOUND = /not.found|doesn't exist|unknown/iu;
 
 type ChangeStart = Extract<JobStart, { on: 'change' }>;
-type ChangedNotes = { nodes: readonly GNode[]; today: number };
 type Reader = GraphPort<GNode, PropertyInfo>;
 type Changed = {
   node: GNode;
@@ -32,14 +31,6 @@ export function settleTime({ rule, waitMinutes }: ChangeStart): number {
   if (waitMinutes !== undefined) return waitMinutes * MS_PER_MINUTE;
 
   return startsAgainWithEachChange(rule) || rule.on === 'journal' ? SETTLE_MS.note : SETTLE_MS.state;
-}
-
-/** The waiting notes without those for which the rule stopped holding, such as a note whose tag is gone again. */
-export function stillWaiting({ pending }: StoredJob, rule: SimpleRule, { nodes, today }: ChangedNotes): string[] {
-  if (!isStateRule(rule)) return pending;
-
-  const left = nodes.filter((node) => !matchesTrigger(rule, triggerNote(node), today)).map(({ uuid }) => uuid);
-  return pending.filter((uuid) => !left.includes(uuid));
 }
 
 export function pageOf(node: GNode): GNode {
@@ -102,14 +93,19 @@ export async function knownNotes(rule: TriggerRule, reader: Reader, today: numbe
 
 type Compared = { rule: SimpleRule; isMatch: boolean; changed: Changed };
 
-/** A state starts the job when it becomes true. It is remembered for every change, also the AI's own. */
-function becameTrue(stored: StoredJob, isMatch: boolean, id: number): boolean {
+/** Both fixed and custom rules remember a match per block or page. Undoing it also cancels a queued run. */
+export function becameTrue(stored: StoredJob, { id, uuid }: GNode, matches: boolean): boolean {
   const job = stored;
-  const wasKnown = job.known.includes(id);
-  if (isMatch && !wasKnown) job.known = [...job.known, id];
-  if (!isMatch && wasKnown) job.known = job.known.filter((known) => known !== id);
+  if (job.known.includes(id) === matches) return false;
 
-  return isMatch && !wasKnown;
+  if (matches) {
+    job.known = [...job.known, id];
+    return true;
+  }
+
+  job.known = job.known.filter((known) => known !== id);
+  job.pending = job.pending.filter((pending) => pending !== uuid);
+  return false;
 }
 
 /** Only the first writing of the day counts. The page of a new day is made empty. */
@@ -136,5 +132,5 @@ export function startingNote(job: StoredJob, rule: SimpleRule, changed: Changed)
   const isMatch = matchesTrigger(rule, triggerNote(node), today);
   if (!isStateRule(rule)) return noteOfChange(job, { rule, isMatch, changed });
 
-  return becameTrue(job, isMatch, node.id) && !isOwnChange ? node.uuid : null;
+  return becameTrue(job, node, isMatch) && !isOwnChange ? node.uuid : null;
 }

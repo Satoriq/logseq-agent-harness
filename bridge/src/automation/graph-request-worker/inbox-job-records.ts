@@ -19,7 +19,7 @@ const INTERRUPTED_REPLY_NOTE = 'The bridge restarted before this answer was fini
 
 const INTERRUPTED_JOB_NOTE = 'The bridge restarted before this was finished.';
 
-export function hasTag(node: GNode | undefined, title: string): boolean {
+function hasTag(node: GNode | undefined, title: string): boolean {
   return node?.tags.some((tag) => tag.title.toLowerCase() === title) === true;
 }
 

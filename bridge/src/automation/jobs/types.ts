@@ -1,3 +1,4 @@
+import type { AiTagNames } from '../../../../core/src/contracts/ai-tag.ts';
 import type { ApprovalView } from '../../../../core/src/contracts/approval.ts';
 import type { GraphPort } from '../../../../core/src/contracts/graph-port.ts';
 import type { ScheduledJob } from '../../../../core/src/contracts/scheduled-jobs.ts';
@@ -26,7 +27,7 @@ export type JobDependencies = {
   actions: GraphActions;
   writes: WriteToolDeps;
   readonly writable: boolean;
-  aiTag: string;
+  aiTagNames: () => Promise<AiTagNames>;
   now?: () => number;
 };
 

@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
+import { aiTagNames } from '../../core/src/contracts/ai-tag.ts';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
 import type { DefaultModel } from '../../core/src/contracts/default-model.ts';
-import type { TaskJob } from '../../core/src/contracts/task-jobs.ts';
+import { DEFAULT_TASK_RUNS_PER_DAY } from '../../core/src/contracts/task-jobs.ts';
+import type { TaskJob, TaskJobRules } from '../../core/src/contracts/task-jobs.ts';
 import { JOB_NOTE } from '../src/automation/jobs/jobs-constants.ts';
 import { TaskJobs } from '../src/automation/jobs/task-jobs/index.ts';
-import { MAX_TASK_RUNS_PER_DAY, TASK_DEPTH, TASK_NOTE } from '../src/automation/jobs/task-jobs/task-jobs-constants.ts';
+import { TASK_DEPTH, TASK_NOTE } from '../src/automation/jobs/task-jobs/task-jobs-constants.ts';
+import { TaskJobSettings } from '../src/configuration/bridge-settings/task-job-settings.ts';
 import { GraphReader } from '../src/graph/graph-reader/index.ts';
 import { shutdown } from '../src/http/bridge-http-server/index.ts';
 import { AuditLog } from '../src/observability/audit-log/index.ts';
@@ -25,6 +28,10 @@ const PAGE = 194;
 const JOB_TAG_ID = 9_001;
 const JOB_TAG_UUID = '00000000-0000-4000-8000-000000009001';
 const LOCAL = { provider: 'ollama', model: 'gemma4:12b', effort: 'auto' } as const satisfies DefaultModel;
+const ASK_FOR_ALL: TaskJobRules = {
+  allow: { writes: false, edits: false, deletes: false },
+  ...{ web: false, model: null, maxPerDay: DEFAULT_TASK_RUNS_PER_DAY, savesResult: true },
+};
 const OLD = new Date(2026, 10, 2).getTime();
 const ollama = new FakeOllama();
 let w: WriteRuntime;
@@ -34,6 +41,7 @@ let isOpen = true;
 let isOtherWorking = false;
 let aiWroteAt: number | null = null;
 let model: DefaultModel = LOCAL;
+let rules: TaskJobRules = ASK_FOR_ALL;
 let file = '';
 let nextId = 70_000;
 let ownTasks: ReadonlySet<string> = new Set();
@@ -54,12 +62,14 @@ function bridge(): TaskJobs {
     actions: { ...actions, lastWrittenAt: () => aiWroteAt },
     ensureGraph: async () => undefined,
     graph: () => graph,
+    aiTagNames: async () => aiTagNames('ai', []),
     isLogseqOpen: () => isOpen,
     now: () => now,
     scheduled: { isWorking: async () => isOtherWorking, taskIds: async () => ownTasks },
     settings: {
       defaultModel: async () => model,
-      rules: async () => ({ allow: { writes: false, edits: false, deletes: false }, web: false }),
+      rules: async () => rules,
+      saveRules: async () => rules,
       read: (uuid, locality) => getBlock.run({ uuid, depth: TASK_DEPTH, include_ids: true }, { locality }),
     },
   });
@@ -132,6 +142,7 @@ after(async () => {
 beforeEach(async () => {
   now = new Date(2026, 11, 24, 7).getTime();
   [graph, isOpen, isOtherWorking, aiWroteAt, model, ownTasks] = [GRAPH, true, false, null, LOCAL, new Set()];
+  rules = ASK_FOR_ALL;
   file = join(await mkdtemp(join(tmpdir(), 'lsai-tasks-')), 'task-jobs.json');
   w.logseq.byId.set(JOB_TAG_ID, {
     id: JOB_TAG_ID,
@@ -163,6 +174,7 @@ test('a tagged task appears by itself, and setting it to Doing runs it in a chat
   });
   assert.equal(ollama.chats.length, 0, 'Todo starts nothing');
 
+  await w.api('POST', '/v1/mode-prompts/jobs', { text: 'Shared job instructions' });
   await set(tasks, hotel, 'Doing');
   const { runs, status } = await finished(tasks, hotel);
   assert.equal(runs[0]?.state, 'done');
@@ -170,6 +182,8 @@ test('a tagged task appears by itself, and setting it to Doing runs it in a chat
   assert.equal(hotel.status, 'Done');
   assert.ok(childrenOf(hotel).some((title) => title.includes('Three hotels fit.')));
   assert.match(sentText(), /Find a hotel/);
+  assert.match(sentText(), /Shared job instructions/);
+  await w.api('POST', '/v1/mode-prompts/jobs', { text: '' });
   const chat = await w.rt.store.get(runs[0]?.chatId ?? '');
   assert.equal(chat?.title, 'Find a hotel');
 });
@@ -406,13 +420,29 @@ test('after a restart a task that was worked on goes back to Todo, and one that 
   assert.equal(working.status, 'Todo');
 });
 
+test('a run that ends after the Bridge stopped starts no other task', async () => {
+  const tasks = bridge();
+  const [working, waiting] = [task('First'), task('Second')];
+  ollama.hang = true;
+  await set(tasks, working, 'Doing');
+  await until(() => ollama.chats.length === 1, 'the model was not asked');
+  await set(tasks, waiting, 'Doing');
+  tasks.stop();
+  w.rt.turns.cancelAll();
+  await finished(tasks, working);
+  await pause(50);
+  assert.equal(ollama.chats.length, 1);
+  const { isQueued, runs } = await shown(tasks, waiting);
+  assert.deepEqual([isQueued, runs.length], [true, 0], 'it still waits, for the next start');
+});
+
 test('a task that is started again and again stops for the day', async () => {
   const tasks = bridge();
   const hotel = task('Find a hotel');
   await tasks.tasksChanged([hotel.uuid]);
   const [stored] = JSON.parse(await readFile(file, 'utf8')) as { today?: unknown }[];
   assert.ok(stored);
-  const full = { ...stored, today: { day: 20261224, runs: MAX_TASK_RUNS_PER_DAY } };
+  const full = { ...stored, today: { day: 20261224, runs: DEFAULT_TASK_RUNS_PER_DAY } };
   await writeFile(file, JSON.stringify([full]));
   const next = bridge();
   await next.list();
@@ -444,6 +474,50 @@ test('another graph gets nothing of a run, and the task is put back when its gra
   assert.deepEqual(childrenOf(hotel), []);
 });
 
+test('the result stays in the chat when the user wants no results under tasks', async () => {
+  const tasks = bridge();
+  rules = { ...ASK_FOR_ALL, savesResult: false };
+  const hotel = task('Find a hotel');
+  await set(tasks, hotel, 'Doing');
+  const { runs, status } = await finished(tasks, hotel);
+  assert.deepEqual([runs[0]?.state, status, runs[0]?.block], ['done', 'Done', undefined]);
+  assert.ok(runs[0]?.chatId);
+  assert.deepEqual(childrenOf(hotel), []);
+});
+
+test('tasks use the model and the daily limit that the user set for them', async () => {
+  const tasks = bridge();
+  model = { ...LOCAL, model: 'gone:7b' };
+  rules = { ...ASK_FOR_ALL, model: LOCAL, maxPerDay: 1 };
+  const hotel = task('Find a hotel');
+  await set(tasks, hotel, 'Doing');
+  assert.equal((await finished(tasks, hotel)).status, 'Done', 'the default model is not used');
+
+  await set(tasks, hotel, 'Doing');
+  assert.equal((await finished(tasks, hotel, 2)).runs[0]?.note, JOB_NOTE.limit);
+  assert.equal(ollama.chats.length, 1);
+
+  rules = { ...rules, maxPerDay: 'unlimited' };
+  await set(tasks, hotel, 'Doing');
+  assert.equal((await finished(tasks, hotel, 3)).status, 'Done');
+  assert.equal(ollama.chats.length, 2);
+
+  rules = { ...ASK_FOR_ALL, model };
+  model = LOCAL;
+  const flight = task('Find a flight');
+  await set(tasks, flight, 'Doing');
+  assert.equal((await finished(tasks, flight)).runs[0]?.note, TASK_NOTE.noModel('gone:7b'));
+  assert.equal(ollama.chats.length, 2, 'the default model does not step in');
+});
+
+test('damaged rules allow nothing, whatever @ai may do', async () => {
+  const update = async (): Promise<void> => undefined;
+  const settingsWith = (taskJobs: unknown): TaskJobSettings =>
+    new TaskJobSettings({ read: async () => ({ taskJobs }), update, graph: () => GRAPH });
+  assert.deepEqual(await settingsWith({ [GRAPH]: { allow: 'all' } }).rules(), ASK_FOR_ALL);
+  assert.deepEqual(await settingsWith({ Other: {} }).rules(), ASK_FOR_ALL);
+});
+
 test('the routes list, start and stop tasks, and take reports of changed ones', async () => {
   const hotel = task('Find a hotel');
   const { status, json } = await w.api('GET', '/v1/job-tasks');
@@ -460,4 +534,22 @@ test('the routes list, start and stop tasks, and take reports of changed ones', 
   const report = { uuids: [], aiUuids: [], taskUuids: [hotel.uuid] };
   assert.equal((await w.api('POST', '/v1/graph-events', report)).status, 202);
   assert.equal((await w.api('POST', '/v1/graph-events', { ...report, taskUuids: ['x'] })).status, 400);
+});
+
+test('the rules for tagged tasks are saved for the graph, and a wrong value changes nothing', async () => {
+  const save = (body: unknown): ReturnType<typeof w.api> => w.api('POST', '/v1/job-task-rules', body);
+  const wanted: TaskJobRules = {
+    allow: { writes: true, edits: false, deletes: false },
+    ...{ web: true, model: { ...LOCAL }, maxPerDay: 'unlimited', savesResult: false },
+  };
+  assert.deepEqual((await w.api('GET', '/v1/job-tasks')).json.rules, ASK_FOR_ALL);
+  const saved = await save(wanted);
+  assert.deepEqual([saved.status, saved.json.rules], [200, wanted]);
+
+  const wrong = [{ allow: { writes: true } }, { web: 'yes' }, { model: { provider: 'ollama' } }, { maxPerDay: 0 }];
+  for (const patch of [...wrong, { savesResult: undefined }, { model: undefined }]) {
+    assert.equal((await save({ ...wanted, ...patch })).status, 400);
+  }
+  assert.deepEqual((await w.api('GET', '/v1/job-tasks')).json.rules, wanted);
+  assert.deepEqual((await w.api('GET', '/v1/settings')).json.workerAuto, ASK_FOR_ALL.allow, '@ai keeps its own');
 });

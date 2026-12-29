@@ -115,8 +115,8 @@ test('a task is done only when nothing is left for the user', () => {
 });
 
 test('the request asks for progress only when there are subtasks', () => {
-  assert.match(taskRequest('- Trip', 2), /<task>\n- Trip\n<\/task>[\s\S]*update_plan/);
-  assert.doesNotMatch(taskRequest('- Trip', 0), /update_plan/);
+  assert.match(taskRequest('- Trip', 2, ['ai', 'робот']), /<task>\n- Trip\n<\/task>[\s\S]*update_plan/);
+  assert.doesNotMatch(taskRequest('- Trip', 0, ['ai']), /update_plan/);
 });
 
 test('the default model is the one the panel shared, and a new chat’s own one without it', () => {

@@ -16,7 +16,6 @@ import { JOB_ERROR, JOB_NOTE, TICK_MS } from '../jobs-constants.ts';
 import { TaggedTasks } from './tagged-tasks.ts';
 import { addTaskRun, TaskJobStore } from './task-job-store.ts';
 import type { StoredTask } from './task-job-store.ts';
-import { MAX_TASK_RUNS_PER_DAY } from './task-jobs-constants.ts';
 import { TaskRunner } from './task-run.ts';
 import type { TaskJobDependencies, TaskRunOutcome } from './types.ts';
 
@@ -40,6 +39,8 @@ export class TaskJobs {
   #checks: Promise<void> = Promise.resolve();
   #timer: NodeJS.Timeout | undefined;
   #isTicking = false;
+  /** A run that ends after `stop` must not start the next one. */
+  #isShutDown = false;
 
   constructor(dependencies: TaskJobDependencies) {
     this.#dependencies = dependencies;
@@ -52,11 +53,13 @@ export class TaskJobs {
   }
 
   start(): void {
+    this.#isShutDown = false;
     this.#timer ??= setInterval(() => void this.tick(), TICK_MS);
     this.#timer.unref();
   }
 
   stop(): void {
+    this.#isShutDown = true;
     clearInterval(this.#timer);
     this.#timer = undefined;
   }
@@ -69,10 +72,17 @@ export class TaskJobs {
     const tasks = await this.#store.of(this.#dependencies.graph());
     return {
       tag: JOB_TAG,
+      rules: await this.#dependencies.settings.rules(),
       tasks: tasks
         .toSorted((first, second) => second.createdAt - first.createdAt)
         .map(({ id, queuedAt, runs }) => ({ ...this.#tagged.shown(id), id, isQueued: queuedAt !== null, runs })),
     };
+  }
+
+  /** For all tagged tasks of the open graph. A run that works now keeps what it began with. */
+  async saveRules(value: unknown): Promise<void> {
+    await this.#dependencies.ensureGraph();
+    await this.#dependencies.settings.saveRules(value);
   }
 
   async act(id: string, action: TaskJobAction): Promise<void> {
@@ -141,7 +151,7 @@ export class TaskJobs {
 
   /** Starts the task that waits longest, if no job is working. */
   async tick(): Promise<void> {
-    if (this.#isTicking || !this.#dependencies.isLogseqOpen()) return;
+    if (this.#isShutDown || this.#isTicking || !this.#dependencies.isLogseqOpen()) return;
 
     this.#isTicking = true;
 
@@ -183,12 +193,16 @@ export class TaskJobs {
   /** The place in the queue is given up before anything starts, so a restart never runs a task twice. */
   async #begin(stored: StoredTask): Promise<void> {
     const task = stored;
+    const { maxPerDay } = await this.#dependencies.settings.rules();
+    // The user took it out of the queue meanwhile, or the Bridge stops.
+    if (task.queuedAt === null || this.#isShutDown) return;
+
     const day = this.#today();
     const runs = task.today?.day === day ? task.today.runs : 0;
     const now = this.#now();
     task.queuedAt = null;
 
-    if (runs >= MAX_TASK_RUNS_PER_DAY) {
+    if (maxPerDay !== 'unlimited' && runs >= maxPerDay) {
       const run: JobRun = { id: randomUUID(), startedAt: now, state: 'skipped' };
       this.#keepRun(task, run);
       return this.#end(task, run, { state: 'skipped', status: JOB_STATUS.ready, note: JOB_NOTE.limit });

@@ -1,3 +1,4 @@
+import type { AiTagNames } from '../../../../core/src/contracts/ai-tag.ts';
 import type { AuditLog } from '../../observability/audit-log/index.ts';
 import type { ChatStore, Locality } from '../../chats/chat-store/index.ts';
 import type { TurnRunner } from '../../chats/turn-runner/index.ts';
@@ -26,5 +27,5 @@ export type WorkerDeps = {
   read: (uuid: string, locality: Locality) => Promise<ToolOutput>;
   actions: GraphActions;
   writable: boolean;
-  aiTag: string;
+  aiTagNames: () => Promise<AiTagNames>;
 };

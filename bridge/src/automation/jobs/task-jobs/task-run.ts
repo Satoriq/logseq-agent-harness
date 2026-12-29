@@ -74,9 +74,10 @@ export class TaskRunner {
     }
   }
 
-  /** The model of a new chat, or why it can't do this. Another one is never chosen in its place. */
+  /** The model for these tasks or else of a new chat, or why it can't do this. Another one is never chosen in its place. */
   async #target(): Promise<Target | string> {
-    const wanted = await this.#dependencies.settings.defaultModel();
+    const { settings } = this.#dependencies;
+    const wanted = (await settings.rules()).model ?? (await settings.defaultModel());
     const target = await pickModel(this.#dependencies.turns.providers(), wanted);
     if (!target) return TASK_NOTE.noModel(wanted.model);
 
@@ -118,13 +119,14 @@ export class TaskRunner {
   async #firstRequest(run: Run): Promise<StartTurnInput> {
     const { uuid, chatId, target, tree, title } = run;
     const { locality } = target.provider;
-    const { policy, audit } = this.#dependencies;
+    const { policy, audit, aiTagNames } = this.#dependencies;
+    const { known: aiTags } = await aiTagNames();
     const { text: outline, sentUuids, hiddenCount } = await this.#dependencies.settings.read(uuid, locality);
     const [parent] = chainOf(tree.root);
     const steps = visibleSteps(tree, policy, locality).filter(isOpenStep);
     await audit.record({ kind: 'tool', chatId, tool: 'job_task', locality, sentUuids, hiddenCount });
     return {
-      ...(await this.#request(run, taskRequest(outline, steps.length))),
+      ...(await this.#request(run, taskRequest(outline, steps.length, aiTags))),
       display: title,
       // What it stands under often says what it is about. The Bridge reads it for this model.
       contextUuids: parent?.uuid && !isPage(parent) ? [parent.uuid.toLowerCase()] : [],
@@ -173,7 +175,9 @@ export class TaskRunner {
     const run = record;
     if (text === '' || isNothingNew(text)) return undefined;
 
-    const { actions, audit, now = Date.now } = this.#dependencies;
+    const { actions, audit, settings, now = Date.now } = this.#dependencies;
+    if (!(await settings.rules()).savesResult) return undefined;
+
     const { locality } = target.provider;
 
     try {

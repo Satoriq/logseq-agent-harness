@@ -1,6 +1,8 @@
 import { safeException } from '../../observability/bridge-logger/graph-exception.ts';
 import { BRIDGE_EVENT } from '../../../../core/src/contracts/bridge-events.ts';
+import { hasAiTag } from '../../../../core/src/contracts/ai-tag.ts';
 import { INBOX_CHAT_ID } from '../../../../core/src/contracts/fixed-chats.ts';
+import { readWithNewProperties } from '../../../../core/src/graph/new-properties.ts';
 import { isFollowedPlace } from '../../../../core/src/tools/followed-notes.ts';
 import { TurnError } from '../../chats/turn-runner/index.ts';
 import type { StartTurnInput } from '../../chats/turn-runner/index.ts';
@@ -9,17 +11,19 @@ import { chainOf, isPage } from '../../graph/graph-entities/index.ts';
 import type { GNode } from '../../graph/graph-entities/index.ts';
 import { log } from '../../observability/bridge-logger/index.ts';
 import { visibleTo } from '../../policy/privacy-policy/index.ts';
-import { pickModel } from '../../providers/provider-utils.ts';
 import type { Provider } from '../../providers/provider-types.ts';
 import type { Locality } from '../../chats/chat-store/index.ts';
-import { SettingsError } from '../../configuration/bridge-settings/index.ts';
-import type { ModelChoice } from '../../configuration/bridge-settings/index.ts';
+import type { WorkerChoice } from '../../configuration/bridge-settings/index.ts';
+import { mentionsAi, readQuestion } from './mention-question.ts';
+import { MentionModel } from './mention-model.ts';
+import type { MentionTarget } from './mention-model.ts';
 import type { Job, JobState, WorkerDeps } from './types.ts';
 import { HTTP_STATUS } from '../../../../core/src/contracts/http-status.ts';
 import { finishedReply, followChanges } from '../unattended-turn.ts';
-import { hasTag, loadJobs, replyJob, oneLineText, requestPrompt, changesApplied } from './inbox-job-records.ts';
+import { loadJobs, replyJob, oneLineText, requestPrompt, changesApplied } from './inbox-job-records.ts';
 import type { FoundRef } from './inbox-job-records.ts';
 
+export { mentionsAi, workerPrompt } from './mention-question.ts';
 export type { FoundRef } from './inbox-job-records.ts';
 
 export type { Job, JobState, WorkerDeps } from './types.ts';
@@ -36,27 +40,10 @@ const MAX_CHAT_TITLE_CHARS = 60;
 /** Carries only pre-direct-reply Inbox items to the panel (same id as the plugin contract). */
 export { INBOX_CHAT_ID };
 
-/** Keeps a word boundary on both sides, so an address like me@ai.dev doesn't count. */
-const MENTION_RE = /(^|[\s([{"'])@ai(?![\w@.-]*\w)/i;
-
 const MAX_JOBS = 300;
 
 /** Do not let a slow model block every other changed note. */
 const MAX_RUNNING = 3;
-
-export function mentionsAi(text: string): boolean {
-  return MENTION_RE.test(text);
-}
-
-export function workerPrompt(): string {
-  return (
-    '# @ai note question\n\n' +
-    'The user wrote a question in a Logseq note, not in a chat. Answer that question directly from the note content. ' +
-    'If the note asks you to change notes (add, edit, tag, move or delete blocks, pages, tasks, tags or properties), do it with your tools: ' +
-    'each change waits for the user on a card, unless they let @ai changes apply by themselves. Never change memory. ' +
-    'Your entire response is inserted below the source note, so write only the answer in Markdown (for a change, one short line saying what you did), with no greeting and no mention of this instruction, a chat, an Inbox, or a card.'
-  );
-}
 
 /**
  * Migration-era jobs show in the Inbox, and so does a new @ai job (`flow: 'reply'`) while one of
@@ -83,13 +70,42 @@ type RunningAnswer = {
 
 export class Worker {
   #dependencies: WorkerDeps;
+  readonly #model: MentionModel;
   #jobs: Job[] | null = null;
   /** Reads of the graph, one after another, so a block reported twice is only seen once. */
   #checks: Promise<void> = Promise.resolve();
   #running = 0;
+  readonly #superseded = new WeakSet<Job>();
+
+  /** An edit can cancel a turn even while the user is still typing the replacement. */
+  async checkEdits(uuids: string[]): Promise<void> {
+    await this.#checks;
+    const ids = new Set(uuids.map((id) => id.toLowerCase()));
+    const active = (await this.#allJobs()).filter(
+      (job) => job.flow === 'reply' && ids.has(job.block) && (job.state === 'working' || job.state === 'queued'),
+    );
+    if (!active.length) return;
+
+    const nodes = await this.#dependencies.reader.byUuids(active.map((job) => job.block));
+
+    for (const job of active) {
+      const current = nodes.find((node) => node.uuid?.toLowerCase() === job.block);
+      if (current?.title !== job.text) await this.#supersede(job);
+    }
+  }
+
+  async #supersede(job: Job): Promise<void> {
+    if (job.state !== 'working' && job.state !== 'queued') return;
+
+    this.#superseded.add(job);
+    if (job.chatId) this.#dependencies.turns.cancel(job.chatId);
+
+    await this.#setJobState(job, 'rejected', { note: 'Request edited.', card: undefined });
+  }
 
   constructor(dependencies: WorkerDeps) {
     this.#dependencies = dependencies;
+    this.#model = new MentionModel(dependencies);
   }
 
   async #allJobs(): Promise<Job[]> {
@@ -128,6 +144,8 @@ export class Worker {
   }
 
   async #setJobState(job: Job, state: JobState, patch: Partial<Job> = {}): Promise<void> {
+    if (this.#superseded.has(job) && state !== 'rejected') return;
+
     // The note belongs to the state the job is leaving. JSON drops the undefined field when saving.
     Object.assign(job, { note: undefined }, patch, { state, updatedAt: Date.now() });
     await this.#saveJobs(job);
@@ -139,32 +157,16 @@ export class Worker {
 
   // ---------- which model ----------
 
-  /** Null: off, or the model you chose isn't available. */
-  async target(): Promise<{ provider: Provider; model: string } | null> {
-    const requestedModel = await this.#dependencies.settings.worker();
-    return requestedModel === null ? null : pickModel(this.#dependencies.turns.providers(), requestedModel);
+  target(): Promise<MentionTarget | null> {
+    return this.#model.target();
   }
 
-  async set(raw: unknown): Promise<ModelChoice | null> {
-    if (raw === null || raw === 'off') {
-      await this.#dependencies.settings.setWorker(null);
-      return null;
-    }
+  warm(): void {
+    this.#model.warm();
+  }
 
-    const modelChoice = raw as Partial<ModelChoice> | null;
-
-    if (typeof modelChoice?.provider !== 'string' || typeof modelChoice.model !== 'string') {
-      throw new SettingsError('"worker" needs a provider and a model, or null');
-    }
-
-    const selectedModel = { provider: modelChoice.provider, model: modelChoice.model };
-
-    if (!(await pickModel(this.#dependencies.turns.providers(), selectedModel))) {
-      throw new SettingsError(`${selectedModel.provider} ${selectedModel.model} isn't available`);
-    }
-
-    await this.#dependencies.settings.setWorker(selectedModel);
-    return selectedModel;
+  set(raw: unknown): Promise<WorkerChoice | null> {
+    return this.#model.set(raw);
   }
 
   // ---------- finding requests ----------
@@ -191,7 +193,9 @@ export class Worker {
 
       await this.#dependencies.ensureGraph();
 
-      for (const node of await this.#dependencies.reader.byUuids(uuids)) {
+      const { reader } = this.#dependencies;
+
+      for (const node of await readWithNewProperties(reader, () => reader.byUuids(uuids))) {
         await this.#add(node, node.uuid ? found.get(node.uuid.toLowerCase()) : undefined);
       }
 
@@ -204,23 +208,36 @@ export class Worker {
   }
 
   async #add(node: GNode, found: FoundRef[] | undefined): Promise<void> {
+    await this.#supersedeEarlier(node);
     if (!node.uuid || isPage(node) || node.createdFromProperty !== null || !mentionsAi(node.title)) return;
 
     const chain = chainOf(node);
     // A reply is written without a card, and the AI follows what is written there.
     if (isFollowedPlace(chain)) return;
 
-    // What the AI wrote, or anything on a page it wrote, isn't a request: its own words must not start it again.
-    const aiTag = this.#dependencies.aiTag.toLowerCase();
-    const { actions } = this.#dependencies;
-    if ([node, ...chain].some((part) => hasTag(part, aiTag) || actions.recentlyWritten?.(part.id))) return;
+    if (await this.#isWrittenByAi([node, ...chain])) return;
 
     const job = replyJob({ node, uuid: node.uuid.toLowerCase(), chain, found: found ?? [] });
     const allJobs = await this.#allJobs();
-    if (allJobs.some((savedJob) => savedJob.key === job.key)) return;
+    if (allJobs.some((savedJob) => savedJob.key === job.key && savedJob.state !== 'rejected')) return;
 
     allJobs.push(job);
     await this.#saveJobs(job);
+  }
+
+  async #supersedeEarlier({ uuid, title }: GNode): Promise<void> {
+    const block = uuid?.toLowerCase();
+
+    for (const job of await this.#allJobs()) {
+      if (job.flow === 'reply' && job.block === block && job.text !== title) await this.#supersede(job);
+    }
+  }
+
+  /** What the AI wrote, or anything on a page it wrote, isn't a request: its own words must not start it again. */
+  async #isWrittenByAi(nodes: readonly GNode[]): Promise<boolean> {
+    const { actions, aiTagNames } = this.#dependencies;
+    const names = await aiTagNames();
+    return nodes.some(({ tags, id }) => hasAiTag(tags, names) || actions.recentlyWritten?.(id));
   }
 
   // ---------- answering them ----------
@@ -241,6 +258,8 @@ export class Worker {
       job.state = 'working';
       void this.#answerJob(job)
         .catch(async (error: unknown) => {
+          if (this.#superseded.has(job)) return;
+
           log.error('@ai request failed', safeException(error));
           await this.#setJobState(job, 'failed', {
             note: error instanceof TurnError ? error.message : 'Something went wrong. See the bridge log.',
@@ -278,16 +297,30 @@ export class Worker {
     const refusal = await this.#refusal(job, provider);
     if (refusal) return this.#setJobState(job, 'failed', { note: refusal });
 
-    const note = await this.#dependencies.read(job.block, provider.locality);
+    const note =
+      provider.id === 'codex' || provider.id === 'claude'
+        ? await readQuestion(this.#dependencies, job, provider.locality)
+        : await this.#dependencies.read(job.block, provider.locality);
     if (note.sentUuids.length === 0) return this.#setJobState(job, 'failed', { note: HIDDEN_NOTE_NOTE });
+
+    if (this.#superseded.has(job)) return;
 
     const chat = await this.#dependencies.store.create(oneLineText(job).slice(0, MAX_CHAT_TITLE_CHARS));
     await this.#setJobState(job, 'working', { chatId: chat.id });
     const request = await this.#turnRequest(job, target, note.text);
+    if (this.#superseded.has(job)) return;
+
     const changes = followChanges(this.#dependencies, chat.id, (card) => this.#updateCard(job, chat.id, card));
 
     try {
       const { turnId, done } = await this.#dependencies.turns.start(chat.id, request);
+
+      if (this.#superseded.has(job)) {
+        this.#dependencies.turns.cancel(chat.id);
+        await done;
+        return;
+      }
+
       await this.#dependencies.audit.record({
         kind: 'tool',
         chatId: chat.id,
@@ -298,6 +331,8 @@ export class Worker {
         hiddenCount: note.hiddenCount,
       });
       await done;
+      if (this.#superseded.has(job)) return;
+
       return await this.#finishJob({ job, chatId: chat.id, turnId, provider, changed: changes.applied() });
     } finally {
       changes.stop();
@@ -317,17 +352,31 @@ export class Worker {
 
   async #turnRequest(
     job: Job,
-    { provider, model }: { provider: Provider; model: string },
+    { provider, model, effort = 'auto', fast }: MentionTarget,
     noteText: string,
   ): Promise<StartTurnInput> {
     const { settings } = this.#dependencies;
+
+    if (provider.id === 'codex' || provider.id === 'claude') {
+      return {
+        text: noteText,
+        providerId: provider.id,
+        model,
+        effort,
+        contextUuids: [],
+        mode: 'worker',
+        web: false,
+        ...(fast ? { options: { fast: true } } : {}),
+      };
+    }
+
     const web = provider.webSearch === true && (await settings.workerWeb());
     return {
       text: requestPrompt(await this.#pageTitleFor(job, provider.locality), noteText),
       display: `${job.page ? `On "${job.page}": ` : ''}${oneLineText(job)}`,
       providerId: provider.id,
       model,
-      effort: 'auto',
+      effort,
       contextUuids: job.context,
       mode: 'worker',
       web,
@@ -375,6 +424,13 @@ export class Worker {
   async #writeReply(job: Job, { text, chatId }: { text: string; chatId: string }): Promise<void> {
     const { block, comment } = job;
     const locality = await this.#replyLocality(chatId);
+
+    if (job.flow === 'reply') {
+      const [current] = await this.#dependencies.reader.byUuids([block]);
+      if (this.#superseded.has(job)) return;
+      if (current?.title !== job.text) return this.#supersede(job);
+    }
+
     const createdBlockUuids = await this.#dependencies.actions.postReply({ uuid: block, text, comment, locality });
     await this.#setJobState(job, 'applied');
     await this.#auditReply({ chatId, outcome: 'applied', targetUuids: [job.block, ...createdBlockUuids] });
