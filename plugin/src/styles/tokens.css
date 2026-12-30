@@ -7,7 +7,7 @@
   --lsai-z-raised: 1;
   --lsai-z-resize: 2;
   --lsai-z-sticky: 3;
-  --lsai-z-review: 4;
+  --lsai-z-jump: 4;
   --lsai-z-attachment: 5;
   --lsai-z-receipt: 8;
   --lsai-z-panel: 9;
@@ -35,9 +35,7 @@
   --lsai-space-14: 14px;
   --lsai-space-16: 16px;
   --lsai-space-18: 18px;
-  --lsai-space-19: 19px;
   --lsai-space-20: 20px;
-  --lsai-space-21: 21px;
   --lsai-space-22: 22px;
   --lsai-space-24: 24px;
   --lsai-space-27: 27px;
@@ -45,8 +43,6 @@
   --lsai-space-30: 30px;
   --lsai-space-34: 34px;
   --lsai-space-40: 40px;
-  --lsai-space-56: 56px;
-  --lsai-review-rail-offset: 310px;
 
   --lsai-radius-1: 1px;
   --lsai-radius-4: 4px;
@@ -64,6 +60,23 @@
   --lsai-radius-16: 16px;
   --lsai-radius-18: 18px;
   --lsai-radius-pill: 999px;
+
+  /* Component spacing and shape. Use the numeric scale for local optical adjustments. */
+  --lsai-gutter: var(--lsai-space-10);
+  --lsai-card-inset: var(--lsai-space-12);
+  --lsai-section-gap: var(--lsai-space-12);
+  --lsai-action-gap: var(--lsai-space-8);
+  --lsai-label-gap: var(--lsai-space-6);
+  --lsai-control-height: 32px;
+  --lsai-control-compact: 28px;
+  --lsai-radius-control: var(--lsai-radius-8);
+  --lsai-radius-card: var(--lsai-radius-12);
+  --lsai-radius-dialog: var(--lsai-radius-16);
+  --lsai-dialog-compact: 400px;
+  --lsai-dialog-standard: 480px;
+  --lsai-dialog-wide: 600px;
+  --lsai-dialog-enter: 180ms cubic-bezier(0.2, 0.75, 0.25, 1);
+  --lsai-dialog-exit: 120ms;
 
   --lsai-font-mono:
     ui-monospace, SFMono-Regular, Menlo, 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace;

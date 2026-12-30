@@ -13,6 +13,10 @@ export const MARKDOWN_CLASS = {
   list: 'lsai-list',
   quote: 'lsai-quote',
   drawing: 'lsai-drawing',
+  picture: 'lsai-picture',
+  pictureButton: 'lsai-picture-button',
+  viewer: 'lsai-picture-viewer',
+  viewerClose: 'lsai-icon lsai-picture-viewer-close',
 } as const;
 
 export const MARKDOWN_LIMIT = {
@@ -32,6 +36,9 @@ export const MARKDOWN_TEXT = {
   openCited: 'Open the note this comes from',
   openPage: (title: string) => `Open page "${title}"`,
   image: (alt: string) => `[image: ${alt || 'no description'}]`,
+  openPicture: (description: string) => `View full screen: ${description || 'picture'}`,
+  picture: 'Picture',
+  closePicture: 'Close (Esc)',
   linkChip: (label: string) => `${label} ↗`,
   linkUrl: (url: string) => ` (${url})`,
   openUrl: (url: string) => `Open ${url} in your browser`,

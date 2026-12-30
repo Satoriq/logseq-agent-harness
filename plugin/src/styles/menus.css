@@ -1,18 +1,25 @@
 /* A list or a menu, on the panel itself so a split pane can't cover it. */
 #lsai-panel .lsai-pop {
-  animation: lsai-pop 0.14s var(--lsai-ease);
-  transform-origin: bottom left;
+  animation: lsai-fade-in 0.14s var(--lsai-ease);
   position: absolute;
   z-index: var(--lsai-z-popover);
   min-width: 200px;
   max-width: min(300px, calc(100% - 12px));
   overflow-y: auto;
-  padding: var(--lsai-space-5);
+  padding: var(--lsai-space-6);
   background: var(--lsai-box);
-  border: 1px solid var(--lsai-border);
-  border-radius: var(--lsai-radius-12);
+  border: var(--lsai-line);
+  border-radius: var(--lsai-radius-card);
   box-shadow: var(--lsai-shadow-float);
   outline: none;
+}
+#lsai-panel .lsai-pop[aria-busy='true'] {
+  animation: none;
+  opacity: 0;
+  pointer-events: none;
+}
+#lsai-panel .lsai-pop[aria-busy='true'] > * {
+  display: none;
 }
 #lsai-panel .lsai-pop-group {
   padding: var(--lsai-space-7) var(--lsai-space-10) var(--lsai-space-3);
@@ -24,7 +31,7 @@
   align-items: center;
   gap: var(--lsai-space-10);
   width: 100%;
-  min-height: 32px;
+  min-height: var(--lsai-control-height);
   padding: var(--lsai-space-5) var(--lsai-space-10);
   font: inherit;
   font-size: 13.5px;
@@ -32,7 +39,7 @@
   color: var(--lsai-fg);
   background: transparent;
   border: none;
-  border-radius: var(--lsai-radius-8);
+  border-radius: var(--lsai-radius-control);
   cursor: pointer;
 }
 #lsai-panel .lsai-pop-item svg {
@@ -40,7 +47,7 @@
   color: var(--lsai-fg2);
 }
 #lsai-panel .lsai-pop-item:hover:not(:disabled),
-#lsai-panel .lsai-pop-item:focus:not(:disabled) {
+#lsai-panel .lsai-menu-keys .lsai-pop-item:focus:not(:disabled) {
   background: var(--lsai-bg3);
 }
 #lsai-panel .lsai-pop-item:disabled {
@@ -62,46 +69,50 @@
 #lsai-panel .lsai-menu-section {
   display: flex;
   flex-direction: column;
-  width: 288px;
+  width: 286px;
   max-width: 100%;
 }
 #lsai-panel .lsai-menu-section:not(:last-child) {
   margin-bottom: var(--lsai-space-5);
   padding-bottom: var(--lsai-space-5);
-  border-bottom: 1px solid var(--lsai-border);
+  border-bottom: var(--lsai-line);
 }
 #lsai-panel .lsai-menu-text-box {
   box-sizing: border-box;
   width: 100%;
-  min-height: 32px;
+  min-height: var(--lsai-control-height);
   margin-bottom: var(--lsai-space-4);
   padding: var(--lsai-space-5) var(--lsai-space-10);
   font: inherit;
   font-size: 13.5px;
   color: var(--lsai-fg);
   background: var(--lsai-bg2);
-  border: 1px solid var(--lsai-border);
-  border-radius: var(--lsai-radius-8);
+  border: var(--lsai-line);
+  border-radius: var(--lsai-radius-control);
   outline: none;
 }
-/* The border shows the focus; the panel's focus ring would double it. */
-#lsai-panel .lsai-menu-section .lsai-menu-text-box:focus-visible {
-  border-color: var(--lsai-mark);
-  outline: none !important;
+#lsai-panel .lsai-menu-text-box:focus {
+  background: var(--lsai-box);
+  border-color: var(--lsai-focus);
 }
 #lsai-panel .lsai-menu-text-box::placeholder {
   color: var(--lsai-fg2);
 }
 #lsai-panel .lsai-menu-list {
   box-sizing: border-box;
-  max-height: min(240px, 32vh);
+  max-height: min(340px, 42vh);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 #lsai-panel .lsai-menu-list + .lsai-menu-actions {
   margin-top: var(--lsai-space-5);
   padding-top: var(--lsai-space-5);
-  border-top: 1px solid var(--lsai-border);
+  border-top: var(--lsai-line);
+}
+#lsai-panel .lsai-menu-rows + .lsai-menu-rows {
+  margin-top: var(--lsai-space-5);
+  padding-top: var(--lsai-space-5);
+  border-top: var(--lsai-line);
 }
 #lsai-panel .lsai-menu-hint {
   margin: 0;
@@ -115,7 +126,7 @@
 }
 /* A part that is one row until it is opened, such as the skills. */
 #lsai-panel .lsai-menu-fold {
-  width: 288px;
+  width: 286px;
   max-width: 100%;
 }
 #lsai-panel .lsai-menu-fold-note {
@@ -135,7 +146,7 @@
 #lsai-panel .lsai-menu-fold:has(> [aria-expanded='true']):has(+ .lsai-menu-fold) {
   margin-bottom: var(--lsai-space-5);
   padding-bottom: var(--lsai-space-5);
-  border-bottom: 1px solid var(--lsai-border);
+  border-bottom: var(--lsai-line);
 }
 #lsai-panel .lsai-menu-row-words {
   display: flex;
@@ -143,31 +154,87 @@
   flex-direction: column;
   min-width: 0;
 }
-#lsai-panel .lsai-menu-row-name,
-#lsai-panel .lsai-menu-row-detail {
+#lsai-panel .lsai-menu-row-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 #lsai-panel .lsai-menu-row-detail {
+  display: -webkit-box;
+  overflow: hidden;
   font-size: 11.5px;
+  line-height: 1.35;
   color: var(--lsai-fg2);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
-#lsai-panel .lsai-menu-list [role='menuitemcheckbox']::after {
+/* A "?" beside a row, on the line under the name. */
+#lsai-panel .lsai-menu-help-row {
+  display: flex;
+  align-items: flex-end;
+}
+#lsai-panel .lsai-menu-help-row > .lsai-pop-item {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+#lsai-panel .lsai-menu-edit {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  flex: 0 0 28px;
+  height: 28px;
+  margin-right: var(--lsai-space-3);
+  padding: 0;
+  color: var(--lsai-fg2);
+  background: transparent;
+  border: 0;
+  border-radius: var(--lsai-radius-6);
+  cursor: pointer;
+}
+#lsai-panel .lsai-menu-edit:hover,
+#lsai-panel .lsai-menu-keys .lsai-menu-edit:focus {
+  color: var(--lsai-fg);
+  background: color-mix(in srgb, currentcolor 10%, transparent);
+}
+#lsai-panel .lsai-menu-help {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  margin: 0 var(--lsai-space-10) var(--lsai-space-4) var(--lsai-space-3);
+  font-size: 11px;
+  line-height: 1;
+  color: var(--lsai-fg2);
+  text-decoration: none;
+  border: 1px solid currentcolor;
+  border-radius: 50%;
+}
+#lsai-panel .lsai-menu-help:hover,
+#lsai-panel .lsai-menu-keys .lsai-menu-help:focus {
+  color: var(--lsai-link);
+}
+/* The box comes first, on the line of the name, so the names stay in one column. */
+#lsai-panel .lsai-menu-list [role='menuitemcheckbox'] {
+  align-items: flex-start;
+}
+#lsai-panel .lsai-menu-list [role='menuitemcheckbox']::before {
   content: '';
   box-sizing: border-box;
-  flex: 0 0 16px;
-  height: 16px;
-  border: 1px solid var(--lsai-fg2);
-  border-radius: 4px;
+  flex: 0 0 15px;
+  height: 15px;
+  margin-top: var(--lsai-space-2);
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--lsai-fg2) 45%, transparent);
+  border-radius: var(--lsai-radius-4);
 }
-#lsai-panel .lsai-menu-list [aria-checked='true']::after {
-  content: '✓';
-  line-height: 14px;
-  text-align: center;
-  color: var(--lsai-bg);
-  background: var(--lsai-fg);
-  border-color: var(--lsai-fg);
+#lsai-panel .lsai-menu-list [aria-checked='true']::before {
+  background: var(--lsai-good) center / 11px no-repeat
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  border-color: var(--lsai-good);
 }
 #lsai-panel .lsai-switch {
   flex: 0 0 auto;
@@ -175,7 +242,7 @@
   display: inline-block;
   width: 30px;
   height: 18px;
-  border-radius: var(--lsai-radius-9);
+  border-radius: var(--lsai-radius-pill);
   background: var(--lsai-press);
   transition: background 0.12s;
 }

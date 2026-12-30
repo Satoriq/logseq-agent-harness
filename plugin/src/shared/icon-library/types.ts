@@ -1,6 +1,8 @@
 export type IconName =
+  | 'cycle'
   | 'float'
   | 'dock'
+  | 'compress'
   | 'popOut'
   | 'popIn'
   | 'toApp'

@@ -1,11 +1,13 @@
 import { createButton } from '../dom/buttons.ts';
+import { icon } from '../icon-library/index.ts';
+import { removeAfterFade } from './remove-after-fade.ts';
 import { Component } from '../dom/component.ts';
 import { createElement, DOM_ATTRIBUTE } from '../dom/element.ts';
 import {
   MODAL_DIALOG_CLASS,
   MODAL_DIALOG_KEY,
   MODAL_DIALOG_ROLE,
-  MODAL_DIALOG_TEXT,
+  MODAL_CLOSE_ICON_PX,
   modalClassName,
 } from './modal-dialog-constants.ts';
 
@@ -16,8 +18,10 @@ export type ModalDialogOptions = {
   label: string;
   /** The visible heading beside the close button. */
   title: string;
-  /** The close button's tooltip. */
-  closeTitle: string;
+  /** The close button's tooltip. Without one the user can't dismiss the dialog: its own buttons must end it. */
+  closeTitle?: string;
+  /** Default for forms, compact for confirmations, wide for lists and editors. */
+  size?: 'compact' | 'standard' | 'wide';
   wrapperClassName?: string;
   dialogClassName?: string;
   bodyClassName?: string;
@@ -33,10 +37,22 @@ type ModalElements = {
   dialog: HTMLDivElement;
   header: HTMLDivElement;
   body: HTMLDivElement;
+  notice: HTMLDivElement;
   actions: HTMLDivElement;
 };
 
 const openDialogsByHost = new WeakMap<HTMLElement, Map<string, ModalDialog>>();
+
+export function dialogCloseButton(
+  doc: Document,
+  options: { title: string; onClick: () => void; signal?: AbortSignal },
+) {
+  return createButton(doc, {
+    className: MODAL_DIALOG_CLASS.closeButton,
+    icon: icon(doc, 'close', MODAL_CLOSE_ICON_PX),
+    ...options,
+  });
+}
 
 function createModalElements(options: ModalDialogOptions): ModalElements {
   const doc = options.document;
@@ -45,22 +61,27 @@ function createModalElements(options: ModalDialogOptions): ModalElements {
     children: [createElement(doc, 'strong', { text: options.title })],
   });
   const body = createElement(doc, 'div', { className: modalClassName(MODAL_DIALOG_CLASS.body, options.bodyClassName) });
+  const notice = createElement(doc, 'div', {
+    className: MODAL_DIALOG_CLASS.notice,
+    attributes: { [DOM_ATTRIBUTE.ariaLive]: 'polite' },
+  });
   const actions = createElement(doc, 'div', { className: MODAL_DIALOG_CLASS.actions });
   const dialog = createElement(doc, 'div', {
     className: modalClassName(MODAL_DIALOG_CLASS.dialog, options.dialogClassName),
+    dataset: { size: options.size ?? 'standard' },
     tabIndex: -1,
     attributes: {
       [DOM_ATTRIBUTE.role]: MODAL_DIALOG_ROLE.dialog,
       [DOM_ATTRIBUTE.ariaModal]: 'true',
       [DOM_ATTRIBUTE.ariaLabel]: options.label,
     },
-    children: [header, body, actions],
+    children: [header, body, notice, actions],
   });
   const root = createElement(doc, 'div', {
     className: modalClassName(MODAL_DIALOG_CLASS.wrapper, options.wrapperClassName),
     children: [dialog],
   });
-  return { root, dialog, header, body, actions };
+  return { root, dialog, header, body, notice, actions };
 }
 
 /**
@@ -70,12 +91,15 @@ function createModalElements(options: ModalDialogOptions): ModalElements {
 export class ModalDialog extends Component {
   readonly dialog: HTMLDivElement;
   readonly body: HTMLDivElement;
+  /** Feedback for a submitted form stays beside its actions while the body scrolls. */
+  readonly notice: HTMLDivElement;
   readonly actions: HTMLDivElement;
   readonly #host: HTMLElement;
   readonly #document: Document;
   readonly #opener: HTMLElement | null;
   readonly #instanceKey: string | undefined;
   readonly #onClose: (() => void) | undefined;
+  readonly #canDismiss: boolean;
   #closed = false;
 
   constructor(options: ModalDialogOptions) {
@@ -83,6 +107,7 @@ export class ModalDialog extends Component {
     super(elements.root);
     this.dialog = elements.dialog;
     this.body = elements.body;
+    this.notice = elements.notice;
     this.actions = elements.actions;
     this.#host = options.host;
     this.#document = options.document;
@@ -90,7 +115,18 @@ export class ModalDialog extends Component {
       options.opener === undefined ? (options.document.activeElement as HTMLElement | null) : options.opener;
     this.#instanceKey = options.instanceKey;
     this.#onClose = options.onClose;
-    elements.header.append(this.#createCloseButton(options));
+    this.#canDismiss = options.closeTitle !== undefined;
+
+    if (options.closeTitle !== undefined) {
+      elements.header.append(
+        dialogCloseButton(this.#document, {
+          title: options.closeTitle,
+          onClick: () => this.close(),
+          signal: this.signal,
+        }),
+      );
+    }
+
     this.root.addEventListener('pointerdown', (event) => this.#handleBackdropPointer(event), { signal: this.signal });
     this.root.addEventListener('keydown', (event) => this.#handleKeydown(event), { signal: this.signal });
     // The panel stops key events from reaching Logseq, so this sees only keys aimed at <body>: where focus
@@ -111,8 +147,9 @@ export class ModalDialog extends Component {
 
   open(): void {
     this.#replaceOpenInstance();
+    this.#host.querySelector(`.${MODAL_DIALOG_CLASS.wrapper}[data-closing]`)?.remove();
     this.#host.appendChild(this.root);
-    this.dialog.focus();
+    this.dialog.focus({ preventScroll: true });
   }
 
   close(): void {
@@ -122,18 +159,8 @@ export class ModalDialog extends Component {
     this.#forgetOpenInstance();
     this.#onClose?.();
     this.destroy();
-    this.root.remove();
-    this.#opener?.focus();
-  }
-
-  #createCloseButton(options: ModalDialogOptions): HTMLButtonElement {
-    return createButton(options.document, {
-      className: MODAL_DIALOG_CLASS.closeButton,
-      label: MODAL_DIALOG_TEXT.closeGlyph,
-      title: options.closeTitle,
-      signal: this.signal,
-      onClick: () => this.close(),
-    });
+    removeAfterFade(this.root);
+    this.#opener?.focus({ preventScroll: true });
   }
 
   #replaceOpenInstance(): void {
@@ -153,14 +180,29 @@ export class ModalDialog extends Component {
   }
 
   #handleBackdropPointer(event: PointerEvent): void {
-    if (event.target === this.root) this.close();
+    if (this.#canDismiss && event.target === this.root) this.close();
   }
 
   #handleKeydown(event: KeyboardEvent): void {
-    if (event.key !== MODAL_DIALOG_KEY.close || event.defaultPrevented) return;
+    if (event.key === 'Tab' && !event.defaultPrevented) this.#cycleFocus(event);
+    if (!this.#canDismiss || event.key !== MODAL_DIALOG_KEY.close || event.defaultPrevented) return;
 
     event.preventDefault();
     this.close();
+  }
+
+  #cycleFocus(event: KeyboardEvent): void {
+    const controls = [
+      ...this.dialog.querySelectorAll<HTMLElement>('button, input, textarea, select, a[href], summary, [tabindex]'),
+    ].filter((control) => control.tabIndex >= 0 && !control.matches(':disabled') && control.getClientRects().length);
+    const first = controls.at(0);
+    const last = controls.at(-1);
+    const focused = this.#document.activeElement;
+
+    if (focused === this.dialog || focused === (event.shiftKey ? first : last) || !first) {
+      event.preventDefault();
+      ((event.shiftKey ? last : first) ?? this.dialog).focus();
+    }
   }
 
   #handleKeydownWithoutFocus(event: KeyboardEvent): void {

@@ -13,6 +13,7 @@
 }
 #lsai-panel .lsai-body p {
   margin: 0 0 var(--lsai-space-8);
+  color: inherit;
 }
 #lsai-panel .lsai-plain {
   white-space: pre-wrap;
@@ -24,6 +25,15 @@
 #lsai-panel .lsai-list {
   margin: 0 0 var(--lsai-space-8);
   padding-left: 1.3em;
+}
+#lsai-panel ol.lsai-list {
+  padding-inline-start: 3.5ch;
+}
+#lsai-panel ol.lsai-list:has(> li:nth-child(10)) {
+  padding-inline-start: 4.5ch;
+}
+#lsai-panel ol.lsai-list > li::marker {
+  color: var(--lsai-fg2);
 }
 #lsai-panel .lsai-quote {
   margin: 0 0 var(--lsai-space-8);
@@ -40,9 +50,9 @@
 }
 #lsai-panel .lsai-pre {
   background: var(--lsai-code);
-  border: 1px solid var(--lsai-border);
+  border: var(--lsai-line);
   padding: var(--lsai-space-8) var(--lsai-space-10);
-  border-radius: var(--lsai-radius-8);
+  border-radius: var(--lsai-radius-control);
   overflow-x: auto;
   margin: 0 0 var(--lsai-space-8);
   font-size: 12.5px;
@@ -51,8 +61,8 @@
   max-width: 100%;
   overflow-x: auto;
   margin: 0 0 var(--lsai-space-10);
-  border: 1px solid var(--lsai-border);
-  border-radius: var(--lsai-radius-8);
+  border: var(--lsai-line);
+  border-radius: var(--lsai-radius-control);
   background: var(--lsai-bg2);
 }
 #lsai-panel .lsai-table {
@@ -68,8 +78,8 @@
   max-width: 30em;
   padding: var(--lsai-space-6) var(--lsai-space-8);
   vertical-align: top;
-  border-right: 1px solid var(--lsai-border);
-  border-bottom: 1px solid var(--lsai-border);
+  border-right: var(--lsai-line);
+  border-bottom: var(--lsai-line);
   overflow-wrap: anywhere;
 }
 #lsai-panel .lsai-table th {
@@ -88,8 +98,8 @@
   overflow-x: auto;
   margin: 0 0 var(--lsai-space-10);
   padding: var(--lsai-space-8);
-  border: 1px solid var(--lsai-border);
-  border-radius: var(--lsai-radius-8);
+  border: var(--lsai-line);
+  border-radius: var(--lsai-radius-control);
   background: var(--lsai-bg2);
 }
 #lsai-panel .lsai-mermaid-svg {
@@ -143,7 +153,7 @@
   font-size: 12.5px;
   color: var(--lsai-link);
   background: var(--lsai-bg2);
-  border: 1px solid var(--lsai-border);
+  border: var(--lsai-line);
   border-radius: var(--lsai-radius-5);
   padding: 0 var(--lsai-space-5);
   margin: 0 var(--lsai-space-1);
@@ -152,9 +162,11 @@
 #lsai-panel .lsai-chip:hover {
   border-color: var(--lsai-link);
 }
+/* No line height keeps text lines even. The padding makes the number clickable, and the margin takes its space back. */
 #lsai-panel .lsai-citation {
   display: inline;
-  padding: 0 var(--lsai-space-1);
+  padding: 0.6em var(--lsai-space-1);
+  margin-block: -0.6em;
   color: var(--lsai-link);
   background: none;
   border: none;
@@ -167,6 +179,94 @@
 #lsai-panel .lsai-citation:hover,
 #lsai-panel .lsai-citation:focus-visible {
   text-decoration: underline;
+}
+
+/* A picture from the notes, with its description and number under it. */
+#lsai-panel .lsai-image-permissions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lsai-space-5);
+  align-items: center;
+  font-size: var(--lsai-font-12);
+  overflow-wrap: anywhere;
+}
+#lsai-panel .lsai-picture {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--lsai-space-3);
+  max-width: 100%;
+  margin-block: var(--lsai-space-4);
+  vertical-align: top;
+}
+#lsai-panel .lsai-picture-button,
+#lsai-panel .lsai-source-picture {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  background: var(--lsai-bg2);
+  border: var(--lsai-line);
+  border-radius: var(--lsai-radius-control);
+  cursor: zoom-in;
+}
+#lsai-panel .lsai-picture-button:hover,
+#lsai-panel .lsai-picture-button:focus-visible,
+#lsai-panel .lsai-source-picture:hover,
+#lsai-panel .lsai-source-picture:focus-visible {
+  border-color: var(--lsai-mark);
+}
+#lsai-panel .lsai-picture > img,
+#lsai-panel .lsai-picture-button img {
+  display: block;
+  max-width: 100%;
+  max-height: 240px;
+}
+/* Covers the window, not only the panel: a modal dialog lies in the browser's top layer. */
+dialog.lsai-picture-viewer[open] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100vw;
+  max-width: none;
+  height: 100vh;
+  max-height: none;
+  margin: 0;
+  padding: 48px 24px 24px;
+  color: #fff;
+  background: rgb(0 0 0 / 88%);
+  border: 0;
+  cursor: zoom-out;
+}
+dialog.lsai-picture-viewer img {
+  min-height: 0;
+  max-width: 100%;
+  object-fit: contain;
+}
+dialog.lsai-picture-viewer p {
+  flex: 0 0 auto;
+  max-width: 80ch;
+  margin: 0;
+  font-size: 13px;
+  text-align: center;
+}
+dialog.lsai-picture-viewer .lsai-picture-viewer-close {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  color: #fff;
+  -webkit-app-region: no-drag;
+}
+#lsai-panel .lsai-source-picture img {
+  display: block;
+  max-width: 100%;
+  height: 40px;
+}
+#lsai-panel .lsai-rag-sources.lsai-collapsed .lsai-source-picture {
+  display: none;
 }
 
 #lsai-panel .lsai-drawing {
@@ -182,46 +282,16 @@
   pointer-events: none;
 }
 
-/* Drawings keep the colours their model chose, so they lie on white paper in both themes. */
-#lsai-panel .lsai-scene {
-  max-width: 100%;
-  margin: 0 0 var(--lsai-space-10);
+#lsai-panel .lsai-formula {
+  overflow-x: auto;
+  padding: var(--lsai-space-8) 0;
+  white-space: pre-wrap;
 }
-#lsai-panel .lsai-scene-paper {
-  overflow: auto;
-  max-height: 65vh;
-  background: #fff;
-  border: 1px solid var(--lsai-border);
-  border-radius: var(--lsai-radius-8);
+#lsai-panel math {
+  font-family: math, 'STIX Two Math', 'Cambria Math', serif;
+  font-size: 1.1em;
 }
-#lsai-panel .lsai-scene-svg {
-  display: block;
-  max-width: 100%;
-  height: auto;
-  margin: 0 auto;
-}
-#lsai-panel .lsai-scene-svg text {
-  font-family: 'Comic Sans MS', 'Chalkboard SE', cursive;
-}
-#lsai-panel .lsai-scene-svg .lsai-mermaid-arrowhead {
-  fill: #1e1e1e;
-}
-#lsai-panel .lsai-scene-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--lsai-space-8);
-  padding-top: var(--lsai-space-4);
-}
-#lsai-panel .lsai-scene-action {
-  padding: 0;
-  color: var(--lsai-link);
-  background: none;
-  border: none;
-  font: inherit;
-  font-size: var(--lsai-font-12);
-  cursor: pointer;
-}
-#lsai-panel .lsai-scene-action:hover,
-#lsai-panel .lsai-scene-action:focus-visible {
-  text-decoration: underline;
+#lsai-panel math[display='block'] {
+  min-width: max-content;
+  font-size: 1.2em;
 }

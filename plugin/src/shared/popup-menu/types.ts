@@ -9,7 +9,12 @@ export type MenuHandle = {
   close: () => void;
   /** Places the menu again after this part changed, and keeps the keyboard in it. */
   layout: () => void;
+  /** Batch initial section reads before placing a newly opened menu. */
+  waitFor: (ready: Promise<void>) => void;
 };
+
+/** A page about a row, behind a "?" beside it. */
+export type MenuHelp = { url: string; title: string };
 
 export type MenuRow =
   | { kind: 'group'; label: string }
@@ -18,6 +23,10 @@ export type MenuRow =
   | {
       kind: 'item';
       label: string;
+      /** A line under the label. */
+      detail?: string;
+      help?: MenuHelp;
+      edit?: { title: string; pick: () => void };
       /** For finding this row. */
       value?: string;
       name?: IconName;

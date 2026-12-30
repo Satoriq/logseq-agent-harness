@@ -1,0 +1,106 @@
+/* Shared controls. Compact rows keep a smaller target than the main actions. */
+#lsai-panel :is(.lsai-apply, .lsai-primary, .lsai-reject, .lsai-apply-all, .lsai-btn2),
+dialog.lsai-mode-prompt .lsai-prompt-actions button,
+button.lsai-edit-mode-prompt,
+#lsai-panel button.lsai-edit-mode-prompt {
+  box-sizing: border-box;
+  min-height: var(--lsai-control-height);
+  padding: var(--lsai-space-4) var(--lsai-space-12);
+  font: inherit;
+  font-size: var(--lsai-font-13);
+  line-height: 1.4;
+  font-weight: 500;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--lsai-border, var(--ls-border-color, #8886));
+  border-radius: var(--lsai-radius-control);
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+#lsai-panel :is(.lsai-job-buttons, .lsai-mcp-services, .lsai-pin-buttons, .lsai-investigation-buttons) .lsai-btn2 {
+  min-height: var(--lsai-control-compact);
+  padding-inline: var(--lsai-space-8);
+  font-size: var(--lsai-font-12);
+}
+#lsai-panel :is(.lsai-apply, .lsai-reject, .lsai-apply-all) {
+  white-space: nowrap;
+}
+#lsai-panel :is(.lsai-reject, .lsai-apply-all) {
+  background: var(--lsai-bg3);
+}
+#lsai-panel :is(.lsai-btn2, .lsai-reject, .lsai-apply-all):enabled:hover,
+dialog.lsai-mode-prompt .lsai-prompt-cancel:enabled:hover,
+button.lsai-edit-mode-prompt:hover,
+#lsai-panel button.lsai-edit-mode-prompt:hover {
+  background: var(--lsai-press, color-mix(in srgb, currentColor 10%, transparent));
+}
+#lsai-panel :is(.lsai-apply, .lsai-primary),
+dialog.lsai-mode-prompt button.lsai-prompt-save {
+  background: var(--lsai-mark, var(--lsai-fg));
+  color: var(--lsai-on-accent, var(--lsai-bg));
+  border-color: transparent;
+  font-weight: 650;
+}
+#lsai-panel :is(.lsai-apply, .lsai-primary):enabled:hover,
+dialog.lsai-mode-prompt button.lsai-prompt-save:enabled:hover {
+  background: color-mix(in srgb, var(--lsai-mark, var(--lsai-fg)) 86%, var(--lsai-bg));
+}
+#lsai-panel :is(.lsai-apply, .lsai-primary, .lsai-reject, .lsai-apply-all, .lsai-btn2, .lsai-undo):disabled,
+dialog.lsai-mode-prompt button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+/* Logseq's base style hides the overflow of every text box, so a long text could not be scrolled. */
+#lsai-panel textarea,
+dialog.lsai-mode-prompt textarea,
+.lsai-privacy-section > textarea {
+  overflow-y: auto;
+}
+#lsai-panel .lsai-input {
+  min-width: 0;
+  width: 100%;
+  resize: none;
+  font: inherit;
+  color: var(--lsai-fg);
+  background: var(--lsai-bg2);
+  border: var(--lsai-line);
+  border-radius: var(--lsai-radius-control);
+  padding: var(--lsai-space-8) var(--lsai-space-10);
+  outline: none;
+}
+#lsai-panel input.lsai-input {
+  min-height: var(--lsai-control-height);
+  padding-block: var(--lsai-space-4);
+  font-size: var(--lsai-font-13);
+}
+#lsai-panel .lsai-input:focus {
+  border-color: var(--lsai-focus);
+}
+#lsai-panel .lsai-input::placeholder {
+  color: var(--lsai-fg2);
+}
+#lsai-panel .lsai-gap {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+#lsai-panel .lsai-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--lsai-action-gap);
+}
+#lsai-panel .lsai-hint {
+  flex: 1 1 auto;
+  font-size: var(--lsai-font-11);
+  color: var(--lsai-fg2);
+}
+#lsai-panel .lsai-modal .lsai-hint:empty {
+  display: none;
+}
+#lsai-panel .lsai-hint.lsai-good {
+  color: var(--lsai-good);
+}
+#lsai-panel .lsai-hint.lsai-bad {
+  color: var(--lsai-bad);
+}

@@ -1,5 +1,4 @@
-import { isSceneLanguage, renderScene } from './scene-view.ts';
-import { SCENE_TEXT } from './scene-constants.ts';
+import { formula } from './formula.ts';
 import { staticDrawing } from './static-drawing.ts';
 import { isUuid } from '../../../../core/src/shared/guards.ts';
 import { createButton } from '../dom/buttons.ts';
@@ -9,6 +8,7 @@ import { MARKDOWN_CLASS, MARKDOWN_LIMIT, MARKDOWN_TEXT } from './markdown-render
 import { tableAt } from './markdown-table.ts';
 import type { ParsedTable } from './markdown-table.ts';
 import { renderMermaid } from './mermaid';
+import { notePicture } from './note-picture.ts';
 import type { RenderContext } from './types';
 import { CARRIAGE_RETURN_LINE_BREAK } from '../../../../core/src/shared/text-patterns.ts';
 
@@ -20,9 +20,8 @@ const DIGIT = /\d/;
  *
  * Hard rules (the panel runs with Logseq's own page privileges):
  * - Text only ever goes into text nodes. No innerHTML / outerHTML / insertAdjacentHTML.
- * - No <img>, <iframe>, <video>, <audio>, <link>, <script> or <style> is created, ever.
- *   Image Markdown becomes the text "[image: alt]", so a model can't make the app fetch
- *   a URL that carries your notes in it.
+ * - No <iframe>, <video>, <audio>, <link>, <script> or <style> is created, ever.
+ * - Only load remote images after approval for the image, reply, chat or all chats.
  * - Links are chips that show their full URL and open only on click, in the system browser.
  */
 
@@ -33,9 +32,10 @@ const DOUBLE_MARK_CHARS = 2;
 type RenderedBlock = { element: HTMLElement; end: number };
 
 const INLINE_TOKEN =
-  /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\*[^*\s][^*\n]*\*|_[^_\s][^_\n]*_)|(!\[[^\]\n]*\]\([^)\s]*\))|(\[\[[^\]\n]{1,300}\]\])|(\(\([0-9a-f-]{36}\)\))|(\[[^\]\n]+\]\([^)\s]+\))|(\[N[1-9]\d*\](?!\())|(https?:\/\/[^\s<>()]+)/gi;
+  /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\*[^*\s][^*\n]*\*|_[^_\s][^_\n]*_)|(!\[[^\]\n]*\]\((?:\(\([0-9a-f-]{36}\)\)|[^)\s]*)\))|(\[\[[^\]\n]{1,300}\]\])|(\(\([0-9a-f-]{36}\)\))|(\[[^\]\n]+\]\([^)\s]+\))|(\[N[1-9]\d*\](?!\())|(\\\(.+?\\\)|\\\[.+?\\\]|\$\$.+?\$\$|(?<![\\$])\$(?![\s$])[^$\n]+?(?<!\s)\$(?![\d$]))|(https?:\/\/[^\s<>()]+)/gi;
 const MARKDOWN_LINK = /^\[([^\]]+)\]\(([^)\s]+)\)$/;
-const IMAGE_ALT = /^!\[([^\]]*)\]/;
+/** The description, then the target without the `((…))` that some models put around an id. */
+const IMAGE = /^!\[([^\]]*)\]\((?:\(\()?([^()]*)/;
 const TRAILING_PUNCTUATION = /[.,;:!?]+$/;
 const FENCE = /^\s*```([A-Za-z0-9_-]+)?\s*$/u;
 const FENCE_END = /^\s*```/;
@@ -125,19 +125,121 @@ function noteCitation(context: RenderContext, token: string): Node[] {
   return [citationChip(context, source.uuid, source.label || MARKDOWN_TEXT.openCited)];
 }
 
-function imagePlaceholder(context: RenderContext, token: string): Node[] {
-  const [, alt = ''] = IMAGE_ALT.exec(token) ?? [];
+function webPicture(context: RenderContext, url: URL, alt: string): HTMLElement {
+  const { doc } = context;
+  const root = createElement(doc, 'span', { className: MARKDOWN_CLASS.picture });
+  const requestImage = () => {
+    if (load.disabled) return;
+    load.disabled = true;
+    load.textContent = 'Loading image…';
+    const image = createElement(doc, 'img', {
+      attributes: { alt, crossorigin: 'anonymous', referrerpolicy: 'no-referrer' },
+    });
+    image.addEventListener('load', () => load.replaceWith(image), { once: true });
+    image.addEventListener(
+      'error',
+      () => {
+        load.disabled = false;
+        load.textContent = 'Image unavailable · Retry';
+      },
+      { once: true },
+    );
+    image.src = url.href;
+  };
+  const load = createButton(doc, {
+    className: MARKDOWN_CLASS.chip,
+    label: `Load image from ${url.host}`,
+    title: url.href,
+    onClick: requestImage,
+  });
+  root.append(
+    createElement(doc, 'span', { text: MARKDOWN_TEXT.image(alt) }),
+    load,
+    chip(context, {
+      label: 'Open in browser ↗',
+      title: url.href,
+      onClick: () => context.editor.openExternal(url.href),
+    }),
+    createElement(doc, 'span', { className: MARKDOWN_CLASS.url, text: url.href }),
+  );
+  context.webImages?.push({ root, host: url.host, load: requestImage });
+  return root;
+}
+
+/** Permissions are local to the panel. Persist only the chat id, never the image addresses. */
+function imageControls({ doc, webImages, imagePreferences }: RenderContext): void {
+  const first = webImages?.[0];
+  if (!first || !webImages) return;
+  const loadAll = () => webImages.forEach((image) => image.load());
+  if (imagePreferences?.allowInternetImages) return loadAll();
+
+  const key = imagePreferences?.chatId ? `lsai:internet-images:${imagePreferences.chatId}` : null;
+  const controls = createElement(doc, 'span', { className: 'lsai-image-permissions' });
+  first.root.prepend(controls);
+  const button = (label: string, onClick: () => void) =>
+    createButton(doc, { className: MARKDOWN_CLASS.chip, label, onClick });
+  const remember = (enabled: boolean) => {
+    if (!key) return;
+    try {
+      const storage = doc.defaultView?.localStorage;
+      if (!storage) throw new Error();
+      if (enabled) storage.setItem(key, 'yes');
+      else storage.removeItem(key);
+    } catch {
+      controls.textContent = 'Could not save the image preference for this chat.';
+      return;
+    }
+    if (enabled) showAllowed();
+    else controls.textContent = 'Future previews in this chat will ask first.';
+  };
+  function showAllowed(): void {
+    controls.replaceChildren(button('Stop automatic previews for this chat', () => remember(false)));
+    loadAll();
+  }
+  try {
+    if (key && doc.defaultView?.localStorage.getItem(key) === 'yes') return showAllowed();
+  } catch {
+    // Disabled storage must never grant permission.
+  }
+  if (webImages.length > 1) {
+    const hosts = [...new Set(webImages.map(({ host }) => host))].join(', ');
+    const description = createElement(doc, 'span', { text: `${webImages.length} images from ${hosts}` });
+    const allow = button('Allow all in this reply', () => {
+      loadAll();
+      description.remove();
+      allow.remove();
+      if (!key) controls.remove();
+    });
+    controls.append(description, allow);
+  }
+  if (key) controls.append(button('Always allow for this chat', () => remember(true)));
+  if (!controls.childElementCount) controls.remove();
+}
+
+function imageNodes(context: RenderContext, token: string): Node[] {
+  const [, alt = '', target = ''] = IMAGE.exec(token) ?? [];
+
+  if (isUuid(target) && !context.streaming) {
+    const citation = citationChip(context, target, MARKDOWN_TEXT.openCited);
+    return [notePicture(context, { uuid: target.toLowerCase(), description: alt, citation })];
+  }
+
+  if (!context.streaming && /^https:\/\//i.test(target) && URL.canParse(target)) {
+    const url = new URL(target);
+    if (!url.username && !url.password) return [webPicture(context, url, alt)];
+  }
+
   return [createElement(context.doc, 'span', { className: MARKDOWN_CLASS.muted, text: MARKDOWN_TEXT.image(alt) })];
 }
 
 /** The nodes for one inline token; the capture group that matched says which kind it is. */
 function inlineToken(context: RenderContext, match: RegExpMatchArray): Node[] {
-  const [token, code, strong, emphasis, image, pageReference, blockReference, link, citation] = match;
+  const [token, code, strong, emphasis, image, pageReference, blockReference, link, citation, math] = match;
   if (code) return [createElement(context.doc, 'code', { className: MARKDOWN_CLASS.code, text: token.slice(1, -1) })];
   if (strong) return [nestedInline(context, 'strong', token.slice(DOUBLE_MARK_CHARS, -DOUBLE_MARK_CHARS))];
   if (emphasis) return [nestedInline(context, 'em', token.slice(1, -1))];
 
-  if (image) return imagePlaceholder(context, token);
+  if (image) return imageNodes(context, token);
 
   if (pageReference || blockReference) {
     return [referenceChip(context, token.slice(DOUBLE_MARK_CHARS, -DOUBLE_MARK_CHARS))];
@@ -146,6 +248,12 @@ function inlineToken(context: RenderContext, match: RegExpMatchArray): Node[] {
   if (link) return markdownLink(context, token);
 
   if (citation) return noteCitation(context, token);
+
+  if (math) {
+    const display = token.startsWith('\\[') || token.startsWith('$$');
+    const size = display || token.startsWith('\\(') ? 2 : 1;
+    return [formula(context.doc, token.slice(size, -size), display) ?? text(context, token)];
+  }
 
   return bareUrl(context, token);
 }
@@ -240,6 +348,8 @@ function fencedBlock(context: RenderContext, lines: readonly string[], start: nu
   const end = Math.min(closing + 1, lines.length);
   const language = (fence[1] ?? '').toLowerCase();
 
+  if (context.streaming && closing === lines.length) return { element: codeBlock(context, source), end };
+
   // A drawing is only drawn once its fence is closed, so half of one never shows while it streams.
   const drawing = language === 'svg' && closing < lines.length ? staticDrawing(context.doc, source) : null;
   if (drawing) return { element: drawing, end };
@@ -250,10 +360,6 @@ function fencedBlock(context: RenderContext, lines: readonly string[], start: nu
 function sourceBlock(context: RenderContext, language: string, source: string): HTMLElement {
   if (language === 'mermaid') {
     return renderMermaid(context, source) ?? sourceFallback(context, MARKDOWN_TEXT.mermaidUnsupported, source);
-  }
-
-  if (isSceneLanguage(language)) {
-    return renderScene(context.doc, language, source) ?? sourceFallback(context, SCENE_TEXT.unreadable, source);
   }
 
   return codeBlock(context, source);
@@ -321,8 +427,31 @@ function tableBlock(context: RenderContext, lines: readonly string[], start: num
   return table ? { element: renderTable(context, table), end: table.end } : null;
 }
 
+/** Display math may span several lines within a paragraph. */
+function mathBlock(context: RenderContext, lines: readonly string[], start: number): RenderedBlock | null {
+  const first = lines[start]?.trim() ?? '';
+  const close = first.startsWith('\\[') ? '\\]' : first.startsWith('$$') ? '$$' : null;
+  if (!close) return null;
+
+  let source = first.slice(2);
+  let end = start + 1;
+  while (!source.includes(close)) {
+    const next = lines[end]?.trim();
+    if (!next || FENCE.test(next) || source.length > 4096) return null;
+    source += '\n' + next;
+    end++;
+  }
+  if (!source.endsWith(close) || source.indexOf(close) !== source.length - 2) return null;
+
+  const math = formula(context.doc, source.slice(0, -2), true);
+  const element = createElement(context.doc, 'div', { className: 'lsai-formula' });
+  if (math) element.append(math);
+  else element.textContent = lines.slice(start, end).join('\n');
+  return { element, end };
+}
+
 /** Tried in order at each line; plain text that matches none becomes part of a paragraph. */
-const BLOCK_READERS = [fencedBlock, tableBlock, headingBlock, listBlock, quoteBlock] as const;
+const BLOCK_READERS = [fencedBlock, mathBlock, tableBlock, headingBlock, listBlock, quoteBlock] as const;
 
 function paragraph(context: RenderContext, paragraphLines: readonly string[]): HTMLElement {
   const element = createElement(context.doc, 'p');
@@ -336,7 +465,7 @@ function paragraph(context: RenderContext, paragraphLines: readonly string[]): H
 
 /** Block Markdown: paragraphs, headings, lists, quotes, fenced code, tables and safe Mermaid previews. */
 export function renderMarkdown(options: RenderContext, markdown: string): DocumentFragment {
-  const context = { ...options, cited: options.cited ?? new CitedBlocks() };
+  const context = { ...options, webImages: [], cited: options.cited ?? new CitedBlocks() };
   const fragment = context.doc.createDocumentFragment();
   const lines = markdown.replace(CARRIAGE_RETURN_LINE_BREAK, '\n').split('\n');
   let paragraphLines: string[] = [];
@@ -370,5 +499,50 @@ export function renderMarkdown(options: RenderContext, markdown: string): Docume
   }
 
   flushParagraph();
+  imageControls(context);
   return fragment;
+}
+
+/** Blank lines outside fences and complete closing lines seal the preceding Markdown. */
+function stableEnd(text: string): number {
+  let fenced = false;
+  let end = 0;
+  let start = 0;
+  for (let newline = text.indexOf('\n'); newline >= 0; newline = text.indexOf('\n', start)) {
+    const line = text.slice(start, newline);
+    start = newline + 1;
+    if (fenced) {
+      if (!FENCE_END.test(line)) continue;
+      fenced = false;
+      end = start;
+    } else if (FENCE.test(line)) fenced = true;
+    else if (!line.trim()) end = start;
+  }
+  return end;
+}
+
+/** Keep completed sections mounted. Only the unfinished tail can change shape with each delta. */
+export class MarkdownStream {
+  #tail = '';
+  #stableChildren = 0;
+  readonly #cited = new CitedBlocks();
+
+  append(body: HTMLElement, options: RenderContext, delta: string): void {
+    this.#tail += delta;
+    while (body.childElementCount > this.#stableChildren) body.lastElementChild?.remove();
+
+    const context = { ...options, streaming: true };
+    const end = stableEnd(this.#tail);
+    if (end) {
+      body.append(renderMarkdown({ ...context, cited: this.#cited }, this.#tail.slice(0, end)));
+      this.#stableChildren = body.childElementCount;
+      this.#tail = this.#tail.slice(end);
+    }
+    if (!this.#tail) return;
+
+    // A partial reference can still change, so its number is provisional.
+    const cited = new CitedBlocks();
+    for (const block of this.#cited.list) cited.numberOf(block.uuid);
+    body.append(renderMarkdown({ ...context, cited }, this.#tail));
+  }
 }

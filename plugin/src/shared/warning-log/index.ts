@@ -1,6 +1,7 @@
 import { toBytes } from '../../../../core/src/shared/units.ts';
-import { warningLine } from './details.ts';
+import { versionsLine, warningLine } from './details.ts';
 import type { WarningContext, Environment } from './details.ts';
+import { reportError } from '../error-reports/index.ts';
 import type { FileStorageLike } from '../../engine/storage/file-storage.ts';
 import { createWebExclusiveLock } from '../../engine/storage/web-lock.ts';
 
@@ -58,7 +59,13 @@ export function startWarningLog(log: WarningLog, info: () => Environment): void 
   environment = info;
 }
 
+export function versionsText(): string {
+  return versionsLine({ ...environment(), bridge });
+}
+
 export function recordWarning(message: string, context: WarningContext): void {
+  const { source, code, provider, status, error, isError } = context;
+  reportError({ source, code, provider, status, error, message, level: isError ? 'ERROR' : 'WARN' });
   if (!active) return;
 
   try {

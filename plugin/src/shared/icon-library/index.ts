@@ -9,8 +9,10 @@ export type { IconName } from './types';
 
 /** Line icons on a 24×24 grid. Fixed strings: nothing from a note or a model ever gets here. */
 const PATHS = {
+  cycle: 'M21 4v6h-6M3 20v-6h6M4 9a8.5 8.5 0 0 1 15-2l2 3M20 15a8.5 8.5 0 0 1-15 2l-2-3',
   float: 'M14 4h6v6M20 4L4 20M4 14v6h6',
   dock: 'M20 4l-6 6m0-6v6h6M4 20l6-6m0 6v-6H4',
+  compress: 'M7 22L17 2',
   popOut: 'M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4',
   popIn: 'M20 4l-9 9M11 8v5h5M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4',
   toApp: 'M3 5h18v12H3zM8 21h8M12 17v4M9 11h6M13 9l2 2-2 2',

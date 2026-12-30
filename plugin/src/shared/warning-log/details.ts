@@ -1,25 +1,13 @@
 import { readWarningCode, type WarningCode } from '../../../../core/src/contracts/warning-codes.ts';
 import { PANEL_VERSION } from '../../metadata/panel-version.ts';
+import type { PanelErrorSource } from '../../../../core/src/contracts/panel-errors.ts';
 import { readWorkLimits } from '../../../../core/src/contracts/work-limits.ts';
 
 export type WarningContext = {
   code?: WarningCode;
-  source:
-    | 'send'
-    | 'chat'
-    | 'limit-question'
-    | 'queue'
-    | 'attachment'
-    | 'catalog'
-    | 'connection'
-    | 'settings'
-    | 'bridge-read'
-    | 'api-watchdog'
-    | 'plan'
-    | 'gpu'
-    | 'index'
-    | 'local-chat'
-    | 'popout';
+  source: PanelErrorSource;
+  /** Something failed, rather than a limit or a wait worth knowing about. */
+  isError?: boolean;
   provider?: string;
   catalogProviders?: string[];
   model?: string;
@@ -38,7 +26,7 @@ const PROVIDER = /^(?:claude|codex|ollama|anthropic|openai|gemini|deepseek|xai|o
 const PUBLIC_MODEL =
   /^(?:gpt-\d|o\d|claude-|gemini-|grok-|deepseek-|mistral-)[a-z0-9._-]*$|^(?:opus|sonnet|haiku|fable|default)$/i;
 const VERSION = /^\d+(?:\.\d+){1,3}$/;
-const EFFORT = /^(?:auto|off|minimal|low|medium|high|xhigh|max|ultra)$/;
+const EFFORT = /^(?:auto|off|minimal|low|medium|high|xhigh|max|ultra|ultracode)$/;
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const HTTP = /\bHTTP (\d{3})\b/i;
 const MEASURE =
@@ -134,7 +122,26 @@ function runtime(error: unknown) {
   return { platform: PLATFORM.exec(agent)?.[0], browser: CHROME.exec(agent)?.[0], frames: stack?.match(FRAME) ?? [] };
 }
 
-export type Environment = { settings: unknown; host?: string; bridge?: string; plugin?: string };
+export type Environment = {
+  settings: unknown;
+  host?: string | undefined;
+  bridge?: string | undefined;
+  plugin?: string | undefined;
+};
+
+/** The versions and the system, for a report the user sends. */
+export function versionsLine({ plugin, bridge, host }: Environment): string {
+  const version = (name: string, value: string | undefined) => value && VERSION.test(value) && `${name} ${value}`;
+  return [
+    version('Panel', PANEL_VERSION),
+    version('Plugin', plugin),
+    version('Bridge', bridge),
+    version('Logseq', host),
+    runtime(undefined).platform,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
 
 export function warningLine(message: string, context: WarningContext, env: Environment): string {
   const { source, status, elapsedMs, timeoutMs, used } = context;

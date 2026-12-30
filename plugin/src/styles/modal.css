@@ -1,0 +1,277 @@
+/* A panel modal is sized by its host, including a docked, split or floating panel. */
+#lsai-panel .lsai-modal-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: var(--lsai-z-dialog);
+  container: lsai-overlay / size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: inherit;
+  background: var(--lsai-overlay);
+  -webkit-app-region: no-drag;
+}
+#lsai-panel .lsai-modal,
+dialog.lsai-mode-prompt {
+  --lsai-dialog-inset: var(--lsai-space-20);
+  --lsai-dialog-edge: var(--lsai-space-16);
+  box-sizing: border-box;
+  width: min(var(--lsai-dialog-width), 100% - 2 * var(--lsai-dialog-edge));
+  max-width: 100%;
+  max-height: calc(100% - 2 * var(--lsai-dialog-edge));
+  padding: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--lsai-fg);
+  background: var(--lsai-bg);
+  border: var(--lsai-line);
+  border-radius: var(--lsai-radius-dialog);
+  box-shadow: var(--lsai-shadow-float);
+  outline: none;
+}
+#lsai-panel .lsai-modal {
+  --lsai-dialog-width: var(--lsai-dialog-standard);
+  display: flex;
+  flex-direction: column;
+}
+#lsai-panel .lsai-modal[data-size='compact'] {
+  --lsai-dialog-width: var(--lsai-dialog-compact);
+}
+#lsai-panel .lsai-modal[data-size='wide'] {
+  --lsai-dialog-width: var(--lsai-dialog-wide);
+}
+#lsai-panel .lsai-modal-head,
+dialog.lsai-mode-prompt .lsai-modal-head {
+  box-sizing: border-box;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lsai-space-12);
+  min-height: 52px;
+  padding: var(--lsai-space-10) var(--lsai-dialog-inset);
+  font-size: var(--lsai-font-15);
+  line-height: 1.35;
+  border-bottom: var(--lsai-line);
+}
+#lsai-panel .lsai-modal-head strong,
+dialog.lsai-mode-prompt .lsai-modal-head strong {
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+#lsai-panel .lsai-modal-head .lsai-icon,
+dialog.lsai-mode-prompt .lsai-modal-head .lsai-icon {
+  margin-inline-end: calc(-1 * var(--lsai-space-6));
+}
+/* Keep the heading and actions in view. If even those won't fit, the shell can scroll too. */
+#lsai-panel .lsai-modal-body,
+dialog.lsai-mode-prompt .lsai-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lsai-section-gap);
+  padding: var(--lsai-space-16) var(--lsai-dialog-inset);
+  overflow: auto;
+  scroll-padding-block: var(--lsai-space-12);
+}
+#lsai-panel .lsai-modal-body > *,
+dialog.lsai-mode-prompt .lsai-modal-body > * {
+  flex: none;
+  min-width: 0;
+}
+#lsai-panel .lsai-modal-body:empty,
+#lsai-panel .lsai-modal-body > div:empty,
+#lsai-panel .lsai-modal-notice:empty,
+#lsai-panel .lsai-modal-actions:empty,
+dialog.lsai-mode-prompt [role='alert']:empty {
+  display: none;
+}
+#lsai-panel .lsai-modal .lsai-hint {
+  font-size: var(--lsai-font-12);
+  line-height: 1.5;
+}
+#lsai-panel .lsai-connect-steps {
+  margin: 0;
+  padding-left: 1.6em;
+  list-style: decimal;
+}
+#lsai-panel .lsai-modal-notice,
+dialog.lsai-mode-prompt [role='alert'] {
+  box-sizing: border-box;
+  flex: none;
+  max-height: max(4em, 25cqh);
+  overflow: auto;
+  padding: var(--lsai-space-10) var(--lsai-dialog-inset);
+  background: var(--lsai-bg2);
+  border-top: var(--lsai-line);
+}
+#lsai-panel .lsai-modal-notice:not(:empty) + .lsai-modal-actions,
+dialog.lsai-mode-prompt [role='alert']:not(:empty) + .lsai-prompt-actions {
+  border-top: none;
+  padding-top: 0;
+}
+#lsai-panel .lsai-modal-actions,
+dialog.lsai-mode-prompt .lsai-prompt-actions {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--lsai-action-gap);
+  padding: var(--lsai-space-12) var(--lsai-dialog-inset);
+  background: var(--lsai-bg2);
+  border-top: var(--lsai-line);
+}
+#lsai-panel .lsai-modal :is(.lsai-btn2, .lsai-primary),
+dialog.lsai-mode-prompt button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#lsai-panel .lsai-modal :is(button, input, textarea, summary):focus-visible,
+dialog.lsai-mode-prompt :is(button, textarea):focus-visible {
+  outline: 2px solid var(--lsai-focus) !important;
+  outline-offset: 2px;
+}
+@media (forced-colors: none) {
+  #lsai-panel .lsai-modal :is(input:not([type='checkbox'], [type='radio']), textarea):focus-visible,
+  dialog.lsai-mode-prompt textarea:focus-visible {
+    outline: none !important;
+    border-color: var(--lsai-focus);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--lsai-focus) 18%, transparent);
+  }
+}
+@container lsai-overlay (width < 500px) or (height < 480px) {
+  #lsai-panel .lsai-modal {
+    --lsai-dialog-edge: var(--lsai-space-12);
+    --lsai-dialog-inset: var(--lsai-space-16);
+  }
+}
+@container lsai-overlay (width < 360px) or (height < 360px) {
+  #lsai-panel .lsai-modal {
+    --lsai-dialog-edge: var(--lsai-space-8);
+    --lsai-dialog-inset: var(--lsai-space-12);
+  }
+  #lsai-panel .lsai-modal-head,
+  #lsai-panel .lsai-modal-actions {
+    min-height: 0;
+    padding-block: var(--lsai-space-8);
+  }
+  #lsai-panel .lsai-modal-body {
+    padding-block: var(--lsai-space-12);
+  }
+}
+@container lsai-overlay (height < 280px) {
+  #lsai-panel .lsai-modal-body {
+    flex: none;
+    overflow: visible;
+  }
+}
+
+/* Native prompts also open from Logseq settings and over an existing panel dialog. */
+dialog.lsai-mode-prompt {
+  --lsai-dialog-width: var(--lsai-dialog-wide);
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+}
+html[data-theme='dark'] dialog.lsai-mode-prompt {
+  color-scheme: dark;
+}
+dialog.lsai-mode-prompt[open] {
+  display: flex;
+  flex-direction: column;
+}
+dialog.lsai-mode-prompt::backdrop {
+  background: var(--lsai-overlay);
+}
+dialog.lsai-mode-prompt .lsai-prompt-hint {
+  font-size: var(--lsai-font-13);
+  color: var(--lsai-fg2);
+}
+dialog.lsai-mode-prompt textarea {
+  box-sizing: border-box;
+  width: 100%;
+  field-sizing: content;
+  min-height: min(12em, 40vh);
+  max-height: min(52vh, 480px);
+  margin: 0;
+  padding: var(--lsai-space-12);
+  resize: vertical;
+  font: var(--lsai-font-13) / 1.55 var(--lsai-font-mono);
+  color: inherit;
+  background: var(--lsai-bg2);
+  border: var(--lsai-line);
+  border-radius: var(--lsai-radius-control);
+  user-select: text;
+}
+dialog.lsai-mode-prompt [role='alert'] {
+  font-size: var(--lsai-font-12);
+  color: var(--lsai-bad);
+}
+@media (max-width: 500px), (max-height: 480px) {
+  dialog.lsai-mode-prompt {
+    --lsai-dialog-edge: var(--lsai-space-12);
+    --lsai-dialog-inset: var(--lsai-space-16);
+  }
+}
+
+@media (max-width: 360px), (max-height: 360px) {
+  dialog.lsai-mode-prompt {
+    --lsai-dialog-edge: var(--lsai-space-8);
+    --lsai-dialog-inset: var(--lsai-space-12);
+  }
+  dialog.lsai-mode-prompt .lsai-modal-head,
+  dialog.lsai-mode-prompt .lsai-prompt-actions {
+    min-height: 0;
+    padding-block: var(--lsai-space-8);
+  }
+  dialog.lsai-mode-prompt .lsai-modal-body {
+    padding-block: var(--lsai-space-12);
+  }
+}
+
+/* Reversible transitions keep an early dismissal at the current point of the entrance. */
+@media (prefers-reduced-motion: no-preference) {
+  #lsai-panel .lsai-modal-wrap,
+  dialog.lsai-mode-prompt,
+  dialog.lsai-mode-prompt::backdrop {
+    transition: opacity var(--lsai-dialog-enter);
+  }
+  #lsai-panel .lsai-modal {
+    transition: transform var(--lsai-dialog-enter);
+  }
+  dialog.lsai-mode-prompt,
+  dialog.lsai-mode-prompt::backdrop {
+    transition-property: opacity, transform, display, overlay;
+    transition-behavior: allow-discrete;
+  }
+  #lsai-panel .lsai-modal-wrap[data-closing],
+  dialog.lsai-mode-prompt:not([open]),
+  dialog.lsai-mode-prompt:not([open])::backdrop {
+    opacity: 0;
+    transition-duration: var(--lsai-dialog-exit);
+  }
+  #lsai-panel .lsai-modal-wrap[data-closing] .lsai-modal,
+  dialog.lsai-mode-prompt:not([open]) {
+    transform: translateY(4px) scale(0.99);
+    transition-duration: var(--lsai-dialog-exit);
+  }
+  @starting-style {
+    #lsai-panel .lsai-modal-wrap,
+    dialog.lsai-mode-prompt[open],
+    dialog.lsai-mode-prompt[open]::backdrop {
+      opacity: 0;
+    }
+    #lsai-panel .lsai-modal,
+    dialog.lsai-mode-prompt[open] {
+      transform: translateY(6px) scale(0.985);
+    }
+  }
+}
+/* A prompt that is only read gets more of the window. */
+dialog.lsai-mode-prompt textarea[readonly] {
+  max-height: 64vh;
+}

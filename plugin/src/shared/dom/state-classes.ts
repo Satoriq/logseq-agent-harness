@@ -5,3 +5,9 @@ export const STATE_CLASS = {
   bad: 'lsai-bad',
   dot: 'lsai-dot',
 } as const;
+
+/** Marks that the shared styles react to. */
+export const STATE_ATTRIBUTE = {
+  /** What a click is opening right now, for folding.css. */
+  opening: 'data-lsai-opening',
+} as const;

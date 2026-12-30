@@ -18,8 +18,9 @@ export class CitedBlocks {
   }
 }
 
-/** A nested block opens inside the block above it, so its context is in view. Never the whole page. */
+/** A nested block opens inside the block above it, so its context is in view, and is selected there. Never the whole page. */
 export async function openCitedBlock(editor: EditorPort, uuid: string): Promise<void> {
   const place = await editor.citedBlock?.(uuid).catch(() => null);
-  editor.openBlock(place?.openUuid ?? uuid);
+  if (place && place.openUuid !== uuid) editor.openBlock(place.openUuid, uuid);
+  else editor.openBlock(uuid);
 }

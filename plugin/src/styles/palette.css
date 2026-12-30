@@ -1,4 +1,6 @@
-#lsai-panel {
+#lsai-panel,
+dialog.lsai-mode-prompt {
+  --lsai-line: 1px solid var(--lsai-border);
   --lsai-bg: #f4f3ef;
   --lsai-bg2: #fbfaf7;
   --lsai-bg3: #efeee9;
@@ -8,15 +10,19 @@
   --lsai-user-border: #dfddd6;
   --lsai-code: #efeee9;
   --lsai-fg: #252522;
-  --lsai-fg2: #77756e;
+  --lsai-fg2: #696760;
   --lsai-border: #dedcd5;
   --lsai-link: #716550;
   --lsai-mark: #282825;
   --lsai-dot: #8a8880;
+  --lsai-status-waiting: #b3876b;
+  --lsai-status-error: #a96a69;
+  --lsai-status-working: #85837b;
+  --lsai-status-finished: #71907b;
   --lsai-good: #5a9674;
   --lsai-bad: #bf625a;
-  --lsai-warn: #9a7745;
-  --lsai-warn-bg: #f4ede2;
+  --lsai-warn: #345d86;
+  --lsai-warn-bg: #edf3f9;
   --lsai-on-accent: #fbfaf7;
   --lsai-shadow-card: 0 1px 2px rgb(33 33 30 / 0.035);
   --lsai-shadow-float: 0 10px 26px rgb(33 33 30 / 0.09), 0 2px 5px rgb(33 33 30 / 0.04);
@@ -24,12 +30,24 @@
   --lsai-lift: 0 1px 3px rgb(33 33 30 / 0.06);
   --lsai-focus: #77756e;
   --lsai-active-bg: #f2f1ec;
-  --lsai-review-bg: #f5efe5;
+  --lsai-review-bg: #f4f6f8;
   --lsai-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   background: var(--lsai-bg);
 }
 
-html[data-theme='dark'] #lsai-panel {
+/* Scrollbars inherit from each plugin surface, including Logseq's scrolling settings article. */
+#lsai-panel,
+dialog.lsai-mode-prompt,
+[data-lsai-memory-suggestions],
+.lsai-settings-card,
+[data-id='logseq-ai-panel'] .cp__settings-inner,
+.cp__settings-inner:has([data-id='logseq-ai-panel'] .cp__plugins-settings-inner),
+[data-id='logseq-ai-panel'] .cp__plugins-settings-inner {
+  scrollbar-color: color-mix(in srgb, var(--lsai-fg, var(--rx-gray-12, currentColor)) 50%, transparent) transparent;
+}
+
+html[data-theme='dark'] #lsai-panel,
+html[data-theme='dark'] dialog.lsai-mode-prompt {
   --lsai-bg: #111111;
   --lsai-bg2: #181818;
   --lsai-bg3: #222222;
@@ -38,16 +56,20 @@ html[data-theme='dark'] #lsai-panel {
   --lsai-user: #242424;
   --lsai-user-border: #3a3a38;
   --lsai-code: #151515;
-  --lsai-fg: #f0efec;
+  --lsai-fg: #d4d4d2;
   --lsai-fg2: #a5a39c;
   --lsai-border: #353535;
   --lsai-link: #c9b68e;
-  --lsai-mark: #f0efec;
+  --lsai-mark: #d4d4d2;
   --lsai-dot: #8d8b84;
+  --lsai-status-waiting: #bd967d;
+  --lsai-status-error: #b67b7a;
+  --lsai-status-working: #a09e96;
+  --lsai-status-finished: #87a390;
   --lsai-good: #82a98c;
   --lsai-bad: #dc756b;
-  --lsai-warn: #bc965c;
-  --lsai-warn-bg: #29251f;
+  --lsai-warn: #99bde5;
+  --lsai-warn-bg: #202832;
   --lsai-on-accent: #171715;
   --lsai-shadow-card: none;
   --lsai-shadow-float: 0 12px 30px rgb(0 0 0 / 0.3), 0 2px 5px rgb(0 0 0 / 0.22);
@@ -55,7 +77,7 @@ html[data-theme='dark'] #lsai-panel {
   --lsai-lift: none;
   --lsai-focus: #aaa79d;
   --lsai-active-bg: #1d1d1b;
-  --lsai-review-bg: #26231e;
+  --lsai-review-bg: #1c1f23;
   background: var(--lsai-bg);
 }
 
@@ -89,10 +111,4 @@ html[data-theme='dark'] #lsai-panel[data-lsai-dark-bg] {
 html[data-theme='dark'] #lsai-panel[data-lsai-dark-fg] {
   --lsai-fg: var(--lsai-user-dark-fg);
   --lsai-fg2: color-mix(in srgb, var(--lsai-user-dark-fg) 62%, var(--lsai-bg));
-}
-
-/* A keyboard focus is visible, but it is a quiet graphite edge rather than a blue halo. */
-#lsai-panel :is(button, input, textarea, [tabindex]):focus-visible {
-  outline: 1px solid var(--lsai-focus) !important;
-  outline-offset: 2px;
 }

@@ -5,7 +5,7 @@ import { PANEL_ROOT_SELECTOR } from '../dom/panel-root-constants.ts';
 import { rovingTargetIndex } from '../dom/keyboard.ts';
 import { icon } from '../icon-library/index.ts';
 import { shortLabel } from '../../settings/plugin-settings-schema/index.ts';
-import type { Effort, ModelInfo, ProviderInfo } from '../../contracts/plugin-contracts';
+import type { ModelInfo, ProviderInfo } from '../../contracts/plugin-contracts';
 import {
   POPUP_MENU_ATTRIBUTE,
   POPUP_MENU_CLASS,
@@ -15,11 +15,15 @@ import {
   POPUP_MENU_SELECTOR,
   POPUP_MENU_TEXT,
 } from './popup-menu-constants.ts';
+import { withHelp } from './menu-help.ts';
 import type { MenuHandle, MenuRow, ModelChoice, Picker } from './types';
 
+const KEYBOARD_FOCUS = ':focus-visible';
+const INITIAL_READ_BUDGET_MS = 200;
 const MODEL_REFRESH_MS = 30_000;
 const CLI_PROVIDER_ID = /^(?:claude|codex)$/iu;
 
+export { EFFORT_LABEL, effortRows } from './effort-rows.ts';
 export type { MenuHandle, MenuRow, ModelChoice, Picker } from './types';
 
 /**
@@ -29,18 +33,6 @@ export type { MenuHandle, MenuRow, ModelChoice, Picker } from './types';
  */
 
 const CHEVRON_SIZE_PX = 14;
-
-export const EFFORT_LABEL: Record<Effort, string> = {
-  auto: 'Auto',
-  off: 'Off',
-  minimal: 'Minimal',
-  low: 'Low',
-  medium: 'Medium',
-  high: 'High',
-  xhigh: 'Extra high',
-  max: 'Max',
-  ultra: 'Ultra',
-};
 
 /** The source is a group label only; model choices stay in one picker. */
 function modelSourceLabel(provider: ProviderInfo): string {
@@ -72,7 +64,7 @@ function installLocalRow(installLocal: () => void): MenuRow {
 const OLD_CODEX_MODEL = /^(?:openai[/:])?(?:gpt|codex)[ -]?5(?!\d)/iu;
 const OLD_CLAUDE_MODEL = /^(?:claude[ -])?(?:(?:opus|sonnet|haiku|fable)[ -])?4(?!\d)/iu;
 
-function menuModels(provider: ProviderInfo): ModelInfo[] {
+export function menuModels(provider: ProviderInfo): ModelInfo[] {
   const id = provider.id.toLowerCase();
   if (!CLI_PROVIDER_ID.test(id)) return provider.models;
 
@@ -105,19 +97,6 @@ export function modelRows(providers: ProviderInfo[], options: ModelRowOptions): 
   });
 }
 
-export function effortRows(model: ModelInfo | undefined, current: Effort, choose: (effort: Effort) => void): MenuRow[] {
-  return [
-    { kind: 'group', label: POPUP_MENU_TEXT.effort },
-    ...(model?.efforts ?? ['auto' as const]).map((effort): MenuRow => ({
-      kind: 'item',
-      label: EFFORT_LABEL[effort],
-      value: effort,
-      on: effort === current,
-      pick: () => choose(effort),
-    })),
-  ];
-}
-
 /** Only one is open at a time. */
 let closeOpen: (() => void) | null = null;
 
@@ -142,6 +121,7 @@ function createPopupMenuRoot(document: Document): HTMLDivElement {
 
 /** A short-lived anchored menu. Its DOM listeners are released as soon as it closes. */
 class PopupMenu extends Component {
+  #opening: Promise<void>[] = [];
   #refreshTimer?: ReturnType<typeof setTimeout>;
   readonly #anchor: HTMLElement;
   readonly #host: HTMLElement;
@@ -156,14 +136,41 @@ class PopupMenu extends Component {
     this.#onClosed = options.onClosed;
     this.root.append(...options.rows.map((row) => this.#createRow(row)));
     this.root.addEventListener('keydown', (event) => this.#handleKeydown(event), { signal: this.signal });
+    // The pointer marks its own row. A second marked one would look chosen.
+    this.root.addEventListener('pointermove', () => this.#showKeyboard(false), { signal: this.signal });
   }
 
   mount(): void {
+    this.#showKeyboard(this.#anchor.matches(KEYBOARD_FOCUS));
     this.#host.appendChild(this.root);
     this.#anchor.classList.add(POPUP_MENU_CLASS.anchorOpen);
-    this.#position();
     this.#listenOutsideOnNextTurn();
-    this.#focusFirstItem();
+    if (!this.#opening.length) {
+      this.#position();
+      this.#focusFirstItem();
+      return;
+    }
+
+    // Keep Escape and Tab working while sections finish their initial measurements.
+    this.root.setAttribute(DOM_ATTRIBUTE.ariaBusy, 'true');
+    this.root.focus({ preventScroll: true });
+    // A slow provider must not indefinitely block cached choices or loading hints.
+    const fallback = setTimeout(() => this.#reveal(true), INITIAL_READ_BUDGET_MS);
+    void Promise.allSettled(this.#opening).then(() => {
+      clearTimeout(fallback);
+      this.#reveal(false);
+    });
+  }
+
+  #reveal(stillLoading: boolean): void {
+    if (this.signal.aborted || !this.#opening.length) return;
+    this.#opening = [];
+    this.root.removeAttribute(DOM_ATTRIBUTE.ariaBusy);
+    if (stillLoading) {
+      // Reserve room for late rows. Overflow scrolls inside the same anchored box.
+      this.root.style.height = `${Math.max(240, this.root.offsetHeight)}px`;
+    }
+    this.#layout();
   }
 
   /** Render cached rows immediately. Keep the focused model when new choices arrive. */
@@ -211,7 +218,14 @@ class PopupMenu extends Component {
   }
 
   #handle(): MenuHandle {
-    return { signal: this.signal, close: () => this.#closeToAnchor(), layout: () => this.#layout() };
+    return {
+      signal: this.signal,
+      close: () => this.#closeToAnchor(),
+      layout: () => this.#layout(),
+      waitFor: (ready) => {
+        if (!this.root.isConnected) this.#opening.push(ready);
+      },
+    };
   }
 
   /**
@@ -219,7 +233,7 @@ class PopupMenu extends Component {
    * The menu itself has it only while there was no row yet.
    */
   #layout(): void {
-    if (!this.root.isConnected) return;
+    if (!this.root.isConnected || this.#opening.length) return;
 
     this.#position();
     const { activeElement } = this.#document;
@@ -232,8 +246,22 @@ class PopupMenu extends Component {
     this.#anchor.focus({ preventScroll: true });
   }
 
-  #createItem(row: Extract<MenuRow, { kind: 'item' }>): HTMLButtonElement {
-    const label = createElement(this.#document, 'span', { className: POPUP_MENU_CLASS.label, text: row.label });
+  #createLabel({ label, detail }: Extract<MenuRow, { kind: 'item' }>): HTMLSpanElement {
+    if (detail === undefined) {
+      return createElement(this.#document, 'span', { className: POPUP_MENU_CLASS.label, text: label });
+    }
+
+    return createElement(this.#document, 'span', {
+      className: POPUP_MENU_CLASS.rowWords,
+      children: [
+        createElement(this.#document, 'span', { className: POPUP_MENU_CLASS.rowName, text: label }),
+        createElement(this.#document, 'span', { className: POPUP_MENU_CLASS.rowDetail, text: detail }),
+      ],
+    });
+  }
+
+  #createItem(row: Extract<MenuRow, { kind: 'item' }>): HTMLElement {
+    const label = this.#createLabel(row);
     const switchIndicator = row.toggle
       ? createElement(this.#document, 'span', { className: POPUP_MENU_CLASS.switch })
       : null;
@@ -256,7 +284,23 @@ class PopupMenu extends Component {
     if (switchIndicator) this.#bindToggle(button, switchIndicator, row);
     else this.#bindPick(button, row);
 
-    return button;
+    if (row.edit) {
+      const pencil = createElement(this.#document, 'button', {
+        className: POPUP_MENU_CLASS.edit,
+        title: row.edit.title,
+        attributes: {
+          type: 'button',
+          role: POPUP_MENU_ROLE.item,
+          'aria-label': row.edit.title,
+          [POPUP_MENU_ATTRIBUTE.item]: true,
+        },
+        children: [icon(this.#document, 'pencil', 14)],
+      });
+      this.#bindPick(pencil, { kind: 'item', label: row.edit.title, pick: row.edit.pick });
+      return createElement(this.#document, 'div', { className: POPUP_MENU_CLASS.helpRow, children: [button, pencil] });
+    }
+
+    return row.help ? withHelp(button, row.help) : button;
   }
 
   #bindToggle(button: HTMLButtonElement, indicator: HTMLSpanElement, row: Extract<MenuRow, { kind: 'item' }>): void {
@@ -291,6 +335,8 @@ class PopupMenu extends Component {
   }
 
   #handleKeydown(event: KeyboardEvent): void {
+    if (this.#opening.length && event.key !== POPUP_MENU_KEY.close && event.key !== POPUP_MENU_KEY.leave) return;
+
     if (event.key === POPUP_MENU_KEY.forward || event.key === POPUP_MENU_KEY.backward) {
       const items = this.#enabledItems();
       const activeIndex = items.findIndex((item) => item === this.#document.activeElement);
@@ -300,6 +346,7 @@ class PopupMenu extends Component {
         axis: 'vertical',
       });
       event.preventDefault();
+      this.#showKeyboard(true);
       if (targetIndex !== null) items[targetIndex]?.focus();
 
       return;
@@ -310,7 +357,7 @@ class PopupMenu extends Component {
       event.preventDefault();
       event.stopPropagation();
       this.close();
-      this.#anchor.focus();
+      this.#anchor.focus({ preventScroll: true });
     } else if (event.key === POPUP_MENU_KEY.leave) {
       this.close();
     }
@@ -342,7 +389,6 @@ class PopupMenu extends Component {
     const hostBounds = this.#host.getBoundingClientRect();
     const anchorBounds = this.#anchor.getBoundingClientRect();
     this.root.style.maxHeight = `${anchoredOverlayMaximumHeight({ hostBounds, anchorBounds })}px`;
-    // Not getBoundingClientRect: the opening animation would measure mid-way through it.
     const { top, left } = anchoredOverlayPosition({
       hostBounds,
       anchorBounds,
@@ -352,7 +398,11 @@ class PopupMenu extends Component {
     this.root.style.left = `${left}px`;
   }
 
-  /** Without an item, the menu itself takes the focus, so Escape still closes it. */
+  #showKeyboard(isShown: boolean): void {
+    this.root.classList.toggle(POPUP_MENU_CLASS.keyboard, isShown);
+  }
+
+  /** The menu itself has the focus when there is no first item, so Escape still closes it. */
   #focusFirstItem(): void {
     (this.#enabledItems()[0] ?? this.root).focus({ preventScroll: true });
   }

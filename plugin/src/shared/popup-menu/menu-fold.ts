@@ -12,6 +12,7 @@ import {
 const ARROW_SIZE_PX = 14;
 
 export type MenuFoldOptions = SectionPlace & {
+  name?: import('../icon-library/types.ts').IconName;
   label: string;
   title: string;
   /** What is chosen in it, beside the label. */
@@ -41,6 +42,7 @@ export function menuFold(options: MenuFoldOptions): HTMLElement {
     className: POPUP_MENU_CLASS.foldHead,
     title,
     content: [
+      options.name && icon(doc, options.name),
       createElement(doc, 'span', { className: POPUP_MENU_CLASS.label, text: label }),
       noteText,
       createElement(doc, 'span', {
