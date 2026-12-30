@@ -1,5 +1,5 @@
 import type { JobList, JobSettings, ScheduledJob } from '../../../core/src/contracts/scheduled-jobs.ts';
-import type { TaskJob, TaskJobList } from '../../../core/src/contracts/task-jobs.ts';
+import type { TaskJob, TaskJobList, TaskJobRules } from '../../../core/src/contracts/task-jobs.ts';
 import { nextRunTime } from '../../../core/src/jobs/job-schedule.ts';
 import type { JobsPort } from '../../src/chat/jobs-dialog/types.ts';
 
@@ -10,6 +10,10 @@ const common = {
   allow: { writes: false, edits: false, deletes: false },
   ...{ web: false, runsMissed: true, onlyAfterChanges: false, maxPerDay: 10, createdAt: 0 },
 } as const satisfies Partial<ScheduledJob>;
+
+/** Long enough to push the link beside it. */
+const LONG_NOTE = 'Claude (Pro, claude CLI) did not finish this. The chat of this run shows how far it came.';
+const SLOW_MS = 3000;
 
 /** Jobs in every state the list can show. Times are years away, so a picture of them doesn't change by the day. */
 function exampleJobs(now: number): ScheduledJob[] {
@@ -38,7 +42,7 @@ function exampleJobs(now: number): ScheduledJob[] {
       note: 'It failed 3 times in a row.',
       start: { on: 'repeat', repeat: { unit: 'weeks', every: 2, days: [5], time: '16:00' } },
       ...{ permission: 'read', place: 'task', nextRunAt: null },
-      runs: [{ ...run, id: 'r4', state: 'failed', note: 'Its model is not available now.' }],
+      runs: [{ ...run, id: 'r4', state: 'failed', chatId: 'chat-4', note: LONG_NOTE }],
     },
   ];
 }
@@ -66,11 +70,15 @@ function exampleTasks(now: number): TaskJob[] {
   ];
 }
 
-/** `mode`: 'full', 'empty', or 'old' for a Bridge from before jobs. */
+/** `mode`: 'full', 'empty', 'slow' for one that has jobs and answers late, or 'old' for a Bridge from before jobs. */
 export function fakeJobs(mode: string | null, calls: string[]): JobsPort {
-  let jobs = mode === 'full' ? exampleJobs(new Date(2020, 0, 3, 8).getTime()) : [];
-  let tasks = mode === 'full' ? exampleTasks(new Date(2020, 0, 3, 8).getTime()) : [];
-  const taskList = (): TaskJobList => ({ tag: 'job', tasks });
+  const hasJobs = mode === 'full' || mode === 'slow';
+  let jobs = hasJobs ? exampleJobs(new Date(2020, 0, 3, 8).getTime()) : [];
+  let tasks = hasJobs ? exampleTasks(new Date(2020, 0, 3, 8).getTime()) : [];
+  let rules: TaskJobRules = { allow: common.allow, web: false, model: null, maxPerDay: 20, savesResult: true };
+  /** The Bridge looks for tasks in the graph, which takes a moment. */
+  const reading = mode === 'slow' ? new Promise<void>((resolve) => setTimeout(resolve, SLOW_MS)) : Promise.resolve();
+  const taskList = (): TaskJobList => ({ tag: 'job', tasks, rules });
   const list = (): JobList => ({ jobs, watchesNotes: false });
   const stored = (settings: JobSettings, jobId: string): ScheduledJob => ({
     ...settings,
@@ -82,6 +90,7 @@ export function fakeJobs(mode: string | null, calls: string[]): JobsPort {
   };
   const port: { [Name in keyof JobsPort]: JobsPort[Name] } = {
     list: async () => {
+      await reading;
       if (mode === 'old') throw new Error('Not found');
       return list();
     },
@@ -91,6 +100,7 @@ export function fakeJobs(mode: string | null, calls: string[]): JobsPort {
       jobs = [...jobs, stored(settings, id(950 + jobs.length))];
       return list();
     },
+    editPrompt: async (jobId, text) => change(jobId, { instructions: text }),
     update: async (jobId, settings) => {
       calls.push(`update ${jobId} ${settings.name}`);
       return change(jobId, settings);
@@ -108,6 +118,7 @@ export function fakeJobs(mode: string | null, calls: string[]): JobsPort {
       return change(jobId, { runs });
     },
     tasks: async () => {
+      await reading;
       if (mode === 'old') throw new Error('Not found');
       return taskList();
     },
@@ -117,15 +128,31 @@ export function fakeJobs(mode: string | null, calls: string[]): JobsPort {
       tasks = tasks.map((task) => (task.id === taskId ? { ...task, status, isQueued: action === 'run' } : task));
       return taskList();
     },
-    readTrigger: async (words) =>
-      words.includes('Client')
+    saveTaskRules: async (changed) => {
+      calls.push(`rules ${JSON.stringify(changed)}`);
+      rules = changed;
+      return taskList();
+    },
+    readTrigger: async (words, _model, current) => {
+      if (words.includes('whole page') && current?.code.includes('Client')) {
+        return {
+          rule: {
+            on: 'code',
+            per: 'page',
+            about: 'When a page has a completed #Client task.',
+            code: 'page.blocks.some(block => block.status === "Done" && has(block.tags, "Client"))',
+          },
+        };
+      }
+      return words.includes('Client')
         ? {
             rule: {
               ...{ on: 'code', per: 'note', about: 'When a task with #Client becomes Done.' },
               code: 'note.status === "Done" && has(note.tags, "Client")',
             },
           }
-        : { reason: 'Say which notes to watch.' },
+        : { reason: 'Say which notes to watch.' };
+    },
     tryCondition: async (rule, note) => {
       calls.push(`try ${note} ${rule.code}`);
       return { checked: 14, count: 2, examples: ['Baxter report', 'Second report'] };

@@ -1,3 +1,11 @@
+import { prefStore } from '../../src/settings/persisted-preferences/index';
+import { readSearchModes } from '../../src/settings/search-modes/index';
+import { DEMO_CHATS } from '../../src/panel/panel-shell/demo-activity-constants.ts';
+import type { ContinueStatus } from '../../../core/src/contracts/chat-records.ts';
+import { watchMentionPrompt } from '../../src/settings/mention-prompt.ts';
+import { MENTION_PROMPT } from '../../../core/src/contracts/mode-prompts.ts';
+import { protectLogseqWindow } from '../../src/panel/panel-shell/panel-keys.ts';
+import { showUnsavedChats, chatNotSavedMessage } from '../../src/app/chat-not-saved.ts';
 import { openForgetDialog } from '../../src/chat/forget-dialog/index.ts';
 import { watchHelperAppSettings } from '../../src/settings/helper-app-card/index.ts';
 import type { InvestigationSummary } from '../../../core/src/contracts/investigations.ts';
@@ -8,27 +16,37 @@ import { convertPdfs } from '../../src/chat/pdf-attachment.ts';
 import { onChatNotification, onContentLimit } from '../../src/chat/chat-view/limit-popup.ts';
 import { limitReport } from '../../src/app/plugin-entry-constants.ts';
 import { WarningLog, startWarningLog } from '../../src/shared/warning-log/index.ts';
+import { ErrorReports, startErrorReports } from '../../src/shared/error-reports/index.ts';
 import { parseBridgeEvent } from '../../../core/src/contracts/bridge-event-parser.ts';
+import { askForTerms } from '../../src/app/terms-notice/index.ts';
 import css from '../../src/styles/panel-theme.ts';
 import { mountPanel } from '../../src/app/panel-mount/index.ts';
 import { PANEL_MOUNT_CLASS, PANEL_MOUNT_STYLE } from '../../src/app/panel-mount/panel-mount-constants.ts';
 import { Panel } from '../../src/panel/panel-shell/index';
-import type { BridgeClient, CardAnswer, ChatSubscriber, ConnState } from '../../src/transport/bridge-client/index';
-import type { KrakenSettingsPort } from '../../src/chat/kraken-settings-dialog/types';
+import {
+  BridgeClient,
+  type CardAnswer,
+  type ChatSubscriber,
+  type ConnState,
+} from '../../src/transport/bridge-client/index';
 import type { ProjectsPort } from '../../src/chat/project-picker/types';
 import type { McpServersPort } from '../../src/chat/mcp-picker/types';
 import type { SkillsPort } from '../../src/chat/skill-picker/types';
 import type { BridgeSetupCommands } from '../../src/app/bridge-setup';
 import type { DictationPort } from '../../src/chat/dictation-button/types';
-import type { BridgeServiceAction, BridgeServiceSnapshot } from '../../src/app/bridge-service/types';
+import type { BridgeServiceSnapshot } from '../../src/app/bridge-service/types';
 import { BridgeServiceCard } from '../../src/settings/bridge-service-card/index';
 import { createBridgeServiceFixture } from './bridge-service-fixture';
 import { fakeJobs } from './jobs-fixture';
 import { fakePins, fakeSummaries } from './watched-notes-fixture';
-import { ApiKeyCard } from '../../src/settings/api-key-settings/index';
+import { ApiKeyCard, type ApiKeySettingsOptions, type KnownApiKeys } from '../../src/settings/api-key-settings/index';
 import type { McpServerStatus } from '../../../core/src/contracts/mcp-servers';
+import { openConnectedAppsCard, type ConnectedAppsFixture } from './connected-apps-fixture';
+import { openSystemPromptCard, type SystemPromptFixture } from './system-prompt-fixture';
 import { McpServerCard } from '../../src/settings/mcp-server-settings/index';
-import { NativeModelSettings } from '../../src/settings/native-model-settings/index';
+import { ModelChecklist } from '../../src/settings/native-model-settings/model-checklist.ts';
+import { NoteSearchCard } from '../../src/settings/native-model-settings/note-search-card.ts';
+import { watchKeyboardSettings } from '../../src/settings/keyboard-card/index.ts';
 import { NativePrivacySettings } from '../../src/settings/native-privacy-settings/index';
 import type { PluginPrivacySnapshot } from '../../src/engine/privacy-store/index';
 import { watchSettingsSection } from '../../src/settings/settings-section/index';
@@ -50,6 +68,7 @@ import type {
   CodexSource,
   CodexStatus,
   ContextPreferences,
+  CitedBlockPlace,
   EditorPort,
   Job,
   Prefs,
@@ -58,12 +77,34 @@ import type {
 } from '../../src/contracts/plugin-contracts';
 
 type FixtureState =
-  'empty' | 'starting' | 'working' | 'detailed' | 'review' | 'banned' | 'queued' | 'cancelling' | 'complete' | 'error';
+  | 'empty'
+  | 'starting'
+  | 'midway'
+  | 'working'
+  | 'detailed'
+  | 'review'
+  | 'banned'
+  | 'queued'
+  | 'cancelling'
+  | 'complete'
+  | 'error';
 
 onChatNotification((message) => {
   document.documentElement.dataset.chatPopup = message;
 });
 const query = new URLSearchParams(globalThis.location.search);
+/** `errorLog=on` is a Bridge with an error log, `errorLog=off` one that does not answer. */
+if (query.has('errorLog')) {
+  const entries = ['- 2026-11-06T19:20:00.000Z · **ERROR** · Bridge 0.28.184 · turn failed · claude · rate-limit'];
+  const answer = <T>(value: () => T) =>
+    query.get('errorLog') === 'on' ? Promise.resolve(value()) : Promise.reject(new Error('off'));
+  startErrorReports(
+    new ErrorReports(() => ({
+      add: (errors) => answer(() => entries.push(...errors.map((error) => `- ${JSON.stringify(error)}`))),
+      read: () => answer(() => entries.join('\n')),
+    })),
+  );
+}
 if (query.has('limitError')) {
   onContentLimit((message) => {
     document.documentElement.dataset.limitToast = limitReport(message);
@@ -105,7 +146,9 @@ const launcherSetUps: string[] = [];
 /** `chatAuto=all` opens a chat saved with auto-approval on for every kind of change. */
 const savedOptions: ChatOptions | undefined =
   query.get('chatAuto') === 'all' ? { auto: { writes: true, edits: true, deletes: true } } : undefined;
+protectLogseqWindow(document, new AbortController().signal);
 const mount = mountPanel(document, {
+  overlay: query.has('terms'),
   side: 'right',
   size: 420,
   onResize: () => undefined,
@@ -127,6 +170,8 @@ if (!query.has('mounted')) root.style.setProperty('--lsai-size', '100vw');
 const style = document.createElement('style');
 style.textContent = `${css}\nhtml, body { overflow: hidden; } #lsai-panel { position: relative !important; inset: auto !important; min-height: 100vh; border: 0 !important; border-radius: 0 !important; }`;
 if (query.has('mounted')) style.textContent = css;
+// Logseq's own base style: without it a text box that can't be scrolled in the app looks fine here.
+style.textContent += '\n@layer base { textarea { overflow: hidden; } }';
 document.head.appendChild(style);
 
 const projectId = (index: number) => `00000000-0000-4000-8000-0000000006${String(index).padStart(2, '0')}`;
@@ -154,7 +199,7 @@ const providers: ProviderInfo[] = [
       {
         id: 'opus',
         label: query.has('versionedOpus') ? 'Opus 5.6' : 'Opus',
-        efforts: ['auto', 'low', 'medium', 'high'],
+        efforts: ['auto', 'low', 'medium', 'high', 'ultracode'],
       },
     ],
   },
@@ -169,11 +214,24 @@ if (query.has('pdfModels')) {
   providers.push({
     id: 'codex',
     label: 'Codex',
+    compact: true,
     locality: 'cloud',
     imageInput: true,
     pdfInput: !query.has('legacyPdf'),
     models: [{ id: 'default', label: 'Codex default', efforts: ['auto'] }],
   });
+}
+if (query.has('filterModels')) {
+  for (const provider of providers) {
+    if (provider.id === 'claude' || provider.id === 'codex') {
+      const claude = provider.id === 'claude';
+      provider.models = [...provider.models, {
+        id: claude ? 'claude-haiku-5-5' : 'gpt-6-luna',
+        label: claude ? 'Haiku 5.5' : 'GPT-6 Luna',
+        efforts: ['low', 'medium', 'high'],
+      }];
+    }
+  }
 }
 const browserLocalProviders: ProviderInfo[] = [
   {
@@ -196,6 +254,29 @@ const approval: ApprovalView = {
   createdAt: now,
 };
 
+if (query.has('linkBlocks')) {
+  approval.tool = 'insert_blocks';
+  approval.offersLinks = true;
+  approval.body = { kind: 'blocks', text: '- [Resource](https://example.org/guide)' };
+  approval.warnings = ['Contains 1 web link(s): https://example.org/guide'];
+}
+
+if (query.has('cloudReaders')) {
+  approval.alwaysAsk = true;
+  approval.offersChat = true;
+  approval.warnings = ['Cloud models can read this place.'];
+}
+
+if (query.has('mcpCall')) {
+  approval.tool = 'call_mcp_tool';
+  approval.alwaysAsk = true;
+  approval.title = 'Use search from Tracker?';
+  approval.target = 'Goes to example.com. Only the text below is sent.';
+  approval.body = { kind: 'text', text: '{ "query": "plan" }' };
+  approval.warnings = query.get('mcpCall') === 'warned' ? ['Contains words from your banned list: acme'] : [];
+  if (query.get('mcpCall') !== 'warned') approval.offersChat = true;
+}
+
 if (query.has('limitAction')) {
   approval.tool = query.get('limitAction')!;
   approval.alwaysAsk = true;
@@ -215,7 +296,7 @@ const bannedApproval: ApprovalView = {
     kind: 'banned',
     items: [
       { id: '0', text: '- My bank is Monobank, card ends 4421', matches: ['bank'] },
-      { id: '1', text: '- Passport renewal in March\n  where:: Kyiv', matches: ['/passport/'] },
+      { id: '1', text: '- Passport renewal in March\n  where:: Kyiv', matches: ['/passport/', 'Kyiv'] },
     ],
   },
   warnings: ['Deny keeps a block from the model; Accept sends it. Abort stops this question and sends nothing more.'],
@@ -246,8 +327,26 @@ const answer = {
 const branchChat = { ...chat, id: 'branch-chat', title: `Branch: ${chat.title}` };
 
 function stateFor(which: FixtureState): ChatState {
+  if (which === 'complete' && query.has('reviewHistory')) {
+    const activity = [
+      event(1, 'approval.request', bannedApproval),
+      event(2, 'approval.resolved', { id: bannedApproval.id, outcome: 'applied', detail: '1 accepted, 1 denied' }),
+    ];
+    if (query.get('reviewHistory') === 'group') {
+      activity.push(
+        event(3, 'approval.request', approval),
+        event(4, 'approval.resolved', { id: approval.id, outcome: 'applied', detail: 'Updated' }),
+      );
+    }
+    activity.push(event(5, 'turn.end', { stopReason: 'end', elapsedMs: 30_000 }));
+    const reply = { ...answer, meta: { ...answer.meta, turnId: bannedApproval.turnId } };
+    return { chat, messages: [user, reply], activity, busy: false, queue: [], lastSeq: 5, epoch };
+  }
   if (which === 'empty') return { chat, messages: [], busy: false, queue: [], lastSeq: 0, epoch };
   if (which === 'starting') return { chat, messages: [user], busy: true, queue: [], lastSeq: 0, epoch };
+  if (which === 'midway') {
+    return { chat, messages: [user], busy: true, queue: [], lastSeq: 7, epoch, replyText: 'The first half and ' };
+  }
   if (which === 'complete') return { chat, messages: [user, answer], busy: false, queue: [], lastSeq: 0, epoch };
   if (which === 'review') {
     return { chat, messages: [user], busy: true, queue: [], lastSeq: 0, epoch, approvals: [approval] };
@@ -295,6 +394,46 @@ function event(seq: number, type: string, data: Record<string, unknown> = {}): B
 }
 
 function fixtureEvents(which: FixtureState): BridgeEvent[] {
+  if (query.has('repeats')) {
+    return [
+      'reading a block',
+      'reading a block',
+      'searching pages',
+      'searching pages',
+      'reading a block',
+      'reading a block',
+      'listing doing tasks',
+      'listing todo tasks',
+      'listing in-review tasks',
+      'listing backlog tasks',
+      'reading page "One"',
+      'reading page "Two"',
+      ...Array<string>(5).fill('reading a block'),
+      'reading page "Three"',
+      'reading pages "Four", "Five"',
+      'searching your notes for "picture of a woman"',
+      'searching your notes for "female portrait"',
+      'searching your notes for "picture of a woman"',
+      'searching your notes for "lady smiling in photo"',
+      'finding references',
+      'searching your notes for "female portrait"',
+      'listing todo tasks',
+      'reading page "One"',
+    ].flatMap((label, index) => {
+      const callId = String(index);
+      const name = label.startsWith('reading page ')
+        ? 'get_page'
+        : label.startsWith('reading pages ')
+          ? 'get_pages'
+          : label.startsWith('listing ')
+            ? 'list_tasks'
+            : label.split(' ')[0];
+      return [
+        event(2 * index + 1, 'tool.start', { callId, name, label }),
+        event(2 * index + 2, 'tool.end', { callId, ok: index !== 5 }),
+      ];
+    });
+  }
   if (query.has('receipt'))
     return [
       event(1, 'text.delta', { text: 'Ready' }),
@@ -333,6 +472,16 @@ function fixtureEvents(which: FixtureState): BridgeEvent[] {
 }
 
 const listeners = new Set<(ev: BridgeEvent) => void>();
+/** Beyond every `lastSeq` of the stored fixture chats. */
+let lastPlace = 100;
+
+/** Like the Bridge's event log, gives each event the next number: the panel skips one it has drawn. */
+function inOrder(fixtureEvent: BridgeEvent): BridgeEvent {
+  if (fixtureEvent.seq === 0) return fixtureEvent;
+
+  lastPlace += 1;
+  return { ...fixtureEvent, seq: lastPlace };
+}
 const managedAgent: BridgeAgentStatus = {
   supported: true,
   installed: true,
@@ -359,11 +508,18 @@ const settingsState = (): SettingsState => ({
 });
 let claudeSource: 'desktop' | 'cli' | 'extra-12345678901234567890' = 'desktop';
 const jobCalls: string[] = [];
+const demoActivity = query.get('continuous') === 'demo' ? DEMO_CHATS.map(({ prompt, ...status }) => status) : [];
+
+const modePrompts = new Map<string, string>();
 const fakeBridge = {
+  modePrompt: async (key: string) => modePrompts.get(key) ?? 'Default ' + key,
+  saveModePrompt: async (key: string, text: string) => {
+    modePrompts.set(key, text);
+  },
   jobs: fakeJobs(query.get('jobs'), jobCalls),
   pins: fakePins(query.get('pins')),
   journalSummaries: fakeSummaries(),
-  codexStatus: async () => ({ ...codexStatus, login: 'chatgpt' }),
+  codexStatus: async () => ({ ...codexStatus, login: 'chatgpt', plan: 'Plus' }),
   claudeStatus: async () => ({
     source: claudeSource,
     desktop: { path: '/desktop/claude', version: '2.1.347' },
@@ -397,6 +553,10 @@ const fakeBridge = {
     if (launcherMode === 'failing') throw new Error('Logseq was not found at /Applications/Logseq.app.');
     return { dock: 'replaced' as const, app: '/Users/me/Applications/Logseq + Mic.app' };
   },
+  prepareFilter: async (_provider: string, search: { settings: { filterProvider: string } }) => {
+    const data = document.documentElement.dataset;
+    data.warmed = (data.warmed ?? '') + search.settings.filterProvider;
+  },
   providers: async () => {
     if (!query.has('newModel') || providerReads++ < (query.get('newModel') === 'later' ? 2 : 1)) return providers;
     return providers.map((provider) =>
@@ -405,15 +565,46 @@ const fakeBridge = {
         : provider,
     );
   },
-  chats: async () => (fixture === 'empty' ? [] : [chat]),
+  continuous: async () =>
+    demoActivity.length
+      ? demoActivity
+      : query.has('continuous')
+        ? [
+            { id: chat.id, title: 'Project work', state: 'running', summary: 'Waiting for a reset.', limited: true },
+            { id: 'other', title: 'Missing input', state: 'warning', summary: 'Select a project.' },
+            { id: 'done', title: 'Done', state: 'finished', summary: 'Finished the list.' },
+          ]
+        : (window.__lsaiFixture?.continueChats ?? []),
+  chats: async () =>
+    fixture === 'empty' ? [] : [chat, ...demoActivity.map(({ id, title }) => ({ ...chat, id, title }))],
+  deleteChat: (id: string, remove: boolean) =>
+    new BridgeClient({
+      baseUrl: 'http://127.0.0.1:47615',
+      token: 'fixture',
+      fetchImpl: async (url, init) => {
+        document.documentElement.dataset.chatDeletion = init?.method + ' ' + new URL(String(url)).pathname;
+        return new Response(JSON.stringify({ deleted: true }));
+      },
+    }).deleteChat(id, remove),
   createChat: async () => chat,
   branchChat: async (_id: string, messageId: string) => {
     if (query.has('failBranch')) throw new Error('not found');
     branches.push(messageId);
     return branchChat;
   },
-  chat: async (id: string) =>
-    id === branchChat.id ? { ...stateFor('complete'), chat: branchChat } : stateFor(fixture),
+  chat: async (id: string) => {
+    const demo = demoActivity.find((item) => item.id === id);
+    if (demo)
+      return {
+        ...stateFor('complete'),
+        chat: { ...chat, id, title: demo.title },
+        messages: [
+          { ...user, parts: [{ type: 'text', text: demo.title }] },
+          { ...answer, parts: [{ type: 'text', text: demo.summary }] },
+        ],
+      };
+    return id === branchChat.id ? { ...stateFor('complete'), chat: branchChat } : stateFor(fixture);
+  },
   settings: async () => settingsState(),
   saveCodexSource: async (source: CodexSource) => {
     const found = source === 'extension' ? codexStatus.extension : codexStatus.cli;
@@ -425,15 +616,16 @@ const fakeBridge = {
     maxChars: 8_000,
     rules: 'Use the graph carefully.',
     rulesEdited: false,
+    systemPrompt: 'tasks',
     maxRules: 20_000,
     updatedAt: null,
     memoryPage: null,
   }),
   saveInstructions: async (text: string) => ({ text, updatedAt: now }),
-  saveRules: async (rules: string | null) => ({
-    rules: rules ?? 'Use the graph carefully.',
-    rulesEdited: rules !== null,
-  }),
+  saveRules: async (rules: string | null, systemPrompt?: string) => {
+    document.documentElement.dataset.savedRules = `${systemPrompt}: ${rules}`;
+    return { rules: rules ?? 'Use the graph carefully.', rulesEdited: rules !== null, systemPrompt };
+  },
   cancel: async () => {
     if (query.has('failStop')) throw new Error('Stop unavailable');
     return { cancelled: true };
@@ -443,6 +635,11 @@ const fakeBridge = {
     return { ok: true };
   },
   inbox: async (): Promise<Job[]> => [],
+  compact: async (chatId: string, provider: string, model: string) => {
+    document.documentElement.dataset.compacted = JSON.stringify({ chatId, provider, model });
+    if (query.has('compactError')) throw new Error('Codex could not compact this chat.');
+    return {};
+  },
   preview: async () => ({
     model: 'Preview model',
     resumed: false,
@@ -481,7 +678,7 @@ const fakeBridge = {
   subscribe: (_id: string, _after: number, { onEvent, onState }: ChatSubscriber) => {
     listeners.add(onEvent);
     onState({ state: 'live', mode: 'direct' });
-    const timer = window.setTimeout(() => fixtureEvents(fixture).forEach(onEvent), 20);
+    const timer = window.setTimeout(() => fixtureEvents(fixture).map(inOrder).forEach(onEvent), 20);
     return () => {
       listeners.delete(onEvent);
       window.clearTimeout(timer);
@@ -514,27 +711,98 @@ let context: ContextPreferences = {
   rightCollapsed: false,
 };
 let jobsSeenAt = 0;
+let searchModes = readSearchModes({});
+if (query.has('warmFilter')) {
+  searchModes = {
+    ...searchModes,
+    list: searchModes.list.map((mode) => ({
+      ...mode,
+      settings: { ...mode.settings, filterProvider: 'claude', filterModel: 'opus' },
+    })),
+  };
+}
+const ACTIVITY_PREFERENCES: ReadonlySet<string> = new Set([
+  ...['showThinking', 'showActions', 'activityDetail', 'showTurnInspector', 'showTokenUsage'],
+  ...['collapseFullActivity', 'collapseFloatingActivity', 'autoFoldActivity'],
+]);
+/** What the gear of a reply's card changed. */
+let changedPreferences: Partial<Prefs> = {};
 const prefs = {
   get: (): Prefs => ({
     jobsSeenAt,
+    chatApprovalDefaults: { writes: query.has('autoWrites'), edits: false, deletes: false },
+    ...(query.has('customClose') ? { keys: { closeTab: 'Cmd+J', prevTab: 'Off' } } : {}),
     provider: 'claude',
     model: 'opus',
     includePage: true,
     context,
     showTurnInspector: query.has('inspector'),
+    autoFoldActivity: !query.has('keepOpen'),
     activityDetail: fixture === 'detailed' ? 'detailed' : 'summary',
-    appearance: { fontFamily: '', fontSize: 14, lightBackground: '', lightText: '', darkBackground: '', darkText: '' },
+    appearance: {
+      fontFamily: '',
+      fontSize: 14,
+      ...(query.has('fonts') ? { fontFamily: 'serif', fontSize: 18, floatingFont: 'monospace', floatingSize: 21, floatingLabelSize: 12, appSize: 16, appLabelSize: 15 } : {}),
+      lightBackground: '',
+      lightText: '',
+      darkBackground: '',
+      darkText: '',
+    },
     layout,
+    searchModes,
+    ...changedPreferences,
   }),
   set: (patch: Partial<Prefs>) => {
+    const changed = Object.entries(patch).filter(([key]) => ACTIVITY_PREFERENCES.has(key));
+    changedPreferences = { ...changedPreferences, ...Object.fromEntries(changed) };
+    if (patch.chatTabModifier !== undefined) changedPreferences.chatTabModifier = patch.chatTabModifier;
+    if (patch.numberedChatTabs !== undefined) changedPreferences.numberedChatTabs = patch.numberedChatTabs;
     if (patch.context) context = patch.context;
     jobsSeenAt = patch.jobsSeenAt ?? jobsSeenAt;
+    if (patch.searchModes) {
+      // As Logseq keeps them, so that the test sees what comes back after a restart.
+      const store = prefStore(
+        () => ({}),
+        (saved) => {
+          searchModes = readSearchModes(saved);
+        },
+      );
+      store.set({ searchModes: patch.searchModes });
+    }
   },
 };
 /** What rendered chips asked the editor to open, as "kind target". */
 const editorCalls: string[] = [];
 
+/** Pictures in the fixture graph. The second one has an address that the panel must refuse. */
+const FIXTURE_PICTURE = '0a000000-0000-4000-8000-000000000001';
+const REMOTE_PICTURE = '0a000000-0000-4000-8000-000000000002';
+const SECOND_PICTURE = '0a000000-0000-4000-8000-000000000003';
+
+async function drawnPicture(color: string): Promise<string> {
+  const canvas = document.createElement('canvas');
+  Object.assign(canvas, { width: 600, height: 400 });
+  const context = canvas.getContext('2d')!;
+  context.fillStyle = color;
+  context.fillRect(0, 0, 600, 400);
+  const file = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve));
+  return URL.createObjectURL(file!);
+}
+
+async function fixtureBlock(uuid: string): Promise<CitedBlockPlace | null> {
+  const pictures: Record<string, () => Promise<string>> = {
+    [FIXTURE_PICTURE]: () => drawnPicture('#3b6ea5'),
+    [SECOND_PICTURE]: () => drawnPicture('#a5553b'),
+    [REMOTE_PICTURE]: async () => 'https://img.example/leak.png',
+  };
+  const picture = pictures[uuid];
+  if (!picture) throw new Error('not in the fixture graph');
+
+  return { openUuid: uuid, label: 'IMG_1 · Trip', pictureUrl: await picture() };
+}
+
 const editor: EditorPort = {
+  citedBlock: fixtureBlock,
   openPage: (page) => editorCalls.push(`page ${page}`),
   openBlock: (uuid) => editorCalls.push(`block ${uuid}`),
   renamePage: async () => undefined,
@@ -574,7 +842,7 @@ if (blockedMicrophone) {
 const skillId = (index: number) => `00000000-0000-4000-8000-0000000005${String(index).padStart(2, '0')}`;
 const skillPage: [name: string, description: string][] = [
   ['Meeting notes to tasks', 'Turns rough meeting notes into decisions and tasks'],
-  ['Plain words', 'Rewrites a text so it is short and easy to read'],
+  ['Draft reply', 'Writes a short answer to the message I paste'],
   ['Weekly review', 'What got done this week, what is stuck and what is next, with links to the pages'],
   ['Haiku', ''],
   ['Devil’s advocate', 'Argues against my plan and names the weakest point'],
@@ -660,6 +928,7 @@ const mcpServers: McpServersPort = {
  * `chatProject=0` opens a chat that belongs to the first one; the list has no 7.
  */
 const projectsMode = query.get('projects');
+let projectRule = query.get('projectRule') ?? '';
 let projectList =
   projectsMode === 'none'
     ? null
@@ -670,8 +939,18 @@ const listProject = (project: { uuid: string; name: string }, call: string) => {
   return project;
 };
 let appState: ProjectAppState = {
-  ...{ isLimited: true, readsChats: true, isConnected: false },
-  command: 'claude mcp add logseq-ai --scope local -- node "/Users/me/logseq ai/bridge.ts" mcp claude-code --project 1',
+  ...{ isLimited: true, savedChats: 'project' },
+  apps: {
+    'claude-code': {
+      isConnected: false,
+      command:
+        'claude mcp add logseq-ai --scope local -- node "/Users/me/logseq ai/bridge.ts" mcp claude-code --project 1',
+    },
+    codex: {
+      isConnected: false,
+      command: 'codex mcp add logseq-ai-1 -- node "/Users/me/logseq ai/bridge.ts" mcp codex --project 1',
+    },
+  },
 };
 const projectReview: NonNullable<ProjectsPort['review']> = {
   overview: async () => ({
@@ -703,9 +982,14 @@ const projects: ProjectsPort = {
   ...(query.has('review') ? { review: projectReview } : {}),
   apps: {
     state: async () => appState,
-    change: async (_uuid, { action, ...change }) => {
-      const isConnected = action === 'save' ? appState.isConnected : action === 'connect';
-      appState = { ...appState, ...change, isConnected };
+    change: async (_uuid, change) => {
+      if (change.action === 'save') {
+        const { isLimited = appState.isLimited, savedChats = appState.savedChats } = change;
+        appState = { ...appState, isLimited, savedChats };
+      } else if (change.action !== 'remove') {
+        const connection = { ...appState.apps[change.app], isConnected: change.action === 'connect' };
+        appState = { ...appState, apps: { ...appState.apps, [change.app]: connection } };
+      }
       return appState;
     },
   },
@@ -723,6 +1007,14 @@ const projects: ProjectsPort = {
   },
   files: {
     markPrivate: async () => undefined,
+    generate: async (_project, request) => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return {
+        journal: projectId(42),
+        answer: `${request.prompt} · ${request.choice.model} · ${request.saveChat}\nMeeting date: 2026-11-03 · [[${projectId(42)}]]`,
+      };
+    },
+    notify: (message) => editorCalls.push(message),
     importFile: async (_uuid, { name, text = '' }, apply) => ({
       ...{ name, title: name.replace(/\.\w+$/, ''), page: 'Garden 2027 meetings', removed: 0 },
       ...{ uuid: apply ? projectId(30) : null, added: text.split('\n').length, state: text ? 'new' : 'failed' },
@@ -739,12 +1031,30 @@ const projects: ProjectsPort = {
   ...(projectsMode === 'app'
     ? {}
     : {
+        instructions: {
+          read: async () => projectRule,
+          save: async (uuid, text) => {
+            projectRule = text;
+            editorCalls.push(`instructions ${uuid} ${text}`);
+          },
+        },
         edit: {
           create: async (name) => {
             if (name.includes('/')) throw new Error('The name can’t have / # [ or ] in it.');
             return listProject({ uuid: projectId(9), name }, 'create project');
           },
-          candidate: async () => ({ uuid: projectId(8), name: 'Shed notes', hasInstructions: true }),
+          candidate: async () => {
+            if (query.has('holdCandidate')) {
+              await new Promise<void>((resolve) =>
+                window.addEventListener('candidateReady', () => resolve(), { once: true }),
+              );
+            }
+            return {
+              uuid: projectId(8),
+              name: query.get('candidateName') ?? 'Shed notes',
+              hasInstructions: !query.has('noInstructions'),
+            };
+          },
           remove: async ({ name }) => {
             projectList = (projectList ?? []).filter((project) => project.name !== name);
             editorCalls.push(`remove project ${name}`);
@@ -754,15 +1064,16 @@ const projects: ProjectsPort = {
       }),
 };
 
-/** What the Kraken settings window saved last, as JSON. */
-const krakenSettings: KrakenSettingsPort = {
-  read: () => ({ krakenLevelsUp: '2', krakenLevelsDown: '2', krakenReportTokens: 100_000, krakenWeb: true }),
-  save: (settings) => (document.documentElement.dataset.krakenSettings = JSON.stringify(settings)),
-};
-
 const panel = new Panel(mount, {
+  archivePreference: {
+    read: () => query.get('deleteArchive') ?? undefined,
+    save: (value) => {
+      document.documentElement.dataset.archiveChoice = String(value);
+    },
+  },
   doc: document,
   bridge: fakeBridge,
+  showsGraph: async (name) => name === query.get('graph'),
   bridgeSetup,
   bridgeControls: serviceState ? bridgeService.controls : undefined,
   bridgeProbe: async () => ({ state: 'online', url: 'http://127.0.0.1:47615' }),
@@ -771,7 +1082,6 @@ const panel = new Panel(mount, {
   prefs,
   pluginEngine: fakePluginEngine as unknown as PluginEngineChatClient,
   ...(blockedMicrophone ? { dictation } : {}),
-  krakenSettings,
   ...(skillsMode ? { skills } : {}),
   ...(query.has('mcp') ? { mcpServers } : {}),
   ...(projectsMode ? { projects } : {}),
@@ -837,6 +1147,7 @@ declare global {
   interface Window {
     __lsaiFixture?: {
       panel: Panel;
+      continueChats: ContinueStatus[];
       dispatch: (raw: unknown) => void;
       decisions: typeof decisions;
       shareAnswers: typeof shareAnswers;
@@ -851,24 +1162,29 @@ declare global {
         top: { parent: string; className: string; size: string };
         destroyed: { parent: string | null; pageOpenRight: boolean; pageSize: string };
       };
-      serviceActions: BridgeServiceAction[];
+      serviceActions: string[];
       finishService: (change: Partial<BridgeServiceSnapshot>) => void;
       openBridgeServiceCard: () => void;
       openApiKeyCard: (scenario: ApiKeyCardScenario) => void;
+      answerApiKeyList: () => Promise<void>;
       openMcpServerCard: (hasBridge: boolean) => void;
+      openConnectedAppsCard: (hasBridge: boolean) => void;
+      connectedApps?: ConnectedAppsFixture;
+      openSystemPromptCard: (start?: Partial<SystemPromptFixture>) => void;
+      systemPrompt?: SystemPromptFixture;
       openNativeModelCard: () => void;
       showNativeModelState: (state: NativeModelCardState) => void;
       openPrivacyCard: (scenario: PrivacyCardScenario) => void;
       privacySaves: unknown[];
       inspectSettingsSection: () => Promise<SettingsSectionInspection>;
-      showMarkdown: (markdown: string, sources?: { uuid: string; label: string }[]) => void;
+      showMarkdown: (markdown: string, sources?: { uuid: string; label: string }[], imagePreferences?: { chatId: string; allowInternetImages: boolean }) => void;
       showGraphics: () => void;
       editorCalls: string[];
       openInbox: () => Promise<void>;
       inboxEvents: string[];
       openApprovalCards: () => void;
       approvalCardEvent: (type: string, data: Record<string, unknown>) => boolean;
-      approvalCardCalls: { applyWaiting: () => boolean; focus: (id: string) => boolean; drop: (id: string) => void };
+      approvalCardCalls: { applyWaiting: () => boolean; drop: (id: string) => void };
       approvalCardLog: string[];
     };
   }
@@ -931,9 +1247,20 @@ function openBridgeServiceCard(): void {
 
 /**
  * The API-keys card from Logseq's settings page. `saved` lists one key that is set and one that is not; Save
- * and Remove succeed. `failing` lists the same keys, but Save and Remove fail. The others fail the list call.
+ * and Remove succeed. `failing` lists the same keys, but Save and Remove fail. `waiting` lists them once
+ * `answerApiKeyList` is called. The others fail the list call.
  */
-type ApiKeyCardScenario = 'no-bridge' | 'saved' | 'failing' | 'unencrypted' | 'outdated-bridge' | 'offline-bridge';
+type ApiKeyCardScenario =
+  'no-bridge' | 'saved' | 'failing' | 'waiting' | 'unencrypted' | 'outdated-bridge' | 'offline-bridge';
+
+/** Shared by the cards a test opens one after another, as on the real settings page. */
+const knownApiKeys: KnownApiKeys = { current: [] };
+let sendApiKeyList: () => void = () => undefined;
+
+async function answerApiKeyList(): Promise<void> {
+  sendApiKeyList();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
 
 const apiKeys: ApiKeyStatus[] = (
   [
@@ -946,12 +1273,18 @@ function apiKeyListFor(scenario: ApiKeyCardScenario): (() => Promise<ApiKeyStatu
   if (scenario === 'no-bridge') return null;
   if (scenario === 'outdated-bridge') return async () => Promise.reject(new Error('404 Not found'));
   if (scenario === 'offline-bridge') return async () => Promise.reject(new TypeError('Failed to fetch'));
+  if (scenario === 'waiting') {
+    return async () =>
+      new Promise((resolve) => {
+        sendApiKeyList = () => resolve(structuredClone(apiKeys));
+      });
+  }
   return async () => apiKeys;
 }
 
 function openApiKeyCard(scenario: ApiKeyCardScenario): void {
   const isFailing = scenario === 'failing';
-  const card = new ApiKeyCard(document, {
+  const options: ApiKeySettingsOptions = {
     list: apiKeyListFor(scenario),
     save: async (id) =>
       isFailing
@@ -960,7 +1293,8 @@ function openApiKeyCard(scenario: ApiKeyCardScenario): void {
     remove: async (id) =>
       isFailing ? Promise.reject(new Error('')) : apiKeys.map((key) => (key.id === id ? { ...key, set: false } : key)),
     openLink: (url) => decisions.push({ id: url, decision: 'open-link' }),
-  });
+  };
+  const card = new ApiKeyCard(document, options, knownApiKeys);
   card.root.dataset.fixture = 'api-key-card';
   document.querySelector('[data-fixture="api-key-card"]')?.remove();
   document.body.append(card.root);
@@ -990,34 +1324,41 @@ const nativeModelListeners = {
 
 function openNativeModelCard(): void {
   const record = (decision: string) => (id: string) => decisions.push({ id, decision });
-  const card = new NativeModelSettings(document, {
-    subscribe: (listener) => {
+  const models = ['missing', 'installed', 'partial', 'installing', 'removing', 'error'].map((id, index) => ({
+    id: `fixture/${id}-model`,
+    label: `Model ${id}`,
+    note: `Note ${index}`,
+    bytes: (index + 1) * 700_000_000,
+  }));
+  const options = {
+    subscribe: (listener: (status: NativeModelStatus) => void) => {
       nativeModelListeners.status.add(listener);
       return () => nativeModelListeners.status.delete(listener);
     },
+    pieceSize: undefined,
+    savePieceSize: (size: number) => record('pieceSize')(String(size)),
     buildRag: async () => {
       decisions.push({ id: 'rag', decision: 'build' });
     },
     reinstallRag: async () => {
       decisions.push({ id: 'rag', decision: 'reinstall' });
     },
-    models: ['missing', 'installed', 'partial', 'installing', 'removing', 'error'].map((id, index) => ({
-      id: `fixture/${id}-model`,
-      label: `Model ${id}`,
-      note: `Note ${index}`,
-      bytes: (index + 1) * 700_000_000,
-    })),
-    subscribeModels: (listener) => {
+    subscribeModels: (listener: (states: ReadonlyMap<string, LocalModelState>) => void) => {
       nativeModelListeners.models.add(listener);
       return () => nativeModelListeners.models.delete(listener);
     },
     install: record('install'),
     cancel: record('cancel'),
     remove: record('remove'),
-  });
-  card.root.dataset.fixture = 'native-model-card';
+  };
+  const host = document.createElement('div');
+  host.dataset.fixture = 'native-model-card';
+  host.append(
+    new ModelChecklist(document, options, { models, credits: 'Fixture credits.' }).root,
+    new NoteSearchCard(document, options).root,
+  );
   document.querySelector('[data-fixture="native-model-card"]')?.remove();
-  document.body.append(card.root);
+  document.body.append(host);
 }
 
 function showNativeModelState(state: NativeModelCardState): void {
@@ -1068,7 +1409,7 @@ function openPrivacyCard(scenario: PrivacyCardScenario): void {
 /** Where the watched card is after each step: shown for which graph, and how many cards were destroyed. */
 type SettingsSectionStep = { shownFor: string | null; isAfterHeading: boolean; destroyed: number };
 type SettingsSectionInspection = Record<
-  'opened' | 'rerendered' | 'graphChanged' | 'noGraph' | 'stopped',
+  'opened' | 'rerendered' | 'closed' | 'graphChanged' | 'noGraph' | 'stopped',
   SettingsSectionStep
 >;
 
@@ -1118,6 +1459,11 @@ async function inspectSettingsSection(): Promise<SettingsSectionInspection> {
   heading = addHeading();
   await nextFrame();
   const rerendered = step();
+  page.remove();
+  await nextFrame();
+  const closed = step();
+  testDocument.body.append(page);
+  await nextFrame();
   graph = 'Other';
   section.remount();
   await nextFrame();
@@ -1134,7 +1480,7 @@ async function inspectSettingsSection(): Promise<SettingsSectionInspection> {
   await Promise.resolve();
   section.stop();
   await nextFrame();
-  return { opened, rerendered, graphChanged, noGraph, stopped: step() };
+  return { opened, rerendered, closed, graphChanged, noGraph, stopped: step() };
 }
 
 function showFixture(name: string, children: Node[]): void {
@@ -1146,8 +1492,8 @@ function showFixture(name: string, children: Node[]): void {
 }
 
 /** Model output rendered the way chat messages render it. */
-function showMarkdown(markdown: string, sources?: { uuid: string; label: string }[]): void {
-  showFixture('markdown', [renderMarkdown({ doc: document, editor, sources }, markdown)]);
+function showMarkdown(markdown: string, sources?: { uuid: string; label: string }[], imagePreferences?: { chatId: string; allowInternetImages: boolean }): void {
+  showFixture('markdown', [renderMarkdown({ doc: document, editor, sources, imagePreferences }, markdown)]);
 }
 
 /** The shared SVG graphics: two icons and the context ring at empty, filling and full. */
@@ -1346,16 +1692,19 @@ function approvalCardEvent(type: string, data: Record<string, unknown>): boolean
 
 const approvalCardCalls = {
   applyWaiting: () => approvalCards?.applyWaiting() ?? false,
-  focus: (id: string) => approvalCards?.focusCard(id) ?? false,
   drop: (id: string) => approvalCards?.removeFinished(id),
 };
 
 window.__lsaiFixture = {
   panel,
+  continueChats: [],
   dispatch: (raw) => {
     // A fixture event takes the panel's real path: checked at the boundary, then delivered.
     const checked = parseBridgeEvent(raw);
-    if (checked) listeners.forEach((listener) => listener(checked));
+    if (!checked) return;
+
+    const placed = inOrder(checked);
+    listeners.forEach((listener) => listener(placed));
   },
   decisions,
   shareAnswers,
@@ -1368,7 +1717,14 @@ window.__lsaiFixture = {
   finishService: (change) => bridgeService.show({ running: null, ...change }),
   openBridgeServiceCard,
   openApiKeyCard,
+  answerApiKeyList,
   openMcpServerCard,
+  openConnectedAppsCard: (hasBridge) => {
+    if (window.__lsaiFixture) window.__lsaiFixture.connectedApps = openConnectedAppsCard(hasBridge);
+  },
+  openSystemPromptCard: (start) => {
+    if (window.__lsaiFixture) window.__lsaiFixture.systemPrompt = openSystemPromptCard(start);
+  },
   openNativeModelCard,
   showNativeModelState,
   openPrivacyCard,
@@ -1391,7 +1747,7 @@ if (query.has('appShortcut')) {
   host.dataset.fixture = 'app-shortcut';
   host.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:white';
   host.className = 'cp__plugins-settings-inner';
-  for (const key of ['headingHelperApp', 'headingKeys', 'keyNewChat']) {
+  for (const key of ['headingHelperApp', 'headingKeys', 'headingAppearance', 'headingWorker']) {
     const heading = document.createElement('div');
     heading.dataset.key = key;
     host.append(heading);
@@ -1399,14 +1755,34 @@ if (query.has('appShortcut')) {
   document.body.append(host);
   let settings = DEFAULT_HELPER_SETTINGS;
   const client = {
-    helperStatus: async () => ({ supported: true, installed: true, progress: null, run: { running: true }, settings }),
+    helperStatus: async () => ({
+      supported: true,
+      installed: true,
+      progress: null,
+      run: { running: true, report: null },
+      settings,
+    }),
     saveHelperSettings: async (change: typeof settings) => {
-      host.dataset.saved = change.shortcut;
+      host.dataset.saved = `${change.shortcut} ${change.voiceShortcut}`;
+      host.dataset.combination = String(change.shortcutCombination);
       settings = change;
       return settings;
     },
   } as unknown as BridgeClient;
+  watchMentionPrompt(
+    document,
+    () => host.dataset.mention || MENTION_PROMPT,
+    (text) => {
+      host.dataset.mention = text;
+    },
+  );
   watchHelperAppSettings({ doc: document, bridge: () => client });
+  watchKeyboardSettings({
+    ...{ doc: document, bridge: () => client, prefs },
+    saveKey: (setting, text) => {
+      host.dataset.savedKey = `${setting}=${text}`;
+    },
+  });
 }
 
 if (query.has('forget')) {
@@ -1420,4 +1796,42 @@ if (query.has('forget')) {
   };
   const forget = async (uuid: string, copies: readonly string[]) => editorCalls.push(`forget ${uuid} ${copies.join()}`);
   if (host) openForgetDialog({ doc: document, host, uuid: 'n1', port: { preview: async () => preview, forget } });
+}
+
+if (query.has('terms')) {
+  const host = document.querySelector<HTMLElement>('#lsai-panel');
+  const { dataset } = document.documentElement;
+  const environment = { pluginVersion: '1', panelVersion: '1', logseqVersion: null, platform: 'test' };
+  const setItem = async (_key: string, record: string) => {
+    if (query.get('terms') === 'unsaved') throw new Error('disk full');
+
+    dataset.termsRecord = record;
+  };
+  if (host) {
+    void askForTerms({
+      ...{ doc: document, host, environment: async () => environment },
+      storage: { getItem: async () => null, hasItem: async () => false, setItem },
+      openLink: (url) => (dataset.termsLink = url),
+      onDelete: () => (dataset.termsDeleted = 'yes'),
+      onSaveFailed: () => (dataset.termsUnsaved = 'yes'),
+    }).then(() => {
+      mount.destroy();
+      dataset.termsAccepted = 'yes';
+    });
+  }
+}
+
+if (query.has('unsaved')) {
+  const chats = [{ id: 'first', graph: 'AI Sandbox', title: 'Plans' }];
+  if (query.has('batch')) chats.push({ id: 'second', graph: 'AI Sandbox', title: 'Trips' });
+  showUnsavedChats(document, {
+    message: chatNotSavedMessage({ count: chats.length, removed: 0, title: 'Plans' }),
+    chats,
+    signal: new AbortController().signal,
+    review: async ({ id }) => {
+      document.documentElement.dataset.reviewChat = id;
+      if (query.has('failed')) throw new Error('Reopen the original graph to save this chat.');
+      return 2;
+    },
+  });
 }

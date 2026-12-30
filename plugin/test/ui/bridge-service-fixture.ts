@@ -7,7 +7,7 @@ import type {
 
 export type BridgeServiceFixture = {
   controls: BridgeServiceControls;
-  actions: BridgeServiceAction[];
+  actions: string[];
   show: (change: Partial<BridgeServiceSnapshot>) => void;
 };
 
@@ -17,7 +17,7 @@ export function createBridgeServiceFixture(
   isLinux = false,
 ): BridgeServiceFixture {
   const listeners = new Set<(snapshot: BridgeServiceSnapshot) => void>();
-  const actions: BridgeServiceAction[] = [];
+  const actions: string[] = [];
   const actionsFor = (current: BridgeServiceSnapshot['state']): readonly BridgeServiceAction[] =>
     ACTIONS_BY_STATE[current];
   let snapshot: BridgeServiceSnapshot = {
@@ -27,6 +27,7 @@ export function createBridgeServiceFixture(
     actions: actionsFor(state),
     running: null,
     error: null,
+    windows: [],
   };
 
   const show = (change: Partial<BridgeServiceSnapshot>): void => {
@@ -51,6 +52,10 @@ export function createBridgeServiceFixture(
     run: async (action) => {
       actions.push(action);
       show({ running: action, error: null });
+    },
+    useWindow: async (id) => {
+      actions.push(`window ${id}`);
+      show({ running: 'take', error: null });
     },
     cancel: () => show({ running: null }),
   };
