@@ -28,6 +28,8 @@ export type BridgePrivacyPort = {
 
 export type BridgePrivacySyncOptions = {
   bridge: BridgePrivacyPort;
+  /** Tells the Bridge that the window shows this graph. It reads no note there until the lists arrive. */
+  openGraph: () => Promise<unknown>;
   /** The graph as the plugin names it (`logseq_db_<name>`). */
   graph: string;
   load: (graph: string) => Promise<PluginPrivacySnapshot>;
@@ -96,42 +98,51 @@ function mergeWords(own: readonly string[], bridge: readonly string[]): string[]
 const samePills = (first: PrivacyPills, second: PrivacyPills): boolean =>
   JSON.stringify(first) === JSON.stringify(second);
 
+type BridgeLists = NonNullable<BridgePrivacyState['privacy']>;
+
+/** A Bridge that keeps per-graph lists always reports which graphs it has; an older one would refuse them. */
+function requireLists({ privacy }: BridgePrivacyState): BridgeLists {
+  if (privacy && Array.isArray(privacy.syncedGraphs)) return privacy;
+
+  throw new Error('this Bridge is too old to receive your privacy lists. Restart it so it runs 0.28.95 or newer');
+}
+
+/** The first sync of a graph: what the Bridge has so far is added to the panel's lists and saved there. */
+async function mergeFirstSync(
+  { graph, load, update }: BridgePrivacySyncOptions,
+  state: BridgePrivacyState,
+): Promise<PluginPrivacySnapshot> {
+  const { rules } = requireLists(state);
+  const words = state.graph === bridgeGraphName(graph) ? (state.bannedWords ?? []) : [];
+
+  const snapshot = await load(graph);
+  const pills = mergeRestrictions(snapshot.pills, rules);
+  const bannedWords = mergeWords(snapshot.bannedWords, words);
+  if (samePills(pills, snapshot.pills) && bannedWords.length === snapshot.bannedWords.length) return snapshot;
+
+  return update(graph, (current) => ({
+    ...current,
+    pills: mergeRestrictions(current.pills, rules),
+    bannedWords: mergeWords(current.bannedWords, words),
+  }));
+}
+
 /**
- * Sends the graph's lists to the Bridge, after a first-sync merge when the
- * Bridge has never received them. Throws when the Bridge can't take them, so
- * the caller stops before any note reaches a Bridge model.
+ * Opens the graph on the Bridge, then sends its lists. The Bridge itself reads nothing in between, because the lists
+ * it still has can be old or belong to another graph of the same name. Throws when it can't take them, so the caller
+ * stops before any note reaches a Bridge model.
  */
 export async function syncBridgePrivacy(options: BridgePrivacySyncOptions): Promise<PluginPrivacySnapshot> {
-  const { bridge, graph } = options;
+  const { bridge, graph, openGraph, load } = options;
   const bridgeGraph = bridgeGraphName(graph);
+  await openGraph();
+  // Only the open graph shows its older banned words, and a first sync has to keep them.
   const state = await bridge.settings();
-
-  // A Bridge that keeps per-graph lists always reports which graphs it has; an older one would refuse them.
-  if (!state.privacy || !Array.isArray(state.privacy.syncedGraphs)) {
-    throw new Error('this Bridge is too old to receive your privacy lists. Restart it so it runs 0.28.95 or newer');
-  }
-
-  const bridgePrivacy = state.privacy;
-  let snapshot = await options.load(graph);
-
-  if (!state.privacy.syncedGraphs.includes(bridgeGraph)) {
-    const pills = mergeRestrictions(snapshot.pills, state.privacy.rules);
-    // The Bridge's banned words are per graph too; they belong to the graph it has open.
-    const sameGraph = state.graph === bridgeGraph;
-    const bannedWords = sameGraph ? mergeWords(snapshot.bannedWords, state.bannedWords ?? []) : snapshot.bannedWords;
-
-    if (!samePills(pills, snapshot.pills) || bannedWords.length !== snapshot.bannedWords.length) {
-      snapshot = await options.update(graph, (current) => ({
-        ...current,
-        pills: mergeRestrictions(current.pills, bridgePrivacy.rules),
-        bannedWords: sameGraph ? mergeWords(current.bannedWords, state.bannedWords ?? []) : current.bannedWords,
-      }));
-    }
-  }
-
+  const { syncedGraphs = [], acceptsStaticRules } = requireLists(state);
+  const snapshot = syncedGraphs.includes(bridgeGraph) ? await load(graph) : await mergeFirstSync(options, state);
   const { pills, staticRules, bannedWords } = snapshot;
 
-  if (!bridgePrivacy.acceptsStaticRules && staticRules.deny.length + staticRules.allow.length > 0) {
+  if (!acceptsStaticRules && staticRules.deny.length + staticRules.allow.length > 0) {
     throw new Error('this Bridge is too old to receive your static privacy rules. Restart it to use the new version');
   }
 

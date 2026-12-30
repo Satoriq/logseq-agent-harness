@@ -1,11 +1,12 @@
 import type { FloatingPanel } from '../floating-panel/index.ts';
 import { omitUndefined } from '../../../../core/src/shared/objects.ts';
 import { chatServices } from './chat-services.ts';
+import { refreshActivityDefault } from '../../chat/chat-view/activity-disclosure.ts';
 import { ChatView } from '../../chat/chat-view/index.ts';
 import type { ViewDeps } from '../../chat/chat-view/index.ts';
 import type { CurrentContextPage } from '../../chat/context-chips/index.ts';
 import { Inbox } from '../../chat/inbox-view/index.ts';
-import type { ActivityDetail, Appearance, BridgeEvent } from '../../contracts/plugin-contracts.ts';
+import type { Appearance, BridgeEvent } from '../../contracts/plugin-contracts.ts';
 import { applyAppearance } from '../../settings/appearance-settings/index.ts';
 import { createElement } from '../../shared/dom/element.ts';
 import type { ModelChoice } from '../../shared/popup-menu/index.ts';
@@ -17,16 +18,18 @@ import { ConnectionStatus } from './connection-status.ts';
 import { engineOf, Engines, showsChat } from './engines.ts';
 import type { Engine, EngineChat } from './engines.ts';
 import { InstructionsPage } from './instructions-page.ts';
+import { continuousButton } from './continuous.ts';
 import { createJobsButton, type JobsButton } from './jobs-button.ts';
 import { HeadBadges } from './head-badges.ts';
 import { catchPanelKeys, runPanelShortcut } from './panel-keys.ts';
+import { PanelMicrophone } from './panel-microphone.ts';
 import { createPanelHead } from './panel-head.ts';
 import { PANEL_CLASS, PANEL_TEXT, SIDEBAR_TEXT } from './panel-shell-constants.ts';
 import { restoreLayout, upgradeSavedProvider } from './saved-layout.ts';
 import { Sidebar } from './sidebar.ts';
 import { createTab, TabWorkspace } from './tab-workspace.ts';
 import { CarriedDrafts, collectDrafts } from './carried-drafts.ts';
-import type { Draft } from '../../chat/chat-view/composer.ts';
+import type { CarriedDraft } from './carried-drafts.ts';
 import type { PanelDeps } from './types.ts';
 import { UsageWarning } from './usage-warning.ts';
 
@@ -54,6 +57,7 @@ export class Panel {
   #started: Promise<void> = Promise.resolve();
   #page: CurrentContextPage = null;
   readonly #instructions: InstructionsPage;
+  readonly microphone = new PanelMicrophone(() => this.#workspace);
 
   constructor({ root, floating }: { root: HTMLElement; floating: FloatingPanel | null }, dependencies: PanelDeps) {
     const { doc, prefs } = dependencies;
@@ -62,7 +66,7 @@ export class Panel {
     this.#carriedDrafts = new CarriedDrafts(dependencies.drafts);
     applyAppearance(root, prefs.get().appearance);
     this.#engines = new Engines(dependencies, () => prefs.get().provider);
-    this.#connection = new ConnectionStatus(doc, this.#engines);
+    this.#connection = new ConnectionStatus(doc, this.#engines, dependencies.editor.openExternal);
     this.#workspace = this.#createWorkspace();
     this.#sidebar = this.#createSidebar();
     this.#usage = new UsageWarning(() => this.#workspace.views);
@@ -84,7 +88,7 @@ export class Panel {
     catchPanelKeys({
       panelRoot: root,
       signal: this.#listeners.signal,
-      savedKeys: () => prefs.get().keys,
+      preferences: () => prefs.get(),
       canRun: () => this.#workspace.isOpen && !this.#instructions.isOpen,
       run: (action) => runPanelShortcut(action, { workspace: this.#workspace, sidebar: this.#sidebar }),
       applyCard: () => this.#workspace.focusedView?.applyCard() === true,
@@ -114,7 +118,7 @@ export class Panel {
   }
 
   /** Unsent messages by tab id, for the panel that replaces this one. */
-  drafts(): ReadonlyMap<string, Draft> {
+  drafts(): ReadonlyMap<string, CarriedDraft> {
     return collectDrafts(this.#workspace.viewsByTab);
   }
 
@@ -125,22 +129,22 @@ export class Panel {
     this.#workspace.followDefaults((tab) => this.#engines.routeUnusedTab(tab));
   }
 
-  /** A global appearance preference applies to open tabs immediately, not on the next reload. */
-  inspectorChanged(enabled: boolean): void {
-    for (const view of this.#workspace.views) view.root.dataset.inspector = String(enabled);
-  }
-
   refreshApprovals(): void {
     for (const view of this.#workspace.views) view.refreshPrefs();
-  }
-
-  activityDetailChanged(detail: ActivityDetail): void {
-    for (const view of this.#workspace.views) view.setActivityDetail(detail);
   }
 
   /** Typography and colours apply to this panel immediately, without changing Logseq itself. */
   appearanceChanged(appearance: Appearance): void {
     applyAppearance(this.root, appearance);
+  }
+
+  /** A separate window can miss changes while hidden, including the Bridge coming online. */
+  async refreshWindow(): Promise<void> {
+    await this.#started;
+    if (!this.#workspace.isOpen) return this.start();
+
+    const [modelsChanged] = await Promise.all([this.#engines.refreshModels(), this.inboxChanged(), this.jobsChanged()]);
+    if (modelsChanged) this.defaultsChanged();
   }
 
   /** The Inbox changed: an answer also means a new chat for the list. */
@@ -162,6 +166,15 @@ export class Panel {
     this.#appCards.draw(event);
   }
 
+  /** Open the affected chat so its ordinary save approval is visible. */
+  async reviewUnsavedChat(id: string, graph: string): Promise<number> {
+    const { bridge } = this.#dependencies;
+    if (!bridge) throw new Error('Connect the Bridge to save this chat.');
+
+    await this.showChat(id);
+    return (await bridge.saveChat(id, graph)).messages;
+  }
+
   /** Shows a chat, in a new tab if it isn't in one. The list may be older than the chat. */
   async showChat(id: string): Promise<void> {
     await this.#started;
@@ -176,9 +189,19 @@ export class Panel {
     await this.#workspace.openChat(id, engine, title);
   }
 
-  /** The Bridge's providers changed (an API key was saved or removed): reload the Model menu. */
+  /** The Bridge restarted, or an API key was saved or removed: reload the Model menu. */
   async providersChanged(): Promise<void> {
-    await this.#reloadBridge();
+    const { bridge } = this.#dependencies;
+    if (!bridge) return;
+
+    try {
+      await this.#engines.loadBridge();
+      this.#connection.showConnection({ state: 'live', mode: bridge.mode });
+      this.defaultsChanged();
+      this.#sidebar.refresh();
+    } catch (error) {
+      this.#connection.showBridgeError(error);
+    }
   }
 
   /** The local models changed (installed or deleted): menus show the new list. */
@@ -234,25 +257,13 @@ export class Panel {
     }
 
     upgradeSavedProvider(this.#dependencies.prefs, this.#engines);
+    this.#connection.hideSetup();
     this.#connection.showReady(failures);
-    this.#workspace.open(restoreLayout(this.#dependencies.prefs.get().layout, this.#engines));
+    const { prefs, drafts } = this.#dependencies;
+    this.#workspace.open(restoreLayout(prefs.get().layout, this.#engines, drafts));
     void this.#inbox.refresh();
     void this.#jobs.refresh();
     this.#badges.refresh();
-  }
-
-  async #reloadBridge(): Promise<void> {
-    const { bridge } = this.#dependencies;
-    if (!bridge) return;
-
-    try {
-      await this.#engines.loadBridge();
-      this.#connection.showConnection({ state: 'live', mode: bridge.mode });
-      this.defaultsChanged();
-      this.#sidebar.refresh();
-    } catch (error) {
-      this.#connection.showBridgeError(error);
-    }
   }
 
   /** Continues a started chat on the other engine: its text goes into a new chat there, and this tab follows it. */
@@ -330,7 +341,8 @@ export class Panel {
     return {
       onChange: () => this.#workspace.refresh(),
       onPrefs: () => this.refreshApprovals(),
-      onBridgeRestart: () => void this.#reloadBridge(),
+      onActivityPrefs: () => this.#showActivityPreferences(),
+      onBridgeRestart: () => void this.providersChanged(),
       onPins: (pins) => this.#badges.pinned.show(pins),
       onSummaries: (state) => this.#badges.summaries.show(state),
       onUsage: (usage) => this.#usage.note(usage),
@@ -354,6 +366,12 @@ export class Panel {
       },
       onError: (error) => this.#connection.showEngineError(engine, error),
     };
+  }
+
+  /** A card's gear changed what replies show, here and in every other tab. */
+  #showActivityPreferences(): void {
+    for (const view of this.#workspace.views) view.showActivityPreferences();
+    refreshActivityDefault(this.root, this.#dependencies.prefs.get());
   }
 
   #paintDraft(view: ChatView): void {
@@ -403,7 +421,7 @@ export class Panel {
         const focusedTab = this.#workspace.focusedView?.tab;
         return {
           isShown: focusedTab !== undefined && showsChat(focusedTab, chat.id, engine),
-          needsYou: view !== undefined && (view.busy || view.attention),
+          needsYou: view !== undefined && (view.busy || view.status === 'waiting' || view.status === 'banned'),
         };
       },
       onNewChat: () => this.#workspace.newTab(),
@@ -443,6 +461,7 @@ export class Panel {
       ...omitUndefined({ windowMove, appMove, headControls }),
       signal: this.#listeners.signal,
       jobs: this.#jobs.root,
+      continuous: continuousButton(this.#dependencies, this.#listeners.signal, (id) => void this.showChat(id)),
       alert: this.#connection.alert,
       onToggleSidebar: () => this.#sidebar.toggle(),
       onNewChat: () => this.#workspace.newTab(),

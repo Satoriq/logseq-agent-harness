@@ -76,29 +76,72 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: var(--lsai-space-4);
-  padding: var(--lsai-space-6) var(--lsai-space-12);
-  border-bottom: 1px solid var(--lsai-border);
+  border-bottom: var(--lsai-line);
   overflow-x: auto;
   scrollbar-width: none;
 }
 #lsai-panel .lsai-tabs::-webkit-scrollbar {
   display: none;
 }
+#lsai-panel .lsai-tab-strip {
+  --lsai-tab-height: 24px;
+  position: relative;
+  flex: none;
+}
+#lsai-panel .lsai-tab-scroll {
+  display: none;
+  position: absolute;
+  z-index: var(--lsai-z-raised);
+  top: 50%;
+  transform: translateY(-50%);
+  width: 24px;
+  height: var(--lsai-tab-height);
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  color: var(--lsai-fg2);
+  background: transparent;
+  cursor: pointer;
+}
+#lsai-panel .lsai-tab-scroll:first-child {
+  left: 0;
+}
+#lsai-panel .lsai-tab-scroll:last-child {
+  right: 0;
+}
+#lsai-panel .lsai-tab-scroll:first-child svg {
+  transform: rotate(90deg);
+}
+#lsai-panel .lsai-tab-scroll:last-child svg {
+  transform: rotate(-90deg);
+}
+#lsai-panel .lsai-tab-scroll:has(+ [data-more-left]),
+#lsai-panel [data-more-right] + .lsai-tab-scroll {
+  display: flex;
+}
+#lsai-panel .lsai-tab-scroll:is(:hover, :focus-visible) {
+  color: var(--lsai-fg);
+}
+#lsai-panel .lsai-tab-scroll:is(:hover, :focus-visible) svg {
+  filter: drop-shadow(0 0 3px currentColor);
+}
 /* Fade only the edges that lead to more tabs. The fade takes no space or pointer events. */
 #lsai-panel .lsai-tabs[data-more-left] {
-  --lsai-tab-fade-left: 24px;
+  --lsai-tab-fade-start: 18px;
+  --lsai-tab-fade-left: 42px;
 }
 #lsai-panel .lsai-tabs[data-more-right] {
-  --lsai-tab-fade-right: 24px;
+  --lsai-tab-fade-end: 18px;
+  --lsai-tab-fade-right: 42px;
 }
 #lsai-panel .lsai-tabs:is([data-more-left], [data-more-right]) {
   mask-image: linear-gradient(
     to right,
-    transparent,
+    transparent var(--lsai-tab-fade-start, 0px),
     black var(--lsai-tab-fade-left, 0px),
     black calc(100% - var(--lsai-tab-fade-right, 0px)),
-    transparent
+    transparent calc(100% - var(--lsai-tab-fade-end, 0px))
   );
 }
 #lsai-panel .lsai-tab-item {
@@ -111,13 +154,22 @@
   right: 4px;
   top: 50%;
   transform: translateY(-50%);
+  opacity: 0;
+}
+/* The button lies over the end of the name, which fades out under it. */
+#lsai-panel .lsai-tab-item:is(:hover, :has(:focus-visible)) .lsai-tab-close {
+  opacity: 1;
+}
+#lsai-panel .lsai-tab-item:is(:hover, :has(:focus-visible)) .lsai-tab-label {
+  mask-image: linear-gradient(to left, transparent 16px, black 30px);
 }
 #lsai-panel .lsai-tab {
   display: flex;
   align-items: center;
   min-width: 0;
-  height: 30px;
-  padding: 0 var(--lsai-space-28) 0 var(--lsai-space-9);
+  height: var(--lsai-tab-height);
+  gap: var(--lsai-space-6);
+  padding: 0 var(--lsai-space-9);
   font-size: 13.5px;
   color: var(--lsai-fg2);
   border-radius: var(--lsai-radius-7);
@@ -147,14 +199,33 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-#lsai-panel .lsai-tab.lsai-busy .lsai-tab-label::before {
-  content: '● ';
-  color: var(--lsai-dot);
+/* How the chat stands, before its name. */
+#lsai-panel .lsai-tab-status {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--lsai-status-working);
 }
-#lsai-panel .lsai-tab.lsai-attn .lsai-tab-label::before {
-  content: '? ';
-  color: var(--lsai-warn);
-  font-weight: 700;
+#lsai-panel .lsai-tab-status[data-status='waiting'] {
+  background: var(--lsai-status-waiting);
+}
+#lsai-panel .lsai-tab-status:is([data-status='banned'], [data-status='failed']) {
+  background: var(--lsai-status-error);
+}
+#lsai-panel .lsai-tab-status[data-status='finished'] {
+  background: var(--lsai-status-finished);
+}
+/* In the corner of an arrow, for tabs that are scrolled away. */
+#lsai-panel .lsai-tab-edge {
+  position: absolute;
+  top: 0;
+}
+#lsai-panel .lsai-tab-scroll:first-child .lsai-tab-edge {
+  left: 2px;
+}
+#lsai-panel .lsai-tab-scroll:last-child .lsai-tab-edge {
+  right: 2px;
 }
 #lsai-panel .lsai-tab-close,
 #lsai-panel .lsai-tab-new {
@@ -187,7 +258,7 @@
   padding: var(--lsai-space-6) var(--lsai-space-8);
   color: var(--lsai-fg);
   background: var(--lsai-bg2);
-  border: 1px solid var(--lsai-border);
+  border: var(--lsai-line);
   border-radius: var(--lsai-radius-7);
   box-shadow: var(--lsai-shadow-card);
   font-size: 12.5px;
@@ -221,7 +292,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   background: var(--lsai-bg);
-  border: 1px solid var(--lsai-border);
+  border: var(--lsai-line);
   border-radius: var(--lsai-radius-4);
   box-shadow: var(--lsai-shadow-card);
 }
@@ -231,19 +302,14 @@
   gap: var(--lsai-space-6);
   padding: var(--lsai-space-8) var(--lsai-space-12);
   background: var(--lsai-bg2);
-  border: 1px solid var(--lsai-border);
-  border-radius: var(--lsai-radius-12);
+  border: var(--lsai-line);
+  border-radius: var(--lsai-radius-card);
 }
 #lsai-panel .lsai-share-text {
   font-size: 12.5px;
 }
 #lsai-panel .lsai-share .lsai-actions {
   justify-content: flex-end;
-}
-#lsai-panel .lsai-modal-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--lsai-space-14);
 }
 /* A short or narrow chat keeps its room for messages. */
 @container (max-height: 460px) {

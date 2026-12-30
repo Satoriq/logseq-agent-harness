@@ -1,3 +1,4 @@
+import { WINDOW_PARAMETER } from '../../../../core/src/contracts/bridge-window.ts';
 import { HTTP_STATUS } from '../../../../core/src/contracts/http-status.ts';
 import { parseJson } from '../../shared/json-utils.ts';
 import { BRIDGE_REQUEST_TIMEOUT_MS } from './bridge-client-constants.ts';
@@ -33,6 +34,7 @@ export class BridgeTransport {
   readonly #fetch: typeof fetch;
   readonly #policy: BridgeClientOptions['requestPolicy'];
   readonly #onRetry: BridgeClientOptions['onRetry'];
+  readonly #window: BridgeClientOptions['window'];
 
   constructor(options: BridgeClientOptions) {
     this.baseUrl = options.baseUrl.replace(TRAILING_SLASHES, '');
@@ -40,37 +42,42 @@ export class BridgeTransport {
     this.#proxy = options.proxy;
     this.#policy = options.requestPolicy;
     this.#onRetry = options.onRetry;
+    this.#window = options.window;
     this.#fetch = options.fetchImpl ?? fetch.bind(globalThis);
   }
 
   async request<T>(request: BridgeRequest): Promise<T> {
+    await this.#window?.ready();
     const policy = this.#policy?.();
     const retries = readRetries(request, policy?.retries);
-    const response = await this.#sendWithRetry(
-      {
-        url: `${this.baseUrl}${request.path}`,
-        method: request.method,
-        headers: this.#headers(request.body === undefined ? {} : { 'Content-Type': 'application/json' }),
-        ...(request.body === undefined ? {} : { body: JSON.stringify(request.body) }),
-        timeoutMs: request.timeoutMs ?? policy?.timeoutMs ?? BRIDGE_REQUEST_TIMEOUT_MS,
-      },
-      retries,
-    );
+    const timeoutMs = request.timeoutMs ?? policy?.timeoutMs ?? BRIDGE_REQUEST_TIMEOUT_MS;
+    const response = await this.#sendWithRetry(this.#httpRequest(request, timeoutMs), retries);
     const isSuccess = response.status >= HTTP_STATUS.ok && response.status < HTTP_STATUS.multipleChoices;
-    if (!isSuccess) throw failedResponse(response);
+    if (!isSuccess) throw this.#refused(failedResponse(response));
 
     return response.json as T;
   }
 
+  #httpRequest({ path, method, body }: BridgeRequest, timeoutMs: number): HttpRequest {
+    return {
+      url: this.#address(path),
+      method,
+      headers: this.#headers(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      timeoutMs,
+    };
+  }
+
   /** Opens a direct event stream. The proxy cannot stream; it long-polls with `request`. */
   async openStream(path: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
-    const response = await this.#fetch(`${this.baseUrl}${path}`, {
+    await this.#window?.ready();
+    const response = await this.#fetch(this.#address(path), {
       headers: this.#headers({ Accept: 'text/event-stream' }),
       signal,
     });
 
     if (!response.ok || !response.body) {
-      throw new BridgeError(response.status, `event stream failed (HTTP ${response.status})`);
+      throw this.#refused(new BridgeError(response.status, `event stream failed (HTTP ${response.status})`));
     }
 
     return response.body;
@@ -85,6 +92,18 @@ export class BridgeTransport {
 
     this.mode = 'proxy';
     return true;
+  }
+
+  #address(path: string): string {
+    if (!this.#window) return `${this.baseUrl}${path}`;
+
+    return `${this.baseUrl}${path}${path.includes('?') ? '&' : '?'}${WINDOW_PARAMETER}=${this.#window.id}`;
+  }
+
+  #refused(error: BridgeError): BridgeError {
+    if (error.status === HTTP_STATUS.locked) this.#window?.lost();
+
+    return error;
   }
 
   #headers(extra: Record<string, string>): Record<string, string> {

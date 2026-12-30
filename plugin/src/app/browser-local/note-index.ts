@@ -1,9 +1,11 @@
+import { NORMAL_SEARCH } from '../../../../core/src/contracts/search-settings.ts';
+import { readPieceSize, type PieceSize } from '../../engine/native-rag/note-pieces.ts';
+import { CHAT_PAGE } from '../../../../core/src/contracts/chat-memory.ts';
 import { recordWarning } from '../../shared/warning-log/index.ts';
 import { displayText } from '../../../../core/src/shared/text-format.ts';
 import { errorMessage } from '../../../../core/src/shared/errors.ts';
-import { readRecord } from '../../../../core/src/shared/field-readers.ts';
+import { readBoolean, readRecord } from '../../../../core/src/shared/field-readers.ts';
 import { PICTURE_EMBEDDING_MODEL } from '../../engine/gpu/search-models.ts';
-import type { SearchModelId } from '../../engine/gpu/search-models.ts';
 import { NativeRagRefreshScheduler, startRagStoreConnection } from '../../engine/native-rag.ts';
 import type { NoteSearch, RagStoreConnection } from '../../engine/native-rag.ts';
 import {
@@ -12,10 +14,12 @@ import {
 } from '../../engine/privacy-store/index.ts';
 import type { PluginPrivacySnapshot } from '../../engine/privacy-store/index.ts';
 import { SdkGraphPort } from '../../engine/sdk-graph/index.ts';
-import type { NoteSearchMode } from '../../settings/plugin-settings-schema/note-search-settings.ts';
+import { pastChatPartsForSettings } from '../../settings/plugin-settings-schema/past-chat-settings.ts';
+import { maxPicturesForSettings } from '../../settings/plugin-settings-schema/picture-limit-settings.ts';
+import { bm25CutoffForSettings, minScoresForSettings } from '../../settings/plugin-settings-schema/score-limit-settings.ts';
 import { log } from '../../shared/logger.ts';
-import { activeGraphName, editingState, loadPrivacySnapshot } from '../logseq-host.ts';
-import { EMBEDDING_MODEL_NAME, NOTE_INDEX_MESSAGE, NOTE_INDEX_STATUS } from './browser-local-constants.ts';
+import { activeGraphName, currentSettings, editingState, loadPrivacySnapshot } from '../logseq-host.ts';
+import { NOTE_INDEX_MESSAGE, NOTE_INDEX_STATUS, SEARCH_MODEL_NAME } from './browser-local-constants.ts';
 import type { GpuWorkerSlot } from './gpu-worker-slot.ts';
 import { downloadSize } from './model-progress-text.ts';
 import type { ModelStatusBoard } from './model-status.ts';
@@ -24,6 +28,8 @@ import { createNoteSearch } from './note-search-factory.ts';
 
 const GPU_FAILURE =
   /\b(?:webgpu|gpubuffer|buffer mapping|mapasync|failed to allocate memory|failed to call ortrun)\b/iu;
+
+const SEARCH_MODEL_ID = PICTURE_EMBEDDING_MODEL.id;
 
 /** Typing asks again and again; a model unloaded since then is loaded again after this long. */
 const WARM_UP_PAUSE_MS = 30_000;
@@ -50,26 +56,20 @@ function sameSnapshot(left: PluginPrivacySnapshot, right: PluginPrivacySnapshot 
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
-/** Every model this mode loads, each once. */
-function modelsOf(mode: NoteSearchMode): SearchModelId[] {
-  return [...new Set([mode.notesModel, ...(mode.searchesPictures ? [PICTURE_EMBEDDING_MODEL.id] : [])])];
-}
-
-/** The note-search index of the graph Logseq shows, in the search mode the settings pick. */
+/** The note-search index of the graph Logseq shows. One model embeds its notes and its pictures. */
 export class NoteIndex {
   readonly #gpu: GpuWorkerSlot;
   readonly #status: ModelStatusBoard;
-  readonly #mode: () => NoteSearchMode;
   readonly #progress: NoteIndexProgress;
+  #pieceSize: PieceSize | undefined;
   #active: (GraphNoteIndex & { snapshot: PluginPrivacySnapshot }) | null = null;
   // Vectors are parsed, kept and scored in their own worker, never in this frame.
   #store: RagStoreConnection | null = null;
   #storeNames = 0;
   #warmedAt = Number.NEGATIVE_INFINITY;
 
-  constructor(gpu: GpuWorkerSlot, status: ModelStatusBoard, mode: () => NoteSearchMode) {
+  constructor(gpu: GpuWorkerSlot, status: ModelStatusBoard) {
     this.#gpu = gpu;
-    this.#mode = mode;
     this.#status = status;
     this.#progress = new NoteIndexProgress(status);
   }
@@ -79,14 +79,18 @@ export class NoteIndex {
     if (!graph) throw new Error('Native Qwen runtime needs Logseq to have one active DB graph.');
 
     const snapshot = await loadPrivacySnapshot(graph);
-    if (this.#active?.graph === graph && sameSnapshot(this.#active.snapshot, snapshot)) return this.#active;
+    const pieceSize = readPieceSize(currentSettings().ragPieceSize);
+
+    if (this.#pieceSize === pieceSize && this.#active?.graph === graph && sameSnapshot(this.#active.snapshot, snapshot))
+      {return this.#active;}
 
     this.drop();
     const nativeGraph = new SdkGraphPort({ db: logseq.DB, graph });
     const policy = policyFromPluginPrivacySnapshot(snapshot);
     const openGraph = { graph, nativeGraph, policy, snapshot };
     await this.#ensureGraph(openGraph);
-    const rag = this.#createRag(openGraph);
+    const rag = this.#createRag(openGraph, pieceSize);
+    this.#pieceSize = pieceSize;
     this.#active = {
       graph,
       nativeGraph,
@@ -107,6 +111,18 @@ export class NoteIndex {
     if (uuids.length > 0) void this.#active?.changes.noteChanged(uuids);
   }
 
+  /** The user picked other parts of the saved chats. An index that was built takes that over after a quiet moment. */
+  async pastChatsChanged(): Promise<void> {
+    try {
+      const { rag, changes, nativeGraph } = await this.forActiveGraph();
+      rag.recheckPastChats();
+      const page = await nativeGraph.pageByTitle(CHAT_PAGE);
+      if (page?.uuid) await changes.noteChanged([page.uuid]);
+    } catch (error) {
+      log.warn('the new choice for past chats waits for the next change in the graph', error);
+    }
+  }
+
   /** Stops the current index's refreshes and frees its vectors (graph or privacy changed). */
   drop(): void {
     const active = this.#active;
@@ -116,7 +132,7 @@ export class NoteIndex {
   }
 
   /**
-   * Loads the models and the saved index while a question is being typed; the first load takes
+   * Loads the model and the saved index while a question is being typed; the first load takes
    * seconds. Without an index there is nothing to search, so nothing is loaded.
    */
   async warmUp(): Promise<void> {
@@ -128,38 +144,26 @@ export class NoteIndex {
       const { rag } = await this.forActiveGraph();
       if (!(await rag.open())) return;
 
-      for (const id of modelsOf(this.#mode())) await this.#gpu.get().prepareNativeRagModel(undefined, id);
+      await this.#gpu.get().prepareNativeRagModel(undefined, SEARCH_MODEL_ID);
     } catch (error) {
       log.warn('could not load note search ahead of the question', error);
     }
   }
 
-  /** Another search mode has other models and its own index. */
-  modeChanged(): void {
-    this.drop();
-    this.#status.set('rag', { state: 'idle', phase: 'download', detail: NOTE_INDEX_STATUS.modeChanged });
-    void this.#gpu
-      .releaseSearchModels()
-      .catch((error: unknown) => log.warn('could not release the search models', error));
-  }
-
-  async #prepareModels(): Promise<void> {
-    for (const id of modelsOf(this.#mode())) {
-      const name = EMBEDDING_MODEL_NAME[id];
-      this.#status.set('rag', {
-        state: 'working',
-        phase: 'download',
-        detail: NOTE_INDEX_STATUS.preparing(name, downloadSize(id)),
-      });
-      await this.#gpu.get().prepareNativeRagModel(this.#status.progress('rag', name), id);
-    }
+  async #prepareModel(): Promise<void> {
+    this.#status.set('rag', {
+      state: 'working',
+      phase: 'download',
+      detail: NOTE_INDEX_STATUS.preparing(SEARCH_MODEL_NAME, downloadSize(SEARCH_MODEL_ID)),
+    });
+    await this.#gpu.get().prepareNativeRagModel(this.#status.progress('rag', SEARCH_MODEL_NAME), SEARCH_MODEL_ID);
   }
 
   async build(): Promise<void> {
     this.#progress.reset();
 
     try {
-      await this.#prepareModels();
+      await this.#prepareModel();
       this.#status.set('rag', { state: 'working', phase: 'index', detail: NOTE_INDEX_STATUS.starting });
       const index = await this.forActiveGraph();
       await index.rag.rebuild();
@@ -179,8 +183,7 @@ export class NoteIndex {
     try {
       // A reinstall is also an explicit recovery action after a device error.
       this.#gpu.reset('manual native RAG reinstall');
-      for (const id of modelsOf(this.#mode())) await this.#gpu.get().reinstallNativeRagModel(id);
-
+      await this.#gpu.get().reinstallNativeRagModel(SEARCH_MODEL_ID);
       await this.build();
     } catch (error) {
       if (isGpuFailure(error)) this.#gpu.reset('native RAG reinstall WebGPU allocation failed');
@@ -221,11 +224,13 @@ export class NoteIndex {
     }
   }
 
-  #createRag(openGraph: OpenGraph): NoteSearch {
+  #createRag(openGraph: OpenGraph, pieceSize: PieceSize): NoteSearch {
     const { graph, nativeGraph, policy, snapshot } = openGraph;
     const store = (this.#store ??= startRagStoreConnection());
     const shared = {
-      sourceDiversity: () => logseq.settings?.sourceDiversity !== false,
+      bm25Cutoff: () => bm25CutoffForSettings(currentSettings()),
+      defaultRrf: () => readBoolean(logseq.settings?.rrf) ?? NORMAL_SEARCH.rrf,
+      sourceDiversity: () => logseq.settings?.preferDifferentPages === true,
       graphName: graph,
       graph: nativeGraph,
       policy,
@@ -235,9 +240,12 @@ export class NoteIndex {
       bannedWords: () => Promise.resolve(snapshot.bannedWords),
     };
     return createNoteSearch({
-      mode: this.#mode(),
       gpu: this.#gpu,
       shared,
+      pieceSize,
+      noteMinScores: () => minScoresForSettings(currentSettings()),
+      maxPictures: () => maxPicturesForSettings(currentSettings()),
+      pastChats: () => pastChatPartsForSettings(currentSettings()),
       onProgress: (progress, kind) => this.#progress.report(progress, kind),
       // A fresh name per index: a replaced index can never touch its successor's vectors.
       createVectorStore: () => store.store(`rag-${(this.#storeNames += 1)}`),

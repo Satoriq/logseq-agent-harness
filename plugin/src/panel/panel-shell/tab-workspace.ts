@@ -151,8 +151,11 @@ export class TabWorkspace {
 
     this.#focusTab = id;
     this.#layout = activateTab(this.#layout, id);
+    const views = this.views;
+    for (const view of views) view.keepScroll();
     this.#showActiveViews(this.#layout);
     this.refresh();
+    for (const view of views) view.restoreScroll();
 
     if (focusComposer) this.#views.get(id)?.focus();
     else {
@@ -160,6 +163,11 @@ export class TabWorkspace {
         .find((tabElement) => tabElement.dataset.tab === id)
         ?.focus();
     }
+  }
+
+  showTabAt(index: number): void {
+    const tab = this.#layout && allTabs(this.#layout)[index];
+    if (tab) this.showTab(tab.id);
   }
 
   /** Goes to the tab `step` places further, around the end. */
@@ -283,7 +291,13 @@ export class TabWorkspace {
 
   #showActiveViews(layout: LayoutNode): void {
     for (const group of allGroups(layout)) {
-      for (const tab of group.tabs) this.#getOrCreateView(tab).setVisible(tab.id === group.active);
+      for (const tab of group.tabs) {
+        const isNew = !this.#views.has(tab.id);
+        const isActive = tab.id === group.active;
+        const view = this.#getOrCreateView(tab);
+        view.setVisible(isActive);
+        if (isNew && !isActive) void view.readStatus();
+      }
     }
   }
 
@@ -360,14 +374,13 @@ export class TabWorkspace {
 
   #createTabStrip(group: Group): TabStrip {
     const tabs = group.tabs.map((tab) => {
-      const { title, busy: isBusy, attention: needsAttention } = this.#getOrCreateView(tab);
+      const { title, status } = this.#getOrCreateView(tab);
       const presentation = describeTab({
         tab,
         activeTabId: group.active,
         focusedTabId: this.#focusTab,
         title,
-        isBusy,
-        needsAttention,
+        status,
       });
       return { tab, presentation };
     });

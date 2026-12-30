@@ -8,10 +8,8 @@
   gap: var(--lsai-space-2);
   padding: var(--lsai-space-10) var(--lsai-space-8) var(--lsai-space-6);
   background: var(--lsai-bg2);
-  border-right: 1px solid var(--lsai-border);
-}
-#lsai-panel .lsai-side {
-  animation: lsai-slide 0.2s var(--lsai-ease);
+  border-right: var(--lsai-line);
+  animation: lsai-fade-in 0.2s var(--lsai-ease);
 }
 #lsai-panel .lsai-side[hidden] {
   display: none;
@@ -49,7 +47,7 @@
   color: var(--lsai-fg);
   background: transparent;
   border: none;
-  border-radius: var(--lsai-radius-8);
+  border-radius: var(--lsai-radius-control);
   cursor: pointer;
 }
 #lsai-panel .lsai-nav svg {
@@ -73,26 +71,35 @@
   filter: brightness(0.97);
 }
 #lsai-panel .lsai-search {
+  margin: var(--lsai-space-4) 0;
+  color: var(--lsai-fg2);
+  background: var(--lsai-box);
+  border: var(--lsai-line);
   cursor: text;
 }
-#lsai-panel .lsai-search-input {
+#lsai-panel .lsai-search:hover {
+  background: var(--lsai-box);
+}
+#lsai-panel .lsai-search:focus-within {
+  border-color: color-mix(in srgb, var(--lsai-fg2) 35%, var(--lsai-border));
+}
+#lsai-panel .lsai-search input.lsai-search-input {
+  appearance: none;
   flex: 1 1 auto;
   min-width: 0;
   font: inherit;
   font-size: var(--lsai-font-14);
   color: var(--lsai-fg);
   background: transparent;
-  border: none;
-  outline: none;
-  padding: 0;
-  box-shadow: none;
+  /* Logseq themes can force borders on all text inputs. The wrapper owns focus. */
+  border: 0 !important;
+  outline: none !important;
+  padding: 0 !important;
+  box-shadow: none !important;
 }
 #lsai-panel .lsai-search-input::placeholder {
-  color: var(--lsai-fg);
-  opacity: 1;
-}
-#lsai-panel .lsai-search-input:focus::placeholder {
   color: var(--lsai-fg2);
+  opacity: 1;
 }
 #lsai-panel .lsai-side-title {
   flex: 0 0 auto;
@@ -117,7 +124,7 @@
   align-items: center;
   min-width: 0;
   min-height: 34px;
-  border-radius: var(--lsai-radius-8);
+  border-radius: var(--lsai-radius-control);
 }
 #lsai-panel .lsai-chat-line:hover {
   background: var(--lsai-bg3);
@@ -203,7 +210,7 @@
   gap: var(--lsai-space-6);
   margin-top: var(--lsai-space-6);
   padding: var(--lsai-space-6) var(--lsai-space-2) 0 var(--lsai-space-10);
-  border-top: 1px solid var(--lsai-border);
+  border-top: var(--lsai-line);
 }
 #lsai-panel .lsai-side-foot .lsai-status {
   flex: 1 1 auto;

@@ -21,6 +21,10 @@ export async function createNewPage(title: string, options: CreatePageOptions = 
   return page.uuid;
 }
 
+async function updateBlock(uuid: string, content: string): Promise<void> {
+  await logseq.Editor.updateBlock(uuid, content);
+}
+
 /** Logseq's own write calls, as the reviewed write tools use them after a card was accepted. */
 export const logseqWriteEditors: WriteEditors = {
   editor: {
@@ -32,12 +36,9 @@ export const logseqWriteEditors: WriteEditors = {
       );
       return inserted?.map((block) => ({ uuid: block.uuid })) ?? null;
     },
+    updateBlock,
   },
-  updateEditor: {
-    async updateBlock(uuid, content) {
-      await logseq.Editor.updateBlock(uuid, content);
-    },
-  },
+  updateEditor: { updateBlock },
   pageEditor: {
     async createPage(title) {
       await createNewPage(title);

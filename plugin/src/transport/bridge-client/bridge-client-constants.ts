@@ -4,6 +4,8 @@ import { MS_PER_SECOND, toMilliseconds } from '../../../../core/src/shared/units
 export const BRIDGE_REQUEST_TIMEOUT_MS = 20_000;
 
 export const COMPACT_TIMEOUT_MS = toMilliseconds({ minutes: 10 });
+/** The Bridge gives up on a download after 9 minutes. */
+export const INSTALL_TIMEOUT_MS = toMilliseconds({ minutes: 10 });
 
 export const EVENT_STREAM = {
   dataPrefix: 'data: ',

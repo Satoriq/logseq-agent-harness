@@ -16,12 +16,6 @@ export class GpuWorkerSlot {
     nativeLog.warn('gpu:worker-reset', { reason });
   }
 
-  /** Frees the note-search models, and the whole worker when it held nothing else. */
-  async releaseSearchModels(): Promise<void> {
-    const worker = this.#worker;
-    if (worker !== null && (await worker.releaseSearchModels())) this.releaseIdle(worker);
-  }
-
   /**
    * A model's GPU memory is back once it is released, but the worker's WebAssembly
    * memory never shrinks, so only ending an idle worker frees that.

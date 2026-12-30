@@ -163,7 +163,8 @@ test('ChatGPT login and bundled CLI are identified separately', () => {
     path,
     cli: { path, version: '0.178.0-alpha.5', appVersion: '26.1212.41730' },
   });
-  assert.equal(codexSummary({ kind: 'reported', status }).status, 'Signed in · ChatGPT');
+  assert.equal(codexSummary({ kind: 'reported', status }).status, 'Signed in');
+  assert.equal(codexSummary({ kind: 'reported', status: { ...status, plan: 'Pro' } }).status, 'Signed in · Pro');
   assert.equal(codexChoices(status)[0]?.label, 'ChatGPT app');
   assert.equal(codexChoices(status)[0]?.note, 'App 26.1212.41730 · Codex 0.178.0-alpha.5');
 });

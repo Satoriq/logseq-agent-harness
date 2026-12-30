@@ -6,6 +6,7 @@ import type {
   ApprovalUserDecision,
   ApprovalView,
 } from '../../../../core/src/contracts/approval.ts';
+import { withoutCloudReadersWarning } from '../../../../core/src/policy/cloud-readers.ts';
 import { BRIDGE_EVENT } from '../../../../core/src/contracts/bridge-events.ts';
 import { isEngineChatId } from '../../engine/chat-store/index.ts';
 import type { EngineChatEvents } from './chat-events.ts';
@@ -20,10 +21,17 @@ type EngineChatReviewsOptions = {
   now: () => number;
 };
 
+/** Whether the card has a button for this answer. */
+function isOffered({ offersChat }: ApprovalView, decision: ApprovalUserDecision): boolean {
+  return decision !== 'apply-all' && (decision !== 'apply-chat' || offersChat === true);
+}
+
 /** The change cards browser-local turns are waiting on. */
 export class EngineChatReviews {
   readonly #options: EngineChatReviewsOptions;
   readonly #pending = new Map<string, PendingReview>();
+  /** Chats whose model may write where cloud models read, until Logseq restarts. */
+  readonly #openChats = new Set<string>();
 
   constructor(options: EngineChatReviewsOptions) {
     this.#options = options;
@@ -31,9 +39,10 @@ export class EngineChatReviews {
 
   /** Converts the native review request into the exact card record the panel already renders. */
   request(chatId: string, turnId: string, request: ApprovalRequest): Promise<ApprovalResponse> {
+    const card = this.#openChats.has(chatId) ? withoutCloudReadersWarning(request) : request;
     const view: ApprovalView = {
-      ...request,
-      warnings: [...request.warnings],
+      ...card,
+      warnings: [...card.warnings],
       id: this.#newId(),
       chatId,
       turnId,
@@ -55,14 +64,15 @@ export class EngineChatReviews {
   /** False when the card is gone, already answered, or belongs to a turn that has ended. */
   settle(approvalId: string, decision: ApprovalUserDecision, accepted: readonly string[] | undefined): boolean {
     const pending = this.#pending.get(approvalId);
-    if (!pending || pending.isSettled || decision === 'apply-all') return false;
+    if (!pending || pending.isSettled || !isOffered(pending.view, decision)) return false;
 
     const turn = this.#runningTurn(pending.view);
     if (!turn) return false;
 
     pending.isSettled = true;
+    if (decision === 'apply-chat') this.#openChats.add(turn.chatId);
 
-    if (decision !== 'apply') {
+    if (decision === 'reject' || decision === 'abort') {
       const reason = decision === 'abort' ? 'aborted' : 'user';
       pending.resolve({ view: pending.view, decision: { decision: 'reject', reason } });
       return true;

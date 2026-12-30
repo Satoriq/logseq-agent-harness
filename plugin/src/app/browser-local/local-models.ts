@@ -3,6 +3,7 @@ import { startModelInstaller } from '../../engine/gpu/model-install-client.ts';
 import type { ModelInstaller } from '../../engine/gpu/model-install-client.ts';
 import { isInstalled, modelInstallState, modelManifest, removeModel } from '../../engine/gpu/model-install.ts';
 import type { ModelInstallState } from '../../engine/gpu/model-install.ts';
+import { RETIRED_CHAT_MODELS } from '../../engine/gpu/native-chat-models-constants.ts';
 import {
   nativeChatModel,
   NATIVE_CHAT_MODELS,
@@ -40,6 +41,11 @@ export function localModelInfo({ id, label, note }: Omit<LocalModelInfo, 'bytes'
   return { id, label: label.replace(MODEL_LABEL_DETAILS, ''), note, bytes: nativeModelDownloadBytes(id) };
 }
 
+/** The models for the settings page, the smallest download first. */
+export function localModelsBySize(models: readonly Omit<LocalModelInfo, 'bytes'>[]): LocalModelInfo[] {
+  return models.map(localModelInfo).sort((first, second) => first.bytes - second.bytes);
+}
+
 /**
  * Which models are on this Mac. Only installed models are offered in the Model
  * menu, accepted by a chat or used by @ai; nothing downloads because a model
@@ -67,7 +73,7 @@ export class LocalModels {
 
   /** Resolves once the model cache was read for the first time. */
   ready(): Promise<void> {
-    return (this.#loaded ??= this.refresh());
+    return (this.#loaded ??= this.#removeRetired().then(() => this.refresh()));
   }
 
   subscribe(listener: StatesListener): () => void {
@@ -141,6 +147,17 @@ export class LocalModels {
     }
 
     await this.refresh();
+  }
+
+  /** Frees the disk space of models that are no longer offered: the list has no row to remove them with. */
+  async #removeRetired(): Promise<void> {
+    try {
+      const cache = await globalThis.caches.open(NATIVE_TRANSFORMERS_CACHE_KEY);
+      const verified = await globalThis.caches.open(NATIVE_MODEL_VERIFICATION_CACHE).catch(() => null);
+      for (const model of RETIRED_CHAT_MODELS) await removeModel(model, cache, verified);
+    } catch (error) {
+      log.warn('could not delete the files of retired local models', error);
+    }
   }
 
   async #deleteFiles(id: string): Promise<void> {

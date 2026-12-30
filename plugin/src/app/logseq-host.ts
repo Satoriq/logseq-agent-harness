@@ -1,5 +1,13 @@
-import { createLogseqBridgeClient, probeLogseqBridge, requestBridgeToken } from './logseq-bridge-client.ts';
+import {
+  askForBridgeWindow,
+  createLogseqBridgeClient,
+  probeLogseqBridge,
+  requestBridgeToken,
+} from './logseq-bridge-client.ts';
 import type { BridgeProbe } from './logseq-bridge-client.ts';
+import { bridgeGraphName } from './bridge-privacy-sync.ts';
+import { BridgeWindow, readWindowId } from './bridge-window.ts';
+import type { BridgeWindowRequest } from './bridge-window.ts';
 import {
   errorDocumentPath,
   fileExists,
@@ -9,9 +17,11 @@ import {
   loginServiceFiles,
   readSetupResult,
 } from './bridge-service/desktop-api.ts';
-import { BRIDGE_SERVICE_LIMIT } from './bridge-service/bridge-service-constants.ts';
+import { BRIDGE_SERVICE_LIMIT, BRIDGE_SERVICE_TEXT } from './bridge-service/bridge-service-constants.ts';
 import { BridgeService } from './bridge-service/index.ts';
 import { openWithSetupLink } from './bridge-service/linux-setup-link.ts';
+import { errorMessage } from '../../../core/src/shared/errors.ts';
+import type { WindowReply } from '../../../core/src/contracts/bridge-window.ts';
 import type { BridgeReport, BridgeSelfAction } from './bridge-service/types.ts';
 import { BRIDGE_UPDATE_MESSAGE, BridgeUpdateNotice } from './bridge-update-notice.ts';
 import { bridgeSetupCommands, pluginResourceResolver, SETUP_RESULT_FILE } from './bridge-setup.ts';
@@ -24,6 +34,7 @@ import { copyTextFromFocused } from '../shared/dom/clipboard.ts';
 import { wait } from '../shared/wait.ts';
 import { isTokenRefused } from '../transport/bridge-client/bridge-error.ts';
 import type { BridgeClient } from '../transport/bridge-client/index.ts';
+import type { BridgeClientOptions } from '../transport/bridge-client/types.ts';
 
 /** What the plugin reads from Logseq itself, always as it is now. */
 
@@ -31,8 +42,48 @@ export function currentSettings(): PluginSettings {
   return readPluginSettings(logseq.settings);
 }
 
-export function currentBridgeClient(): BridgeClient | null {
-  return createLogseqBridgeClient(currentSettings());
+/** Whether the Bridge works for this window of Logseq. */
+export const bridgeWindow: BridgeWindow = new BridgeWindow({ id: readWindowId(), ask: askAboutThisWindow });
+
+async function askAboutThisWindow({ token, ...choice }: BridgeWindowRequest): Promise<WindowReply | null> {
+  const [graph, path] = await Promise.all([activeGraphName(), activeGraphFolder()]);
+  const settings = { ...currentSettings(), ...(token ? { bridgeToken: token } : {}) };
+  const place = graph ? { graph: bridgeGraphName(graph), ...(path ? { path } : {}) } : {};
+  return askForBridgeWindow(settings, bridgeWindow.id, { ...place, ...choice });
+}
+
+/** The palette command, which works in every window, also where the settings page has no Bridge buttons. */
+export async function useBridgeHere(): Promise<void> {
+  try {
+    await bridgeWindow.take();
+    await logseq.UI.showMsg(BRIDGE_SERVICE_TEXT.finished.take, 'success');
+  } catch (error) {
+    const reason = errorMessage(error, BRIDGE_SERVICE_TEXT.unknownError);
+    await logseq.UI.showMsg(`${BRIDGE_SERVICE_TEXT.failed.take}: ${reason}`, 'warning');
+  }
+}
+
+/** A window without the Bridge asks often, so it notices soon when the user chose it in another window. */
+export function watchForBridge(signal: AbortSignal): void {
+  const timer = setInterval(() => {
+    if (bridgeWindow.other) void bridgeWindow.check();
+  }, BRIDGE_SERVICE_LIMIT.otherWindowPollMs);
+  signal.addEventListener('abort', () => clearInterval(timer));
+}
+
+/**
+ * The panel opens in this window, so the Bridge works for it from now on. A Bridge that does not answer is no
+ * reason to keep the panel closed: the panel itself says so.
+ */
+export async function bringBridgeHere(): Promise<void> {
+  await bridgeWindow.take().catch(() => undefined);
+}
+
+/** Null without a Bridge, and while the Bridge works for another window. */
+export function currentBridgeClient(
+  options: Pick<BridgeClientOptions, 'prepareSend' | 'prepareSave'> = {},
+): BridgeClient | null {
+  return bridgeWindow.other ? null : createLogseqBridgeClient(currentSettings(), { ...options, window: bridgeWindow });
 }
 
 export function currentBridgeProbe(): Promise<BridgeProbe> {
@@ -72,13 +123,24 @@ export async function openErrorLogs(): Promise<void> {
   );
 }
 
+/** For the state of the Bridge itself, which every window may ask about. */
+function serviceClient(bridgeToken?: string): BridgeClient | null {
+  return createLogseqBridgeClient({ ...currentSettings(), ...(bridgeToken ? { bridgeToken } : {}) });
+}
+
 async function bridgeReport(bridgeToken?: string): Promise<BridgeReport> {
-  const bridge = bridgeToken ? createLogseqBridgeClient({ ...currentSettings(), bridgeToken }) : currentBridgeClient();
+  const bridge = serviceClient(bridgeToken);
   if (!bridge) return 'refused';
 
   try {
-    const [health, agent] = await Promise.all([bridge.health(), bridge.agentStatus()]);
-    return { version: health.version ?? null, agent, ...(health.epoch ? { epoch: health.epoch } : {}) };
+    const [health, agent] = await Promise.all([bridge.health(), bridge.agentStatus(), bridgeWindow.check()]);
+    return {
+      version: health.version ?? null,
+      agent,
+      ...(health.epoch ? { epoch: health.epoch } : {}),
+      windows: bridgeWindow.windows.map((window) => ({ ...window, isHere: window.id === bridgeWindow.id })),
+      ...(bridgeWindow.other ? { otherWindow: bridgeWindow.other } : {}),
+    };
   } catch (error) {
     // An older Bridge runs fine without this answer.
     return isTokenRefused(error) ? 'refused' : { version: null, agent: null };
@@ -87,7 +149,7 @@ async function bridgeReport(bridgeToken?: string): Promise<BridgeReport> {
 
 async function controlBridge(action: BridgeSelfAction): Promise<void> {
   const isConfirmed = true;
-  await currentBridgeClient()?.agentAction(action, isConfirmed);
+  await serviceClient()?.agentAction(action, isConfirmed);
 }
 
 async function readSetupResource(): Promise<string> {
@@ -135,6 +197,8 @@ export function createBridgeService(
     requestToken: (secret) => requestBridgeToken(currentSettings(), secret),
     // A changed token rebuilds the panel with its new connection.
     saveToken: (bridgeToken) => logseq.updateSettings({ bridgeToken }),
+    takeWindow: (token) => bridgeWindow.take(token),
+    moveToWindow: (id) => bridgeWindow.moveTo(id),
     notify: (message) => void logseq.UI.showMsg(message, 'success'),
     onChanged,
     wait,
@@ -176,6 +240,12 @@ export function watchBridgeUpdate(service: BridgeService | undefined): () => voi
 export async function activeGraphName(): Promise<string | null> {
   const graph = await logseq.App.getCurrentGraph().catch(() => null);
   return typeof graph?.name === 'string' && graph.name.trim() !== '' ? graph.name : null;
+}
+
+/** The open graph's own folder on this computer, when Logseq says which one it is. */
+export async function activeGraphFolder(): Promise<string | undefined> {
+  const graph = await logseq.App.getCurrentGraph().catch(() => null);
+  return typeof graph?.path === 'string' && graph.path !== '' ? graph.path : undefined;
 }
 
 /** The block being typed in, true when Logseq only says that something is, false when nothing is. */

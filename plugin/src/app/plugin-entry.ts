@@ -1,4 +1,7 @@
 import { onContentLimit, onChatNotification } from '../chat/chat-view/limit-popup.ts';
+import { ErrorReports, startErrorReports, watchUncaughtErrors } from '../shared/error-reports/index.ts';
+import { contextBlocks, isContextShortcut } from './context-blocks.ts';
+import { currentBridgeClient, useBridgeHere } from './logseq-host.ts';
 import { startWarningLog, WarningLog } from '../shared/warning-log/index.ts';
 import '@logseq/libs';
 import { log } from '../shared/logger.ts';
@@ -16,6 +19,7 @@ import {
 } from './plugin-entry-constants.ts';
 import { pluginSettingsSchema } from './plugin-shell-settings/index.ts';
 import type { PluginSettings } from './plugin-shell-settings/index.ts';
+import { waitForAcceptedTerms } from './terms-notice/logseq-terms-gate.ts';
 
 /** Plugin entry: settings, toolbar button, commands, and the panel inside Logseq's DOM. */
 
@@ -24,7 +28,41 @@ async function pinSelectedBlocks(app: PluginApp): Promise<void> {
   await app.panel.pin(blocks.map((block) => ({ uuid: block.uuid, title: blockTitle(block) })));
 }
 
+async function pinCurrent(app: PluginApp, hovered: string | null): Promise<void> {
+  const blocks = await contextBlocks(logseq.Editor, hovered);
+  if (blocks.length) await app.panel.pin(blocks.map((block) => ({ uuid: block.uuid, title: blockTitle(block) })));
+}
+
 function registerCommands(app: PluginApp): void {
+  const pasteBlock = (event: KeyboardEvent): void => {
+    if (!isContextShortcut(event)) return;
+
+    const doc = parent.document;
+    const hovered =
+      Array.from(doc.querySelectorAll('.ls-block[blockid]:hover')).at(-1)?.getAttribute('blockid') ?? null;
+
+    if (
+      !hovered &&
+      !doc.querySelector(
+        '.ls-block .editor-wrapper, .ls-block textarea:focus, .ls-block:focus-within, .ls-block.selected, .ls-block.selected-block, .ls-block[aria-selected=true]',
+      )
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopImmediatePropagation();
+
+    if (!event.repeat) {
+      void pinCurrent(app, hovered).catch(() => logseq.UI.showMsg('Could not add the block to context.', 'warning'));
+    }
+  };
+
+  parent.document.addEventListener('keydown', pasteBlock, true);
+  logseq.beforeunload(() => {
+    parent.document.removeEventListener('keydown', pasteBlock, true);
+    return Promise.resolve();
+  });
   logseq.provideModel({ lsaiToggle: () => void app.panel.toggle() });
   logseq.App.registerUIItem('toolbar', TOOLBAR_BUTTON);
   logseq.App.registerCommandPalette(PALETTE_COMMAND.togglePanel, () => void app.panel.toggle());
@@ -32,6 +70,7 @@ function registerCommands(app: PluginApp): void {
   logseq.App.registerCommandPalette(PALETTE_COMMAND.newLocalChat, () => void app.panel.openLocalChat());
   logseq.App.registerCommandPalette(PALETTE_COMMAND.buildNoteIndex, () => void app.buildNoteIndex());
   logseq.App.registerCommandPalette(PALETTE_COMMAND.askSelection, () => void pinSelectedBlocks(app));
+  logseq.App.registerCommandPalette(PALETTE_COMMAND.useBridgeHere, () => void useBridgeHere());
   logseq.Editor.registerBlockContextMenuItem(ASK_TEXT.blockMenu, async ({ uuid }) => {
     const block = await logseq.Editor.getBlock(uuid);
     await app.panel.pin([{ uuid, title: blockTitle(block) }]);
@@ -59,6 +98,8 @@ function followLogseq(app: PluginApp, warnings: WarningLog): void {
 }
 
 export async function main(): Promise<void> {
+  startErrorReports(new ErrorReports(() => currentBridgeClient()?.errorLog ?? null));
+  watchUncaughtErrors(globalThis);
   const warnings = new WarningLog(logseq.FileStorage, () => {
     void logseq.UI.showMsg('Could not write warnings.jsonl. Check plugin storage and disk space.', 'error');
   });
@@ -70,6 +111,15 @@ export async function main(): Promise<void> {
       if (typeof value === 'string') host = value;
     })
     .catch(() => undefined);
+  logseq.provideStyle({ key: PANEL_STYLE_KEY, style: css });
+  // Logseq's page (the plugin iframe itself stays hidden). Nothing below may run before the terms are accepted.
+  await waitForAcceptedTerms(parent.document, (stop) =>
+    logseq.beforeunload(() => {
+      stop();
+      logseq.provideStyle({ key: PANEL_STYLE_KEY, style: '' });
+      return Promise.resolve();
+    }),
+  );
   onChatNotification((message) => {
     void logseq.UI.showMsg(`Logseq AI · ${message}`, 'info', CHAT_NOTIFICATION_OPTIONS);
   });
@@ -77,8 +127,7 @@ export async function main(): Promise<void> {
     void logseq.UI.showMsg(limitReport(message), 'warning');
   });
   logseq.useSettingsSchema(pluginSettingsSchema([]));
-  logseq.provideStyle({ key: PANEL_STYLE_KEY, style: css });
-  const app = new PluginApp(parent.document); // Logseq's page (the plugin iframe itself stays hidden)
+  const app = new PluginApp(parent.document);
   app.mountSettings();
   registerCommands(app);
   followLogseq(app, warnings);

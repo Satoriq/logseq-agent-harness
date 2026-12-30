@@ -1,6 +1,6 @@
 import type { PictureInput } from '../../engine/gpu/picture-input.ts';
 import { MAX_PICTURE_BYTES } from '../../engine/gpu/picture-input.ts';
-import { pictureMediaType } from '../../engine/native-rag.ts';
+import { pictureMediaType } from '../../../../core/src/graph/picture-block.ts';
 
 /** A picture saved in the open graph, or null when its file is missing, too large or of another type. */
 export async function readGraphPicture(path: string): Promise<PictureInput | null> {

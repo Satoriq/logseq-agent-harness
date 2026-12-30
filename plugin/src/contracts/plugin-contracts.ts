@@ -11,13 +11,16 @@ import type {
 import type {
   AppAccess,
   AutoApprove,
+  ChatHistoryAccess,
   ModelChoice,
   SandboxChoice,
   AdvancedGraphTools,
 } from '../../../core/src/contracts/bridge-settings.ts';
 import type { CodexStatus } from '../../../core/src/contracts/bridge-api.ts';
 import type { Job as StoredJob } from '../../../core/src/contracts/inbox-jobs.ts';
+import type { SystemPromptId } from '../../../core/src/contracts/system-prompts.ts';
 import type { Locality } from '../../../core/src/policy/privacy-policy.ts';
+import type { SearchModes } from '../settings/search-modes/types.ts';
 
 export type {
   ChatAttachment,
@@ -74,12 +77,17 @@ export type BridgeAgentAction = { status: BridgeAgentStatus; scheduled: boolean;
 export type BridgeMicrophoneLauncherStatus = { supported: boolean; installed: boolean };
 /** Where the launcher went in the Dock: Logseq's place, the end, already there, or untouched. */
 export type BridgeMicrophoneLauncherResult = { dock: 'replaced' | 'added' | 'already' | 'skipped'; app: string };
-/** How much safe agent activity a chat shows by default. Raw reasoning is never exposed. */
+/** Whether a reply's steps fold when the model moves on, or all stay open. */
 export type ActivityDetail = 'summary' | 'detailed';
 /** Panel commands that can be rebound in the plugin settings. */
 export type KeyAction = 'microphone' | 'newChat' | 'prevTab' | 'nextTab' | 'closeTab';
 /** Per-panel colours and typography, with separate overrides for Logseq light and dark themes. */
 export type Appearance = {
+  floatingFont?: string;
+  floatingSize?: number;
+  floatingLabelSize?: number;
+  appSize?: number;
+  appLabelSize?: number;
   fontFamily: string;
   fontSize: number;
   lightBackground: string;
@@ -101,7 +109,7 @@ export type ProviderInfo = {
   imageInput?: boolean;
   pdfInput?: boolean;
   consult?: boolean;
-  /** Keeps a session it can compress (Claude). */ compact?: boolean;
+  /** Keeps a session it can compress (Claude or Codex). */ compact?: boolean;
 };
 
 /** Per-panel controls for the main route and Logseq's native right sidebar. */
@@ -142,16 +150,20 @@ export type SettingsState = {
   /** Safety deadline for API-key provider turns only, in whole minutes. */
   apiTimeoutMinutes?: number;
   consult?: ModelChoice | null;
-  worker?: ModelChoice | null;
+  worker?: (ModelChoice & { effort?: Effort; fast?: boolean }) | null;
   workerAuto?: AutoApprove;
   /** What connected apps may change without a card. Absent from older Bridges. */
   appAccess?: AppAccess;
   aiTagEnabled?: boolean;
   workerWeb?: boolean;
+  /** Whether @ai and jobs may read the saved chats. Absent from older Bridges. */
+  chatHistory?: ChatHistoryAccess;
   /** Words of the AI Memory page sent with each message; 0 sends none. Absent from older Bridges. */
   memoryWords?: number;
   /** Memories from what you typed are saved without a card. Absent from older Bridges. */
   memoryAuto?: boolean;
+  /** The system prompt in use. Absent from older Bridges. */
+  systemPrompt?: SystemPromptId;
   /** Which Codex the Bridge runs, and what it found. Absent from older Bridges. */
   codex?: CodexStatus;
 };
@@ -172,15 +184,31 @@ export type Prefs = {
   model: string;
   /** What a new chat starts at, when its model offers it. */
   effort?: Effort;
+  allowInternetImages?: boolean;
   showTurnInspector?: boolean;
   activityDetail: ActivityDetail;
+  /** On unless it was turned off. */
+  showThinking?: boolean;
+  showActions?: boolean;
+  /** On unless it was turned off. */
+  showTokenUsage?: boolean;
+  /** Fold activity after a successful answer by default. */
+  autoFoldActivity?: boolean;
+  /** Replies start folded in the docked chat. */
+  collapseFullActivity?: boolean;
+  /** Replies start folded in the floating chat, the pop-out window and the app. On unless it was turned off. */
+  collapseFloatingActivity?: boolean;
   appearance: Appearance;
   chatId?: string | null;
   /** Kept only to migrate the former single current-page toggle. */
   includePage?: boolean;
   context: ContextPreferences;
   options?: ChatOptions;
+  /** The ways to search that a chat can start from. */
+  searchModes?: SearchModes;
   layout?: string;
+  numberedChatTabs?: boolean;
+  chatTabModifier?: string;
   keys?: Partial<Record<KeyAction, string>>;
   inboxClosed?: boolean;
   /** When the user last had the list of jobs open. */
@@ -193,6 +221,8 @@ export type InstructionsState = {
   updatedAt: number | null;
   maxChars: number;
   builtIn: string;
+  /** Which of the Bridge's system prompts `rules` is. Absent for browser-local models and older Bridges. */
+  systemPrompt?: SystemPromptId;
   rules: string;
   rulesEdited: boolean;
   maxRules: number;
@@ -210,13 +240,21 @@ export type ChatState = {
   queue: QueuedTurn[];
   lastSeq: number;
   epoch: string;
+  /** What the running reply had said by `lastSeq`. Its events after that bring the rest. */
+  replyText?: string;
+  replyPreview?: string;
   approvals?: ApprovalView[];
   /** A late-opening panel needs this because it may have missed the warning event. */
   timeoutWarning?: ApiTimeoutWarning;
 };
 
 /** `openUuid` is the block above a nested one, and the block itself at the top of its page. */
-export type CitedBlockPlace = { openUuid: string; label: string };
+export type CitedBlockPlace = {
+  openUuid: string;
+  label: string;
+  /** Where Logseq serves the file from, when the block is a picture. */
+  pictureUrl?: string;
+};
 
 /** What the main view shows. `isJournal`: it is the page of one day. */
 export type OpenPage = { uuid: string; title: string; kind: 'page' | 'block'; isJournal?: boolean };
@@ -224,7 +262,8 @@ export type OpenPage = { uuid: string; title: string; kind: 'page' | 'block'; is
 /** What the panel needs from Logseq (real implementation in app/logseq-editor-port.ts, a fake in tests). */
 export type EditorPort = {
   openPage: (title: string) => void;
-  openBlock: (uuid: string) => void;
+  /** Opens a block or page. `selectedUuid` is a block inside it to scroll to and select. */
+  openBlock: (uuid: string, selectedUuid?: string) => void;
   /** What a cited block says and where to open it. Null when it is gone. Only Logseq's own panel can look it up. */
   citedBlock?: (uuid: string) => Promise<CitedBlockPlace | null>;
   /** Opens the user's page "AI Goals", made on this click when there is none. Absent outside Logseq. */

@@ -1,4 +1,5 @@
-import { NEW_PROJECT_HEADINGS, PROJECTS_PAGE } from '../../../core/src/contracts/projects.ts';
+import { projectTemplate } from '../../../core/src/projects/project-template.ts';
+import { AGENT_INSTRUCTION_PROPERTY, PROJECTS_PAGE } from '../../../core/src/contracts/projects.ts';
 import type { ProjectSummary } from '../../../core/src/contracts/projects.ts';
 import { wholePages } from '../../../core/src/graph/whole-pages.ts';
 import {
@@ -12,6 +13,7 @@ import type { ProjectsPort } from '../chat/project-picker/types.ts';
 import type { SdkGraphPort } from '../engine/sdk-graph/index.ts';
 import type { BridgeClient } from '../transport/bridge-client/index.ts';
 import { sharedRead } from '../shared/shared-read.ts';
+import { addDefaultInstructions, projectInstructions, saveProjectInstructions } from './agent-instructions.ts';
 import { currentBridgeClient } from './logseq-host.ts';
 import { logseqEditor } from './logseq-editor-port.ts';
 import { activeGraph, ensureOwnPage } from './logseq-own-pages.ts';
@@ -27,6 +29,8 @@ const PAGE_ERROR = {
   notListed: `The page could not be added to “${PROJECTS_PAGE}”. Add a link to it there yourself.`,
 } as const;
 
+const NOT_EVERY_INSTRUCTION = `The project is made, but not every field got its “${AGENT_INSTRUCTION_PROPERTY}”. You can add it on the page yourself.`;
+
 /** Adds the project's line at the end of "AI Projects". `insertBatchBlock` would write a link to no page here. */
 async function addToList(graph: SdkGraphPort, listPageUuid: string, { uuid }: ProjectSummary): Promise<void> {
   await logseq.Editor.appendBlockInPage(listPageUuid, `[[${uuid}]]`);
@@ -40,8 +44,10 @@ async function makePage(graph: SdkGraphPort, name: string): Promise<ProjectSumma
   const [page] = await graph.byUuids([uuid]);
   if (!canBeProject(page) || page.title !== name) throw new Error(PAGE_ERROR.reserved(name));
 
-  const headings = NEW_PROJECT_HEADINGS.map((content) => ({ content }));
-  await logseqWriteEditors.editor.insertBatchBlock(uuid, headings, { sibling: false });
+  await logseqWriteEditors.editor.insertBatchBlock(uuid, projectTemplate(), { sibling: false });
+
+  // The page is a project without them too.
+  await addDefaultInstructions(graph, uuid).catch(() => logseq.UI.showMsg(NOT_EVERY_INSTRUCTION, 'warning'));
   return { uuid, name };
 }
 
@@ -124,12 +130,28 @@ export const logseqProjects: ProjectsPort = {
   // Every chat with a project asks when Logseq shows another page.
   list: sharedRead(async () => listProjects(wholePages(await activeGraph()))),
   openProject: logseqEditor.openBlock,
+  instructions: {
+    read: async (uuid) => projectInstructions(await activeGraph(), uuid),
+    save: async (uuid, text) => saveProjectInstructions(await activeGraph(), uuid, text),
+  },
   apps: {
     state: async (uuid) => requireBridge().projects.apps(uuid),
     change: async (uuid, change) => requireBridge().projects.changeApps(uuid, change),
   },
   files: {
-    importFile: async (uuid, file, apply) => requireBridge().projects.importFile(uuid, file, apply),
+    generate: async (uuid, request) => requireBridge().projects.generate(uuid, request),
+    notify: (message, failed) => void logseq.UI.showMsg(message, failed ? 'error' : 'success', { timeout: 5000 }),
+    importFile: async (uuid, file, apply) => {
+      const result = await requireBridge().projects.importFile(uuid, file, apply);
+
+      if (apply && file.kind === 'meeting' && result.state === 'new' && result.uuid) {
+        await logseq.Editor.setBlockCollapsed(result.uuid, { flag: true }).catch(() =>
+          logseq.UI.showMsg('Meeting imported, but Logseq could not collapse it.', 'warning'),
+        );
+      }
+
+      return result;
+    },
     markPrivate: async (uuid) => requireBridge().projects.markPrivate(uuid),
   },
   investigations: {

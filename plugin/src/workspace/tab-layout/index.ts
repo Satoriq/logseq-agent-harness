@@ -31,6 +31,14 @@ export function newGroup(id: string, tab: Tab): Group {
   return { kind: 'group', id, tabs: [tab], active: tab.id };
 }
 
+/** What belongs to the chat rather than to its model. Undefined when there is none of it. */
+export function modelFreeOptions(options: Tab['options']): Tab['options'] {
+  if (!options?.instructions && !options?.search) return undefined;
+
+  const { instructions, search } = options;
+  return { ...(instructions ? { instructions } : {}), ...(search ? { search } : {}) };
+}
+
 /** Moves a tab to an engine. A new model choice also clears what only suited the previous one. */
 export function routeTab(tab: Tab, route: 'bridge' | 'plugin', choice?: { provider: string; model: string }): void {
   Object.assign(tab, { engine: route === 'plugin' ? route : undefined } satisfies Partial<Tab>);
@@ -41,7 +49,7 @@ export function routeTab(tab: Tab, route: 'bridge' | 'plugin', choice?: { provid
     provider,
     model,
     effort: undefined,
-    options: tab.options?.instructions ? { instructions: tab.options.instructions } : undefined,
+    options: modelFreeOptions(tab.options),
   } satisfies Partial<Tab>);
 }
 

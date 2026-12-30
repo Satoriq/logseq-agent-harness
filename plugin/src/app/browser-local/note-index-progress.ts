@@ -1,10 +1,14 @@
 import type { NativeRagBuildProgress } from '../../engine/native-rag.ts';
 import type { ModelStatusBoard } from './model-status.ts';
 
-/** The two indexes a search mode can build, one after the other. */
-export type IndexKind = 'notes' | 'pictures';
+/** The indexes that a build makes, one after the other. */
+export type IndexKind = 'notes' | 'chatAnswers' | 'pictures';
 
-const UNIT_NAME: Readonly<Record<IndexKind, string>> = { notes: 'chunks', pictures: 'pictures' };
+const UNIT_NAME: Readonly<Record<IndexKind, string>> = {
+  notes: 'chunks',
+  chatAnswers: 'pieces of past answers',
+  pictures: 'pictures',
+};
 
 /** Reports an index run at most once a second, and remembers what it covered. */
 export class NoteIndexProgress {
@@ -13,6 +17,8 @@ export class NoteIndexProgress {
   #chunks = 0;
   /** Stays 0 when no picture had to be looked at. */
   #pictures = 0;
+  /** Stays 0 when no saved chat had to be read. */
+  #chatAnswers = 0;
 
   constructor(status: ModelStatusBoard) {
     this.#status = status;
@@ -22,11 +28,13 @@ export class NoteIndexProgress {
     this.#pages = 0;
     this.#chunks = 0;
     this.#pictures = 0;
+    this.#chatAnswers = 0;
   }
 
   summary(): string {
     const pictures = this.#pictures > 0 ? ` · ${this.#pictures} pictures` : '';
-    return `Complete · ${this.#pages} pages scanned · ${this.#chunks} note chunks${pictures} indexed.`;
+    const answers = this.#chatAnswers > 0 ? ` · ${this.#chatAnswers} ${UNIT_NAME.chatAnswers}` : '';
+    return `Complete · ${this.#pages} pages scanned · ${this.#chunks} note chunks${answers}${pictures} indexed.`;
   }
 
   report(progress: NativeRagBuildProgress, kind: IndexKind = 'notes'): void {
@@ -40,6 +48,7 @@ export class NoteIndexProgress {
     }
 
     if (kind === 'pictures') this.#pictures = progress.chunks;
+    else if (kind === 'chatAnswers') this.#chatAnswers = progress.chunks;
     else {
       this.#pages = progress.totalPages;
       this.#chunks = progress.chunks;

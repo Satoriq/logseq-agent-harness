@@ -73,9 +73,15 @@ async function rightSidebarPages(): Promise<SidebarPage[]> {
   return [...unique.values()];
 }
 
+/** Without the selection, a second citation from an open block would change nothing on the screen. */
+function openBlock(uuid: string, selectedUuid?: string): void {
+  if (selectedUuid === undefined) logseq.App.pushState('page', { name: uuid });
+  else logseq.Editor.scrollToBlockInPage(uuid, selectedUuid);
+}
+
 export const logseqEditor: EditorPort = {
   openPage: (title) => logseq.App.pushState('page', { name: title }),
-  openBlock: (uuid) => logseq.App.pushState('page', { name: uuid }),
+  openBlock,
   citedBlock,
   openGoals: openGoalsPage,
   renamePage,

@@ -1,4 +1,9 @@
-import type { AppAccess } from '../../../../core/src/contracts/bridge-settings.ts';
+import type { ModePrompt } from '../../../../core/src/contracts/mode-prompts.ts';
+import type { SystemPromptId } from '../../../../core/src/contracts/system-prompts.ts';
+import type { ContinueStatus } from '../../../../core/src/contracts/chat-records.ts';
+import type { Effort } from '../../../../core/src/contracts/provider.ts';
+import type { ClaudeGoal } from '../../../../core/src/contracts/chat-commands.ts';
+import type { AppAccess, ChatHistoryAccess } from '../../../../core/src/contracts/bridge-settings.ts';
 import type { MemoryCard, MemoryOptions } from '../../../../core/src/contracts/chat-memory.ts';
 import type { CodexStatus, ClaudeStatus, ClaudeSource } from '../../../../core/src/contracts/bridge-api.ts';
 import type {
@@ -9,11 +14,12 @@ import type {
 import type { SkillSummary } from '../../../../core/src/contracts/skills.ts';
 import type { PromptView } from '../../../../core/src/contracts/prompt-view.ts';
 import { parsePanelState } from '../../../../core/src/contracts/panel-state.ts';
-import type { PageRefs, PanelState, SharedPreferences } from '../../../../core/src/contracts/panel-state.ts';
+import type { PanelState, SharedPreferences } from '../../../../core/src/contracts/panel-state.ts';
 import { PAIRING_PATH } from '../../../../core/src/contracts/bridge-pairing.ts';
 import { isRecord } from '../../../../core/src/shared/guards.ts';
 import type { WorkLimits } from '../../../../core/src/contracts/work-limits.ts';
 import type {
+  AutoApprove,
   BridgeAgentAction,
   BridgeAgentStatus,
   BridgeMicrophoneLauncherResult,
@@ -29,33 +35,37 @@ import type {
   Job,
 } from '../../contracts/plugin-contracts';
 
+import { ConnectedAppClient } from './connected-app-client.ts';
 import { McpServerClient } from './mcp-server-client.ts';
 import { readApprovalView } from '../../../../core/src/contracts/approval-view-reader.ts';
 import { BridgeTransport } from './bridge-transport.ts';
+import { ErrorLogClient } from './error-log-client.ts';
 import { JobClient } from './job-client.ts';
 import { JournalSummaryClient } from './journal-summary-client.ts';
 import { PinClient } from './pin-client.ts';
 import { ProjectClient } from './project-client.ts';
 import { ChatEventStream } from './chat-event-stream.ts';
 import { checkedJobs, checkedList } from './response-checks.ts';
-import type { BridgePrivacySync } from '../../../../core/src/policy/privacy-levels.ts';
+import { GraphClient } from './graph-client.ts';
 import { parseBridgeEvent } from '../../../../core/src/contracts/bridge-event-parser.ts';
 import type { ApprovalUserDecision } from '../../../../core/src/contracts/approval.ts';
 import type { BridgeClientOptions, CardAnswer, ChatSubscriber, ConnState, SendInput } from './types';
 import { COMPACT_TIMEOUT_MS } from './bridge-client-constants.ts';
 
 export type { CardAnswer, ChatSubscriber, ConnState, HttpResult, ProxyRequest, SendInput } from './types';
-import { BridgeError, BRIDGE_HTTP_STATUS } from './bridge-error.ts';
+import { BridgeError } from './bridge-error.ts';
 export { BridgeError };
 
 /** The local bridge's routes, as the panel uses them. `BridgeTransport` carries the requests. */
 export class BridgeClient {
   readonly projects: ProjectClient = new ProjectClient((request) => this.#transport.request(request));
+  readonly errorLog: ErrorLogClient = new ErrorLogClient((request) => this.#transport.request(request));
   readonly jobs: JobClient = new JobClient((request) => this.#transport.request(request));
   readonly pins: PinClient = new PinClient((request) => this.#transport.request(request));
   readonly journalSummaries: JournalSummaryClient = new JournalSummaryClient((request) =>
     this.#transport.request(request),
   );
+  readonly connectedApps: ConnectedAppClient = new ConnectedAppClient((request) => this.#transport.request(request));
   readonly mcpServers: McpServerClient = new McpServerClient((request) => this.#transport.request(request));
   readonly #transport: BridgeTransport;
   readonly #prepareSave: BridgeClientOptions['prepareSave'];
@@ -65,6 +75,14 @@ export class BridgeClient {
     this.#transport = new BridgeTransport(options);
     this.#prepareSend = options.prepareSend;
     this.#prepareSave = options.prepareSave;
+  }
+
+  async modePrompt(key: ModePrompt): Promise<string> {
+    return (await this.#call<{ text: string }>('GET', `/v1/mode-prompts/${key}`)).text;
+  }
+
+  async saveModePrompt(key: ModePrompt, text: string): Promise<void> {
+    await this.#call('POST', `/v1/mode-prompts/${key}`, { text });
   }
 
   get mode(): ConnState['mode'] {
@@ -94,6 +112,10 @@ export class BridgeClient {
     return (await this.#call<{ providers: ProviderInfo[] }>('GET', '/v1/providers')).providers;
   }
 
+  continuous() {
+    return this.#call<ContinueStatus[]>('GET', '/v1/continuous');
+  }
+
   async chats(): Promise<ChatMeta[]> {
     return (await this.#call<{ chats: ChatMeta[] }>('GET', '/v1/chats')).chats;
   }
@@ -101,6 +123,10 @@ export class BridgeClient {
   /** The user's skills; null when the graph has no page for them. */
   async skills(): Promise<SkillSummary[] | null> {
     return (await this.#call<{ skills: SkillSummary[] | null }>('GET', '/v1/skills')).skills;
+  }
+
+  prepareFilter(provider: string, search: import('../../../../core/src/contracts/search-settings.ts').SearchChoice) {
+    return this.#call('POST', '/v1/prepare-filter', { provider, search });
   }
 
   async createChat(title: string): Promise<ChatMeta> {
@@ -167,39 +193,30 @@ export class BridgeClient {
     return this.#call('POST', '/v1/instructions', { text });
   }
 
-  /** Null goes back to the rules that came with the bridge. */
-  saveRules(rules: string | null): Promise<InstructionsState> {
-    return this.#call('POST', '/v1/instructions', { rules });
+  /** Null goes back to the rules that came with the bridge. `systemPrompt` is the one they are for. */
+  saveRules(rules: string | null, systemPrompt?: SystemPromptId): Promise<InstructionsState> {
+    return this.#call('POST', '/v1/instructions', { rules, systemPrompt });
   }
 
-  pageContext(): Promise<PageRefs> {
-    return this.#call('GET', '/v1/page-context');
+  saveSystemPrompt(systemPrompt: SystemPromptId): Promise<SettingsState> {
+    return this.#call('POST', '/v1/settings', { systemPrompt });
   }
 
-  publishPages(graph: string, refs: PageRefs): Promise<void> {
-    return this.#call('POST', '/v1/page-context', { graph, ...refs });
-  }
-
-  async selectGraph(graph: string): Promise<void> {
-    try {
-      await this.#call('POST', '/v1/active-graph', { graph });
-    } catch (error) {
-      if (!(
-        error instanceof BridgeError &&
-        error.status === BRIDGE_HTTP_STATUS.notFound &&
-        (await this.settings()).graph === graph
-      )) {
-        throw error;
-      }
-    }
-  }
+  readonly #graph = new GraphClient((request) => this.#transport.request(request));
+  readonly pageContext = this.#graph.pageContext.bind(this.#graph);
+  readonly publishPages = this.#graph.publishPages.bind(this.#graph);
+  readonly selectGraph = this.#graph.selectGraph.bind(this.#graph);
+  readonly completeNoteSearch = this.#graph.completeNoteSearch.bind(this.#graph);
+  readonly syncPrivacy = this.#graph.syncPrivacy.bind(this.#graph);
 
   settings(): Promise<SettingsState> {
     return this.#call('GET', '/v1/settings');
   }
 
   /** Which Bridge model answers @ai notes; null turns the Bridge's @ai off. */
-  saveWorker(worker: { provider: string; model: string } | null): Promise<SettingsState> {
+  saveWorker(
+    worker: { provider: string; model: string; effort?: Effort; fast?: boolean } | null,
+  ): Promise<SettingsState> {
     return this.#call('POST', '/v1/settings', { worker });
   }
 
@@ -215,6 +232,14 @@ export class BridgeClient {
       uuids: [...uuids],
       ...(found && Object.keys(found).length > 0 ? { found } : {}),
     });
+  }
+
+  saveWorkerAuto(workerAuto: AutoApprove): Promise<SettingsState> {
+    return this.#call('POST', '/v1/settings', { workerAuto });
+  }
+
+  checkAiEdits(aiEdits: string[]): Promise<{ ok: boolean }> {
+    return this.#call('POST', '/v1/graph-events', { aiEdits, uuids: [] });
   }
 
   /** Web search for @ai answers from Bridge models that can search (Claude, Codex). */
@@ -251,17 +276,35 @@ export class BridgeClient {
     return this.#call('POST', '/v1/settings', { aiTagEnabled: on });
   }
 
+  saveAiTagName(name: string): Promise<SettingsState> {
+    return this.#call('POST', '/v1/settings', { aiTagName: name });
+  }
+
   saveChatMemory(chatMemory: MemoryOptions): Promise<SettingsState> {
     return this.#call('POST', '/v1/settings', { chatMemory });
   }
+
+  saveChatHistory(chatHistory: ChatHistoryAccess): Promise<SettingsState> {
+    return this.#call('POST', '/v1/settings', { chatHistory });
+  }
+
   async memorySuggestions() {
     return (await this.#call<{ cards: MemoryCard[] }>('GET', '/v1/memory-suggestions')).cards;
   }
   decideMemory(id: string, decision: 'apply' | 'deny') {
     return this.#call('POST', `/v1/memory-suggestions/${encodeURIComponent(id)}`, { decision });
   }
+  saveClaudeGoal(claudeGoal: ClaudeGoal): Promise<SettingsState> {
+    return this.#call('POST', '/v1/settings', { claudeGoal });
+  }
+
   saveMemoryAuto(on: boolean): Promise<SettingsState> {
     return this.#call('POST', '/v1/settings', { memoryAuto: on });
+  }
+
+  /** The Bridge gives connected apps nothing until it knows this. */
+  saveAcceptedTerms(acceptedTerms: string): Promise<SettingsState> {
+    return this.#call('POST', '/v1/settings', { acceptedTerms });
   }
 
   saveAppAccess(appAccess: AppAccess): Promise<SettingsState> {
@@ -292,30 +335,6 @@ export class BridgeClient {
   /** Which Codex the Bridge runs: the ChatGPT extension's copy or the standalone CLI. */
   saveCodexSource(source: CodexSource): Promise<SettingsState> {
     return this.#call('POST', '/v1/settings', { codexSource: source });
-  }
-
-  /** The answer to a search_knowledge request: block refs from the note index, or why not. */
-  /** A message's close matches from Logseq's note index, asked through the Bridge (the app has no index). */
-  async notesInLogseq(query: string, provider: string): Promise<{ uuid: string; ordinal: number }[]> {
-    return (
-      await this.#call<{ refs: { uuid: string; ordinal: number }[] }>('POST', '/v1/note-search', { query, provider })
-    ).refs;
-  }
-
-  completeNoteSearch(
-    id: string,
-    result: { refs: readonly { uuid: string; ordinal: number }[] } | { error: string },
-  ): Promise<{ ok: boolean }> {
-    return this.#call(
-      'POST',
-      `/v1/note-search/${encodeURIComponent(id)}`,
-      'refs' in result ? { ok: true, refs: [...result.refs] } : { ok: false, message: result.error },
-    );
-  }
-
-  /** One graph's privacy lists and banned words, which the Bridge then enforces for that graph. */
-  syncPrivacy(privacySync: BridgePrivacySync): Promise<SettingsState> {
-    return this.#call('POST', '/v1/settings', { privacySync });
   }
 
   /** Reads what starts the Bridge at login; no commands or paths are exposed to the panel. */
@@ -417,14 +436,11 @@ export class BridgeClient {
   }
 
   /** Starts saving a chat to a page: a card asks first. Zero means nothing is new. */
-  async saveChat(id: string): Promise<{ messages: number }> {
+  async saveChat(id: string, expectedGraph?: string): Promise<{ messages: number }> {
     const graph = await this.#prepareSave?.();
-    return this.#call('POST', `/v1/chats/${id}/save`, graph ? { graph } : {});
-  }
+    if (expectedGraph && graph !== expectedGraph) throw new Error('Reopen the original graph to save this chat.');
 
-  /** Keeps the active graph root only in bridge memory, for bounded local asset images in MCP reads. */
-  graphAssets(graph: string, path: string): Promise<{ ok: boolean }> {
-    return this.#call('POST', '/v1/graph-assets', { graph, path });
+    return this.#call('POST', `/v1/chats/${id}/save`, graph ? { graph } : {});
   }
 
   async inbox(): Promise<Job[]> {

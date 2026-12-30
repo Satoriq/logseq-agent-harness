@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { describeTab } from '../src/panel/tab-strip/presentation.ts';
+import { describeTab, edgeStatus } from '../src/panel/tab-strip/presentation.ts';
 import { TAB_STRIP_CLASS, TAB_STRIP_TEXT } from '../src/panel/tab-strip/tab-strip-constants.ts';
 import { classNames } from '../src/shared/dom/class-names.ts';
 import { setAttributes } from '../src/shared/dom/element.ts';
@@ -48,15 +48,13 @@ test('tab presentation describes state and an attention title without changing i
       activeTabId: ACTIVE_TAB_ID,
       focusedTabId: ACTIVE_TAB_ID,
       title: TAB_TITLE,
-      isBusy: true,
-      needsAttention: true,
+      status: 'waiting',
     }),
     {
-      accessibleTitle: TAB_STRIP_TEXT.waitingForApproval(TAB_TITLE),
+      accessibleTitle: TAB_STRIP_TEXT.withStatus(TAB_TITLE, 'waiting'),
       isActive: true,
-      isBusy: true,
       isFocused: true,
-      needsAttention: true,
+      status: 'waiting',
       title: TAB_TITLE,
     },
   );
@@ -69,15 +67,13 @@ test('tab presentation keeps an ordinary tab unselected and unadorned', () => {
       activeTabId: ACTIVE_TAB_ID,
       focusedTabId: null,
       title: TAB_TITLE,
-      isBusy: false,
-      needsAttention: false,
+      status: null,
     }),
     {
       accessibleTitle: TAB_TITLE,
       isActive: false,
-      isBusy: false,
       isFocused: false,
-      needsAttention: false,
+      status: null,
       title: TAB_TITLE,
     },
   );
@@ -111,4 +107,11 @@ test('attribute helper omits false values and rejects scriptable or inline-style
     () => setAttributes(target as unknown as Element, { [STYLE_ATTRIBUTE_NAME]: ATTRIBUTE_VALUE }),
     /Unsafe attribute/,
   );
+});
+
+test('an arrow shows the most urgent status behind it, and nothing for a chat that only works', () => {
+  assert.equal(edgeStatus(['finished', 'waiting', 'failed']), 'failed');
+  assert.equal(edgeStatus(['working', 'finished', 'waiting']), 'waiting');
+  assert.equal(edgeStatus(['working', 'finished']), 'finished');
+  assert.equal(edgeStatus(['working']), null);
 });

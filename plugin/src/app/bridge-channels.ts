@@ -1,8 +1,9 @@
 import { BRIDGE_EVENT, isApprovalEvent } from '../../../core/src/contracts/bridge-events.ts';
 import { APPS_CHAT_ID, INBOX_CHAT_ID } from '../../../core/src/contracts/fixed-chats.ts';
-import type { BridgeEvent } from '../contracts/plugin-contracts';
+import type { BridgeEvent, BridgeEventOf } from '../contracts/plugin-contracts';
 import { answerPanelRequest } from '../chat/panel-requests/index.ts';
 import type { PanelRequestDeps } from '../chat/panel-requests/index.ts';
+import { chatNotSavedMessage } from './chat-not-saved.ts';
 import type { BridgeClient } from '../transport/bridge-client/index';
 
 export { APPS_CHAT_ID, INBOX_CHAT_ID };
@@ -27,6 +28,8 @@ export type BridgeChannelsDeps = {
   open: () => void;
   requests: Omit<PanelRequestDeps, 'bridge'>;
   suggestions?: () => void;
+  /** Shows a warning in Logseq. */
+  warn?: (message: string, chats?: BridgeEventOf<typeof BRIDGE_EVENT.chatNotSaved>['data']['chats']) => void;
   /** A job was made, changed, or ran. */
   jobs?: () => void;
   /** The Bridge answered, for the first time or again. */
@@ -104,6 +107,7 @@ export class BridgeChannels {
 
   #onInbox(event: BridgeEvent): void {
     if (event.type === BRIDGE_EVENT.memorySuggestions) this.#dependencies.suggestions?.();
+    if (event.type === BRIDGE_EVENT.chatNotSaved) this.#warnNotSaved(event);
     if (event.type === BRIDGE_EVENT.jobsChanged) this.#jobsChanged();
     if (event.type !== BRIDGE_EVENT.inboxChanged) return;
 
@@ -112,6 +116,11 @@ export class BridgeChannels {
     if ((event.data.state === 'draft' || event.data.state === 'waiting') && this.#isFresh(event)) {
       this.#dependencies.open();
     }
+  }
+
+  /** The backlog replays old warnings on every start; those were shown already. */
+  #warnNotSaved(event: BridgeEventOf<typeof BRIDGE_EVENT.chatNotSaved>): void {
+    if (this.#isFresh(event)) this.#dependencies.warn?.(chatNotSavedMessage(event.data), event.data.chats);
   }
 
   #jobsChanged(): void {

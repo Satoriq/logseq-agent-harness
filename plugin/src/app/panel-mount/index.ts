@@ -107,7 +107,7 @@ class PanelMount extends Component implements Mount {
   #placeRoot(): void {
     const container = this.#document.querySelector(PANEL_MOUNT_SELECTOR.container);
 
-    if (!this.floating.state.enabled && isSidePanel(this.#side)) {
+    if (!this.#options.overlay && !this.floating.state.enabled && isSidePanel(this.#side)) {
       if (container && this.root.parentElement !== container) container.appendChild(this.root);
       if (!container && this.root.parentElement !== this.#document.body) this.#document.body.appendChild(this.root);
     } else if (this.root.parentElement !== this.#document.body) {
@@ -117,6 +117,7 @@ class PanelMount extends Component implements Mount {
 
   #applyLayout(): void {
     this.root.className = classNames(this.floating.state.enabled ? FLOAT_CLASS.panel : panelSideClass(this.#side), {
+      [PANEL_MOUNT_CLASS.overlay]: this.#options.overlay === true,
       [PANEL_MOUNT_CLASS.hidden]: !this.#visible,
     });
     this.floating.layout();
@@ -125,7 +126,7 @@ class PanelMount extends Component implements Mount {
     // Lets our CSS move Logseq's bottom-right help button out from under the panel.
     this.#html.classList.toggle(
       PANEL_MOUNT_CLASS.openRight,
-      this.#visible && !this.floating.state.enabled && this.#side === 'right',
+      this.#visible && !this.#options.overlay && !this.floating.state.enabled && this.#side === 'right',
     );
     this.#placeRoot();
   }

@@ -9,6 +9,7 @@ export const PANEL_MOUNT_ID = PANEL_ROOT_ID;
 
 export const PANEL_MOUNT_CLASS = {
   resizeHandle: 'lsai-resize',
+  overlay: 'lsai-overlay-panel',
   hidden: 'lsai-hidden',
   openRight: 'lsai-open-right',
 } as const;

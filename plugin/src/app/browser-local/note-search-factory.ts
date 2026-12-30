@@ -1,17 +1,18 @@
+import { CHAT_PAGE, PAGES_WITHHELD_FROM_CHATS } from '../../../../core/src/contracts/chat-memory.ts';
 import {
+  chatAnswerContent,
+  GEMMA_CHAT_ANSWERS_PROFILE,
   GEMMA_NOTES_PROFILE,
   GEMMA_PICTURES_PROFILE,
   NativeRag,
+  noteContent,
   NoteSearch,
   pictureContent,
-  QWEN_NOTES_PROFILE,
 } from '../../engine/native-rag.ts';
-import type { EmbeddingProfile, NativeRagBuildProgress, NativeRagOptions } from '../../engine/native-rag.ts';
-import { NATIVE_RAG_EMBEDDING_MODEL } from '../../engine/gpu/native-models.ts';
+import type { MinScores, NativeRagBuildProgress, NativeRagOptions, PastChatParts } from '../../engine/native-rag.ts';
 import { PICTURE_EMBEDDING_MODEL } from '../../engine/gpu/search-models.ts';
-import type { SearchModelId } from '../../engine/gpu/search-models.ts';
-import type { NoteSearchMode } from '../../settings/plugin-settings-schema/note-search-settings.ts';
 import { log } from '../../shared/logger.ts';
+import type { PieceSize } from '../../engine/native-rag/note-pieces.ts';
 import type { GpuWorkerSlot } from './gpu-worker-slot.ts';
 import type { IndexKind } from './note-index-progress.ts';
 import { readGraphPicture } from './picture-files.ts';
@@ -24,16 +25,17 @@ const NOTES_PER_JOB = 32;
 /** A picture takes about three seconds, so small jobs keep the progress and the saved state current. */
 const PICTURES_PER_JOB = 4;
 
-const NOTES_PROFILE: Readonly<Record<SearchModelId, EmbeddingProfile>> = {
-  [NATIVE_RAG_EMBEDDING_MODEL.id]: QWEN_NOTES_PROFILE,
-  [PICTURE_EMBEDDING_MODEL.id]: GEMMA_NOTES_PROFILE,
-};
-
 export type NoteSearchParts = {
-  mode: NoteSearchMode;
   gpu: Pick<GpuWorkerSlot, 'get'>;
   /** What both indexes share: the graph, its privacy rules and storage. */
-  shared: Omit<NativeRagOptions, 'embed' | 'vectors' | 'onProgress'>;
+  shared: Omit<NativeRagOptions, 'embed' | 'vectors' | 'onProgress' | 'minScores'>;
+  pieceSize: PieceSize;
+  /** For notes and chats: pictures score on a scale of their own. */
+  noteMinScores: () => MinScores;
+  /** Read at each search, so a changed setting counts at once. */
+  maxPictures: () => number;
+  /** Read at each indexing of the saved chats. */
+  pastChats: () => PastChatParts;
   onProgress: (progress: NativeRagBuildProgress, kind: IndexKind) => void;
   createVectorStore: () => NonNullable<NativeRagOptions['vectors']>;
 };
@@ -65,19 +67,38 @@ function createPictureIndex({ gpu, shared, onProgress, createVectorStore }: Note
   });
 }
 
-export function createNoteSearch(parts: NoteSearchParts): NoteSearch {
-  const { mode, gpu, shared, onProgress, createVectorStore } = parts;
-  const notes = new NativeRag({
+/** What the index of notes and the one of past answers have in common. */
+function textIndexOptions(parts: NoteSearchParts, kind: IndexKind): NativeRagOptions {
+  const { gpu, shared, noteMinScores, onProgress, createVectorStore } = parts;
+  return {
     ...shared,
-    profile: NOTES_PROFILE[mode.notesModel],
-    embed: (texts, onEmbedded) => gpu.get().embedRagBatched(texts, onEmbedded, mode.notesModel),
+    withheldPages: PAGES_WITHHELD_FROM_CHATS,
+    minScores: noteMinScores,
+    embed: (texts, onEmbedded) => gpu.get().embedRagBatched(texts, onEmbedded, PICTURE_EMBEDDING_MODEL.id),
     embedJobSize: NOTES_PER_JOB,
-    onProgress: (progress) => onProgress(progress, 'notes'),
+    onProgress: (progress) => onProgress(progress, kind),
     vectors: createVectorStore(),
-  });
+  };
+}
+
+export function createNoteSearch(parts: NoteSearchParts): NoteSearch {
+  const { shared, pastChats } = parts;
+  const { graph } = shared;
   return new NoteSearch({
-    notes,
-    pictures: mode.searchesPictures ? createPictureIndex(parts) : undefined,
+    notes: new NativeRag({
+      ...textIndexOptions(parts, 'notes'),
+      profile: GEMMA_NOTES_PROFILE,
+      content: noteContent(graph, pastChats, parts.pieceSize),
+    }),
+    chatAnswers: new NativeRag({
+      ...textIndexOptions(parts, 'chatAnswers'),
+      profile: GEMMA_CHAT_ANSWERS_PROFILE,
+      content: chatAnswerContent(graph, pastChats),
+    }),
+    chatPage: async () => (await graph.pageByTitle(CHAT_PAGE))?.uuid ?? null,
+    onChatError: (error) => log.warn('the past chats could not be searched', error),
+    pictures: createPictureIndex(parts),
+    maxPictures: parts.maxPictures,
     onPictureError: (error) => log.warn('the picture index could not be searched', error),
   });
 }

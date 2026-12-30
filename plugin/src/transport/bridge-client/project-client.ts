@@ -1,6 +1,6 @@
 import type { ForgetPreview } from '../../../../core/src/contracts/forget.ts';
 import type { ProjectAppChange, ProjectAppState } from '../../../../core/src/contracts/project-access.ts';
-import type { ImportResult, PickedImport } from '../../../../core/src/contracts/project-import.ts';
+import type { ImportResult, MeetingRequest, PickedImport } from '../../../../core/src/contracts/project-import.ts';
 import type {
   InvestigationEstimate,
   InvestigationRequest,
@@ -11,6 +11,7 @@ import type { ProjectSummary } from '../../../../core/src/contracts/projects.ts'
 import type { BridgeRequest } from './types';
 
 /** Listing hundreds of pages takes Logseq a while. */
+const GENERATION_TIMEOUT_MS = 960_000;
 const COUNT_TIMEOUT_MS = 180_000;
 
 type Request = <T>(request: BridgeRequest) => Promise<T>;
@@ -43,6 +44,11 @@ export class ProjectClient {
   /** What importing the file would do; with `apply`, it is imported. */
   importFile(uuid: string, file: PickedImport, apply: boolean): Promise<ImportResult> {
     return this.#call('POST', `/v1/project-import/${encodeURIComponent(uuid)}`, { ...file, apply });
+  }
+
+  generate(uuid: string, request: MeetingRequest): Promise<{ answer: string; journal?: string }> {
+    const path = `/v1/project-import/${encodeURIComponent(uuid)}/generate`;
+    return this.#request({ method: 'POST', path, body: request, timeoutMs: GENERATION_TIMEOUT_MS });
   }
 
   /** Marks the pages of a private part of the project too. */

@@ -3,7 +3,8 @@ import { nativeChatModel, NATIVE_CHAT_MODEL } from '../../engine/gpu/native-hugg
 import type { NativeHuggingFaceChat } from '../../engine/native-huggingface-chat.ts';
 import { createPluginEngineNativeReadOnlyRuntime } from '../../engine/native-read-only-runtime/index.ts';
 import { PLUGIN_ENGINE_NATIVE_READ_ONLY_BASE_SYSTEM_PROMPT } from '../../engine/native-system-prompt.ts';
-import { activeGraphName, loadPrivacySnapshot } from '../logseq-host.ts';
+import { chatHistoryAccess } from '../../settings/plugin-settings-schema/chat-history-settings.ts';
+import { activeGraphName, currentSettings, loadPrivacySnapshot } from '../logseq-host.ts';
 import { logseqWriteEditors } from '../logseq-write-editors.ts';
 import { PluginEngineChatClient } from '../plugin-engine-chat-client.ts';
 import type { NativeQwenControls, PluginEngineChatClientOptions } from '../plugin-engine-chat/types.ts';
@@ -63,6 +64,7 @@ function runtimeFactory(chat: NativeHuggingFaceChat): PluginEngineChatClientOpti
       baseSystemPrompt: PLUGIN_ENGINE_NATIVE_READ_ONLY_BASE_SYSTEM_PROMPT,
       events,
       review,
+      readsChats: () => chatHistoryAccess(currentSettings()).local,
       appendWrite: { ...logseqWriteEditors, approvals: review },
     });
   };

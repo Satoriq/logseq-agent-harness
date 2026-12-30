@@ -1,10 +1,38 @@
+import { SCORED_CANDIDATES } from '../../../core/src/contracts/found-notes.ts';
+import { lexical } from '../engine/lexical/service.ts';
+import { sha256Hex } from '../engine/native-rag/text-hash.ts';
+import { policyFromPluginPrivacySnapshot } from '../engine/privacy-store/index.ts';
+import { loadPrivacySnapshot } from './logseq-host.ts';
+import { omitUndefined } from '../../../core/src/shared/objects.ts';
 import { errorMessage } from '../../../core/src/shared/errors.ts';
 import type { PanelDeps } from '../panel/panel-shell/types.ts';
 import { log } from '../shared/logger.ts';
 import type { SendInput } from '../transport/bridge-client/index.ts';
 import { bridgeGraphName } from './bridge-privacy-sync.ts';
 import type { GraphNoteIndex, NoteIndex } from './browser-local/note-index.ts';
-import { activeGraphName } from './logseq-host.ts';
+import { chatHistoryAccess } from '../settings/plugin-settings-schema/chat-history-settings.ts';
+import { activeGraphName, currentSettings } from './logseq-host.ts';
+
+function validPage({ offset, limit }: { offset: number; limit: number }) {
+  return (
+    Number.isSafeInteger(offset) &&
+    offset >= 0 &&
+    Number.isSafeInteger(limit) &&
+    limit > 0 &&
+    limit <= SCORED_CANDIDATES
+  );
+}
+
+async function compatiblePolicy(graph: string, digest?: string) {
+  if (!digest) return null;
+
+  const name = await activeGraphName();
+  if (!name || bridgeGraphName(name) !== graph) throw new Error('Graph changed.');
+
+  const snapshot = await loadPrivacySnapshot(name);
+  const key = policyFromPluginPrivacySnapshot(snapshot).lexicalKey(snapshot.bannedWords);
+  return digest === sha256Hex(key) ? { graph: name, policyKey: key } : null;
+}
 
 export type NoteRef = { uuid: string; ordinal: number };
 
@@ -35,25 +63,47 @@ export class BridgeNoteSearch {
     return current !== null && bridgeGraphName(current) === bridgeGraph;
   }
 
-  /**
-   * Answers the Bridge's search for the graph it reads: a model's search_knowledge call (looser
-   * matches) or, for the Logseq AI app, a message's automatic close matches.
-   */
-  async search({ query, locality, graph, purpose = 'requested', project }: SearchRequest): Promise<NoteRef[]> {
+  /** Answers search_knowledge and index requests from background work such as pinned answers. */
+  async search({
+    query,
+    graph,
+    notes,
+    lexical: wordRequest,
+    policyDigest,
+    purpose = 'requested',
+    ...options
+  }: SearchRequest): Promise<NoteRef[]> {
     if (!(await this.showsGraph(graph))) {
       throw new Error('Logseq shows a different graph than the Bridge reads, so the note index was not searched.');
     }
 
+    const verified = await compatiblePolicy(graph, policyDigest);
+
+    if (wordRequest) {
+      if (!verified || options.project || !validPage(wordRequest)) return [];
+
+      const hits = await lexical.search({
+        ...verified,
+        query,
+        locality: options.locality,
+        limit: wordRequest.limit,
+        offset: wordRequest.offset,
+        include: wordRequest.include,
+      });
+      return hits?.map(({ uuid }) => ({ uuid, ordinal: 0 })) ?? [];
+    }
+
+    const allowLexical = !!verified;
     const index = await this.#builtIndex();
 
     if (!index) {
       throw new Error('This graph has no note index yet. The user can build it in Settings → Note search.');
     }
 
-    return index.rag.searchRefs(query, { locality, purpose, project });
+    return index.rag.searchRefs(query, { ...options, allowLexical, ...omitUndefined({ limit: notes }), purpose });
   }
 
-  /** What the note index finds for each @ai question, for the Bridge model that answers it. */
+  /** What the note index finds for each @ai question, with saved chats if the user lets @ai read them, for the Bridge model that answers it. */
   async findForNotes(
     notes: readonly { uuid: string; text: string }[],
     locality: 'local' | 'cloud',
@@ -66,7 +116,8 @@ export class BridgeNoteSearch {
 
       for (const note of notes) {
         // The note itself is read anyway; the rest is what the question is about.
-        const refs = await index.rag.searchRefs(note.text, { locality, purpose: 'automatic' });
+        const pastChats = chatHistoryAccess(currentSettings()).mentions;
+        const refs = await index.rag.searchRefs(note.text, { locality, purpose: 'automatic', pastChats });
         const others = refs.filter((ref) => ref.uuid.toLowerCase() !== note.uuid);
         if (others.length > 0) found[note.uuid] = others;
       }
@@ -77,13 +128,7 @@ export class BridgeNoteSearch {
     return found;
   }
 
-  /**
-   * Bridge chats use the native index: the panel sends references to the
-   * clearly related blocks (never note text) and the Bridge re-renders them through its own privacy
-   * view and banned-words review. Without a native index nothing is added and
-   * the Bridge behaves as before. If the index exists but retrieval fails, an
-   * empty list still tells the Bridge not to fall back to retrieval of its own.
-   */
+  /** Sync privacy before both preview and send. The model requests notes later through search_knowledge. */
   readonly prepareSend = async (input: SendInput): Promise<SendInput> => {
     try {
       await this.#syncPrivacy();
@@ -92,20 +137,7 @@ export class BridgeNoteSearch {
       throw new Error(`Not sent: the Bridge didn't receive your privacy lists (${reason}).`, { cause: error });
     }
 
-    if (input.retrieved !== undefined || input.text.trim() === '') return input;
-
-    const index = await this.#builtIndex().catch(() => null);
-    if (!index) return input;
-
-    try {
-      const locality = providerLocality(input.provider);
-      const project = input.project ?? undefined;
-      const options = { locality, purpose: 'automatic', project } as const;
-      return { ...input, retrieved: await index.rag.searchRefs(input.text, options) };
-    } catch (error) {
-      log.warn('native retrieval for a Bridge chat failed', error);
-      return { ...input, retrieved: [] };
-    }
+    return input;
   };
 
   async #builtIndex(): Promise<GraphNoteIndex | null> {

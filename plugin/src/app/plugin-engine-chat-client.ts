@@ -198,7 +198,7 @@ export class PluginEngineChatClient {
     const runtime = await this.#runtimeFor();
     const images = checkedQuestionImages(input, nativeQwen);
     const notes = await previewFollowedNotes(runtime, id, input);
-    const project = searchedProject({ project: notes.project, text: input.text });
+    const project = searchedProject(input);
     const messages = await runtime.turnRunner.preview(id, {
       text: input.text,
       contextTokens,

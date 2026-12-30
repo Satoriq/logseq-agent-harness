@@ -41,7 +41,7 @@ test('an unauthenticated health probe sends no empty bearer token', async () => 
   assert.deepEqual(seenHeaders, {});
 });
 
-test('the active graph root is reported only to the bridge asset endpoint', async () => {
+test('the open graph is reported with its folder, which tells two graphs of one name apart', async () => {
   let seen: { url?: string; method?: string; body?: string } = {};
   const client = new BridgeClient({
     baseUrl: 'http://127.0.0.1:47615',
@@ -52,9 +52,9 @@ test('the active graph root is reported only to the bridge asset endpoint', asyn
     }) as typeof fetch,
   });
 
-  assert.deepEqual(await client.graphAssets('AI Sandbox', '/Users/test/AI Sandbox'), { ok: true });
+  await client.selectGraph('AI Sandbox', '/Users/test/AI Sandbox');
   assert.deepEqual(seen, {
-    url: 'http://127.0.0.1:47615/v1/graph-assets',
+    url: 'http://127.0.0.1:47615/v1/active-graph',
     method: 'POST',
     body: JSON.stringify({ graph: 'AI Sandbox', path: '/Users/test/AI Sandbox' }),
   });
@@ -182,7 +182,24 @@ test('timed-out reads announce a retry but timed-out posts never replay through 
   });
   assert.equal((await client.health()).ok, true);
   assert.match(notices[0], /Retrying 1 of 1/);
-  await assert.rejects(client.graphAssets('test', '/example'), /timed out/);
+  await assert.rejects(client.selectGraph('test', '/example'), /timed out/);
   assert.equal(calls, 3);
   assert.equal(notices.length, 1);
+});
+
+test('Save anyway refuses a graph switch before requesting a save', async () => {
+  const calls: string[] = [];
+  const client = new BridgeClient({
+    baseUrl: 'http://127.0.0.1:47615',
+    token: 'test-token',
+    prepareSave: async () => 'AI Sandbox',
+    fetchImpl: async (url) => {
+      calls.push(String(url));
+      return new Response(JSON.stringify({ messages: 2 }));
+    },
+  });
+  await assert.rejects(client.saveChat('affected', 'Other'), /original graph/);
+  assert.deepEqual(calls, []);
+  assert.equal((await client.saveChat('affected', 'AI Sandbox')).messages, 2);
+  assert.deepEqual(calls, ['http://127.0.0.1:47615/v1/chats/affected/save']);
 });

@@ -15,32 +15,25 @@ const unstyled = [
   'activity-detailed',
   'after',
   'api-key-label',
-  'api-key-link',
-  'api-keys',
   'ask-selection',
   'ban-accept',
   'ban-deny',
   'ban-send',
-  'banned',
   'chat-notification',
   'engine-modal-wrap',
   'gpu-readiness',
-  'local-model-box',
-  'mcp-servers',
-  'native-model-hint',
   'native-rag-build',
   'outline-row',
   'panel',
   'plugin-engine-chat',
   'plus',
-  'privacy',
   'rules-reset',
   'rules-save',
   'side-toggle',
   'toggle',
+  'use-bridge-here',
   'user-text',
   'user-turn',
-  'write-no',
 ].map((name) => 'lsai-' + name);
 
 const source = new URL('../src/', import.meta.url);
@@ -60,9 +53,10 @@ function classLiterals(): Set<string> {
     const text = read(new URL(path, source));
     if (!text.includes('lsai-')) continue;
     function visit(node: ts.Node): void {
-      if (ts.isStringLiteralLike(node)) {
+      if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddleOrTemplateTail(node)) {
         for (const word of node.text.split(/\s+/)) {
-          if (/^lsai-[\w-]+$/.test(word)) classes.add(word);
+          // A name that ends in a dash is only the start of an id.
+          if (/^lsai-[\w-]*\w$/.test(word)) classes.add(word);
         }
       }
       ts.forEachChild(node, visit);

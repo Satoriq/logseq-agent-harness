@@ -2,6 +2,7 @@ import { recordWarning } from '../../shared/warning-log/index.ts';
 import { HTTP_STATUS } from '../../../../core/src/contracts/http-status.ts';
 import { errorMessage } from '../../../../core/src/shared/errors.ts';
 import { setChildren, createElement, updateElement } from '../../shared/dom/element.ts';
+import { createReportLink } from '../../chat/error-report-dialog/index.ts';
 import { BridgeError } from '../../transport/bridge-client/index.ts';
 import type { ConnState } from '../../transport/bridge-client/index.ts';
 import type { Engine, EngineFailures, Engines } from './engines.ts';
@@ -25,8 +26,11 @@ export class ConnectionStatus {
   readonly setup: HTMLElement;
   readonly #doc: Document;
   readonly #engines: Engines;
+  readonly #openLink: (url: string) => void;
+  #warning = '';
 
-  constructor(doc: Document, engines: Engines) {
+  constructor(doc: Document, engines: Engines, openLink: (url: string) => void) {
+    this.#openLink = openLink;
     this.#doc = doc;
     this.#engines = engines;
     this.status = createElement(doc, 'div', {
@@ -37,10 +41,26 @@ export class ConnectionStatus {
     this.setup = createElement(doc, 'div', { className: PANEL_CLASS.setupSlot, hidden: true });
   }
 
-  warn(message: string): void {
-    if (message && message !== this.alert.textContent) recordWarning(message, { source: 'connection' });
+  /** `error` is what failed, when the message comes from one. An empty message clears the last. */
+  warn(message: string, error?: unknown): void {
+    if (message === this.#warning) return;
 
+    this.#showWarning(message, error);
+    if (message) this.alert.append(this.#reportLink());
+  }
+
+  #showWarning(message: string, error?: unknown): void {
+    if (message && message !== this.#warning) {
+      const status = error instanceof BridgeError ? error.status : undefined;
+      recordWarning(message, { source: 'connection', error, status });
+    }
+
+    this.#warning = message;
     updateElement(this.alert, { text: message });
+  }
+
+  #reportLink(): HTMLButtonElement {
+    return createReportLink({ doc: this.#doc, openLink: this.#openLink, at: Date.now() });
   }
 
   hideSetup(): void {
@@ -73,7 +93,7 @@ export class ConnectionStatus {
   showLocalError(error: unknown): void {
     const message = CONNECTION_TEXT.nativeError(errorMessage(error, CONNECTION_TEXT.nativeErrorFallback));
     this.#paint(message, 'bad');
-    this.warn(message);
+    this.warn(message, error);
   }
 
   showBridgeError(error: unknown): void {
@@ -81,7 +101,7 @@ export class ConnectionStatus {
     const status = error instanceof BridgeError ? error.status : 0;
 
     if (this.#engines.isReady('plugin')) {
-      this.warn(CONNECTION_TEXT.bridgeUnavailable(message));
+      this.warn(CONNECTION_TEXT.bridgeUnavailable(message), error);
       this.#paint(CONNECTION_TEXT.readyBrowserLocal, 'good');
     } else if (status === HTTP_STATUS.unauthorized) {
       this.#showSetup(SETUP_TEXT.tokenRejected, [SETUP_TEXT.findToken, SETUP_TEXT.pasteToken]);
@@ -109,12 +129,14 @@ export class ConnectionStatus {
   #showSetup(heading: string, lines: readonly string[]): void {
     const doc = this.#doc;
     this.#paint(heading, 'bad');
-    this.warn(heading);
+    // The box under the top bar has the link.
+    this.#showWarning(heading);
     const box = createElement(doc, 'div', {
       className: PANEL_CLASS.setup,
       children: [
         createElement(doc, 'strong', { text: heading }),
         ...lines.map((line) => createElement(doc, 'div', { className: PANEL_CLASS.setupLine, text: line })),
+        this.#reportLink(),
       ],
     });
     setChildren(this.setup, [box]);

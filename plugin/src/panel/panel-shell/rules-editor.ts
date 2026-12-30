@@ -1,4 +1,6 @@
 import { MAX_SYSTEM_RULES_CHARS } from '../../../../core/src/prompts/rule-overrides.ts';
+import { SYSTEM_PROMPT_NAMES } from '../../../../core/src/contracts/system-prompts.ts';
+import type { SystemPromptId } from '../../../../core/src/contracts/system-prompts.ts';
 import { scrollParent } from '../../chat/approval-cards/index.ts';
 import type { InstructionsState } from '../../contracts/plugin-contracts.ts';
 import { createButton } from '../../shared/dom/buttons.ts';
@@ -29,6 +31,8 @@ export class RulesEditor {
   readonly #save: HTMLButtonElement;
   readonly #reset: HTMLButtonElement;
   #saved = '';
+  /** The prompt that is open here: the user can choose another one in the settings meanwhile. */
+  #systemPrompt: SystemPromptId | undefined;
   #isEdited = false;
   #maxChars = MAX_SYSTEM_RULES_CHARS;
   #isLoaded = false;
@@ -36,7 +40,7 @@ export class RulesEditor {
   constructor(options: RulesEditorOptions) {
     const { doc } = options;
     this.#options = options;
-    this.#heading = createElement(doc, 'summary', { text: RULES_TEXT.title });
+    this.#heading = createElement(doc, 'summary', { text: RULES_TEXT.title() });
     this.#text = this.#createText();
     this.#status = new EditorStatus(doc);
     this.#reset = createButton(doc, {
@@ -88,11 +92,13 @@ export class RulesEditor {
     this.#text.focus({ preventScroll: true });
   }
 
-  #show({ rules, rulesEdited }: Pick<InstructionsState, 'rules' | 'rulesEdited'>): void {
+  #show({ rules, rulesEdited, systemPrompt }: InstructionsState): void {
     this.#saved = rules;
     this.#isEdited = rulesEdited;
+    this.#systemPrompt = systemPrompt;
     this.#text.value = rules;
-    updateElement(this.#heading, { text: rulesEdited ? RULES_TEXT.editedTitle : RULES_TEXT.title });
+    const name = systemPrompt && SYSTEM_PROMPT_NAMES[systemPrompt];
+    updateElement(this.#heading, { text: RULES_TEXT.title({ name, isEdited: rulesEdited }) });
   }
 
   #refresh(): void {
@@ -112,7 +118,7 @@ export class RulesEditor {
     this.#status.show(INSTRUCTIONS_STATUS_TEXT.saving);
 
     try {
-      const stored = await bridge.saveRules(rules);
+      const stored = await bridge.saveRules(rules, this.#systemPrompt);
       this.#show(stored);
       this.#status.show(
         stored.rulesEdited ? INSTRUCTIONS_STATUS_TEXT.saved : INSTRUCTIONS_STATUS_TEXT.rulesReset,

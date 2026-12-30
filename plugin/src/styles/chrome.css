@@ -1,18 +1,12 @@
-/* Chrome is deliberately flat: hierarchy comes from spacing and hairlines. */
+/* Chrome is deliberately flat: hierarchy comes from spacing, hairlines and faint fills. */
 #lsai-panel .lsai-head {
-  min-height: 46px;
-  padding: var(--lsai-space-8) var(--lsai-space-12);
+  min-height: 52px;
+  padding: var(--lsai-space-8) var(--lsai-gutter);
   background: var(--lsai-bg);
-  border-bottom-color: var(--lsai-border);
-}
-#lsai-panel .lsai-head::before {
-  font-size: 13.5px;
-  font-weight: 720;
-  letter-spacing: -0.012em;
 }
 #lsai-panel .lsai-icon,
 #lsai-panel .lsai-round {
-  border-radius: var(--lsai-radius-8);
+  border-radius: var(--lsai-radius-control);
 }
 #lsai-panel .lsai-icon:hover,
 #lsai-panel .lsai-round:hover {
@@ -28,16 +22,15 @@
 }
 
 #lsai-panel .lsai-tabs {
-  gap: var(--lsai-space-4);
-  min-height: 40px;
-  padding: var(--lsai-space-5) var(--lsai-space-12);
+  gap: var(--lsai-space-3);
+  padding: var(--lsai-space-5) var(--lsai-gutter);
   background: var(--lsai-bg);
-  border-bottom-color: var(--lsai-border);
 }
+/* Every tab has the same shape, so the gap separates them. The selected one is only stronger. */
 #lsai-panel .lsai-tab {
-  height: 30px;
   border: 1px solid transparent;
-  border-radius: var(--lsai-radius-7);
+  background: color-mix(in srgb, var(--lsai-fg2) 7%, transparent);
+  border-radius: var(--lsai-radius-5);
   color: var(--lsai-fg2);
   transition:
     background-color 0.14s var(--lsai-ease),
@@ -45,52 +38,83 @@
 }
 #lsai-panel .lsai-tab:hover,
 #lsai-panel .lsai-tab:focus-visible {
-  background: var(--lsai-bg3);
+  background: color-mix(in srgb, var(--lsai-fg2) 13%, transparent);
 }
 #lsai-panel .lsai-tab.lsai-on.lsai-focus {
-  color: color-mix(in srgb, var(--lsai-fg) 65%, var(--lsai-fg2));
+  color: var(--lsai-fg);
   font-weight: 500;
-  background: var(--lsai-bg3);
-  border-color: var(--lsai-border);
-  box-shadow: inset 0 -2px 0 var(--lsai-fg2);
+  background: color-mix(in srgb, var(--lsai-fg2) 18%, transparent);
+  border-color: color-mix(in srgb, var(--lsai-fg2) 24%, transparent);
 }
-#lsai-panel .lsai-tab.lsai-busy .lsai-tab-label::before {
-  content: '▍ ';
-  color: var(--lsai-dot);
+html[data-theme='dark'] #lsai-panel .lsai-tab.lsai-on .lsai-tab-label {
+  color: color-mix(in srgb, var(--lsai-fg) 65%, var(--lsai-fg2));
 }
 #lsai-panel .lsai-drop {
   background: var(--lsai-fg2);
 }
 
-/* Keep the floating window's labels and glyphs small while preserving the button targets. */
-#lsai-panel:is(.lsai-floating, .lsai-popout) .lsai-head {
-  min-height: 31px;
-  padding: 2px 12px;
-  gap: 4px;
+#lsai-panel:not(.lsai-floating, .lsai-popout) .lsai-head {
+  min-height: 37px;
+  padding-block: 0;
 }
-#lsai-panel:is(.lsai-floating, .lsai-popout) .lsai-head .lsai-icon {
-  width: 26px;
+#lsai-panel.lsai-popout .lsai-tab {
+  font-size: var(--lsai-app-label-size, 13.5px);
+}
+
+html.lsai-helper-window #lsai-panel .lsai-head {
+  min-height: 36px;
+  padding-block: 0;
+}
+
+/* The app and pop-out keep the full tab row. */
+#lsai-panel.lsai-popout .lsai-tab-strip {
+  --lsai-tab-height: 30px;
+}
+
+/* Only the overlay inside Logseq uses the slim header. */
+#lsai-panel.lsai-floating .lsai-head {
+  min-height: 34px;
+  padding-block: var(--lsai-space-2);
+  gap: var(--lsai-space-2);
+}
+#lsai-panel.lsai-floating .lsai-tab {
+  font-size: var(--lsai-floating-label-size, 11px);
+  line-height: 1.2;
+}
+
+#lsai-panel.lsai-floating .lsai-continuous span {
+  font-size: 11px;
+}
+#lsai-panel.lsai-floating .lsai-head .lsai-icon {
   height: 26px;
 }
-#lsai-panel:is(.lsai-floating, .lsai-popout) .lsai-head::before,
-#lsai-panel:is(.lsai-floating, .lsai-popout) .lsai-tab {
-  font-size: var(--lsai-font-9);
+#lsai-panel.lsai-floating .lsai-head .lsai-icon:not(.lsai-continuous) {
+  width: 26px;
 }
-#lsai-panel:is(.lsai-floating, .lsai-popout) :is(.lsai-head, .lsai-tabs) button > svg {
-  zoom: calc(1 / 1.5);
+#lsai-panel.lsai-floating .lsai-head .lsai-icon > svg {
+  width: 14px;
+  height: 14px;
 }
-#lsai-panel:is(.lsai-floating, .lsai-popout) .lsai-float-settings {
-  top: 31px;
+#lsai-panel.lsai-floating .lsai-float-settings {
+  top: 34px;
 }
-#lsai-panel:is(.lsai-floating, .lsai-popout) .lsai-tabs {
-  min-height: 39px;
-  padding: 2px 8px;
+
+/* The sidebar can occupy part of the window beside the header. */
+#lsai-panel .lsai-main {
+  container: chat-main / inline-size;
 }
-#lsai-panel:is(.lsai-floating, .lsai-popout) .lsai-tab {
-  height: 34px;
+@container chat-main (width < 460px) {
+  #lsai-panel .lsai-head,
+  #lsai-panel.lsai-floating .lsai-head {
+    gap: 0;
+    padding-inline: var(--lsai-space-6);
+  }
 }
-#lsai-panel:is(.lsai-floating, .lsai-popout) .lsai-tab-item {
-  flex: 0 0 auto;
-  min-width: min(164px, 100%);
-  max-width: min(260px, 100%);
+#lsai-panel .lsai-tab-item:hover :is(.lsai-tab, .lsai-tab-close),
+#lsai-panel .lsai-tab.lsai-on.lsai-focus:hover {
+  color: var(--lsai-fg);
+  opacity: 1;
+}
+#lsai-panel .lsai-tabs:hover {
+  mask-image: none;
 }

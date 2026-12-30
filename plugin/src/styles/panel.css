@@ -21,6 +21,11 @@
 html[data-theme='dark'] #lsai-panel {
   color-scheme: dark;
 }
+@container lsai-panel (min-width: 640px) {
+  #lsai-panel .lsai-main {
+    --lsai-gutter: var(--lsai-space-12);
+  }
+}
 #lsai-panel:focus {
   outline: none;
 }
@@ -41,12 +46,26 @@ html[data-theme='dark'] #lsai-panel {
   height: 100vh;
 }
 #lsai-panel.lsai-side-right {
-  border-left: 1px solid var(--lsai-border);
+  border-left: var(--lsai-line);
 }
 #lsai-panel.lsai-side-left {
   order: -1;
-  border-right: 1px solid var(--lsai-border);
+  border-right: var(--lsai-line);
 }
+/* A temporary terms panel must not resize Logseq while the plugin starts. */
+#lsai-panel.lsai-overlay-panel:is(.lsai-side-left, .lsai-side-right) {
+  position: fixed;
+  top: 0;
+  max-width: 100vw;
+  z-index: var(--lsai-z-floating);
+}
+#lsai-panel.lsai-overlay-panel.lsai-side-left {
+  left: 0;
+}
+#lsai-panel.lsai-overlay-panel.lsai-side-right {
+  right: 0;
+}
+
 /* Logseq's round "?" help button is fixed at the bottom right: move it left of the panel. */
 html.lsai-open-right .cp__sidebar-help-btn {
   right: calc(var(--lsai-panel-size, 420px) + 16px) !important;
@@ -65,7 +84,7 @@ html.is-mac #lsai-panel.lsai-side-left .lsai-side {
   left: 12px;
   right: 12px;
   height: var(--lsai-size, 360px);
-  border: 1px solid var(--lsai-border);
+  border: var(--lsai-line);
   border-radius: var(--lsai-radius-10);
   box-shadow: var(--lsai-shadow-float);
   z-index: var(--lsai-z-floating);
@@ -127,8 +146,8 @@ html.is-mac #lsai-panel.lsai-side-left .lsai-side {
   top: var(--lsai-float-y);
   width: var(--lsai-float-width);
   height: var(--lsai-float-height);
-  border: 1px solid var(--lsai-border);
-  border-radius: 14px;
+  border: var(--lsai-line);
+  border-radius: var(--lsai-radius-14);
   box-shadow: var(--lsai-shadow-float);
   opacity: var(--lsai-float-opacity);
   transition: opacity 140ms ease;
@@ -159,22 +178,22 @@ html.is-mac #lsai-panel.lsai-side-left .lsai-side {
   display: block;
   width: min(36px, 80%);
   height: 4px;
-  border-radius: 4px;
+  border-radius: var(--lsai-radius-4);
   margin: auto;
   background: var(--lsai-border);
 }
 #lsai-panel .lsai-float-settings {
   position: absolute;
-  top: 43px;
+  top: calc(var(--lsai-control-height) + 2 * var(--lsai-space-8));
   right: 12px;
   z-index: var(--lsai-z-popover);
   width: min(235px, 92%);
-  padding: 14px;
+  padding: var(--lsai-card-inset);
   color: var(--lsai-fg);
   font-size: 13px;
   background: var(--lsai-box);
-  border: 1px solid var(--lsai-border);
-  border-radius: 12px;
+  border: var(--lsai-line);
+  border-radius: var(--lsai-radius-12);
   box-shadow: var(--lsai-shadow-float);
   cursor: default;
 }
@@ -183,8 +202,8 @@ html.is-mac #lsai-panel.lsai-side-left .lsai-side {
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 10px;
+  gap: var(--lsai-space-6);
+  margin-bottom: var(--lsai-space-10);
 }
 #lsai-panel .lsai-float-settings input {
   cursor: pointer;
@@ -196,7 +215,7 @@ html.is-mac #lsai-panel.lsai-side-left .lsai-side {
 }
 #lsai-panel .lsai-float-settings small {
   display: block;
-  margin-bottom: 10px;
+  margin-bottom: var(--lsai-space-10);
   color: var(--lsai-fg2);
   font-size: 12px;
 }
@@ -252,4 +271,53 @@ html.lsai-popout-window body {
 #lsai-panel.lsai-popout {
   width: 100vw;
   height: 100vh;
+}
+
+/* Archive warnings also appear when the chat panel is closed. */
+.lsai-unsaved-stack {
+  position: fixed;
+  z-index: var(--lsai-z-floating);
+  top: 48px;
+  right: 16px;
+  width: min(360px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+}
+.lsai-unsaved-chat {
+  background: var(--ls-primary-background-color, Canvas);
+  color: var(--ls-primary-text-color, CanvasText);
+  border: 1px solid var(--ls-border-color, GrayText);
+  border-radius: var(--lsai-radius-card);
+  padding: var(--lsai-card-inset);
+  margin-bottom: var(--lsai-space-8);
+  font:
+    13px/1.5 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+.lsai-unsaved-chat select {
+  width: 100%;
+  margin: var(--lsai-space-8) 0;
+}
+.lsai-unsaved-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--lsai-space-8);
+  margin-top: var(--lsai-space-10);
+}
+.lsai-unsaved-dismiss,
+.lsai-save-anyway {
+  border: 0;
+  border-radius: var(--lsai-radius-6);
+  padding: var(--lsai-space-5) var(--lsai-space-10);
+  cursor: pointer;
+  color: inherit;
+  background: transparent;
+}
+.lsai-save-anyway,
+.lsai-unsaved-dismiss:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.lsai-save-anyway:hover {
+  background: color-mix(in srgb, currentColor 18%, transparent);
 }

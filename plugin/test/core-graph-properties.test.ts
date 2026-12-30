@@ -67,3 +67,15 @@ test('shared property resolver keeps ambiguous user titles fail-closed', () => {
     ToolInputError,
   );
 });
+
+test('Status only resolves to the native task field, even if it is missing from the graph', () => {
+  const plugin = property({ ident: 'plugin.property.other/status', title: 'status' });
+  const native = property({ id: 2, ident: 'logseq.property/status', title: 'Status', builtIn: true });
+  const properties = new Map([[plugin.ident, plugin]]);
+  assert.equal(resolveProperty(properties, 'status'), null);
+  assert.equal(canSet(plugin), false);
+  properties.set(native.ident, native);
+  for (const name of ['Status', 'status', ' STATUS:: ', native.ident]) {
+    assert.equal(resolveProperty(properties, name), native);
+  }
+});

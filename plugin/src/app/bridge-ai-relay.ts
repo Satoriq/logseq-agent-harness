@@ -1,37 +1,78 @@
-import { NATIVE_AI_MENTION_RE } from '../engine/native-ai-automation.ts';
+import { mentionDelay, NATIVE_AI_MENTION_RE } from '../engine/native-ai-automation.ts';
 import { SettledNotes } from './settled-notes.ts';
 import type { SettledNotesOptions } from './settled-notes.ts';
 
 type AiMention = { uuid: string; text: string };
 
 /** `send` syncs the privacy lists first. The text is for the panel's own note search. */
-export type BridgeAiRelayOptions = SettledNotesOptions<AiMention>;
+export type BridgeAiRelayOptions = SettledNotesOptions<AiMention> & {
+  checkEdits?: (ids: string[]) => Promise<unknown>;
+  editingText?: () => Promise<string>;
+  readText?: (uuid: string) => Promise<string>;
+};
 
 /**
  * @ai through a Bridge model (Claude, Codex, Ollama…): the panel tells the
  * Bridge which blocks mention @ai, by id only, and the Bridge reads them
  * itself through its own privacy filter (so a note only local models may
- * read gets no cloud answer). A block you are still typing in waits, so a
- * half-written question is never sent.
+ * read gets no cloud answer). A focused block waits for a pause in typing.
  */
 export class BridgeAiRelay {
+  readonly #sent = new Set<string>();
+  readonly #options: BridgeAiRelayOptions;
   readonly #notes: SettledNotes<AiMention>;
 
   constructor(options: BridgeAiRelayOptions) {
-    this.#notes = new SettledNotes(options);
+    this.#options = options;
+    this.#notes = new SettledNotes({
+      quietMs: 50,
+      activeDelay: ({ text }) => mentionDelay(text),
+      ...options,
+      send: async (notes) => {
+        const ready: AiMention[] = [];
+        for (const note of notes) {
+          const text = note.text || (await options.readText?.(note.uuid).catch(() => ''));
+          if (!text || !NATIVE_AI_MENTION_RE.test(text)) continue;
+          if (options.editingText && (await options.editingBlock()) === note.uuid) {
+            const live = await options.editingText();
+            if (live !== text) continue;
+          }
+          ready.push({ uuid: note.uuid, text });
+        }
+        if (!ready.length) return;
+        for (const { uuid } of ready) {
+          this.#sent.delete(uuid);
+          this.#sent.add(uuid);
+          if (this.#sent.size > 200) this.#sent.delete(this.#sent.values().next().value!);
+        }
+        await options.send(ready);
+      },
+    });
   }
 
-  /** Changed blocks with their text; only those mentioning @ai are kept. */
+  /** Some Logseq change events only include the id. Resolve those after editing ends. */
   noteChanged(blocks: readonly { uuid?: unknown; text?: unknown }[]): void {
-    this.#notes.add(blocks.filter(isAiMention));
+    const pending: AiMention[] = [];
+    const edits: string[] = [];
+    for (const { uuid, text } of blocks) {
+      if (typeof uuid !== 'string' || !uuid) continue;
+      if (this.#sent.has(uuid.toLowerCase())) edits.push(uuid.toLowerCase());
+      if (typeof text === 'string' && text && !NATIVE_AI_MENTION_RE.test(text)) {
+        this.#notes.remove(uuid);
+        continue;
+      }
+      pending.push({ uuid, text: typeof text === 'string' ? text : '' });
+    }
+    if (edits.length) void this.#options.checkEdits?.(edits).catch((error) => this.#options.onError?.(error));
+    if (pending.length) this.#notes.add(pending);
+  }
+
+  clear(): void {
+    this.#sent.clear();
+    this.#notes.clear();
   }
 
   stop(): void {
     this.#notes.stop();
   }
-}
-
-function isAiMention(block: { uuid?: unknown; text?: unknown }): block is AiMention {
-  const { uuid, text } = block;
-  return typeof uuid === 'string' && uuid !== '' && typeof text === 'string' && NATIVE_AI_MENTION_RE.test(text);
 }

@@ -32,7 +32,10 @@ export type TermsNoticeOptions = {
   doc: Document;
   host: HTMLElement;
   storage: TermsStorage;
+  backup?: TermsStorage;
   openLink: (url: string) => void;
+  onDelete: () => void;
+  onSaveFailed: () => void;
   /** Facts about this install, filled into the record when "I accept" is pressed. */
   environment: () => Promise<Pick<TermsAcceptance, 'pluginVersion' | 'panelVersion' | 'logseqVersion' | 'platform'>>;
 };

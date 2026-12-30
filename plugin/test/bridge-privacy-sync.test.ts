@@ -16,9 +16,17 @@ const snapshot = (pills: PluginPrivacySnapshot['pills'], bannedWords: string[] =
 function harness(bridgeState: BridgePrivacyState, own: PluginPrivacySnapshot) {
   let stored = own;
   const sent: unknown[] = [];
-  const bridge = { settings: async () => bridgeState, syncPrivacy: async (sync: unknown) => void sent.push(sync) };
+  const steps: string[] = [];
+  const bridge = {
+    settings: async () => bridgeState,
+    syncPrivacy: async (sync: unknown) => {
+      steps.push('lists');
+      sent.push(sync);
+    },
+  };
   const options = {
     bridge,
+    openGraph: async () => void steps.push('graph'),
     graph: 'logseq_db_Work',
     load: async () => stored,
     update: async (
@@ -33,7 +41,7 @@ function harness(bridgeState: BridgePrivacyState, own: PluginPrivacySnapshot) {
       return stored;
     },
   };
-  return { options, sent, stored: () => stored };
+  return { options, sent, steps, stored: () => stored };
 }
 
 test("the Bridge uses the CLI graph name, without Logseq's logseq_db_ prefix", () => {
@@ -97,6 +105,23 @@ test("the first sync merges and saves, later syncs just send the panel's lists",
       bannedWords: [],
     },
   ]);
+});
+
+test('a sync opens the graph and then always sends its lists, which the Bridge waits for', async () => {
+  const privacy = { rules: { local: [], cloud: [], none: [] }, syncedGraphs: ['Work'] };
+  const own = snapshot({ local: ['#private'], cloud: [], none: [] });
+  const known = harness({ graph: 'Home', privacy }, own);
+  await syncBridgePrivacy(known.options);
+  assert.deepEqual(known.steps, ['graph', 'lists'], 'they can have changed while another window had the Bridge');
+
+  const slow = harness({ graph: 'Home', privacy }, own);
+  slow.options.openGraph = async () => Promise.reject(new Error('busy'));
+  await assert.rejects(syncBridgePrivacy(slow.options), /busy/);
+  assert.deepEqual(slow.steps, [], 'lists that arrive before the graph would not count for it');
+
+  const first = harness({ graph: 'Work', privacy: { ...privacy, syncedGraphs: [] } }, own);
+  await syncBridgePrivacy(first.options);
+  assert.deepEqual(first.steps, ['graph', 'lists']);
 });
 
 test("another graph's banned words stay out, and a Bridge that can't take lists stops the send", async () => {

@@ -1,9 +1,23 @@
 import { PANEL_VERSION } from '../../metadata/panel-version.ts';
-import { ensureTermsAccepted } from './index.ts';
+import { log } from '../../shared/logger.ts';
+import { currentSettings } from '../logseq-host.ts';
+import { mountPanel } from '../panel-mount/index.ts';
+import { panelSideFromSettings, panelSizeFromSettings } from '../plugin-shell-settings/index.ts';
+import { deletePlugin } from './delete-plugin.ts';
+import { askForTerms, isTermsAccepted } from './index.ts';
 import { TERMS_NOTICE_DIALOG } from './terms-notice-constants.ts';
-import type { TermsNoticeOptions } from './types.ts';
+import type { TermsNoticeOptions, TermsStorage } from './types.ts';
 
 const UNKNOWN_VERSION = 'unknown';
+const { text: TEXT } = TERMS_NOTICE_DIALOG;
+
+const settingsBackup: TermsStorage = {
+  hasItem: async () => typeof logseq.settings?.termsAcceptanceRecord === 'string',
+  getItem: async () => logseq.settings?.termsAcceptanceRecord,
+  setItem: async (_, value) => {
+    logseq.updateSettings({ termsAcceptanceRecord: value });
+  },
+};
 
 async function logseqEnvironment(): ReturnType<TermsNoticeOptions['environment']> {
   const baseInfo = logseq.baseInfo as { version?: unknown } | undefined;
@@ -16,26 +30,39 @@ async function logseqEnvironment(): ReturnType<TermsNoticeOptions['environment']
   };
 }
 
+async function deleteFromLogseq(): Promise<void> {
+  const isDeleted = await deletePlugin(globalThis.parent, logseq.baseInfo.id).catch((error: unknown) => {
+    log.warn('could not delete the plugin', error);
+    return false;
+  });
+  if (!isDeleted) void logseq.UI.showMsg(TEXT.removeFailed, 'warning');
+}
+
 /**
- * The terms gate for the panel, backed by the plugin's FileStorage. Once accepted it answers at once for
- * the rest of the session. The dialog opens in the host's document: Logseq's page or the pop-out window.
+ * Waits until the terms are accepted. Nothing else of the plugin may start before this resolves. The dialog stands
+ * where the panel will be, so Logseq itself stays usable. `onUnload` is told how to take it away again.
  */
-export function logseqTermsGate(): (host: HTMLElement) => Promise<boolean> {
-  let accepted = false;
+export async function waitForAcceptedTerms(doc: Document, onUnload: (stop: () => void) => void): Promise<void> {
+  if (await isTermsAccepted(logseq.FileStorage, settingsBackup)) return;
 
-  return async (host) => {
-    if (accepted) return true;
+  const settings = currentSettings();
+  const mount = mountPanel(doc, {
+    overlay: true,
+    side: panelSideFromSettings(settings),
+    size: panelSizeFromSettings(settings),
+    onResize: () => undefined,
+  });
+  onUnload(() => mount.destroy());
 
-    const options: TermsNoticeOptions = {
-      doc: host.ownerDocument,
-      host,
-      storage: logseq.FileStorage,
-      openLink: (url) => void logseq.App.openExternalLink(url),
-      environment: logseqEnvironment,
-    };
-    accepted = await ensureTermsAccepted(options, () => {
-      void logseq.UI.showMsg(TERMS_NOTICE_DIALOG.text.saveFailed, 'error');
-    });
-    return accepted;
-  };
+  await askForTerms({
+    doc,
+    host: mount.root,
+    storage: logseq.FileStorage,
+    backup: settingsBackup,
+    openLink: (url) => void logseq.App.openExternalLink(url),
+    environment: logseqEnvironment,
+    onDelete: () => void deleteFromLogseq(),
+    onSaveFailed: () => void logseq.UI.showMsg(TEXT.saveFailed, 'error'),
+  });
+  mount.destroy();
 }

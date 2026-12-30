@@ -2,18 +2,20 @@ import { icon } from '../../shared/icon-library/index.ts';
 import { createButton } from '../../shared/dom/buttons.ts';
 import { classNames } from '../../shared/dom/class-names.ts';
 import { Component } from '../../shared/dom/component.ts';
-import { createElement, DOM_ATTRIBUTE } from '../../shared/dom/element.ts';
+import { createElement, DOM_ATTRIBUTE, setAttributes, updateElement } from '../../shared/dom/element.ts';
 import { listen } from '../../shared/dom/events.ts';
 import { isActivationKey, rovingTargetIndex } from '../../shared/dom/keyboard.ts';
 import type { Group, Tab } from '../../workspace/tab-layout/index.ts';
 import {
+  SCROLL_BUTTON_WIDTH_PX,
   TAB_STRIP_CLASS,
   TAB_STRIP_ICON_SIZE,
   TAB_STRIP_TEXT,
   tabElementId,
   tabPanelId,
 } from './tab-strip-constants.ts';
-import type { TabPresentation } from './presentation.ts';
+import { edgeStatus, type TabPresentation } from './presentation.ts';
+import type { ChatStatus } from '../../chat/chat-view/chat-status.ts';
 
 export { linkTabPanel } from './aria.ts';
 export { describeTab } from './presentation.ts';
@@ -43,40 +45,100 @@ export type TabStripOptions = {
   onPress: (event: PointerEvent, tab: Tab, signal: AbortSignal) => void;
 };
 
+function createStatusDot(doc: Document, className: string, status: ChatStatus): HTMLElement {
+  return createElement(doc, 'span', { className, dataset: { status } });
+}
+
 /** The focused tab row for one workspace group. Its listeners die with the row on rebuild. */
 export class TabStrip extends Component {
+  readonly #row: HTMLElement;
+  readonly #statuses: { dot: HTMLElement; status: ChatStatus }[] = [];
+
   constructor(options: TabStripOptions) {
-    super(
-      createElement(options.doc, 'div', {
-        className: TAB_STRIP_CLASS.tabList,
-        attributes: { [DOM_ATTRIBUTE.role]: 'tablist' },
-      }),
-    );
-    this.root.append(
+    super(createElement(options.doc, 'div', { className: TAB_STRIP_CLASS.strip }));
+    const row = createElement(options.doc, 'div', {
+      className: TAB_STRIP_CLASS.tabList,
+      attributes: { [DOM_ATTRIBUTE.role]: 'tablist' },
+    });
+    this.#row = row;
+    const left = this.#scrollButton(options, 'left');
+    const right = this.#scrollButton(options, 'right');
+    this.root.append(left, row, right);
+    row.append(
       ...options.tabs.map((item, index) => this.#createTab(options, item, index)),
       this.#newTabButton(options),
     );
     const index = options.tabs.findIndex(({ presentation }) => presentation.isActive);
 
     const updateEdges = () => {
-      const { scrollLeft, scrollWidth, clientWidth } = this.root;
-      this.root.toggleAttribute('data-more-left', scrollLeft > 1);
-      this.root.toggleAttribute('data-more-right', scrollWidth - clientWidth - scrollLeft > 1);
+      const { scrollLeft, scrollWidth, clientWidth } = row;
+      const hasMoreLeft = scrollLeft > 1;
+      const hasMoreRight = scrollWidth - clientWidth - scrollLeft > 1;
+      row.toggleAttribute('data-more-left', hasMoreLeft);
+      row.toggleAttribute('data-more-right', hasMoreRight);
+      this.#showEdgeStatus(left, 'left', hasMoreLeft);
+      this.#showEdgeStatus(right, 'right', hasMoreRight);
     };
 
-    this.root.addEventListener('scroll', updateEdges, { passive: true, signal: this.signal });
+    row.addEventListener('scroll', updateEdges, { passive: true, signal: this.signal });
+    row.addEventListener(
+      'wheel',
+      (event) => {
+        if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+
+        const before = row.scrollLeft;
+        const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? row.clientWidth : 1;
+        row.scrollLeft += event.deltaY * unit;
+        if (row.scrollLeft !== before) event.preventDefault();
+      },
+      { passive: false, signal: this.signal },
+    );
     const observer = new ResizeObserver(() => {
       if (index >= 0) this.#centerActive(index, options.tabs.length);
 
       updateEdges();
     });
-    observer.observe(this.root);
+    observer.observe(row);
     this.signal.addEventListener('abort', () => observer.disconnect());
+  }
+
+  /** A dot in the corner of an arrow, for the tabs whose own dot is scrolled away there. */
+  #showEdgeStatus(button: HTMLElement, side: 'left' | 'right', hasMore: boolean): void {
+    const row = this.#row.getBoundingClientRect();
+
+    const isHidden = ({ dot }: { dot: HTMLElement }): boolean => {
+      const { left, right } = dot.getBoundingClientRect();
+      return side === 'left' ? left < row.left + SCROLL_BUTTON_WIDTH_PX : right > row.right - SCROLL_BUTTON_WIDTH_PX;
+    };
+
+    const status = hasMore ? edgeStatus(this.#statuses.filter(isHidden).map((item) => item.status)) : null;
+    const dot = button.querySelector<HTMLElement>('[data-status]');
+    if (status === (dot?.dataset.status ?? null)) return;
+
+    dot?.remove();
+    const label = status ? TAB_STRIP_TEXT.withStatus(TAB_STRIP_TEXT[side], status) : TAB_STRIP_TEXT[side];
+    updateElement(button, { title: label });
+    setAttributes(button, { [DOM_ATTRIBUTE.ariaLabel]: label });
+    if (status) button.append(createStatusDot(button.ownerDocument, TAB_STRIP_CLASS.edgeStatus, status));
+  }
+
+  #scrollButton(options: TabStripOptions, direction: 'left' | 'right'): HTMLButtonElement {
+    return createButton(options.doc, {
+      className: TAB_STRIP_CLASS.scroll,
+      icon: icon(options.doc, 'chevron', TAB_STRIP_ICON_SIZE.scroll),
+      title: TAB_STRIP_TEXT[direction],
+      signal: this.signal,
+      onClick: () => {
+        options.onHideTitle();
+        const distance = this.#row.clientWidth * 0.75;
+        this.#row.scrollBy({ left: direction === 'left' ? -distance : distance });
+      },
+    });
   }
 
   /** Center the active tab, adjusting for unequal title widths so its neighbors fit. */
   #centerActive(index: number, count: number): void {
-    const row = this.root;
+    const row = this.#row;
     if (!row.clientWidth || row.scrollWidth <= row.clientWidth) return;
 
     const bounds = row.getBoundingClientRect();
@@ -103,13 +165,15 @@ export class TabStrip extends Component {
   #createTab(options: TabStripOptions, item: TabStripItem, index: number): HTMLElement {
     const { tab, presentation } = item;
     const label = createElement(options.doc, 'span', { className: TAB_STRIP_CLASS.label, text: presentation.title });
+    const { status } = presentation;
+    const dot = status && createStatusDot(options.doc, TAB_STRIP_CLASS.status, status);
+    if (dot) this.#statuses.push({ dot, status });
+
     const tabElement = createElement(options.doc, 'div', {
       id: tabElementId(tab.id),
       className: classNames(TAB_STRIP_CLASS.tab, {
         [TAB_STRIP_CLASS.active]: presentation.isActive,
         [TAB_STRIP_CLASS.focused]: presentation.isFocused,
-        [TAB_STRIP_CLASS.busy]: presentation.isBusy,
-        [TAB_STRIP_CLASS.needsAttention]: presentation.needsAttention,
       }),
       tabIndex: presentation.isActive ? 0 : -1,
       dataset: { tab: tab.id },
@@ -119,7 +183,7 @@ export class TabStrip extends Component {
         [DOM_ATTRIBUTE.ariaSelected]: String(presentation.isActive),
         [DOM_ATTRIBUTE.ariaControls]: tabPanelId(tab.id),
       },
-      children: [label],
+      children: [dot, label],
     });
     this.#bindTabEvents({ options, tabElement, label, item, index });
     return createElement(options.doc, 'div', {

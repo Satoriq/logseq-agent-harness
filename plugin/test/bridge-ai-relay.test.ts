@@ -59,3 +59,73 @@ test('a failed send is reported and does not stop later ones', async () => {
   assert.match(String(errors[0]), /offline/);
   relay.stop();
 });
+
+test('id-only events resolve locally after editing, and a graph switch discards pending ids', async () => {
+  const sent: string[] = [];
+  const relay = new BridgeAiRelay({
+    quietMs: 5,
+    editingBlock: async () => null,
+    readText: async (uuid) => (uuid === B ? '@ai help' : 'ordinary note'),
+    send: async (notes) => {
+      sent.push(...notes.map((note) => note.uuid));
+    },
+  });
+  relay.noteChanged([{ uuid: A }, { uuid: B }]);
+  await settle(25);
+  assert.deepEqual(sent, [B]);
+  relay.noteChanged([{ uuid: B }]);
+  relay.clear();
+  await settle(25);
+  assert.deepEqual(sent, [B]);
+  relay.stop();
+});
+
+test('leaving a block starts promptly and further edits invalidate the running request immediately', async () => {
+  let editing: string | null = B;
+  const sent: string[] = [];
+  const edits: string[] = [];
+  const relay = new BridgeAiRelay({
+    editingBlock: async () => editing,
+    send: async ([note]) => {
+      if (note) sent.push(note.text);
+    },
+    checkEdits: async (ids) => {
+      edits.push(...ids);
+    },
+  });
+  relay.noteChanged([{ uuid: B, text: '@ai one' }]);
+  await settle(140);
+  assert.deepEqual(sent, []);
+  editing = A;
+  await settle(150);
+  assert.deepEqual(sent, ['@ai one']);
+  editing = B;
+  relay.noteChanged([{ uuid: B, text: '@ai two' }]);
+  assert.deepEqual(edits, [B]);
+  relay.noteChanged([{ uuid: B, text: 'removed' }]);
+  editing = null;
+  await settle(150);
+  relay.stop();
+  assert.deepEqual(sent, ['@ai one']);
+});
+
+test('focused @ai uses 500 ms from the last edit, or 100 ms after text', async () => {
+  const sent: string[] = [];
+  const relay = new BridgeAiRelay({
+    editingBlock: async () => B,
+    send: async (notes) => {
+      sent.push(...notes.map((n) => n.text));
+    },
+  });
+  relay.noteChanged([{ uuid: B, text: '@ai old' }]);
+  await settle(230);
+  relay.noteChanged([{ uuid: B, text: '@ai new' }]);
+  await settle(335);
+  assert.deepEqual(sent, []);
+  await settle(260);
+  assert.deepEqual(sent, ['@ai new']);
+  relay.noteChanged([{ uuid: B, text: 'hello @ai' }]);
+  await settle(200);
+  relay.stop();
+  assert.deepEqual(sent, ['@ai new', 'hello @ai']);
+});

@@ -4,6 +4,7 @@ import type { BridgeServiceAction, BridgeServiceState } from './types.ts';
 export const BRIDGE_SERVICE_LIMIT = {
   secretBytes: 32,
   heartbeatMs: 30_000,
+  otherWindowPollMs: 5_000,
   requestTimeoutMs: 2_000,
   pollIntervalMs: 500,
   /** The system has this long to start the app. */
@@ -37,6 +38,7 @@ export const ACTIONS_BY_STATE: ActionsByState = {
   session: ['install', 'restart', 'stop'],
   stopped: ['turnOn', 'uninstall'],
   disconnected: ['connect', 'reinstall', 'uninstall'],
+  elsewhere: ['take'],
   manual: ['install'],
   running: ['reinstall', 'restart', 'uninstall'],
 };
@@ -56,12 +58,14 @@ export const BRIDGE_SERVICE_TEXT = {
   stillRunning: 'the Bridge did not stop',
   commandTimedOut: 'no Bridge answered. If the command showed an error, it says what to do',
   unknownError: 'unknown error',
+  notMoved: 'Could not move the Bridge',
   failed: {
     start: 'Could not start the Bridge',
     stop: 'Could not stop the Bridge',
     install: 'Could not install the Bridge',
     turnOn: 'Could not turn on the Bridge',
     connect: 'Could not connect',
+    take: 'Could not use the Bridge here',
     reinstall: 'Could not reinstall the Bridge',
     restart: 'Could not restart the Bridge',
     uninstall: 'Could not uninstall the Bridge',
@@ -73,6 +77,7 @@ export const BRIDGE_SERVICE_TEXT = {
     install: 'The Bridge is installed and connected.',
     turnOn: 'The Bridge is on.',
     connect: 'Logseq AI is connected to the Bridge.',
+    take: 'The Bridge now works with this window.',
     reinstall: 'The Bridge is reinstalled and connected.',
     restart: 'The Bridge has restarted.',
     uninstall: 'The Bridge is uninstalled. Your chats and settings are still on this computer.',

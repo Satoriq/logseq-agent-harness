@@ -23,6 +23,7 @@ export type PanelHeadOptions = {
   signal: AbortSignal;
   /** The suitcase, which counts for itself. */
   jobs: HTMLElement;
+  continuous: HTMLElement;
   /** What's wrong, between the buttons. */
   alert: HTMLElement;
   onToggleSidebar: () => void;
@@ -52,7 +53,7 @@ export function createPanelHead(doc: Document, options: PanelHeadOptions): HTMLE
   });
   const head = createElement(doc, 'div', {
     className: PANEL_CLASS.head,
-    children: [toggle, newChat, options.jobs, options.alert],
+    children: [toggle, newChat, options.jobs, options.continuous, options.alert],
   });
   head.append(...createPlacementButtons(head, options), close);
   return head;

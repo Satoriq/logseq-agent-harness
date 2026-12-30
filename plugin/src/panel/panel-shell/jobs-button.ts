@@ -109,6 +109,7 @@ export function createJobsButton(
   return new JobsButton({
     signal,
     dialog: {
+      prompts: editor.openGoals ? bridge : null,
       ...{ ...panel, doc, port: bridge?.jobs ?? null, openBlock: editor.openBlock },
       providers: () => engines.providers.filter(({ id }) => engines.engineFor(id) === 'bridge'),
       defaultModel: () => prefs.get(),

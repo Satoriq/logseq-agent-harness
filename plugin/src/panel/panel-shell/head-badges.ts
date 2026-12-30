@@ -1,3 +1,4 @@
+import { PAUSED_FEATURES } from '../../../../core/src/contracts/paused-features.ts';
 import { MemoryBadge } from './memory-badge.ts';
 import { PinnedBadge } from './pinned-badge.ts';
 import { SummariesBadge } from './summaries-badge.ts';
@@ -22,7 +23,7 @@ export class HeadBadges {
   }
 
   refresh(): void {
-    void this.pinned.refresh();
-    void this.summaries.refresh();
+    if (!PAUSED_FEATURES.pinnedAnswers) void this.pinned.refresh();
+    if (!PAUSED_FEATURES.journalSummaries) void this.summaries.refresh();
   }
 }

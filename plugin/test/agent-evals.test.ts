@@ -1,3 +1,4 @@
+import { compareAnswers } from '../evals/agent/filter-comparison.ts';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -217,3 +218,14 @@ test(
     }
   },
 );
+
+test('paired filter scores detect lost facts, improvements and mismatched attempts', () => {
+  const question = smallQuestion({});
+  const good = smallRun({});
+  const bad = smallRun({ reply: 'Answer: Monday' });
+  const pair = compareAnswers([question], [good, { ...bad, attempt: 2 }], [{ ...good, attempt: 2 }, bad]);
+  assert.deepEqual(pair.losses, [{ id: 'one', attempt: 1 }]);
+  assert.deepEqual(pair.gains, [{ id: 'one', attempt: 2 }]);
+  assert.throws(() => compareAnswers([question], [good], [{ ...bad, attempt: 3 }]));
+  assert.throws(() => compareAnswers([question], [good, good], [bad]));
+});

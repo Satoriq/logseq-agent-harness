@@ -1,6 +1,6 @@
 import type { ModelChoice } from '../../../../core/src/contracts/bridge-settings.ts';
 import type { ConditionTrial, JobAction, JobList, JobSettings } from '../../../../core/src/contracts/scheduled-jobs.ts';
-import type { TaskJobAction, TaskJobList } from '../../../../core/src/contracts/task-jobs.ts';
+import type { TaskJobAction, TaskJobList, TaskJobRules } from '../../../../core/src/contracts/task-jobs.ts';
 import type { TriggerAnswer } from '../../../../core/src/jobs/trigger-prompt.ts';
 import type { CodeRule } from '../../../../core/src/jobs/trigger-rule.ts';
 import type { BridgeRequest } from './types';
@@ -34,6 +34,10 @@ export class JobClient {
 
   update(id: string, settings: JobSettings): Promise<JobList> {
     return this.#request({ method: 'POST', path: jobPath(id), body: settings, timeoutMs: SAVE_TIMEOUT_MS });
+  }
+
+  editPrompt(id: string, text: string): Promise<JobList> {
+    return this.#request({ method: 'POST', path: jobPath(id, '/prompt'), body: { text } });
   }
 
   remove(id: string): Promise<JobList> {
@@ -70,6 +74,11 @@ export class JobClient {
   actOnTask(id: string, action: TaskJobAction): Promise<TaskJobList> {
     const path = `/v1/job-tasks/${encodeURIComponent(id)}/action`;
     return this.#request({ method: 'POST', path, body: { action }, timeoutMs: SAVE_TIMEOUT_MS });
+  }
+
+  /** For all tasks with the tag in the open graph. */
+  saveTaskRules(rules: TaskJobRules): Promise<TaskJobList> {
+    return this.#request({ method: 'POST', path: '/v1/job-task-rules', body: rules, timeoutMs: SAVE_TIMEOUT_MS });
   }
 
   /** Notes that changed, by id only. `taskUuids` are tasks with the tag #job. None of them is an @ai request. */

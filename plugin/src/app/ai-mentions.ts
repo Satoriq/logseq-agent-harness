@@ -1,25 +1,39 @@
+import { MENTION_PROMPT } from '../../../core/src/contracts/mode-prompts.ts';
+import { effortForLabel } from '../../../core/src/contracts/default-model.ts';
+import { DEFAULT_CLAUDE_GOAL, readClaudeGoal } from '../../../core/src/contracts/chat-commands.ts';
 import { OWN_MODEL, DEFAULT_OPTIONS } from '../../../core/src/contracts/chat-memory.ts';
 import { NATIVE_CHAT_MODEL } from '../engine/gpu/native-huggingface-runtime.ts';
 import { NativeAiAutomation } from '../engine/native-ai-automation.ts';
 import type { NativeHuggingFaceChat } from '../engine/native-huggingface-chat.ts';
 import { PluginEngineReadOnlyTools } from '../engine/read-only/index.ts';
 import type { ModelChoice, ProviderInfo } from '../contracts/plugin-contracts.ts';
+import { aiApprovalDefaults } from '../settings/approval-preferences.ts';
 import { appAccessFrom } from '../settings/app-access.ts';
-import { memoryAutoForSetting, memoryWordsForSetting, OFF, pickFor } from '../settings/plugin-settings-schema/index.ts';
+import { pagesWithoutChats } from '../../../core/src/tools/past-chat-access.ts';
+import { chatHistoryAccess } from '../settings/plugin-settings-schema/chat-history-settings.ts';
+import { aiTagNameForSetting } from '../settings/plugin-settings-schema/ai-tag-settings.ts';
+import {
+  mentionModels,
+  memoryAutoForSetting,
+  memoryWordsForSetting,
+  OFF,
+  pickFor,
+} from '../settings/plugin-settings-schema/index.ts';
 import { log } from '../shared/logger.ts';
 import { BridgeAiRelay } from './bridge-ai-relay.ts';
 import { providerLocality } from './bridge-note-search.ts';
 import type { BridgeNoteSearch } from './bridge-note-search.ts';
 import type { LocalModels } from './browser-local/local-models.ts';
 import type { GraphNoteIndex, NoteIndex } from './browser-local/note-index.ts';
+import type { BridgeClient } from '../transport/bridge-client/index.ts';
 import {
   activeGraphName,
   currentBridgeClient,
   currentSettings,
-  editedBlock,
   editingState,
   loadPrivacySnapshot,
 } from './logseq-host.ts';
+import { blockText } from './logseq-entity-utils.ts';
 import { writeLocalReply } from './local-reply.ts';
 import type { ReplyEditor } from './local-reply.ts';
 import { logseqWriteEditors } from './logseq-write-editors.ts';
@@ -37,6 +51,7 @@ const logseqReplyEditor: ReplyEditor = {
 type ChangedBlock = { uuid?: unknown; title?: unknown; content?: unknown };
 
 type AiMentionsOptions = {
+  nativeSystemPrompt: () => Promise<string>;
   chat: NativeHuggingFaceChat;
   localModels: LocalModels;
   noteIndex: NoteIndex;
@@ -57,6 +72,11 @@ function aiWebSetting(): boolean {
   return (aiWebSearch ?? workerWeb) === true;
 }
 
+export function mentionPrompt(): string {
+  const text = currentSettings().aiPrompt?.trim();
+  return text?.length ? text : MENTION_PROMPT;
+}
+
 /** Answers notes that mention @ai, with the browser-local or the Bridge model the settings name. */
 export class AiMentions {
   readonly #options: AiMentionsOptions;
@@ -67,8 +87,17 @@ export class AiMentions {
     this.#options = options;
     this.#relay = new BridgeAiRelay({
       send: (notes) => this.#sendToBridge(notes),
-      editingBlock: editedBlock,
-      onError: (error) => log.warn('could not send @ai notes to the Bridge', error),
+      editingBlock: editingState,
+      editingText: () => logseq.Editor.getEditingBlockContent(),
+      checkEdits: async (ids) => currentBridgeClient()?.checkAiEdits(ids),
+      readText: async (uuid) => blockText(await logseq.Editor.getBlock(uuid)),
+      onError: (error) => {
+        log.warn('could not send @ai notes to the Bridge', error);
+        void logseq.UI.showMsg(
+          'Could not send @ai. Check the Bridge connection and Default @ai model, then edit the block to retry.',
+          'warning',
+        );
+      },
     });
   }
 
@@ -77,8 +106,8 @@ export class AiMentions {
       void this.#nativeForActiveGraph()
         .then((automation) => automation.enqueue(uuids))
         .catch((error) => log.warn('native @ai setup failed', error));
-    } else if (this.#bridgeModel()) {
-      this.#relay.noteChanged(blocks.map((block) => ({ uuid: block.uuid, text: block.title ?? block.content })));
+    } else if (aiModelSetting() && aiModelSetting() !== OFF) {
+      this.#relay.noteChanged(blocks.map((block) => ({ uuid: block.uuid, text: block.title || block.content })));
     }
   }
 
@@ -87,16 +116,49 @@ export class AiMentions {
     const bridge = currentBridgeClient();
     if (!bridge) return;
 
-    await bridge
-      .saveAiTagEnabled(currentSettings().aiTagEnabled !== false)
-      .catch((error) => log.warn('could not set automatic AI tagging', error));
+    const settings = currentSettings();
+    const goal = readClaudeGoal({
+      runs: Number(settings.claudeGoalRuns ?? DEFAULT_CLAUDE_GOAL.runs),
+      report: settings.claudeGoalReport ?? DEFAULT_CLAUDE_GOAL.report,
+      finish: settings.claudeGoalFinish ?? DEFAULT_CLAUDE_GOAL.finish,
+      criteria: settings.claudeGoalCriteria ?? '',
+    });
+
+    if (goal) {
+      await bridge.saveClaudeGoal(goal).catch((error) => log.warn('Could not sync Claude goal settings', error));
+    } else {
+      void logseq.UI.showMsg(
+        'Claude goal settings were not saved. Check the run limit and keep completion criteria within 1,000 characters.',
+        'warning',
+      );
+    }
+
+    await this.#syncPrompt(bridge).catch((error) => log.warn('Could not set the @ai prompt', error));
+    await syncAiTag(bridge);
     await bridge
       .saveAppAccess(appAccessFrom(currentSettings()))
       .catch((error) => log.warn('could not set what connected apps may change', error));
     await bridge
-      .saveWorker(this.#bridgeModel())
+      .saveWorkerAuto(aiApprovalDefaults(settings))
+      .catch((error) => log.warn('Could not sync @ai permissions', error));
+    const worker = this.#bridgeModel();
+    await bridge
+      .saveWorker(worker && { ...worker, effort: effortForLabel(settings.aiEffort) })
       .catch((error) => log.warn('could not set the Bridge @ai model', error));
     await bridge.saveWorkerWeb(aiWebSetting()).catch((error) => log.warn('could not set @ai web search', error));
+    await syncChatHistory(bridge).catch((error) => log.warn('Could not sync the access to past chats', error));
+    await this.#syncChatMemory(bridge);
+  }
+
+  async #syncPrompt(bridge: BridgeClient) {
+    const text = mentionPrompt();
+
+    if ((await bridge.modePrompt('mention')) !== text && text === mentionPrompt()) {
+      await bridge.saveModePrompt('mention', text);
+    }
+  }
+
+  async #syncChatMemory(bridge: BridgeClient): Promise<void> {
     const { summarizeCloud, summarizeLocal, memoryLimit, memoryModel } = currentSettings();
     const fixed = memoryModel && memoryModel !== OWN_MODEL;
     const model = fixed
@@ -122,6 +184,10 @@ export class AiMentions {
       .catch((error) => log.warn('could not set how memories are saved', error));
   }
 
+  clearPending(): void {
+    this.#relay.clear();
+  }
+
   /** Stops the browser-local answers made for an earlier graph or privacy policy. */
   stopNative(): void {
     this.#native?.automation.stop();
@@ -144,28 +210,78 @@ export class AiMentions {
   }
 
   /** @ai's Bridge model (Claude, Codex…), when the setting names one the Bridge offers. */
-  #bridgeModel(): ModelChoice | null {
+  #bridgeModel(providers = this.#options.providers()): (ModelChoice & { fast?: boolean }) | null {
     const selected = aiModelSetting();
     if (!selected || selected === OFF) return null;
 
-    return pickFor(
-      this.#options.providers().filter((provider) => provider.id !== PLUGIN_ENGINE_CHAT_PROVIDER),
+    const target = pickFor(
+      mentionModels(providers).filter((provider) => provider.id !== PLUGIN_ENGINE_CHAT_PROVIDER),
       selected,
     );
+    if (target?.provider !== 'codex' || currentSettings().aiCodexFast !== true) return target;
+
+    const model = providers.find((p) => p.id === 'codex')?.models.find((m) => m.id === target.model);
+    return model?.supportsFast ? { ...target, fast: true } : target;
   }
 
   async #sendToBridge(notes: readonly { uuid: string; text: string }[]): Promise<void> {
     const bridge = currentBridgeClient();
-    const target = this.#bridgeModel();
-    if (!bridge || !target) return;
+    const selected = aiModelSetting();
+    if (!selected || selected === OFF || this.#nativeModel()) return;
+    if (!bridge) throw new Error('Bridge unavailable for @ai');
 
-    // The Bridge reads these notes for a Bridge model: it needs the current lists first.
     await this.#options.syncPrivacy();
-    const found = await this.#options.bridgeSearch.findForNotes(notes, providerLocality(target.provider));
-    await bridge.graphEvents(
-      notes.map((note) => note.uuid),
-      found,
-    );
+    const target = this.#bridgeModel() ?? this.#bridgeModel(await bridge.providers());
+    if (!target) throw new Error('The selected @ai model is unavailable');
+
+    const settings = currentSettings();
+    const saved = await bridge.settings();
+    if (!saved.writable) throw new Error('The Bridge cannot write @ai replies to this graph');
+
+    const auto = aiApprovalDefaults(settings);
+    const web = aiWebSetting();
+    const effort = effortForLabel(settings.aiEffort);
+    const previous = saved.workerAuto;
+
+    if (
+      !previous ||
+      previous.writes !== auto.writes ||
+      previous.edits !== auto.edits ||
+      previous.deletes !== auto.deletes
+    ) {
+      await bridge.saveWorkerAuto(auto);
+    }
+
+    // Awaited, so an answer never starts with an access that was just switched off.
+    if (saved.chatHistory) await syncChatHistory(bridge);
+    await this.#syncPrompt(bridge);
+    if (saved.workerWeb !== web) await bridge.saveWorkerWeb(web);
+
+    if (
+      saved.worker?.provider !== target.provider ||
+      saved.worker.model !== target.model ||
+      Boolean(saved.worker.fast) !== Boolean(target.fast) ||
+      (saved.worker.effort ?? 'auto') !== effort
+    ) {
+      await bridge.saveWorker({ ...target, effort });
+    }
+
+    const found =
+      target.provider === 'codex' || target.provider === 'claude'
+        ? {}
+        : await this.#options.bridgeSearch.findForNotes(notes, providerLocality(target.provider));
+    if (selected !== aiModelSetting()) return;
+
+    const ready: string[] = [];
+
+    for (const { uuid, text } of notes) {
+      const editing = await editingState();
+      const matches = editing !== true && (editing !== uuid || (await logseq.Editor.getEditingBlockContent()) === text);
+      if (matches && blockText(await logseq.Editor.getBlock(uuid)) === text) ready.push(uuid);
+      else delete found[uuid];
+    }
+
+    if (ready.length) await bridge.graphEvents(ready, found);
   }
 
   async #nativeForActiveGraph(): Promise<NativeAiAutomation> {
@@ -184,13 +300,17 @@ export class AiMentions {
     };
 
     // The same privacy-filtered, reference-redacted rendering as the native get_page tool.
-    const pageReader = new PluginEngineReadOnlyTools({ reader: nativeGraph, policy, ensureGraph });
+    const pageReader = new PluginEngineReadOnlyTools({
+      ...{ reader: nativeGraph, policy, ensureGraph },
+      withheldPages: () => pagesWithoutChats(chatHistoryAccess(currentSettings()).mentions),
+    });
     return new NativeAiAutomation({
       pageOutline: (pageId) => pageReader.pageOutline(pageId, { locality: 'local' }),
       graph: nativeGraph,
       policy,
       ensureGraph,
       chat: this.#options.chat,
+      systemPrompt: async () => [await this.#options.nativeSystemPrompt(), mentionPrompt()].join('\n\n'),
       model: () => this.#nativeModel(),
       bannedWords: async () => (await loadPrivacySnapshot(graph)).bannedWords,
       // The automation hands over inert plain text (no tags, links, refs,
@@ -199,7 +319,23 @@ export class AiMentions {
         writeLocalReply({ editor: logseqReplyEditor, graph: nativeGraph, policy }, sourceUuid, text),
       // Logseq saves a block while it is typed; answer only once the user has left it.
       editingBlock: editingState,
+      editingText: () => logseq.Editor.getEditingBlockContent(),
+      quietMs: 50,
       onError: (error) => log.warn('native @ai failed', error),
     });
   }
+}
+
+async function syncChatHistory(bridge: BridgeClient): Promise<void> {
+  const { mentions, jobs } = chatHistoryAccess(currentSettings());
+  await bridge.saveChatHistory({ mentions, jobs });
+}
+
+async function syncAiTag(bridge: BridgeClient): Promise<void> {
+  const { aiTagEnabled, aiTagName } = currentSettings();
+  await bridge
+    .saveAiTagEnabled(aiTagEnabled !== false)
+    .catch((error) => log.warn('could not set automatic AI tagging', error));
+  const name = aiTagNameForSetting(aiTagName);
+  if (name !== null) await bridge.saveAiTagName(name).catch((error) => log.warn('could not set the AI tag', error));
 }

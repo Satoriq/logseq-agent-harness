@@ -29,9 +29,13 @@ class FakeComputer {
   isInstalled = false;
   isOn = false;
   hasToken = false;
+  /** The graph of another window that has the Bridge. */
+  otherGraph: string | null = null;
   readonly events: string[] = [];
   readonly files = new Map<string, string>();
   readonly secrets = new Set<string>();
+  /** The token of each request to move the Bridge to this window. */
+  readonly takenWith: (string | undefined)[] = [];
   #pendingPolls = 0;
   #finish: () => void = () => undefined;
 
@@ -50,7 +54,21 @@ class FakeComputer {
       isInstalled: async () => this.isInstalled,
       probe: async () => ({ state: this.isOn ? 'online' : 'offline', url: null }),
       report: async () =>
-        this.hasToken ? { version: '1.0', agent: { ...AGENT, installed: this.isInstalled } } : 'refused',
+        this.hasToken
+          ? {
+              version: '1.0',
+              agent: { ...AGENT, installed: this.isInstalled },
+              ...(this.otherGraph === null ? {} : { otherWindow: { graph: this.otherGraph } }),
+            }
+          : 'refused',
+      takeWindow: async (token) => {
+        this.takenWith.push(token);
+        this.otherGraph = null;
+      },
+      moveToWindow: async (id) => {
+        if (id === 'closed') throw new Error('That Logseq window is closed. Choose another one');
+        this.otherGraph = id;
+      },
       control: async (action) => {
         this.events.push(action);
         if (action === 'uninstall') Object.assign(this, { isInstalled: false, isOn: false });
@@ -129,7 +147,62 @@ test('Install opens the setup app once, then gets and saves the token', async ()
     actions: ['reinstall', 'restart', 'uninstall'],
     running: null,
     error: null,
+    windows: [],
   });
+});
+
+test('a Bridge that works for another window offers one button, which moves it here', async () => {
+  const mac = new FakeComputer();
+  Object.assign(mac, { isInstalled: true, isOn: true, hasToken: true, otherGraph: 'Demo' });
+  const service = new BridgeService(mac.options);
+  await service.refresh();
+  assert.deepEqual([service.snapshot.state, service.snapshot.actions], ['elsewhere', ['take']]);
+  assert.deepEqual(service.snapshot.otherWindow, { graph: 'Demo' });
+  await service.maintain();
+  assert.deepEqual(mac.takenWith, [], 'nothing but a click moves it');
+
+  await service.run('take');
+  assert.equal(service.snapshot.state, 'running');
+  assert.deepEqual(mac.takenWith, [undefined]);
+  assert.deepEqual(mac.events, [BRIDGE_SERVICE_TEXT.finished.take, 'changed']);
+});
+
+test('the graph of another open window can be chosen, and a closed one says so', async () => {
+  const mac = new FakeComputer();
+  Object.assign(mac, { isInstalled: true, isOn: true, hasToken: true });
+  const service = new BridgeService(mac.options);
+  await service.useWindow('closed');
+  assert.deepEqual(
+    [service.snapshot.state, service.snapshot.running, service.snapshot.error],
+    ['running', null, 'Could not move the Bridge: That Logseq window is closed. Choose another one.'],
+  );
+  await service.useWindow('Notes');
+  assert.deepEqual([service.snapshot.state, service.snapshot.error], ['elsewhere', null]);
+  assert.deepEqual(service.snapshot.otherWindow, { graph: 'Notes' });
+});
+
+test('Install and Connect also bring the Bridge to the window where they were clicked', async () => {
+  const mac = new FakeComputer();
+  const service = new BridgeService(mac.options);
+  await service.run('install');
+  assert.deepEqual(mac.takenWith, [TOKEN], 'with the new token, which the settings may not hold yet');
+  mac.hasToken = false;
+  await service.run('connect');
+  assert.deepEqual(mac.takenWith, [TOKEN, TOKEN]);
+});
+
+test('a window without a graph can still start the Bridge, but a click to move it there says why not', async () => {
+  const mac = new FakeComputer();
+  const takeWindow = () => Promise.reject(new Error('Open a graph in this window first'));
+  const service = new BridgeService({ ...mac.options, takeWindow });
+  await service.run('install');
+  assert.deepEqual([service.snapshot.state, service.snapshot.error], ['running', null]);
+  mac.otherGraph = 'Demo';
+  await service.run('take');
+  assert.deepEqual(
+    [service.snapshot.state, service.snapshot.error],
+    ['elsewhere', 'Could not use the Bridge here: Open a graph in this window first.'],
+  );
 });
 
 test('Reinstall does not spend its secret on the old Bridge, which stops during the installation', async () => {

@@ -32,10 +32,11 @@ test('a nested block opens at the block above it, and never at its page', () => 
 });
 
 test('a citation still opens the block when Logseq cannot look it up', async () => {
-  const opened: string[] = [];
-  const editor = { openBlock: (uuid: string) => opened.push(uuid) } as unknown as EditorPort;
+  const opened: (string | undefined)[][] = [];
+  const editor = { openBlock: (...uuids: string[]) => opened.push(uuids) } as unknown as EditorPort;
   await openCitedBlock(editor, SECOND);
   await openCitedBlock({ ...editor, citedBlock: () => Promise.reject(new Error('closed')) }, SECOND);
   await openCitedBlock({ ...editor, citedBlock: () => Promise.resolve({ openUuid: FIRST, label: '' }) }, SECOND);
-  assert.deepEqual(opened, [SECOND, SECOND, FIRST]);
+  await openCitedBlock({ ...editor, citedBlock: () => Promise.resolve({ openUuid: SECOND, label: '' }) }, SECOND);
+  assert.deepEqual(opened, [[SECOND], [SECOND], [FIRST, SECOND], [SECOND]], 'a nested block is selected in its parent');
 });

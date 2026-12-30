@@ -1,13 +1,33 @@
-import { allTabs, createTabLayoutId, newGroup, parseLayout } from '../../workspace/tab-layout/index.ts';
+import {
+  activateTab,
+  addTab,
+  allGroups,
+  allTabs,
+  createTabLayoutId,
+  newGroup,
+  parseLayout,
+} from '../../workspace/tab-layout/index.ts';
 import type { LayoutNode } from '../../workspace/tab-layout/index.ts';
+import type { CarriedDraft } from './carried-drafts.ts';
 import type { Engines } from './engines.ts';
 import type { PanelDeps } from './types.ts';
 import { createTab } from './tab-workspace.ts';
 
 /** The tabs as you left them, fitted to the engines and chats there are now; one empty tab otherwise. */
-export function restoreLayout(saved: string | undefined, engines: Engines): LayoutNode {
-  const layout =
-    (saved ? parseLayout(saved) : null) ?? newGroup(createTabLayoutId(), createTab(engines.preferredEngine()));
+export function restoreLayout(
+  saved: string | undefined,
+  engines: Pick<Engines, 'adoptTab' | 'preferredEngine'>,
+  drafts?: ReadonlyMap<string, CarriedDraft>,
+): LayoutNode {
+  let layout = saved ? parseLayout(saved) : null;
+  const known = new Set(layout ? allTabs(layout).map((tab) => tab.id) : []);
+  for (const { tab } of drafts?.values() ?? []) {
+    if (!tab || known.has(tab.id)) continue;
+    const first = layout && allGroups(layout)[0];
+    layout =
+      layout && first ? activateTab(addTab(layout, first.id, tab), first.active) : newGroup(createTabLayoutId(), tab);
+  }
+  layout ??= newGroup(createTabLayoutId(), createTab(engines.preferredEngine()));
   for (const tab of allTabs(layout)) engines.adoptTab(tab);
 
   return layout;

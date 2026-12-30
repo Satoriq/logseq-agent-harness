@@ -1,5 +1,6 @@
 import { parseJsonObject } from '../../shared/json-utils.ts';
-import { TERMS_RECORD_FILE, TERMS_RECORD_FORMAT, TERMS_VERSION } from './terms-notice-constants.ts';
+import { TERMS_VERSION } from '../../../../core/src/contracts/terms.ts';
+import { TERMS_RECORD_FILE, TERMS_RECORD_FORMAT } from './terms-notice-constants.ts';
 import type { TermsAcceptance, TermsRecord, TermsStorage } from './types.ts';
 
 function isAcceptance(value: unknown): value is TermsAcceptance {

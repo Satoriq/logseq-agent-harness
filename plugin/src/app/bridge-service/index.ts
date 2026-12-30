@@ -19,7 +19,7 @@ import type {
   BridgeSetupCommand,
 } from './types.ts';
 
-type DetectedService = Pick<BridgeServiceSnapshot, 'state' | 'version' | 'isOutdated'>;
+type DetectedService = Pick<BridgeServiceSnapshot, 'state' | 'version' | 'isOutdated' | 'otherWindow' | 'windows'>;
 
 const CANCELLED = /\bcancell?ed\b/i;
 
@@ -45,11 +45,14 @@ export class BridgeService implements BridgeServiceControls {
     actions: [],
     running: null,
     error: null,
+    windows: [],
   };
   #latestRefresh = 0;
   #offersCommand = false;
   #command: Launcher = 'setup';
   #attemptedUpdate?: string;
+  /** From the last pairing. Logseq can still be writing it to the settings. */
+  #token: string | undefined;
   #maintaining = false;
   #isCancelled = false;
 
@@ -141,6 +144,19 @@ export class BridgeService implements BridgeServiceControls {
     this.#options.onChanged();
   }
 
+  async useWindow(id: string): Promise<void> {
+    if (this.#snapshot.running !== null) return;
+
+    this.#update({ running: 'take', error: null });
+    const error = await this.#options.moveToWindow(id).then(
+      () => null,
+      (reason: unknown) =>
+        `${BRIDGE_SERVICE_TEXT.notMoved}: ${errorMessage(reason, BRIDGE_SERVICE_TEXT.unknownError)}.`,
+    );
+    this.#update({ ...(await this.#detect()), running: null, error });
+    this.#options.onChanged();
+  }
+
   cancel(): void {
     this.#isCancelled = true;
   }
@@ -165,31 +181,33 @@ export class BridgeService implements BridgeServiceControls {
 
     if ((await probe()).state !== 'online') {
       const state = (await isInstalled()) ? 'stopped' : 'missing';
-      return { state, version: null, isOutdated: false };
+      return { state, version: null, isOutdated: false, windows: [] };
     }
 
     const reported = await report();
-    if (reported === 'refused') return { state: 'disconnected', version: null, isOutdated: false };
+    if (reported === 'refused') return { state: 'disconnected', version: null, isOutdated: false, windows: [] };
 
     return this.#classify(reported);
   }
 
   #classify(reported: Exclude<BridgeReport, 'refused'>): DetectedService {
-    const { version, agent } = reported;
+    const { version, agent, otherWindow, windows = [] } = reported;
     const isManual = agent?.supported && (!agent.installed || agent.managed === false);
     const isOutdated = version !== null && isOlderVersion(version, BRIDGE_VERSION);
-    if (agent?.session) return { state: 'session', version, isOutdated };
+    if (otherWindow) return { state: 'elsewhere', version, isOutdated, otherWindow, windows };
+    if (agent?.session) return { state: 'session', version, isOutdated, windows };
 
-    return { state: isManual ? 'manual' : 'running', version, isOutdated };
+    return { state: isManual ? 'manual' : 'running', version, isOutdated, windows };
   }
 
   async #failureOf(action: BridgeServiceAction): Promise<string | null> {
     try {
       await exclusive(async () => {
         if (this.#isCancelled) return;
-        if (action === 'command') return this.#waitForCommand();
+        if (action === 'command') await this.#waitForCommand();
+        else if (action !== 'take') await this.#perform(action);
 
-        await this.#perform(action);
+        await this.#takeWindow(action);
       });
       return null;
     } catch (error) {
@@ -197,7 +215,7 @@ export class BridgeService implements BridgeServiceControls {
     }
   }
 
-  async #perform(action: Exclude<BridgeServiceAction, 'command'>): Promise<void> {
+  async #perform(action: Exclude<BridgeServiceAction, 'command' | 'take'>): Promise<void> {
     const { state } = await this.#detect();
 
     switch (action) {
@@ -218,6 +236,23 @@ export class BridgeService implements BridgeServiceControls {
       case 'turnOn':
         return this.#install(state, action === 'reinstall');
     }
+  }
+
+  /** Whoever starts or connects the Bridge here wants it for this window. */
+  async #takeWindow(action: BridgeServiceAction): Promise<void> {
+    if (this.#isCancelled || action === 'stop' || action === 'uninstall') return;
+
+    try {
+      await this.#options.takeWindow(this.#token);
+    } catch (error) {
+      // Without an open graph the Bridge still runs, and the window connects once it has one.
+      if (action === 'take') throw error;
+    }
+  }
+
+  #saveToken(token: string): void {
+    this.#token = token;
+    this.#options.saveToken(token);
   }
 
   async #start(state: BridgeServiceState): Promise<void> {
@@ -263,7 +298,7 @@ export class BridgeService implements BridgeServiceControls {
     const token = await this.#poll(BRIDGE_SERVICE_LIMIT.answerPolls, () => this.#options.requestToken(secret));
     if (token === null) throw new Error(BRIDGE_SERVICE_TEXT.noAnswer);
 
-    this.#options.saveToken(token);
+    this.#saveToken(token);
     // Logseq may still be writing settings. Check the newly paired token directly.
     const report = await this.#options.report(token);
     if (report === 'refused' || !report.version || !report.agent) throw new Error(BRIDGE_SERVICE_TEXT.noAnswer);
@@ -278,7 +313,7 @@ export class BridgeService implements BridgeServiceControls {
       throw new Error(BRIDGE_SERVICE_TEXT.noPair);
     }
 
-    this.#options.saveToken(token);
+    this.#saveToken(token);
   }
 
   /** An old process can still answer for a while after accepting the request. */
@@ -329,7 +364,7 @@ export class BridgeService implements BridgeServiceControls {
         if (secret === null) return (await this.#detect()).state === 'missing' ? true : null;
 
         const token = isPaired ? null : await this.#options.requestToken(secret);
-        if (token !== null) this.#options.saveToken(token);
+        if (token !== null) this.#saveToken(token);
 
         isPaired ||= token !== null;
         if (!isPaired) return null;

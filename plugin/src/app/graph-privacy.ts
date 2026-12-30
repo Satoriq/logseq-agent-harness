@@ -3,7 +3,13 @@ import type { PluginPrivacySnapshot, PluginPrivacySnapshotUpdater } from '../eng
 import type { NativePrivacySettingsOptions } from '../settings/native-privacy-settings/index.ts';
 import { log } from '../shared/logger.ts';
 import { bridgeGraphName, syncBridgePrivacy } from './bridge-privacy-sync.ts';
-import { activeGraphName, currentBridgeClient, loadPrivacySnapshot } from './logseq-host.ts';
+import {
+  activeGraphFolder,
+  activeGraphName,
+  bridgeWindow,
+  currentBridgeClient,
+  loadPrivacySnapshot,
+} from './logseq-host.ts';
 
 type GraphPrivacyOptions = {
   /** Runs a change only while no browser-local reply can hold the older rules. */
@@ -18,6 +24,8 @@ export class GraphPrivacy {
 
   constructor(options: GraphPrivacyOptions) {
     this.#options = options;
+    // Also repairs a sync that failed because Logseq was too slow to confirm the graph: the window asks again regularly.
+    bridgeWindow.onListsNeeded(() => this.syncQuietly());
   }
 
   /**
@@ -30,9 +38,9 @@ export class GraphPrivacy {
     const graph = await activeGraphName();
     if (!bridge || !graph) return;
 
-    await bridge.selectGraph(bridgeGraphName(graph));
     await syncBridgePrivacy({
       bridge,
+      openGraph: async () => bridge.selectGraph(bridgeGraphName(graph), await activeGraphFolder()),
       graph,
       load: loadPrivacySnapshot,
       update: (name, update) => this.#save(name, update),

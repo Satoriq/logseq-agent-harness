@@ -8,6 +8,7 @@ import {
   screenWorkArea,
   windowBounds,
 } from '../src/app/popout-mount/popout-bounds.ts';
+import { restoreLayout } from '../src/panel/panel-shell/saved-layout.ts';
 import { CarriedDrafts, collectDrafts } from '../src/panel/panel-shell/carried-drafts.ts';
 import type { Draft } from '../src/chat/chat-view/composer.ts';
 
@@ -91,4 +92,19 @@ test('a carried draft goes into its own tab once', () => {
   drafts.restoreInto('tab-a', view);
   drafts.restoreInto('tab-a', view);
   assert.deepEqual(restored, [DRAFT]);
+});
+
+test('a draft keeps its first unsaved tab across a window rebuild and survives a newer layout', () => {
+  const tab = { id: 'first', chatId: null };
+  const drafts = collectDrafts(new Map([[tab.id, { tab, draft: DRAFT }]]));
+  const engines = { adoptTab: () => undefined, preferredEngine: () => 'bridge' as const };
+  const first = restoreLayout(undefined, engines, drafts);
+  assert.equal(first.kind, 'group');
+  assert.deepEqual(first, { kind: 'group', id: first.id, tabs: [tab], active: tab.id });
+  const other = { id: 'another', chatId: null };
+  const shared = { kind: 'group', id: 'group', tabs: [other], active: other.id };
+  const restored = restoreLayout(JSON.stringify(shared), engines, drafts);
+  assert.deepEqual(restored, { ...shared, tabs: [other, tab] });
+  assert.deepEqual(restoreLayout(JSON.stringify(restored), engines, drafts), restored);
+  assert.equal(JSON.stringify(restored).includes(DRAFT.text), false);
 });

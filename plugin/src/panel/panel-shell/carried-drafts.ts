@@ -1,3 +1,4 @@
+import type { Tab } from '../../workspace/tab-layout/index.ts';
 import type { Draft } from '../../chat/chat-view/composer.ts';
 
 /** What a chat view offers for its unsent message. */
@@ -7,13 +8,18 @@ export type DraftHolder = {
   restoreDraft: (draft: Draft) => void;
 };
 
+/** Keep the tab in memory even when it has never been saved or was closed in the other window. */
+export type CarriedDraft = Draft & { tab?: Tab };
+
 /** The unsent messages of a panel that is being replaced, by tab id. */
-export function collectDrafts(views: ReadonlyMap<string, Pick<DraftHolder, 'draft'>>): ReadonlyMap<string, Draft> {
-  const drafts = new Map<string, Draft>();
+export function collectDrafts(
+  views: ReadonlyMap<string, Pick<DraftHolder, 'draft'> & { tab?: Tab }>,
+): ReadonlyMap<string, CarriedDraft> {
+  const drafts = new Map<string, CarriedDraft>();
 
   for (const [tabId, view] of views) {
     const { draft } = view;
-    if (draft) drafts.set(tabId, draft);
+    if (draft) drafts.set(tabId, view.tab ? { ...draft, tab: { ...view.tab } } : draft);
   }
 
   return drafts;

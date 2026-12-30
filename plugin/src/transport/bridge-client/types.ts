@@ -1,3 +1,4 @@
+import type { ContinueMode } from '../../../../core/src/contracts/chat-records.ts';
 import type { ProjectChoice } from '../../../../core/src/contracts/projects.ts';
 import type { BridgeEvent, ChatAttachment, ChatOptions, ContextItem, Effort } from '../../contracts/plugin-contracts';
 
@@ -25,18 +26,22 @@ export type SendInput = {
   skills?: string[];
   /** The page of the chat's project, null to leave it. Left out: nothing about a project is sent. */
   project?: ProjectChoice;
-  /** Send a Kraken agent through the linked notes before this message is answered. */
-  kraken?: boolean;
   /** This model plans the message first, as an agent of its own. The panel names the chat's model. */
   planner?: string;
+  continueMode?: ContinueMode;
   /** Chat instructions and approval choices, plus provider-specific options when supported. */
   options?: Omit<ChatOptions, 'web'>;
-  /**
-   * Sources found in the panel's native index (block UUID and matched
-   * fragment, never text). When present, even empty, the bridge does no
-   * retrieval of its own and re-renders only these through its privacy view.
-   */
+  /** Optional explicit source references. Bridge chat searches happen through tools. */
   retrieved?: { uuid: string; ordinal: number }[];
+};
+
+/** Lets only the Logseq window that the Bridge works for send requests. */
+export type BridgeWindowGate = {
+  readonly id: string;
+  /** Rejects when the Bridge works for another window. */
+  ready: () => Promise<void>;
+  /** The Bridge refused a request, because it works for another window now. */
+  lost: () => void;
 };
 
 export type BridgeClientOptions = {
@@ -44,10 +49,12 @@ export type BridgeClientOptions = {
   token: string;
   proxy?: ProxyRequest;
   fetchImpl?: typeof fetch;
+  /** Left out by the Logseq AI app, which has no window of Logseq. */
+  window?: BridgeWindowGate;
   requestPolicy?: () => { timeoutMs: number; retries: number };
   onRetry?: (message: string) => void;
-  /** Last step before a message is sent (the panel adds native-index sources here). */
   prepareSave?: () => Promise<string>;
+  /** The Logseq panel syncs privacy before a message is previewed or sent. */
   prepareSend?: (input: SendInput) => Promise<SendInput>;
 };
 

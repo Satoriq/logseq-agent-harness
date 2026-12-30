@@ -1,4 +1,4 @@
-import type { Draft } from '../../chat/chat-view/composer.ts';
+import type { CarriedDraft } from './carried-drafts.ts';
 import type { ViewServices } from '../../chat/chat-view/types.ts';
 import type { PanelHeadControls, PanelWindowMove } from './panel-head.ts';
 import type { Zone } from '../../workspace/tab-layout/index';
@@ -18,7 +18,6 @@ export type PanelDeps = Pick<
   | 'prepareSearch'
   | 'showsGraph'
   | 'dictation'
-  | 'krakenSettings'
   | 'skills'
   | 'mcpServers'
   | 'projects'
@@ -31,7 +30,7 @@ export type PanelDeps = Pick<
   /** Controls a host adds before the window buttons, such as the Logseq AI app's window menu. */
   headControls?: PanelHeadControls;
   /** Unsent messages of the panel this one replaces, by tab id. */
-  drafts?: ReadonlyMap<string, Draft>;
+  drafts?: ReadonlyMap<string, CarriedDraft>;
   archivePreference?: { read(): string | undefined; save(value: boolean): void };
 };
 

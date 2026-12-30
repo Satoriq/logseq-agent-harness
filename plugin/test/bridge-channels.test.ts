@@ -221,3 +221,20 @@ test('a change to a job reaches the open panel and the part that reports notes',
   assert.deepEqual(heard, ['notes', 'panel'], 'and it opens nothing by itself');
   channels.stop();
 });
+
+test('a chat that a banned word kept out of Logseq gives one warning, and a replayed event none', () => {
+  const bridge = fakeBridge();
+  const warnings: string[] = [];
+  const channels = new BridgeChannels({
+    ...{ bridge: () => bridge as never, panel: () => null, open: () => undefined, requests: {} as never },
+    warn: (message) => void warnings.push(message),
+  });
+  channels.start();
+  const send = bridge.streams.get(INBOX_CHAT_ID);
+  send?.(event('memory.chat_not_saved', { count: 1, removed: 0, title: 'Plans' }, 60_000));
+  assert.deepEqual(warnings, []);
+  send?.(event('memory.chat_not_saved', { count: 1, removed: 1, title: 'Plans' }));
+  send?.(event('memory.chat_not_saved', { count: 3, removed: 2 }));
+  assert.match(warnings[0] ?? '', /The chat "Plans" was not saved.*banned word.*copy was deleted/);
+  assert.match(warnings[1] ?? '', /3 chats were not saved.*copies deleted: 2/);
+});

@@ -11,6 +11,7 @@ export type Mount = {
 };
 
 export type PanelMountOptions = {
+  overlay?: boolean;
   activityDefaults?: () => ActivityDefaults;
   savedFloat?: string;
   saveFloat?: (value: string) => void;

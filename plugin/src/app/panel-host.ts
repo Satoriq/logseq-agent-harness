@@ -1,4 +1,4 @@
-import type { Draft } from '../chat/chat-view/composer.ts';
+import type { CarriedDraft } from '../panel/panel-shell/carried-drafts.ts';
 import { recordWarning } from '../shared/warning-log/index.ts';
 import { errorMessage } from '../../../core/src/shared/errors.ts';
 import type { FloatingPanel } from '../panel/floating-panel/index.ts';
@@ -26,8 +26,11 @@ type PanelHostOptions = {
   /** What a new panel needs, read when it is made: a new URL or token means a new Bridge client. */
   dependencies: () => Omit<PanelDeps, HostDependency>;
   onCreated: (panel: Panel) => void;
-  /** Shows the terms over the panel until they are accepted; false when they were declined. */
-  acceptTerms: (host: HTMLElement) => Promise<boolean>;
+  /**
+   * The panel is about to open here, so the Bridge comes to this window first: for the user's click, at start and for
+   * an approval card. Not called when an open panel is only built again.
+   */
+  onOpenHere: () => Promise<void>;
 };
 
 /** Where a panel lives: Logseq's page, or the pop-out window (which has no floating). */
@@ -43,7 +46,7 @@ export class PanelHost {
   #popout: PopoutMount | null = null;
   #panel: Panel | null = null;
   /** Unsent messages of the last panel, for the next one. */
-  #drafts: ReadonlyMap<string, Draft> = new Map();
+  #drafts: ReadonlyMap<string, CarriedDraft> = new Map();
 
   constructor(options: PanelHostOptions) {
     this.#options = options;
@@ -58,6 +61,13 @@ export class PanelHost {
     return this.#popout ? [this.#popout.root.ownerDocument, this.#options.doc] : [this.#options.doc];
   }
 
+  /** Opens the panel and brings the Bridge to this window. */
+  async openHere(): Promise<Panel> {
+    await this.#options.onOpenHere();
+    return this.open();
+  }
+
+  /** Leaves the Bridge where it is. A panel that is built again must not take it back from another window. */
   async open(): Promise<Panel> {
     if (this.#popout) {
       this.#popout.focus();
@@ -68,9 +78,6 @@ export class PanelHost {
     mount.setVisible(true);
     const panel = this.#panel ?? (await this.#create(mount));
     logseq.updateSettings({ panelOpen: true });
-    // The terms dialog covers the panel, so nothing can be typed or sent before they are accepted.
-    if (!(await this.#options.acceptTerms(mount.root))) this.close();
-
     return panel;
   }
 
@@ -84,7 +91,7 @@ export class PanelHost {
   async toggle(): Promise<void> {
     const isShownInPage = this.#mount !== null && !this.#mount.root.classList.contains(PANEL_MOUNT_CLASS.hidden);
     if (isShownInPage) this.close();
-    else (await this.open()).focus();
+    else (await this.openHere()).focus();
   }
 
   /** Moves the chat into its own window, above other apps. */
@@ -110,14 +117,14 @@ export class PanelHost {
   }
 
   async pin(blocks: { uuid: string; title: string }[]): Promise<void> {
-    const panel = await this.open();
+    const panel = await this.openHere();
     panel.pinBlocks(blocks);
     panel.focus();
   }
 
   /** Where a dialog about a note goes: over the panel, which is opened for it. */
   async dialogRoot(): Promise<HTMLElement> {
-    await this.open();
+    await this.openHere();
     const root = this.#popout?.root ?? this.#mount?.root;
     if (!root) throw new Error(LOCAL_CHAT_MESSAGE.notReady);
 
@@ -127,7 +134,7 @@ export class PanelHost {
   /** Opens another native DB chat tab. */
   async openLocalChat(): Promise<void> {
     try {
-      const panel = await this.open();
+      const panel = await this.openHere();
       await panel.openPluginEngineChat();
       panel.focus();
     } catch (error) {

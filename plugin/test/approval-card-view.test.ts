@@ -37,7 +37,7 @@ const view = (extra: Partial<ApprovalView> = {}): ApprovalView => ({
 const consult = view({ tool: 'consult_cloud', body: { kind: 'text', text: QUESTION } });
 const banned = view({ body: { kind: 'banned', items: [] } });
 
-test('a card is a change, a cloud question or a banned-words review, and its snapshot is a copy', () => {
+test('a card is a change, a cloud question or a banned-words review, and its status omits the content', () => {
   assert.equal(approvalKind(view()), 'change');
   assert.equal(approvalKind(consult), 'consult');
   assert.equal(approvalKind({ ...consult, tool: 'call_mcp_tool' }), 'outside');
@@ -46,15 +46,10 @@ test('a card is a change, a cloud question or a banned-words review, and its sna
   const snapshot = pendingApproval(source, 'applying');
   assert.deepEqual(snapshot, {
     id: 'card-1',
-    title: CARD_TITLE,
-    target: 'page',
-    tool: 'update_blocks',
-    warnings: ['careful'],
     reviewable: false,
     kind: 'change',
     state: 'applying',
   });
-  assert.notEqual(snapshot.warnings, source.warnings);
 });
 
 test('the title splits at its verb, and deletes say Delete', () => {
@@ -62,6 +57,17 @@ test('the title splits at its verb, and deletes say Delete', () => {
   assert.equal(applyLabel('remove_blocks'), APPROVAL_TEXT.action.delete);
   assert.equal(applyLabel('remove_pages'), APPROVAL_TEXT.action.delete);
   assert.equal(applyLabel('update_blocks'), APPROVAL_TEXT.action.apply);
+});
+
+test('a scan without searchable text is never labelled as a banned word match', () => {
+  assert.equal(
+    APPROVAL_TEXT.matches(['no text to check'], 'Not checked for banned words'),
+    'No text to check for banned words',
+  );
+  assert.equal(
+    APPROVAL_TEXT.matches(['no text to check'], 'Review 1 block with banned words'),
+    'Matches the banned word “no text to check”',
+  );
 });
 
 test('an outline keeps its levels, two spaces each', () => {

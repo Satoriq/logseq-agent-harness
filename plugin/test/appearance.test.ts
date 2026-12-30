@@ -20,6 +20,11 @@ test('appearance values accept a font stack, sensible sizes and hexadecimal colo
     darkText: '#f8fafc',
   });
   assert.deepEqual(appearanceSettings(value), {
+    appearanceFloatingFont: '',
+    appearanceFloatingSize: '',
+    appearanceFloatingLabelSize: '',
+    appearanceAppSize: '',
+    appearanceAppLabelSize: '',
     appearanceFont: 'Inter, "IBM Plex Sans", sans-serif',
     appearanceSize: '16.5',
     appearanceLightBackground: '#f8fafc',

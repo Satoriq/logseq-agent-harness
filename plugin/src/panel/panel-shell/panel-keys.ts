@@ -1,36 +1,44 @@
-import type { KeyAction } from '../../contracts/plugin-contracts.ts';
-import { actionFor, cleanKeys } from '../../settings/keyboard-shortcuts/index.ts';
+import type { KeyAction, Prefs } from '../../contracts/plugin-contracts.ts';
+import { actionFor, chatTabNumber, cleanKeys } from '../../settings/keyboard-shortcuts/index.ts';
+import { updateElement } from '../../shared/dom/element.ts';
 import { MODAL_DIALOG_CLASS } from '../../shared/modal-dialog/modal-dialog-constants.ts';
 import type { Sidebar } from './sidebar.ts';
 import type { TabWorkspace } from './tab-workspace.ts';
 
+const SINGLE_PRESS_ACTIONS: readonly KeyAction[] = ['microphone', 'closeTab', 'newChat'];
 const KEYBOARD_EVENT_TYPES = ['keydown', 'keyup', 'keypress'] as const;
 
 export type PanelKeysOptions = {
   panelRoot: HTMLElement;
   signal: AbortSignal;
   /** Your shortcuts as saved; read for each key, so a change works at once. */
-  savedKeys: () => Parameters<typeof cleanKeys>[0];
+  preferences: () => Prefs;
   /** False while something is open that the tabs wait for. */
   canRun: () => boolean;
-  run: (action: KeyAction) => void;
+  run: (action: KeyAction | number) => void;
   /** Applies the waiting card. False if there is none. */
   applyCard: () => boolean;
 };
 
 /** What the tab shortcuts act on. */
 export type ShortcutTargets = {
-  workspace: Pick<TabWorkspace, 'newTab' | 'focusedView' | 'closeFocused' | 'cycle'>;
+  workspace: Pick<TabWorkspace, 'newTab' | 'focusedView' | 'closeFocused' | 'cycle' | 'showTabAt'>;
   sidebar: Pick<Sidebar, 'closeIfNarrow'>;
 };
 
-export function runPanelShortcut(action: KeyAction, { workspace, sidebar }: ShortcutTargets): void {
+export function runPanelShortcut(action: KeyAction | number, { workspace, sidebar }: ShortcutTargets): void {
+  if (typeof action === 'number') {
+    workspace.showTabAt(action - 1);
+    sidebar.closeIfNarrow();
+    return;
+  }
+
   const shortcuts: Record<KeyAction, () => void> = {
     newChat: () => {
       workspace.newTab();
       sidebar.closeIfNarrow();
     },
-    microphone: () => workspace.focusedView?.toggleMicrophone(),
+    microphone: () => void workspace.focusedView?.toggleMicrophone(),
     closeTab: () => workspace.closeFocused(),
     nextTab: () => workspace.cycle(1),
     prevTab: () => workspace.cycle(-1),
@@ -43,29 +51,74 @@ function claim(event: KeyboardEvent): void {
   event.stopPropagation();
 }
 
-/** Takes the keys meant for the panel before Logseq or the app menu sees them. */
-export function catchPanelKeys({ panelRoot, signal, savedKeys, canRun, run, applyCard }: PanelKeysOptions): void {
+// Distinguish our native-action guard from a shortcut already handled elsewhere.
+const guarded = new WeakSet<KeyboardEvent>();
+
+function isCloseOrQuit(event: KeyboardEvent): boolean {
+  return (
+    (event.metaKey || event.ctrlKey) &&
+    !event.altKey &&
+    !event.shiftKey &&
+    (event.code === 'KeyW' || event.code === 'KeyQ')
+  );
+}
+
+/** Lives as long as the Logseq plugin, including before the panel first opens.
+ * Cancel the window action but let the focused plugin receive the event. */
+export function protectLogseqWindow(doc: Document, signal: AbortSignal): void {
+  doc.defaultView?.addEventListener(
+    'keydown',
+    (event) => {
+      if (!isCloseOrQuit(event) || event.defaultPrevented) return;
+
+      guarded.add(event);
+      event.preventDefault();
+    },
+    { capture: true, signal },
+  );
+}
+
+function panelAction(event: KeyboardEvent, panelRoot: HTMLElement, preferences: PanelKeysOptions['preferences']) {
+  if (!event.metaKey && !event.ctrlKey && !event.altKey && !(event.shiftKey && event.code.startsWith('Digit'))) return;
+
+  const { keys, numberedChatTabs, chatTabModifier } = preferences();
+  const action = actionFor(event, cleanKeys(keys)) ?? (numberedChatTabs ? chatTabNumber(event, chatTabModifier) : null);
+  if ((!action && !isCloseOrQuit(event)) || !panelRoot.getClientRects().length) return;
+
+  const alreadyHandled = event.defaultPrevented && !guarded.has(event);
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (event.type !== 'keydown' || alreadyHandled) return;
+
+  return action;
+}
+
+/** Only the focused chat owns its shortcuts. */
+export function catchPanelKeys({ panelRoot, signal, preferences, canRun, run, applyCard }: PanelKeysOptions): void {
+  const doc = panelRoot.ownerDocument;
+  updateElement(panelRoot, { tabIndex: -1 });
+  const hasDialog = () => panelRoot.querySelector(`.${MODAL_DIALOG_CLASS.wrapper}:not([inert])`);
+
   const handleShortcut = (event: KeyboardEvent): void => {
-    const action = actionFor(event, cleanKeys(savedKeys()));
-    if (!action) return;
+    if (!event.composedPath().includes(panelRoot)) return;
 
-    claim(event);
-    if (action === 'microphone' && event.repeat) return;
+    const action = panelAction(event, panelRoot, preferences);
+    if (!action || event.isComposing || !doc.hasFocus() || !panelRoot.contains(doc.activeElement)) return;
+    if (event.repeat && (typeof action === 'number' || SINGLE_PRESS_ACTIONS.includes(action))) return;
 
-    // Claimed either way, so ⌘Q in a settings window doesn't quit Logseq, but that's no time to change tabs.
-    const isInDialog = (event.target as HTMLElement).closest(`.${MODAL_DIALOG_CLASS.wrapper}`) !== null;
-    if (!isInDialog && canRun()) run(action);
+    // A dialog may have temporarily lost its own focused control.
+    if (!hasDialog() && canRun()) run(action);
   };
 
-  // A click anywhere in here keeps the focus here, or the shortcuts would miss it. For ⌘Q that
-  // matters: what the panel doesn't take, the app menu does, and it quits Logseq.
-  Object.assign(panelRoot, { tabIndex: -1 });
-  panelRoot.addEventListener('keydown', handleShortcut, { capture: true, signal });
+  for (const type of KEYBOARD_EVENT_TYPES) {
+    doc.defaultView?.addEventListener(type, handleShortcut, { capture: true, signal });
+  }
+
   // ⌘↩ answers a waiting card, before the chat input takes it for Send.
   panelRoot.addEventListener(
     'keydown',
     (event) => {
-      if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && applyCard()) claim(event);
+      if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !hasDialog() && applyCard()) claim(event);
     },
     { capture: true, signal },
   );

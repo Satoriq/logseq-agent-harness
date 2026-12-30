@@ -1,4 +1,9 @@
+import { HTTP_STATUS } from '../../../core/src/contracts/http-status.ts';
+import { WINDOW_PATH } from '../../../core/src/contracts/bridge-window.ts';
+import type { WindowReply, WindowRequest } from '../../../core/src/contracts/bridge-window.ts';
 import { recordWarning } from '../shared/warning-log/index.ts';
+import { BridgeError } from '../transport/bridge-client/bridge-error.ts';
+import { BridgeTransport } from '../transport/bridge-client/bridge-transport.ts';
 import { readWorkLimits, WORK_DEFAULTS } from '../../../core/src/contracts/work-limits.ts';
 import { MS_PER_SECOND } from '../../../core/src/shared/units.ts';
 import type {} from '@logseq/libs';
@@ -97,10 +102,35 @@ export async function probeLogseqBridge(settings: Pick<PluginSettings, 'bridgeUr
   }
 }
 
+/** Asks whether the Bridge works for this Logseq window, or moves it here. Null for an older one, which answers all. */
+export async function askForBridgeWindow(
+  settings: Pick<PluginSettings, 'bridgeUrl' | 'bridgeToken'>,
+  windowId: string,
+  body: WindowRequest,
+): Promise<WindowReply | null> {
+  const bridgeUrl = bridgeUrlFrom(settings);
+  const token = (settings.bridgeToken ?? '').trim();
+  if (!bridgeUrl || token === '') throw new BridgeError(0, 'Set up the Bridge first.');
+
+  const window = { id: windowId, ready: () => Promise.resolve(), lost: () => undefined };
+  const transport = new BridgeTransport({ baseUrl: bridgeUrl, token, proxy: logseqProxy(), window });
+  // Through Logseq, like the health check: a blocked direct request would look like a Bridge that is off.
+  transport.mode = 'proxy';
+
+  try {
+    const timeoutMs = BRIDGE_SERVICE_LIMIT.requestTimeoutMs;
+    return await transport.request<WindowReply>({ method: 'POST', path: WINDOW_PATH, body, timeoutMs });
+  } catch (error) {
+    if (error instanceof BridgeError && error.status === HTTP_STATUS.notFound) return null;
+
+    throw error;
+  }
+}
+
 /** Creates the local-only bridge client through Logseq's network adapter when configured. */
 export function createLogseqBridgeClient(
   settings: Pick<PluginSettings, 'bridgeUrl' | 'bridgeToken'>,
-  options: Pick<BridgeClientOptions, 'prepareSend' | 'prepareSave'> = {},
+  options: Pick<BridgeClientOptions, 'prepareSend' | 'prepareSave' | 'window'> = {},
 ): BridgeClient | null {
   const bridgeUrl = bridgeUrlFrom(settings);
   const token = (settings.bridgeToken ?? '').trim();
@@ -127,5 +157,6 @@ export function createLogseqBridgeClient(
     proxy: logseqProxy(),
     prepareSave: options.prepareSave,
     ...(options.prepareSend ? { prepareSend: options.prepareSend } : {}),
+    ...(options.window ? { window: options.window } : {}),
   });
 }

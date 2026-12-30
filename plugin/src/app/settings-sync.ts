@@ -1,14 +1,18 @@
 import { recordWarning } from '../shared/warning-log/index.ts';
 import { LIMIT_KEYS, readWorkLimits } from '../../../core/src/contracts/work-limits.ts';
 import { omitUndefined } from '../../../core/src/shared/objects.ts';
-import type { ActivityDetail, Appearance, ModelChoice, ProviderInfo } from '../contracts/plugin-contracts.ts';
+import type { Appearance, ModelChoice, ProviderInfo } from '../contracts/plugin-contracts.ts';
 import { APPEARANCE_KEYS, appearanceFromSettings, appearanceSettings } from '../settings/appearance-settings/index.ts';
 import type { AppearanceSettings } from '../settings/appearance-settings/index.ts';
 import type { prefStore } from '../settings/persisted-preferences/index.ts';
-import { CHAT_APPROVAL_RULES } from '../settings/approval-preferences-constants.ts';
+import { AI_APPROVAL_RULES, CHAT_APPROVAL_RULES } from '../settings/approval-preferences-constants.ts';
 import { APP_ACCESS_RULES } from '../settings/app-access-constants.ts';
 import { labelFor, settingsChanges } from '../settings/plugin-settings-schema/index.ts';
 import type { GlobalSettings } from '../settings/plugin-settings-schema/index.ts';
+import { aiTagNameProblem } from '../settings/plugin-settings-schema/ai-tag-settings.ts';
+import { CHAT_HISTORY_BRIDGE_KEYS } from '../settings/plugin-settings-schema/chat-history-settings.ts';
+import { pictureLimitProblem } from '../settings/plugin-settings-schema/picture-limit-settings.ts';
+import { filledScoreLimits, scoreLimitProblem } from '../settings/plugin-settings-schema/score-limit-settings.ts';
 import type { Panel } from '../panel/panel-shell/index.ts';
 import { currentBridgeClient, currentSettings } from './logseq-host.ts';
 import { pluginSettingsSchema } from './plugin-shell-settings/index.ts';
@@ -17,30 +21,35 @@ import type { PluginSettings } from './plugin-shell-settings/index.ts';
 /** Settings the Bridge keeps a copy of. */
 const BRIDGE_SETTING_KEYS = [
   'aiTagEnabled',
+  'aiTagName',
   ...APP_ACCESS_RULES.map(({ setting }) => setting),
   'aiModel',
+  'aiEffort',
+  'aiPrompt',
+  'aiCodexFast',
+  ...AI_APPROVAL_RULES.map(({ setting }) => setting),
   'aiWebSearch',
   'workerModel',
   'workerWeb',
+  ...CHAT_HISTORY_BRIDGE_KEYS,
   'memoryWords',
   'summarizeCloud',
   'summarizeLocal',
   'memoryLimit',
   'memoryModel',
   'memorySaving',
+  'claudeGoalRuns',
+  'claudeGoalReport',
+  'claudeGoalFinish',
+  'claudeGoalCriteria',
 ] as const;
 
 type SettingsSyncOptions = {
   prefs: ReturnType<typeof prefStore>;
   localProviders: () => Promise<ProviderInfo[]>;
-  panel: () => Pick<
-    Panel,
-    'refreshApprovals' | 'inspectorChanged' | 'activityDetailChanged' | 'appearanceChanged' | 'defaultsChanged'
-  > | null;
+  panel: () => Pick<Panel, 'refreshApprovals' | 'appearanceChanged' | 'defaultsChanged'> | null;
   onBridgeSettings: () => void;
 };
-
-type PanelChanges = { activityDetail: ActivityDetail | undefined; appearance: Appearance | null | undefined };
 
 function pickDefined<Key extends keyof GlobalSettings>(
   settings: GlobalSettings,
@@ -86,7 +95,11 @@ export class SettingsSync {
       this.#providers = [...localProviders, ...bridgeProviders];
       logseq.useSettingsSchema(pluginSettingsSchema(this.#providers));
       this.#options.onBridgeSettings();
-      this.#shown = { ...this.#preferences(), ...this.#modelChoices() };
+      this.#shown = {
+        ...this.#preferences(),
+        ...this.#modelChoices(),
+        ...filledScoreLimits(currentSettings()),
+      };
       logseq.updateSettings(this.#shown);
     } catch {
       // A DB graph or local model can be unavailable while Logseq is opening.
@@ -102,26 +115,26 @@ export class SettingsSync {
   apply(incoming: PluginSettings): void {
     if (LIMIT_KEYS.some((key) => incoming[key] !== undefined)) this.#syncLimits({ ...currentSettings(), ...incoming });
 
-    const { activityDetail } = incoming;
-    const isNewDetail = activityDetail !== undefined && activityDetail !== this.#shown.activityDetail;
     const { defaultModel } = settingsChanges(incoming, this.#shown, this.#providers);
     const shownKeys = Object.keys(this.#shown) as (keyof GlobalSettings)[];
     const appearance = this.#changedAppearance(incoming);
     Object.assign(this.#shown, pickDefined(incoming, shownKeys), appearance && appearanceSettings(appearance));
 
-    this.#tellPanel(incoming, { activityDetail: isNewDetail ? activityDetail : undefined, appearance });
+    this.#tellPanel(incoming, appearance);
     if (defaultModel) this.#applyDefaultModel(defaultModel);
     if (BRIDGE_SETTING_KEYS.some((key) => incoming[key] !== undefined)) this.#options.onBridgeSettings();
+
+    const problem =
+      scoreLimitProblem(incoming) ?? pictureLimitProblem(incoming) ?? aiTagNameProblem(incoming.aiTagName);
+    if (problem) void logseq.UI.showMsg(problem, 'warning');
   }
 
   /** What an open panel must show differently at once. */
-  #tellPanel({ showTurnInspector, ...incoming }: PluginSettings, { activityDetail, appearance }: PanelChanges): void {
+  #tellPanel(incoming: PluginSettings, appearance: Appearance | null): void {
     const panel = this.#options.panel();
     if (!panel) return;
 
-    if (showTurnInspector !== undefined) panel.inspectorChanged(showTurnInspector);
     if (CHAT_APPROVAL_RULES.some(({ setting }) => incoming[setting] !== undefined)) panel.refreshApprovals();
-    if (activityDetail) panel.activityDetailChanged(activityDetail);
     if (appearance) panel.appearanceChanged(appearance);
   }
 
@@ -158,8 +171,7 @@ export class SettingsSync {
   }
 
   #preferences(): GlobalSettings {
-    const { activityDetail, appearance, showTurnInspector } = this.#options.prefs.get();
-    return { activityDetail, showTurnInspector: showTurnInspector === true, ...appearanceSettings(appearance) };
+    return appearanceSettings(this.#options.prefs.get().appearance);
   }
 
   /** Carries the @ai choices over to their new names once, so the page keeps showing them. */

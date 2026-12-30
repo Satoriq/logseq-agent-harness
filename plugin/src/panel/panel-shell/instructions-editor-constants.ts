@@ -41,11 +41,12 @@ export const INSTRUCTIONS_TEXT = {
 } as const;
 
 export const RULES_TEXT = {
-  title: "System prompt: replaces Claude's and Codex's own",
-  editedTitle: "System prompt: replaces Claude's and Codex's own (edited)",
+  /** The Bridge has several prompts; a browser-local model has one, without a name. */
+  title: ({ name, isEdited = false }: { name?: string | undefined; isEdited?: boolean } = {}) =>
+    `System prompt${name ? ` “${name}”` : ''}: replaces Claude's and Codex's own${isEdited ? ' (edited)' : ''}`,
   help:
     "Claude's and Codex's own system prompts are written for coding. This one is sent instead, so the AI works as your personal assistant. " +
-    'API and Ollama models get it too. Privacy filtering, approvals and marking notes as data are in the code, so they stay on whatever this says. ' +
+    'API and Ollama models get it too. Choose another one at the top of the plugin settings; each keeps its own changes. Privacy filtering, approvals and marking notes as data are in the code, so they stay on whatever this says. ' +
     'The Safety lines are a second layer against notes that try to give the AI orders, so think twice before removing them.',
   reset: 'Back to the default',
   resetTitle: 'Use the system prompt that came with this version',

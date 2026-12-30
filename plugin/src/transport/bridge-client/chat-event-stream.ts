@@ -18,7 +18,7 @@ function frameData(frame: string): unknown[] {
 
 /**
  * Follows one chat's events. Reconnects with backoff and resumes from the last
- * seq it saw, so nothing is lost.
+ * seq it saw, so nothing is lost. A restarted Bridge counts from 1 again, so it is read from the start.
  */
 export class ChatEventStream {
   readonly #transport: BridgeTransport;
@@ -26,6 +26,8 @@ export class ChatEventStream {
   readonly #subscriber: ChatSubscriber;
   readonly #abortController = new AbortController();
   #lastSequence: number;
+  /** The Bridge process that #lastSequence belongs to. Kept across reconnects, because a restart also cuts the connection. */
+  #epoch: string | null = null;
   #retryDelayMs: number = EVENT_STREAM.firstRetryDelayMs;
 
   constructor(
@@ -93,13 +95,18 @@ export class ChatEventStream {
       bufferedText += decoder.decode(value, { stream: true });
       const frames = bufferedText.split(FRAME_BOUNDARY);
       bufferedText = frames.pop() ?? '';
-      for (const raw of frames.flatMap(frameData)) this.#deliver(raw);
+
+      for (const raw of frames.flatMap(frameData)) {
+        // The Bridge left out what it had counted up to the old seq, so ask again from the start.
+        if (this.#isRestarted(readBridgeEventEnvelope(raw)?.epoch)) return reader.cancel();
+
+        this.#deliver(raw);
+      }
     }
   }
 
   async #followByProxy(): Promise<void> {
     this.#subscriber.onState({ state: 'live', mode: 'proxy' });
-    let epoch: string | null = null;
 
     while (!this.#isStopped()) {
       const batch: EventBatch = await this.#transport.request<EventBatch>({
@@ -109,21 +116,36 @@ export class ChatEventStream {
       });
       this.#retryDelayMs = EVENT_STREAM.firstRetryDelayMs;
 
-      // A restarted bridge counts from 1 again; otherwise everything until the old seq would be skipped.
-      if (epoch !== null && batch.epoch !== epoch) {
-        this.#lastSequence = 0;
+      if (this.#isRestarted(batch.epoch)) {
         this.#reportGap(batch.epoch);
+        continue;
       }
 
-      epoch = batch.epoch;
       if (batch.gap) this.#reportGap(batch.epoch);
 
       for (const event of batch.events) this.#deliver(event);
     }
   }
 
-  /** An event of a type this panel doesn't know still moves the cursor, but nothing reads it. */
+  /** True once for each restart of the Bridge. The next read then starts at its first event. */
+  #isRestarted(epoch = ''): boolean {
+    if (epoch === '' || epoch === this.#epoch) return false;
+
+    const isFirst = this.#epoch === null;
+    this.#epoch = epoch;
+    if (isFirst) return false;
+
+    this.#lastSequence = 0;
+    return true;
+  }
+
+  /**
+   * An event of a type this panel doesn't know still moves the cursor, but nothing reads it.
+   * A read that was under way when the stream was stopped still ends, and its events belong to the stream after it.
+   */
   #deliver(raw: unknown): void {
+    if (this.#isStopped()) return;
+
     const envelope = readBridgeEventEnvelope(raw);
     if (envelope) this.#lastSequence = Math.max(this.#lastSequence, envelope.seq);
 
@@ -132,6 +154,8 @@ export class ChatEventStream {
   }
 
   #reportGap(epoch: string): void {
+    if (this.#isStopped()) return;
+
     this.#subscriber.onEvent(bridgeEvent({ seq: 0, epoch, ts: Date.now() }, { type: BRIDGE_EVENT.logGap, data: {} }));
   }
 }
