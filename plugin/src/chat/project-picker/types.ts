@@ -17,11 +17,18 @@ export type ProjectEdits = {
   remove: (project: ProjectSummary) => Promise<void>;
 };
 
+export type ProjectInstructionsPort = {
+  read: (uuid: string) => Promise<string>;
+  save: (uuid: string, text: string) => Promise<void>;
+};
+
 /** Where the user's projects come from: the page "AI Projects" of the graph that is open. */
 export type ProjectsPort = {
   /** In page order; null when the graph has no such page yet. */
   list: () => Promise<ProjectSummary[] | null>;
   openProject: (uuid: string) => void;
+  /** What the AI follows in every chat of a project. Absent in the Logseq AI app. */
+  instructions?: ProjectInstructionsPort;
   /** What Claude Code and other apps may do with a project. Absent in the Logseq AI app. */
   apps?: ProjectAppsPort;
   /** Brings files into a project. Absent in the Logseq AI app. */

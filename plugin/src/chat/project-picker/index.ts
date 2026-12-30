@@ -1,3 +1,8 @@
+import { editPrompt } from '../mode-prompt.ts';
+import type { PromptPort } from '../mode-prompt.ts';
+import type { MeetingModels } from '../project-import-dialog/meeting-form.ts';
+import type { ProjectApp } from '../../../../core/src/contracts/project-access.ts';
+import { MAX_WHOLE_PROJECT_CHARACTERS } from '../../../../core/src/contracts/projects.ts';
 import type { ProjectChoice, ProjectSummary } from '../../../../core/src/contracts/projects.ts';
 import { createButton } from '../../shared/dom/buttons.ts';
 import { Component } from '../../shared/dom/component.ts';
@@ -23,6 +28,8 @@ import type { ProjectsPort } from './types.ts';
 export type { ProjectsPort } from './types.ts';
 
 export type ProjectPickerOptions = {
+  prompts?: PromptPort | null;
+  meetingModels: () => MeetingModels;
   doc: Document;
   /** Absent where projects can't be read, which hides them. */
   port: ProjectsPort | undefined;
@@ -47,8 +54,11 @@ export class ProjectPicker extends Component {
   readonly #project: ChatProject;
   readonly #name: HTMLElement;
   readonly #chip: HTMLButtonElement;
+  /** The project menu and leave button share one pill. */
+  readonly #current: HTMLElement;
   /** Only the latest read counts: an older one may answer after it. */
   #reads = 0;
+  #isPreloading = false;
 
   constructor(options: ProjectPickerOptions) {
     const { doc, tab } = options;
@@ -71,17 +81,20 @@ export class ProjectPicker extends Component {
       signal: this.signal,
       onClick: () => openMenu(this.#chip, this.#menu()),
     });
+    const leave = createButton(doc, {
+      className: PROJECT_CLASS.leave,
+      title: PROJECT_TEXT.leave,
+      icon: icon(doc, 'close', PROJECT_CHIP_ICON_PX.leave),
+      signal: this.signal,
+      onClick: () => this.#pick(null),
+    });
+    this.#current = createElement(doc, 'span', { className: PROJECT_CLASS.current, children: [this.#chip, leave] });
     this.refresh();
   }
 
   /** What the next message says about the project. Undefined says nothing. */
   get choice(): ProjectChoice | undefined {
     return this.#options.port ? this.#project.choice : undefined;
-  }
-
-  /** The project of the next message by name, or null when it goes without one. */
-  get sentName(): string | null {
-    return this.choice ? (this.#project.summary?.name ?? PROJECT_TEXT.unnamed) : null;
   }
 
   /** The chat was drawn, and this is the project its engine has on record. */
@@ -94,6 +107,15 @@ export class ProjectPicker extends Component {
     this.#project.markSent(choice);
     this.card.hide();
     this.#paint();
+  }
+
+  /** Reads the list before the menu opens, so that it is drawn at its full height. */
+  async preload(): Promise<void> {
+    if (this.#project.known !== undefined || this.#isPreloading || !this.#options.port) return;
+
+    this.#isPreloading = true;
+    await this.#read();
+    this.#isPreloading = false;
   }
 
   /** Reads the names again. Another graph can be open now, or the page can have a new name. */
@@ -112,7 +134,7 @@ export class ProjectPicker extends Component {
         kind: 'item',
         name: 'folder',
         label: summary ? PROJECT_TEXT.menuRowFor(summary.name) : PROJECT_TEXT.menuRow,
-        title: PROJECT_TEXT.menuRowTitle,
+        title: summary ? `${summary.name}\n${PROJECT_TEXT.menuRowTitle}` : PROJECT_TEXT.menuRowTitle,
         pick: () => openMenu(anchor, this.#menu()),
       },
     ];
@@ -129,7 +151,8 @@ export class ProjectPicker extends Component {
         create: (menu) =>
           new ProjectMenu({
             ...{ doc, port, menu, known: this.#project.known, current: this.#project.uuid },
-            onApps: (project) => this.#openApps(project),
+            onApps: (project, app) => this.#openApps(project, app),
+            onInstructions: (project) => this.#editInstructions(project),
             onReview: (project) => this.#openReview(project),
             onImport: (project) => this.#openImport(project),
             onInvestigations: (project) => this.#openInvestigations(project),
@@ -140,10 +163,24 @@ export class ProjectPicker extends Component {
     ];
   }
 
-  #openApps(project: ProjectSummary): void {
+  #openApps(project: ProjectSummary, app: ProjectApp): void {
     const { doc, port } = this.#options;
     const host = this.root.closest<HTMLElement>(PANEL_ROOT_SELECTOR);
-    if (host && port?.apps) openProjectAppsDialog({ doc, host, project, port: port.apps });
+    if (host && port?.apps) openProjectAppsDialog({ doc, host, project, app, port: port.apps });
+  }
+
+  #editInstructions({ uuid, name }: ProjectSummary): void {
+    const { doc, port } = this.#options;
+    const instructions = port?.instructions;
+    if (!instructions) return;
+
+    editPrompt(doc, {
+      title: PROJECT_TEXT.instructionsFor(name),
+      limit: MAX_WHOLE_PROJECT_CHARACTERS,
+      placeholder: PROJECT_TEXT.instructionsHint,
+      read: () => instructions.read(uuid),
+      save: (text) => instructions.save(uuid, text),
+    });
   }
 
   #openReview(project: ProjectSummary): void {
@@ -155,9 +192,20 @@ export class ProjectPicker extends Component {
   }
 
   #openImport(project: ProjectSummary): void {
-    const { doc, port, onAsk: ask } = this.#options;
+    const { doc, port, meetingModels } = this.#options;
     const host = this.root.closest<HTMLElement>(PANEL_ROOT_SELECTOR);
-    if (host && port?.files) openProjectImportDialog({ doc, host, project, ask, port: port.files });
+
+    if (host && port?.files) {
+      openProjectImportDialog({
+        doc,
+        host,
+        project,
+        prompts: this.#options.prompts,
+        models: meetingModels(),
+        port: port.files,
+        openJournal: port.openProject,
+      });
+    }
   }
 
   #openInvestigations(project: ProjectSummary): void {
@@ -166,7 +214,15 @@ export class ProjectPicker extends Component {
     if (!host || !port?.investigations) return;
 
     const { openProject: openBlock, investigations } = port;
-    openInvestigationsDialog({ doc, host, project, openBlock, port: investigations, model: model() });
+    openInvestigationsDialog({
+      prompts: this.#options.prompts,
+      doc,
+      host,
+      project,
+      openBlock,
+      port: investigations,
+      model: model(),
+    });
   }
 
   /** The card's own timers and buttons end with the chat. */
@@ -211,9 +267,10 @@ export class ProjectPicker extends Component {
     const { uuid, summary, isElsewhere } = this.#project;
     const isShown = uuid !== null && this.#options.port !== undefined;
     updateElement(this.#name, { text: isElsewhere ? PROJECT_TEXT.elsewhere : (summary?.name ?? PROJECT_TEXT.unnamed) });
-    updateElement(this.#chip, { title: isElsewhere ? PROJECT_TEXT.elsewhereTitle : PROJECT_TEXT.chipTitle });
+    const title = isElsewhere ? PROJECT_TEXT.elsewhereTitle : PROJECT_TEXT.chipTitle;
+    updateElement(this.#chip, { title: summary ? `${summary.name}\n${title}` : title });
     this.#chip.classList.toggle(PROJECT_CLASS.elsewhere, isElsewhere);
     // The chip stays where it is: its menu hangs on it, and the keyboard can be there.
-    if (this.root.contains(this.#chip) !== isShown) setChildren(this.root, [isShown && this.#chip]);
+    if (this.root.contains(this.#chip) !== isShown) setChildren(this.root, [isShown && this.#current]);
   }
 }

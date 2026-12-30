@@ -1,13 +1,15 @@
-import { PROJECT_HEADING, PROJECTS_PAGE } from '../../../../core/src/contracts/projects.ts';
+import { PROJECTS_PAGE } from '../../../../core/src/contracts/projects.ts';
 
 export const PROJECT_CLASS = {
-  chip: 'lsai-pinned lsai-project',
+  chip: 'lsai-project',
   name: 'lsai-project-name',
+  current: 'lsai-pinned lsai-project-current',
+  leave: 'lsai-project-leave',
   /** The open graph doesn't have the chat's project. */
   elsewhere: 'lsai-project-elsewhere',
 } as const;
 
-export const PROJECT_CHIP_ICON_PX = { folder: 12, chevron: 10 } as const;
+export const PROJECT_CHIP_ICON_PX = { folder: 12, chevron: 10, leave: 11 } as const;
 
 export const PROJECT_TEXT = {
   heading: 'Projects',
@@ -27,15 +29,24 @@ export const PROJECT_TEXT = {
   confirmTitle: 'Makes the page, opens it, and puts this chat into the project',
   working: 'Working…',
   createFailed: 'Could not make the project.',
-  adopt: (name: string) => `Use “${name}” as a project`,
-  adoptTitle: `Adds the page you have open to “${PROJECTS_PAGE}”. Its text stays as it is.`,
-  adoptInstructions: (name: string) =>
-    `“${name}” has the heading “${PROJECT_HEADING.instructions}”. The AI will follow what is under it.`,
-  adoptFailed: 'Could not use this page as a project.',
+  checkingPage: 'Checking the open page…',
+  adopt: (name: string) => `Add to projects · “${name}”`,
+  adoptTitle: (name: string) =>
+    `Add “${name}” to “${PROJECTS_PAGE}” and select it for chat. The page text stays unchanged.`,
+  adoptInstructions: (name: string) => `“${name}” has AI instructions. The AI will follow them in project chats.`,
+  adoptFailed: 'Could not add this page to projects.',
   open: (name: string) => `Open “${name}”`,
   openTitle: 'Opens the project’s page in Logseq',
-  apps: 'Connect Claude Code…',
-  appsTitle: 'Lets Claude Code in VS Code or the terminal work with this project',
+  instructions: 'Edit instructions…',
+  instructionsTitle:
+    'What the AI follows in every chat of this project. The rules for one field are on the project’s page, under that field.',
+  instructionsFor: (name: string) => `Instructions for “${name}”`,
+  instructionsHint:
+    'What should the AI always do in the chats of this project? For example: answer in Ukrainian, use metric units, link every new decision to its meeting. Save an empty text to remove the instructions.',
+  claudeCode: 'Connect Claude Code…',
+  claudeCodeTitle: 'Lets Claude Code in VS Code or the terminal work with this project',
+  codex: 'Connect Codex…',
+  codexTitle: 'Lets Codex in VS Code or the terminal work with this project',
   files: 'Import meetings or documents…',
   filesTitle: 'Adds transcripts, Notion exports and other files to this project',
   investigations: 'Investigations…',
@@ -45,12 +56,11 @@ export const PROJECT_TEXT = {
   remove: 'Remove project…',
   removeTitle: 'Takes it off the list. Its pages stay.',
   removeHint: (name: string) =>
-    `Takes “${name}” off “${PROJECTS_PAGE}”, and cuts off Claude Code. Its pages and notes stay in your graph.`,
+    `Takes “${name}” off “${PROJECTS_PAGE}”, and cuts off Claude Code and Codex. Its pages and notes stay in your graph.`,
   confirmRemove: (name: string) => `Remove “${name}”`,
   keep: 'Keep it',
   removeFailed: 'Could not remove the project.',
-  none: 'No project',
-  noneTitle: 'The next messages of this chat get nothing from the project',
+  leave: 'Take this chat out of the project',
   inLogseq: 'New projects are made in Logseq.',
   /** The list couldn't be read, so the name isn't known. */
   unnamed: 'Project',

@@ -1,3 +1,4 @@
+import { PAUSED_FEATURES } from '../../../../core/src/contracts/paused-features.ts';
 import type { ProjectSummary } from '../../../../core/src/contracts/projects.ts';
 import type { ProjectOverview } from '../../../../core/src/projects/project-overview.ts';
 import { createButton } from '../../shared/dom/buttons.ts';
@@ -59,7 +60,7 @@ export class ProjectCard extends Component {
 
     const rows = [...this.#rows(overview), ...this.#privacyRow(project, overview)];
     this.#paint(project, rows);
-    if (!decision) return;
+    if (!decision || PAUSED_FEATURES.projectNewerNotes) return;
 
     // The search can take a while the first time, so the card doesn't wait for it.
     const note = (await port.newerNotes(project.uuid, decision))?.[0];

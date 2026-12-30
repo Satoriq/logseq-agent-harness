@@ -8,9 +8,48 @@
   flex: 0 0 auto;
   color: var(--lsai-fg2);
 }
-#lsai-panel .lsai-project.lsai-open,
-#lsai-panel .lsai-project:hover {
+#lsai-panel .lsai-project-current:has(.lsai-open),
+#lsai-panel .lsai-project-current:hover {
   border-color: var(--lsai-fg2);
+}
+/* The chip and the button that ends it look like one piece. */
+#lsai-panel .lsai-pinned.lsai-project-current {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 var(--lsai-space-2) 0 0;
+}
+#lsai-panel .lsai-project-current .lsai-project {
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: var(--lsai-space-2) var(--lsai-space-2) var(--lsai-space-2) var(--lsai-space-8);
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: inherit;
+}
+#lsai-panel .lsai-project-current:has(.lsai-project-elsewhere) {
+  background: transparent;
+  border-style: dashed;
+}
+#lsai-panel .lsai-project-leave {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: var(--lsai-fg2);
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+#lsai-panel .lsai-project-leave:hover {
+  color: var(--lsai-fg);
+  background: var(--lsai-bg);
 }
 #lsai-panel .lsai-project-name {
   overflow: hidden;
@@ -24,12 +63,12 @@
 /* Where the project stands, above the text box when you come back to it. */
 #lsai-panel .lsai-project-card {
   display: grid;
-  gap: var(--lsai-space-5);
-  padding: var(--lsai-space-10) var(--lsai-space-12);
+  gap: var(--lsai-label-gap);
+  padding: var(--lsai-card-inset);
   margin-bottom: var(--lsai-space-8);
   background: var(--lsai-bg2);
-  border: 1px solid var(--lsai-border);
-  border-radius: var(--lsai-radius-8);
+  border: var(--lsai-line);
+  border-radius: var(--lsai-radius-card);
 }
 #lsai-panel .lsai-project-card[hidden] {
   display: none;
@@ -59,6 +98,7 @@
   padding: 0;
   color: var(--lsai-fg);
   font: inherit;
+  overflow-wrap: anywhere;
   text-align: left;
   cursor: pointer;
   background: transparent;
@@ -74,7 +114,7 @@
   padding: var(--lsai-space-8) var(--lsai-space-10);
   overflow-wrap: anywhere;
   background: var(--lsai-bg2);
-  border-radius: var(--lsai-radius-8);
+  border-radius: var(--lsai-radius-control);
 }
 #lsai-panel .lsai-project-card-warning {
   flex: 1 1 auto;
@@ -86,11 +126,32 @@
 }
 #lsai-panel .lsai-import-file {
   display: grid;
-  gap: var(--lsai-space-5);
+  gap: var(--lsai-label-gap);
   justify-items: start;
-  padding: var(--lsai-space-8) var(--lsai-space-10);
-  border: 1px solid var(--lsai-border);
-  border-radius: var(--lsai-radius-8);
+  padding: var(--lsai-card-inset);
+  border: var(--lsai-line);
+  border-radius: var(--lsai-radius-card);
+}
+#lsai-panel .lsai-meeting-form {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: var(--lsai-space-8);
+}
+#lsai-panel .lsai-meeting-form > button {
+  justify-self: end;
+}
+#lsai-panel .lsai-import-head {
+  display: flex;
+  gap: var(--lsai-space-8);
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+#lsai-panel .lsai-import-remove {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
 }
 #lsai-panel .lsai-import-name {
   overflow-wrap: anywhere;
@@ -110,9 +171,24 @@
 }
 #lsai-panel .lsai-investigation-form {
   display: grid;
-  gap: var(--lsai-space-10);
+  gap: var(--lsai-section-gap);
+}
+#lsai-panel .lsai-modal-body .lsai-investigation-form .lsai-chat-instructions {
+  min-height: 4.5em;
+}
+#lsai-panel .lsai-investigation-examples summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+#lsai-panel .lsai-investigation-examples ul {
+  display: grid;
+  gap: var(--lsai-space-6);
+  margin: var(--lsai-space-8) 0 0;
+  padding-inline-start: 1.5em;
+  color: var(--lsai-fg2);
 }
 #lsai-panel .lsai-investigation-buttons {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--lsai-space-8);
 }

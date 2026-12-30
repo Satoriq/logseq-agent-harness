@@ -3,9 +3,12 @@ import { plural } from '../../../../core/src/shared/text-format.ts';
 
 export const IMPORT_CLASS = {
   hint: 'lsai-hint',
+  form: 'lsai-meeting-form',
   files: 'lsai-import-files',
   file: 'lsai-import-file',
+  head: 'lsai-import-head',
   name: 'lsai-import-name',
+  remove: 'lsai-icon lsai-import-remove',
   sample: 'lsai-import-sample',
   primaryButton: 'lsai-primary',
   secondaryButton: 'lsai-btn2',
@@ -17,23 +20,39 @@ export const IMPORT_TEXT = {
   title: (name: string) => `Import into “${name}”`,
   close: 'Close',
   about:
-    'Transcripts (.vtt, .srt, .txt, .md) and documents (.md, .pdf). From Notion: export as Markdown, unzip it, and choose the .md files. The files stay as they are.',
+    'Transcripts (.vtt, .srt, .txt, .md) and documents (.md, .pdf). From Notion: export as Markdown, unzip it, and choose the .md files. You can choose several at once with ⌘ (Ctrl) or Shift, and add more after that. The files stay as they are.',
   inert: 'Links, tags and @ai inside the text become plain words.',
   kind: 'What are they',
   kindHint: 'Each file becomes one block on a page of its own kind.',
   choose: 'Choose files…',
+  chooseMore: 'Add more files…',
+  remove: (name: string) => `Take “${name}” off this list`,
   chooseTitle: 'Shows what would be added. Nothing is written yet.',
   reading: (done: number, total: number) => `Reading ${done + 1} of ${total}…`,
   importing: (done: number, total: number) => `Importing ${done + 1} of ${total}…`,
   confirm: (count: number) => `Import ${count} ${plural(count, 'file')}`,
   confirmTitle: 'Writes them into your graph',
-  tooMany: (limit: number) => `Choose at most ${limit} files at a time.`,
+  tooMany: (limit: number) => `Import at most ${limit} files at a time.`,
   failed: 'The Bridge did not answer.',
-  ask: 'Ask for decisions',
-  askTitle: 'Puts a question about this meeting into the text box. Nothing is sent before you press Enter.',
-  /** Only the id: the model reads the meeting itself, under its own privacy rules. */
-  question: (uuid: string) =>
-    `Read the meeting [id:${uuid}] and propose its decisions, open questions and tasks for this project. Give the line each one comes from as its source.`,
+} as const;
+
+export const MEETING_TEXT = {
+  label: 'Meeting prompt',
+  prompt: `Write concise notes for this project in this order:
+Decisions — what was agreed and why.
+Open questions — unresolved issues and who can answer them.
+Tasks — action, owner and due date when stated.
+Summary for agents — meeting date, context, constraints and next steps for future work. Use the meeting date from the text or today if unknown. Logseq will link the date to the journal.
+Cite a short source quote or timestamp for each item. Separate proposals from decisions. If nothing was recorded, say so. Never invent details.`,
+  choose: 'Choose a model',
+  journal: 'Open journal day',
+  generate: 'Generate',
+  hint: 'Adds notes above the transcript. The original text stays in place.',
+  save: 'Save to chat',
+  saveHint: 'Also keep the prompt and notes in a new project chat.',
+  running: 'Generating notes… You can close this window and keep working.',
+  done: (title: string) => `Meeting notes ready for “${title}”.`,
+  failed: (title: string) => `Could not generate notes for “${title}”.`,
 } as const;
 
 export const IMPORT_KIND: Readonly<Record<ImportKind, string>> = { meeting: 'Meetings', document: 'Documents' };

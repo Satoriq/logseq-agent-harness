@@ -1,3 +1,5 @@
+import { PAUSED_FEATURES } from '../../../../core/src/contracts/paused-features.ts';
+import type { ProjectApp } from '../../../../core/src/contracts/project-access.ts';
 import type { ProjectSummary } from '../../../../core/src/contracts/projects.ts';
 import type { ProjectCandidate } from '../../../../core/src/projects/project-page.ts';
 import { errorMessage } from '../../../../core/src/shared/errors.ts';
@@ -26,22 +28,25 @@ export type ProjectMenuOptions = {
   known: KnownProjects;
   /** The page of the chat's project. */
   current: string | null;
-  onApps: (project: ProjectSummary) => void;
+  onApps: (project: ProjectSummary, app: ProjectApp) => void;
+  onInstructions: (project: ProjectSummary) => void;
   onReview: (project: ProjectSummary) => void;
   onImport: (project: ProjectSummary) => void;
   onInvestigations: (project: ProjectSummary) => void;
   onRead: (projects: KnownProjects) => void;
-  /** Null for no project. */
+  /** Null when the project was removed. */
   onPick: (project: ProjectSummary | null) => void;
 };
 
 type OpenProject = (project: ProjectSummary) => void;
 
 const EXTRA_ROW = {
+  instructions: { label: PROJECT_TEXT.instructions, title: PROJECT_TEXT.instructionsTitle },
   review: { label: PROJECT_TEXT.review, title: PROJECT_TEXT.reviewTitle },
   files: { label: PROJECT_TEXT.files, title: PROJECT_TEXT.filesTitle },
   investigations: { label: PROJECT_TEXT.investigations, title: PROJECT_TEXT.investigationsTitle },
-  apps: { label: PROJECT_TEXT.apps, title: PROJECT_TEXT.appsTitle },
+  claudeCode: { label: PROJECT_TEXT.claudeCode, title: PROJECT_TEXT.claudeCodeTitle },
+  codex: { label: PROJECT_TEXT.codex, title: PROJECT_TEXT.codexTitle },
 } as const;
 
 /** The menu of the user's projects: a search box, the projects, what can be done with them, and the form for a new one. */
@@ -54,7 +59,7 @@ export class ProjectMenu {
   /** Says what went wrong, or what a new project is. */
   readonly #note: HTMLElement;
   #projects: readonly ProjectSummary[] = [];
-  #candidate: ProjectCandidate | null = null;
+  readonly #pageSlot: HTMLElement;
   /** The form for a new project is shown, so a list that arrives late must not replace it. */
   #isNaming = false;
   #isWorking = false;
@@ -64,6 +69,9 @@ export class ProjectMenu {
     this.#options = options;
     this.#list = menuList(doc, PROJECT_TEXT.heading);
     this.#actions = createElement(doc, 'div', { className: POPUP_MENU_CLASS.actions });
+    this.#pageSlot = createElement(doc, 'div', {
+      children: [menuHint(doc, PROJECT_TEXT.checkingPage)],
+    });
     this.#note = menuHint(doc, '');
     setAttributes(this.#note, { [DOM_ATTRIBUTE.ariaLive]: 'polite' });
     this.#search = menuTextBox(options, {
@@ -78,7 +86,7 @@ export class ProjectMenu {
     if (known === undefined) this.#show([menuHint(doc, PROJECT_TEXT.loading)]);
     else this.#showProjects(known);
 
-    void this.#read();
+    options.menu.waitFor(this.#read());
   }
 
   async #read(): Promise<void> {
@@ -88,18 +96,21 @@ export class ProjectMenu {
     try {
       const projects = await port.list();
       onRead(projects);
-      this.#candidate = await candidate;
       if (menu.signal.aborted || this.#isNaming) return;
+      if (JSON.stringify(projects) !== JSON.stringify(known)) this.#showProjects(projects);
 
-      // The same list again must not take the keyboard from a row.
-      if (JSON.stringify(projects) === JSON.stringify(known)) this.#showActions();
-      else this.#showProjects(projects);
+      const page = await candidate;
+      if (menu.signal.aborted || this.#isNaming || !port.edit) return;
+
+      // Only the final slot changes. Keep the other buttons, their positions and focus intact.
+      setChildren(this.#pageSlot, page ? this.#pageRows(port.edit, page) : []);
+      menu.layout();
     } catch (error) {
       onRead(undefined);
       if (menu.signal.aborted || this.#isNaming) return;
 
       updateElement(this.#note, { text: errorMessage(error, PROJECT_TEXT.listFailed) });
-      setChildren(this.#actions, this.#currentRows());
+      setChildren(this.#actions, []);
       this.#show([this.#note, this.#actions]);
     }
   }
@@ -113,7 +124,9 @@ export class ProjectMenu {
   #showActions(): void {
     const { doc, port } = this.#options;
     const editRows = port.edit ? this.#editRows(port.edit) : [menuHint(doc, PROJECT_TEXT.inLogseq)];
-    setChildren(this.#actions, [...this.#currentRows(), ...editRows]);
+    const project = this.#projects.find(({ uuid }) => uuid === this.#options.current);
+    const groups = project ? [...this.#projectGroups(project), this.#removeRow(project), editRows] : [editRows];
+    setChildren(this.#actions, this.#separated(groups));
     const listed = this.#projects.length > 0 ? [this.#search, this.#list] : [menuHint(doc, PROJECT_TEXT.about)];
     this.#show([...listed, this.#actions, this.#note]);
   }
@@ -150,44 +163,42 @@ export class ProjectMenu {
       name: 'plus',
       onClick: () => this.#showForm(edit),
     });
-    const page = this.#candidate;
-    if (!page) return [create];
+    return [create, this.#pageSlot];
+  }
 
+  #pageRows(edit: ProjectEdits, page: ProjectCandidate): HTMLElement[] {
     const adopt = menuActionRow(this.#options, {
       label: PROJECT_TEXT.adopt(page.name),
-      title: PROJECT_TEXT.adoptTitle,
+      title: PROJECT_TEXT.adoptTitle(page.name),
       name: 'page',
       onClick: () => void this.#run(() => edit.adopt(page), PROJECT_TEXT.adoptFailed),
     });
-    if (!page.hasInstructions) return [create, adopt];
+    if (!page.hasInstructions) return [adopt];
 
-    return [create, adopt, menuHint(this.#options.doc, PROJECT_TEXT.adoptInstructions(page.name))];
+    return [adopt, menuHint(this.#options.doc, PROJECT_TEXT.adoptInstructions(page.name))];
   }
 
-  /** For a chat that has a project: the way to its page, and out of it. */
-  #currentRows(): HTMLElement[] {
-    const { port, menu, current } = this.#options;
-    if (current === null) return [];
+  /** Each group of rows has a line above it. */
+  #separated(groups: readonly HTMLElement[][]): HTMLElement[] {
+    return groups
+      .filter((rows) => rows.length > 0)
+      .map((rows) => createElement(this.#options.doc, 'div', { className: POPUP_MENU_CLASS.rows, children: rows }));
+  }
 
-    const none = menuActionRow(this.#options, {
-      label: PROJECT_TEXT.none,
-      title: PROJECT_TEXT.noneTitle,
-      name: 'close',
-      onClick: () => this.#pick(null),
-    });
-    const project = this.#projects.find(({ uuid }) => uuid === current);
-    if (!project) return [none];
-
+  /** For a chat that has a project: its page, what can be done with it, and the apps that can work with it. */
+  #projectGroups(project: ProjectSummary): HTMLElement[][] {
+    const { port, menu } = this.#options;
     const open = menuActionRow(this.#options, {
       label: PROJECT_TEXT.open(project.name),
-      title: PROJECT_TEXT.openTitle,
+      title: `${project.name}\n${PROJECT_TEXT.openTitle}`,
       name: 'folder',
       onClick: () => {
         menu.close();
         port.openProject(project.uuid);
       },
     });
-    return [open, ...this.#extraRows(project), none, ...this.#removeRow(project)];
+    const [own, ...others] = this.#extraGroups(project);
+    return [[open, ...(own ?? [])], ...others];
   }
 
   #removeRow(project: ProjectSummary): HTMLElement[] {
@@ -212,7 +223,7 @@ export class ProjectMenu {
 
     const confirm = menuActionRow(this.#options, {
       label: PROJECT_TEXT.confirmRemove(project.name),
-      title: PROJECT_TEXT.removeTitle,
+      title: `${project.name}\n${PROJECT_TEXT.removeTitle}`,
       name: 'trash',
       onClick: () => void this.#run(remove, PROJECT_TEXT.removeFailed),
     });
@@ -225,8 +236,8 @@ export class ProjectMenu {
   }
 
   /** What only Logseq's own panel can do. Each opens a window of its own. */
-  #extraRows(project: ProjectSummary): HTMLElement[] {
-    const { port, menu, onApps, onReview, onImport, onInvestigations } = this.#options;
+  #extraGroups(project: ProjectSummary): HTMLElement[][] {
+    const { port, menu, onApps, onInstructions, onReview, onImport, onInvestigations } = this.#options;
     const row = (text: { label: string; title: string; name: IconName }, open: OpenProject): HTMLElement =>
       menuActionRow(this.#options, {
         ...text,
@@ -235,12 +246,19 @@ export class ProjectMenu {
           open(project);
         },
       });
-    return [
-      ...(port.review ? [row({ ...EXTRA_ROW.review, name: 'search' }, onReview)] : []),
+    const own = port.instructions ? [row({ ...EXTRA_ROW.instructions, name: 'pencil' }, onInstructions)] : [];
+    const work = [
+      ...(port.review && !PAUSED_FEATURES.projectNewerNotes
+        ? [row({ ...EXTRA_ROW.review, name: 'search' }, onReview)]
+        : []),
       ...(port.investigations ? [row({ ...EXTRA_ROW.investigations, name: 'list' }, onInvestigations)] : []),
       ...(port.files ? [row({ ...EXTRA_ROW.files, name: 'plus' }, onImport)] : []),
-      ...(port.apps ? [row({ ...EXTRA_ROW.apps, name: 'link' }, onApps)] : []),
     ];
+    const apps = [
+      row({ ...EXTRA_ROW.claudeCode, name: 'link' }, (chosen) => onApps(chosen, 'claude-code')),
+      row({ ...EXTRA_ROW.codex, name: 'link' }, (chosen) => onApps(chosen, 'codex')),
+    ];
+    return [own, work, port.apps ? apps : []];
   }
 
   /** A second step before anything is written. What was searched for in vain is probably the name. */

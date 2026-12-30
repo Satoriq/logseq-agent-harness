@@ -1,0 +1,36 @@
+/* The window with a chat's search settings. */
+#lsai-panel .lsai-field-number {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  width: 130px;
+  max-width: 50%;
+  height: var(--lsai-control-height);
+  min-height: 0;
+  padding-block: 0;
+  font-size: var(--lsai-font-13);
+}
+/* The buttons for the mode stay together on the right. */
+#lsai-panel .lsai-default-mode {
+  --lsai-mark: var(--lsai-fg2);
+  margin-right: auto;
+  font-size: var(--lsai-font-13);
+}
+#lsai-panel .lsai-default-mode:has(input:disabled),
+#lsai-panel .lsai-default-mode input[type='checkbox']:disabled {
+  cursor: default;
+  color: var(--lsai-fg2);
+}
+
+#lsai-panel .lsai-agent-limits {
+  border: var(--lsai-line);
+  border-radius: var(--lsai-radius-card);
+  padding-inline: var(--lsai-space-12);
+}
+#lsai-panel .lsai-agent-limits > summary {
+  padding-block: var(--lsai-space-12);
+  font-weight: 600;
+  cursor: pointer;
+}
+#lsai-panel .lsai-agent-limits > section {
+  padding-bottom: var(--lsai-space-12);
+}
