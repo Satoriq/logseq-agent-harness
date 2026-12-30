@@ -1,6 +1,8 @@
 import type { SettingSchemaDesc } from '@logseq/libs/dist/LSPlugin';
 import { DEFAULT_SPEECH_RELEASE_DELAY_MS } from '../../engine/speech/speech-model-session.ts';
 import { DEFAULT_SPEECH_MODEL_ID, NATIVE_SPEECH_MODELS } from '../../engine/speech/speech-models.ts';
+import { enumSetting, settingHeading } from './settings-sections.ts';
+import { SETTING_TEXT } from './settings-text-constants.ts';
 
 /**
  * The mic's two settings on Logseq's settings page: which voice model it
@@ -13,18 +15,6 @@ export const VOICE_SETTING_KEY = {
   heading: 'headingVoiceInput',
   model: 'voiceInputModel',
   release: 'voiceInputKeepFor',
-} as const;
-
-const VOICE_SETTINGS_TEXT = {
-  heading: 'Voice input',
-  headingAbout:
-    'The mic in the chat composer turns speech into text on this computer; nothing is sent until you press Send. Install a voice model above, under Voice input on this computer, then pick it here.',
-  model: 'Voice model',
-  modelAbout:
-    'Which installed model the mic uses. Parakeet Ultra: 25 European languages, Ukrainian, Russian and English among them; 0.5 GB download, about 0.9 GB of memory while loaded. Cohere Transcribe 2 Nano: 14 languages (English, German, French, Spanish, Italian, Portuguese, Dutch, Polish, Greek, Arabic, Chinese, Japanese, Korean and Vietnamese; no Ukrainian or Russian), finds the language by itself; 0.37 GB download, about 0.6 GB of memory while loaded.',
-  release: "Free the voice model's memory",
-  releaseAbout:
-    'How long the voice model stays in memory after you dictate. Freeing it gives that memory back (about 0.9 GB for Parakeet Ultra, 0.6 GB for Nano), but the next dictation has to load it again: about 3–4 seconds (up to 20 the first time after a restart). Loading starts when you press the mic, so most of it happens while you speak; a short dictation waits for the rest. Keep it loaded holds the memory until Logseq closes.',
 } as const;
 
 export const VOICE_RELEASE_SETTINGS: readonly { choice: string; delayMs: number | null }[] = [
@@ -65,31 +55,13 @@ export function movedVoiceRelease({
 
 export function voiceSettingsSchema(): SettingSchemaDesc[] {
   const modelChoices = NATIVE_SPEECH_MODELS.map((model) => model.label);
+  const releaseChoices = VOICE_RELEASE_SETTINGS.map((option) => option.choice);
   return [
+    settingHeading(VOICE_SETTING_KEY.heading, SETTING_TEXT.voice),
+    enumSetting(VOICE_SETTING_KEY.model, SETTING_TEXT.voiceModel, modelChoices),
     {
-      key: VOICE_SETTING_KEY.heading,
-      type: 'heading',
-      default: null,
-      title: VOICE_SETTINGS_TEXT.heading,
-      description: VOICE_SETTINGS_TEXT.headingAbout,
-    },
-    {
-      key: VOICE_SETTING_KEY.model,
-      type: 'enum',
-      enumChoices: modelChoices,
-      enumPicker: 'select',
-      default: modelChoices[0] ?? '',
-      title: VOICE_SETTINGS_TEXT.model,
-      description: VOICE_SETTINGS_TEXT.modelAbout,
-    },
-    {
-      key: VOICE_SETTING_KEY.release,
-      type: 'enum',
-      enumChoices: VOICE_RELEASE_SETTINGS.map((option) => option.choice),
-      enumPicker: 'select',
+      ...enumSetting(VOICE_SETTING_KEY.release, SETTING_TEXT.voiceRelease, releaseChoices),
       default: DEFAULT_VOICE_RELEASE_CHOICE,
-      title: VOICE_SETTINGS_TEXT.release,
-      description: VOICE_SETTINGS_TEXT.releaseAbout,
     },
   ];
 }

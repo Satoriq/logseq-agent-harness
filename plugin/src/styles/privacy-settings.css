@@ -1,22 +1,61 @@
-/* The privacy lists sit on Logseq's own settings page, outside #lsai-panel, so they use its colours.
-   --lx-* only exist once Logseq sets data-color; --rx-* always do, in both themes. */
-.lsai-privacy-level {
-  max-width: 100%;
-}
-.lsai-privacy-hint {
-  color: var(--lx-gray-11, var(--rx-gray-11));
-  font-size: var(--lsai-font-13);
-  line-height: 1.4;
+/* The privacy card on Logseq's settings page: a row per rule, then pills for the other lists. */
+.lsai-privacy-rules {
+  display: grid;
   margin: var(--lsai-space-6) 0;
 }
-.lsai-privacy-warn {
-  color: var(--rx-amber-11);
+.lsai-privacy-rule {
+  align-items: center;
+  border-top: 1px solid var(--lx-gray-05, var(--rx-gray-05));
+  display: grid;
+  gap: var(--lsai-space-2) var(--lsai-space-12);
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  padding: var(--lsai-space-6) 0;
+}
+.lsai-privacy-rule-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.lsai-privacy-rule-name.is-off {
+  opacity: 0.6;
+}
+.lsai-privacy-rule-box {
+  align-items: center;
+  cursor: pointer;
+  display: inline-flex;
+  gap: var(--lsai-space-6);
+}
+.lsai-privacy-rule-warning {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+@container lsai-settings (max-width: 520px) {
+  .lsai-privacy-rule {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .lsai-privacy-rule-box {
+    grid-column: 1;
+  }
+  .lsai-privacy-rule > .lsai-pill-x {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+.lsai-privacy-section {
+  border-top: 1px solid var(--lx-gray-05, var(--rx-gray-05));
+  margin-top: var(--lsai-space-12);
+  padding-top: var(--lsai-section-gap);
+}
+.lsai-privacy-section > summary {
+  cursor: pointer;
+}
+.lsai-privacy-section > textarea {
+  margin-bottom: var(--lsai-space-6);
 }
 .lsai-pills {
   align-items: center;
   background: var(--lx-gray-02, var(--rx-gray-02));
   border: 1px solid var(--lx-gray-06, var(--rx-gray-06));
-  border-radius: var(--lsai-radius-6);
+  border-radius: var(--lsai-radius-control);
   cursor: text;
   display: flex;
   flex-wrap: wrap;
@@ -26,7 +65,7 @@
 .lsai-pills:focus-within {
   border-color: var(--lx-accent-09, var(--rx-gray-09));
 }
-.lsai-pill {
+.lsai-pills .lsai-pill {
   align-items: center;
   background: var(--lx-gray-05, var(--rx-gray-05));
   border-radius: var(--lsai-radius-5);
@@ -72,50 +111,6 @@
 .lsai-pill-input:disabled {
   cursor: not-allowed;
 }
-.lsai-writes {
-  margin-top: var(--lsai-space-14);
-}
-.lsai-advanced-pills {
-  margin-top: var(--lsai-space-7);
-}
-.lsai-privacy-label {
-  color: var(--lx-gray-12, var(--rx-gray-12));
-  font-size: var(--lsai-font-13);
-  font-weight: 600;
-}
-.lsai-write-btn {
-  background: var(--lx-gray-05, var(--rx-gray-05));
-  border: 0;
-  border-radius: var(--lsai-radius-5);
-  color: var(--lx-gray-12, var(--rx-gray-12));
-  cursor: pointer;
-  font-size: var(--lsai-font-13);
-  line-height: 20px;
-  padding: var(--lsai-space-1) var(--lsai-space-9);
-}
-.lsai-write-yes {
-  background: var(--lx-accent-09, var(--rx-gray-09));
-  color: var(--lsai-on-settings-accent);
-}
-.lsai-privacy-error {
-  color: var(--ls-error-text-color, var(--lsai-settings-error));
-  font-size: var(--lsai-font-13);
-  line-height: 1.4;
-  margin-top: var(--lsai-space-6);
-}
-.lsai-privacy-error:empty {
-  display: none;
-}
-.lsai-native-models {
-  display: grid;
-  gap: var(--lsai-space-10);
-}
-.lsai-native-model-card {
-  background: var(--lx-gray-02, var(--rx-gray-02));
-  border: 1px solid var(--lx-gray-06, var(--rx-gray-06));
-  border-radius: var(--lsai-radius-7);
-  padding: var(--lsai-space-10);
-}
 .lsai-native-model-actions {
   display: flex;
   flex-wrap: wrap;
@@ -157,4 +152,43 @@
 }
 .lsai-native-model-step.is-complete {
   color: var(--lx-gray-12, var(--rx-gray-12));
+}
+
+.lsai-piece-size {
+  margin: var(--lsai-space-12) 0;
+  & label {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--lsai-space-8);
+  }
+  & select.lsai-settings-input {
+    width: auto;
+    max-width: 100%;
+  }
+  & summary {
+    cursor: pointer;
+    color: var(--lx-accent-11, var(--rx-gray-12));
+  }
+}
+.lsai-piece-table {
+  overflow-x: auto;
+  & table {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  & th,
+  & td {
+    text-align: left;
+    padding: var(--lsai-space-8);
+    border-bottom: 1px solid var(--lx-gray-06, var(--rx-gray-06));
+  }
+  & tbody th {
+    font-weight: 400;
+  }
+  & thead th,
+  & .is-recommended th {
+    font-weight: 600;
+  }
 }

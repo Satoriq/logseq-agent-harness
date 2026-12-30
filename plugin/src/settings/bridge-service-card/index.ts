@@ -1,8 +1,10 @@
+import { BRIDGE_VERSION } from '../../../../core/src/contracts/bridge-version.ts';
 import type {
   BridgeServiceAction,
   BridgeServiceControls,
   BridgeServiceSnapshot,
   BridgeSetupCommand,
+  WindowChoice,
 } from '../../app/bridge-service/types.ts';
 import { createButton } from '../../shared/dom/buttons.ts';
 import { Component } from '../../shared/dom/component.ts';
@@ -32,13 +34,21 @@ function online({ state, running }: BridgeServiceSnapshot): true | undefined {
   return state === 'running' || state === 'manual' || state === 'session' ? true : undefined;
 }
 
+function connectionText({ state, otherWindow }: BridgeServiceSnapshot): string {
+  return state === 'elsewhere' && otherWindow?.graph
+    ? BRIDGE_SERVICE_CARD_TEXT.otherWindow(otherWindow.graph)
+    : BRIDGE_SERVICE_CARD_TEXT.state[state];
+}
+
+function windowText({ graph, isHere }: WindowChoice): string {
+  return isHere ? BRIDGE_SERVICE_CARD_TEXT.graphHere(graph) : BRIDGE_SERVICE_CARD_TEXT.graphElsewhere(graph);
+}
+
 function stateText(snapshot: BridgeServiceSnapshot): string {
-  const { state, version, running } = snapshot;
+  const { version, running } = snapshot;
   if (running) return BRIDGE_SERVICE_CARD_TEXT.progress[running];
 
-  const text = needsReinstall(snapshot)
-    ? BRIDGE_SERVICE_CARD_TEXT.outdatedState
-    : BRIDGE_SERVICE_CARD_TEXT.state[state];
+  const text = needsReinstall(snapshot) ? BRIDGE_SERVICE_CARD_TEXT.outdatedState : connectionText(snapshot);
   return version === null ? text : BRIDGE_SERVICE_CARD_TEXT.withVersion(text, version);
 }
 
@@ -66,6 +76,7 @@ function hintText(snapshot: BridgeServiceSnapshot, command: BridgeSetupCommand):
 export class BridgeServiceCard extends Component {
   readonly #options: BridgeServiceCardOptions;
   readonly #unsubscribe: () => void;
+  #shown = '';
 
   constructor(options: BridgeServiceCardOptions) {
     super(
@@ -85,12 +96,26 @@ export class BridgeServiceCard extends Component {
   }
 
   #render(snapshot: BridgeServiceSnapshot): void {
+    // The state is checked regularly. The same one again would close a list that the user has open.
+    const shown = JSON.stringify([snapshot, this.#options.service.setupCommand]);
+    if (shown === this.#shown) return;
+
+    this.#shown = shown;
     const { doc, look, hasTitle, service } = this.#options;
     const classes = BRIDGE_SERVICE_LOOK[look];
+    const outdated = look === 'settings' && snapshot.isOutdated;
+    this.root.classList.toggle(BRIDGE_SERVICE_LOOK.settings.outdated, outdated);
+    const status = outdated && !snapshot.running && snapshot.version
+      ? BRIDGE_SERVICE_CARD_TEXT.updateAvailable(
+          BRIDGE_SERVICE_CARD_TEXT.withVersion(connectionText(snapshot), snapshot.version),
+          BRIDGE_VERSION,
+        )
+      : stateText(snapshot);
     setChildren(this.root, [
       hasTitle && serviceHeading(doc, BRIDGE_SERVICE_CARD_TEXT.title, online(snapshot)),
-      createElement(doc, 'div', { className: classes.state, text: stateText(snapshot) }),
+      createElement(doc, 'div', { className: classes.state, text: status }),
       createElement(doc, 'div', { className: classes.hint, text: hintText(snapshot, service.setupCommand) }),
+      this.#graphChoice(snapshot),
       look === 'settings' &&
         createElement(doc, 'a', {
           text: BRIDGE_SERVICE_CARD_TEXT.help,
@@ -115,6 +140,32 @@ export class BridgeServiceCard extends Component {
         ],
       }),
     ]);
+  }
+
+  /** The graph the Bridge works with now, and the other open ones to change to. */
+  #graphChoice({ windows, running }: BridgeServiceSnapshot): HTMLElement | null {
+    if (windows.length === 0) return null;
+
+    const { doc, look, service } = this.#options;
+    const classes = BRIDGE_SERVICE_LOOK[look];
+    const select = createElement(doc, 'select', {
+      children: windows.map((window) =>
+        createElement(doc, 'option', { text: windowText(window), attributes: { value: window.id } }),
+      ),
+    });
+    select.value = windows.find(({ isConnected }) => isConnected)?.id ?? '';
+    select.disabled = running !== null || windows.length === 1;
+    select.addEventListener('change', () => void service.useWindow(select.value), { signal: this.signal });
+    const hint = windows.length === 1 ? BRIDGE_SERVICE_CARD_TEXT.oneGraph : BRIDGE_SERVICE_CARD_TEXT.manyGraphs;
+    return createElement(doc, 'div', {
+      className: classes.graph,
+      children: [
+        createElement(doc, 'label', {
+          children: [createElement(doc, 'span', { text: BRIDGE_SERVICE_CARD_TEXT.graph }), select],
+        }),
+        createElement(doc, 'div', { className: classes.hint, text: hint }),
+      ],
+    });
   }
 
   #createButton(action: BridgeServiceAction, { actions, running }: BridgeServiceSnapshot): HTMLButtonElement {

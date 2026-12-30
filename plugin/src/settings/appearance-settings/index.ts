@@ -23,6 +23,11 @@ export const DEFAULT_APPEARANCE: Appearance = {
 export const APPEARANCE_KEYS = [
   'appearanceFont',
   'appearanceSize',
+  'appearanceFloatingFont',
+  'appearanceFloatingSize',
+  'appearanceFloatingLabelSize',
+  'appearanceAppSize',
+  'appearanceAppLabelSize',
   'appearanceLightBackground',
   'appearanceLightText',
   'appearanceDarkBackground',
@@ -46,6 +51,8 @@ function normalizeSize(value: unknown): number {
     : DEFAULT_APPEARANCE.fontSize;
 }
 
+const MAX_LABEL_SIZE = 18;
+
 function normalizeColor(value: unknown): string {
   if (typeof value !== 'string') return '';
 
@@ -55,7 +62,13 @@ function normalizeColor(value: unknown): string {
 
 /** Normalizes settings input so an invalid colour or size safely falls back to the theme. */
 export function cleanAppearance(raw: AppearanceInput): Appearance {
+  const floatingFont = normalizeFont(raw.floatingFont);
   return {
+    ...(floatingFont ? { floatingFont } : {}),
+    ...(raw.floatingSize ? { floatingSize: normalizeSize(raw.floatingSize) } : {}),
+    ...(raw.floatingLabelSize ? { floatingLabelSize: Math.min(MAX_LABEL_SIZE, normalizeSize(raw.floatingLabelSize)) } : {}),
+    ...(raw.appSize ? { appSize: normalizeSize(raw.appSize) } : {}),
+    ...(raw.appLabelSize ? { appLabelSize: Math.min(MAX_LABEL_SIZE, normalizeSize(raw.appLabelSize)) } : {}),
     fontFamily: normalizeFont(raw.fontFamily),
     fontSize: normalizeSize(raw.fontSize),
     lightBackground: normalizeColor(raw.lightBackground),
@@ -70,6 +83,11 @@ export type AppearanceSettings = Record<(typeof APPEARANCE_KEYS)[number], string
 /** The strings Logseq's settings form reads and writes. */
 export function appearanceSettings(value: Appearance): AppearanceSettings {
   return {
+    appearanceFloatingFont: value.floatingFont ?? '',
+    appearanceFloatingSize: String(value.floatingSize ?? ''),
+    appearanceFloatingLabelSize: String(value.floatingLabelSize ?? ''),
+    appearanceAppSize: String(value.appSize ?? ''),
+    appearanceAppLabelSize: String(value.appLabelSize ?? ''),
     appearanceFont: value.fontFamily,
     appearanceSize: String(value.fontSize),
     appearanceLightBackground: value.lightBackground,
@@ -82,6 +100,11 @@ export function appearanceSettings(value: Appearance): AppearanceSettings {
 /** Reads the form's strings back; what the form left out falls back to the theme. */
 export function appearanceFromSettings(settings: Partial<AppearanceSettings>): Appearance {
   return cleanAppearance({
+    floatingFont: settings.appearanceFloatingFont,
+    floatingSize: settings.appearanceFloatingSize,
+    floatingLabelSize: settings.appearanceFloatingLabelSize,
+    appSize: settings.appearanceAppSize,
+    appLabelSize: settings.appearanceAppLabelSize,
     fontFamily: settings.appearanceFont,
     fontSize: settings.appearanceSize,
     lightBackground: settings.appearanceLightBackground,
@@ -98,6 +121,11 @@ export function applyAppearance(root: HTMLElement, value: Appearance): void {
     else root.style.removeProperty(name);
   };
 
+  prop('--lsai-floating-font', value.floatingFont ?? '');
+  prop('--lsai-floating-size', value.floatingSize ? `${value.floatingSize}px` : '');
+  prop('--lsai-floating-label-size', value.floatingLabelSize ? `${value.floatingLabelSize}px` : '');
+  prop('--lsai-app-size', value.appSize ? `${value.appSize}px` : '');
+  prop('--lsai-app-label-size', value.appLabelSize ? `${value.appLabelSize}px` : '');
   prop(APPEARANCE_VARIABLE.fontFamily, value.fontFamily);
   root.style.setProperty(APPEARANCE_VARIABLE.fontSize, `${value.fontSize}px`);
   prop(APPEARANCE_VARIABLE.lightBackground, value.lightBackground);

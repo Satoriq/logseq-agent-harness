@@ -1,23 +1,22 @@
+import { SETTINGS_CLASS } from '../settings-section/settings-section-constants.ts';
 import type { NativeModelPhase } from './types.ts';
 
 export const NATIVE_MODEL_CLASS = {
-  section: 'desc-item lsai-native-models',
-  card: 'lsai-native-model-card',
-  checklist: 'lsai-native-model-card lsai-local-models',
-  title: 'lsai-privacy-label',
-  hint: 'lsai-native-model-hint',
-  about: 'lsai-native-model-about',
+  card: SETTINGS_CLASS.card,
+  checklist: `${SETTINGS_CLASS.card} lsai-local-models`,
+  hint: SETTINGS_CLASS.hint,
+  credits: `${SETTINGS_CLASS.hint} lsai-local-model-credits`,
   steps: 'lsai-native-model-steps',
   step: 'lsai-native-model-step',
   stepActive: 'is-active',
   stepComplete: 'is-complete',
   status: 'lsai-native-model-status',
   actions: 'lsai-native-model-actions',
-  primaryButton: 'lsai-write-btn lsai-write-yes',
-  button: 'lsai-write-btn',
-  deleteButton: 'lsai-write-btn lsai-write-no',
+  primaryButton: SETTINGS_CLASS.mainButton,
+  button: SETTINGS_CLASS.button,
+  deleteButton: SETTINGS_CLASS.deleteButton,
   model: 'lsai-local-model',
-  modelBox: 'lsai-local-model-box',
+  modelBox: SETTINGS_CLASS.checkbox,
   modelName: 'lsai-local-model-name',
   modelMeta: 'lsai-local-model-meta',
   modelStatus: 'lsai-local-model-status',
@@ -44,15 +43,10 @@ export const BYTES_PER_MB = 1e6;
 export const PERCENT = 100;
 
 export const NATIVE_MODEL_TEXT = {
-  checklistTitle: 'Chat models on this computer',
-  checklistHint:
-    'Tick the models you want in the chat Model menu. Each downloads once from Hugging Face, is checked against its pinned fingerprint, and then works offline. Untick one to delete its files.',
-  speechTitle: 'Voice input on this computer',
-  speechHint:
-    'Tick a model to use the mic in the chat composer, and pick which one it uses under Voice input below. Speech is transcribed on this computer, and the text waits in the draft until you press Send. A model loads into memory when you press the mic, so most of the wait passes while you speak; the first load after installing takes longest, so the first transcript may take a few extra seconds. Parakeet Ultra: by Moondream, from NVIDIA Parakeet TDT 0.6B v3; ONNX conversion by maaaaat and ryusei.io; CC BY 4.0. Cohere Transcribe 2 Nano: by Cohere; ONNX conversion by onnx-community; Apache 2.0.',
-  noteSearchTitle: 'Note search',
+  speechCredits:
+    'Parakeet Ultra: by Moondream, from NVIDIA Parakeet TDT 0.6B v3; ONNX conversion by maaaaat and ryusei.io; CC BY 4.0. Cohere Transcribe 2 Nano: by Cohere; ONNX conversion by onnx-community; Apache 2.0.',
   noteSearchAbout:
-    'Search by meaning (RAG). A small embedding model runs on this computer and turns each block into a vector: a list of numbers where similar meanings sit close together, so "burnout" also finds "exhausted at work". The vectors form a vector database that Logseq keeps in its plugin storage on this computer (~/.logseq/storages/logseq-ai-panel), one per graph. It is not in your notes and holds no note text: each hit is re-read from the graph and checked against your privacy rules before a model sees it. Every chat model, Claude and Codex included, searches it with search_knowledge.',
+    'Build the index once for each graph; after that it follows your edits. The model turns each block into a list of numbers, and notes with similar meaning get similar numbers. Pictures are included and take about 3 seconds each, once. The index stays in Logseq’s plugin storage on this computer (~/.logseq/storages/logseq-ai-panel) and holds no note text. A found note is read from the graph again and checked against your privacy rules before a model sees it.',
   step: (position: number, phase: NoteSearchStep) => `${position}. ${NOTE_SEARCH_STEP_NAME[phase]}`,
   working: {
     download: 'Loading embedding…',
@@ -62,7 +56,7 @@ export const NATIVE_MODEL_TEXT = {
   },
   rebuild: 'Rebuild the index',
   retry: 'Retry',
-  build: 'Download & build the index',
+  build: 'Download EmbeddingGemma 2 & build the index',
   reinstall: 'Reinstall & rebuild',
   reinstallTitle:
     'Remove this plugin’s cached embedding files, download them again, then rebuild this graph’s search index.',

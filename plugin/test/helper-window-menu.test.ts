@@ -3,7 +3,7 @@ import test from 'node:test';
 import { DEFAULT_HELPER_SETTINGS } from '../../core/src/contracts/helper-app.ts';
 import { AppWindowMenu } from '../../helper/src/renderer/window-menu.ts';
 
-test('app pins immediately and persists rapid changes in order without idle opacity', async () => {
+test('app pins immediately and persists rapid changes in order with idle opacity', async () => {
   const applied: boolean[] = [];
   const saved: boolean[] = [];
   let settings = { ...DEFAULT_HELPER_SETTINGS };
@@ -23,5 +23,9 @@ test('app pins immediately and persists rapid changes in order without idle opac
   assert.deepEqual(applied, [false, true]);
   await menu.load();
   assert.deepEqual(saved, applied);
-  assert.deepEqual(menu.state, { pinned: true });
+  menu.configure({ opacity: 65 });
+  await menu.load();
+  assert.deepEqual(menu.state, { pinned: true, opacity: 65 });
+  assert.equal(settings.idleOpacity, 65);
+  assert.deepEqual(applied, [false, true]);
 });

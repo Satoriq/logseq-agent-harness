@@ -1,18 +1,19 @@
+import { DEFAULT_CLAUDE_GOAL, GOAL_REPORTS, GOAL_FINISH } from '../../../../core/src/contracts/chat-commands.ts';
 import { OWN_MODEL } from '../../../../core/src/contracts/chat-memory.ts';
-import { CHAT_APPROVAL_RULES } from '../approval-preferences-constants.ts';
-import { APP_ACCESS_CHOICE, APP_ACCESS_RULES } from '../app-access-constants.ts';
+import { AI_APPROVAL_RULES, CHAT_APPROVAL_RULES } from '../approval-preferences-constants.ts';
+import { APP_ACCESS_RULES } from '../app-access-constants.ts';
 import type { SettingSchemaDesc } from '@logseq/libs/dist/LSPlugin';
 import {
   AI_MODEL_KEY,
   AI_WEB_KEY,
-  AI_WEB_SEARCH_TEXT,
   DEFAULT_EFFORT_CHOICES,
   DEFAULT_MEMORY_WORDS_LABEL,
+  KEYBOARD_HEADING_KEY,
   MEMORY_SAVING_SETTINGS,
   MEMORY_WORD_SETTINGS,
   OFF,
 } from './plugin-settings-schema-constants.ts';
-import { SETTING_TEXT, TOGGLE_TEXT, type SettingText } from './settings-text-constants.ts';
+import { SETTING_TEXT, type SettingText } from './settings-text-constants.ts';
 
 /** The groups of Logseq's settings page for this plugin, in the order it shows them. */
 
@@ -33,8 +34,12 @@ export function settingHeading(key: string, [title, description]: SettingText): 
   return { key, type: 'heading', default: null, title, description };
 }
 
-function textSetting(key: string, [title, description]: SettingText, fallback = ''): SettingSchemaDesc {
+export function textSetting(key: string, [title, description]: SettingText, fallback = ''): SettingSchemaDesc {
   return { key, type: 'string', default: fallback, title, description };
+}
+
+export function switchSetting(key: string, [title, description]: SettingText, isOn: boolean): SettingSchemaDesc {
+  return { key, type: 'boolean', default: isOn, title, description };
 }
 
 export function appearanceSettings(panel: SettingSchemaDesc[]): SettingSchemaDesc[] {
@@ -43,32 +48,17 @@ export function appearanceSettings(panel: SettingSchemaDesc[]): SettingSchemaDes
     ...panel,
     textSetting('appearanceFont', SETTING_TEXT.appearanceFont),
     textSetting('appearanceSize', SETTING_TEXT.appearanceSize, '14'),
+    textSetting('appearanceFloatingFont', SETTING_TEXT.appearanceFloatingFont),
+    textSetting('appearanceFloatingSize', SETTING_TEXT.appearanceFloatingSize),
+    textSetting('appearanceFloatingLabelSize', SETTING_TEXT.appearanceFloatingLabelSize),
+    textSetting('appearanceAppSize', SETTING_TEXT.appearanceAppSize),
+    textSetting('appearanceAppLabelSize', SETTING_TEXT.appearanceAppLabelSize),
     settingHeading('headingLightColours', SETTING_TEXT.lightColours),
     textSetting('appearanceLightBackground', SETTING_TEXT.lightBackground),
     textSetting('appearanceLightText', SETTING_TEXT.lightText),
     settingHeading('headingDarkColours', SETTING_TEXT.darkColours),
     textSetting('appearanceDarkBackground', SETTING_TEXT.darkBackground),
     textSetting('appearanceDarkText', SETTING_TEXT.darkText),
-    settingHeading('headingActivity', ['Reply activity and diagnostics', '']),
-    enumSetting('activityDetail', SETTING_TEXT.activityDetail, ['summary', 'detailed']),
-    {
-      key: 'collapseFloatingActivity',
-      type: 'boolean',
-      default: true,
-      ...TOGGLE_TEXT.collapseFloatingActivity,
-    },
-    {
-      key: 'collapseFullActivity',
-      type: 'boolean',
-      default: false,
-      ...TOGGLE_TEXT.collapseFullActivity,
-    },
-    {
-      key: 'showTurnInspector',
-      type: 'boolean',
-      default: false,
-      ...TOGGLE_TEXT.showTurnInspector,
-    },
   ];
 }
 
@@ -85,40 +75,87 @@ export function modelSettings(models: string[]): SettingSchemaDesc[] {
 }
 
 /** The default is a local model, or Off. Never a cloud model. */
-export function aiMentionSettings(nativeModels: string[], bridgeModels: string[]): SettingSchemaDesc[] {
+export function aiMentionSettings(
+  nativeModels: string[],
+  bridgeModels: string[],
+  codexFast: boolean,
+): SettingSchemaDesc[] {
   if (!nativeModels.length && !bridgeModels.length) return [];
 
   const choices = nativeModels.length > 0 ? [...nativeModels, ...bridgeModels, OFF] : [OFF, ...bridgeModels];
-  const webSearch: SettingSchemaDesc = { key: AI_WEB_KEY, type: 'boolean', default: false, ...AI_WEB_SEARCH_TEXT };
   return [
     settingHeading('headingWorker', SETTING_TEXT.aiMention),
     enumSetting(AI_MODEL_KEY, SETTING_TEXT.aiModel, choices),
-    ...(bridgeModels.length > 0 ? [webSearch] : []),
+    ...(bridgeModels.length > 0
+      ? [
+          enumSetting(
+            'aiEffort',
+            SETTING_TEXT.aiEffort,
+            DEFAULT_EFFORT_CHOICES.map((choice) => choice.label),
+          ),
+          ...(codexFast ? [switchSetting('aiCodexFast', SETTING_TEXT.aiCodexFast, false)] : []),
+          ...AI_APPROVAL_RULES.map(({ setting, label, hint }) => switchSetting(setting, [label, hint], false)),
+          switchSetting(AI_WEB_KEY, SETTING_TEXT.aiWebSearch, false),
+        ]
+      : []),
   ];
 }
 
 export function approvalSettings(): SettingSchemaDesc[] {
   return [
-    settingHeading('headingChatApprovals', [
-      'Automatic approvals for chats',
-      'Applies to all Bridge chats unless you override approvals in Chat settings. Enabled actions can run without asking. Browser-local chats always require review.',
-    ]),
-    ...CHAT_APPROVAL_RULES.map(({ setting, label, hint }): SettingSchemaDesc => ({
-      key: setting,
-      type: 'boolean',
-      default: false,
-      title: label,
-      description: hint,
-    })),
+    settingHeading('headingChatApprovals', SETTING_TEXT.chatApprovals),
+    ...CHAT_APPROVAL_RULES.map(({ setting, label, hint }) => switchSetting(setting, [label, hint], false)),
   ];
 }
 
+export const CONNECTED_APPS_KEY = 'headingConnectedApps';
+
 export function connectedAppSettings(): SettingSchemaDesc[] {
   return [
-    settingHeading('headingConnectedApps', SETTING_TEXT.connectedApps),
-    ...APP_ACCESS_RULES.map(({ setting, label, hint }) =>
-      enumSetting(setting, [label, hint], Object.values(APP_ACCESS_CHOICE)),
+    settingHeading(CONNECTED_APPS_KEY, SETTING_TEXT.connectedApps),
+    ...APP_ACCESS_RULES.map(({ setting, label, hint }) => switchSetting(setting, [label, hint], false)),
+  ];
+}
+
+export function claudeGoalSettings(): SettingSchemaDesc[] {
+  return [
+    settingHeading('headingClaudeGoal', [
+      'Claude Code goal mode',
+      'These settings apply to new /goal requests in Claude Code. Each run uses tokens. You can stop at any time.',
+    ]),
+    {
+      key: 'claudeGoalRuns',
+      type: 'number',
+      title: 'Maximum runs per goal',
+      description:
+        'One run is one Claude turn and can include several tool calls. Enter a whole number of 1 or more. The default is 20 runs, including the first turn and up to 19 automatic follow-ups. Claude stops sooner if it finishes, needs your input or cannot make progress.',
+      default: DEFAULT_CLAUDE_GOAL.runs,
+    },
+    enumSetting(
+      'claudeGoalReport',
+      [
+        'Progress reports',
+        'Show each run, ask for one-sentence updates, or show only the final report. Approval requests still appear.',
+      ],
+      [...GOAL_REPORTS],
     ),
+    enumSetting(
+      'claudeGoalFinish',
+      [
+        'When to finish',
+        'Choose the entire goal or the first milestone. Claude checks its own work and reports the evidence. The Bridge does not independently verify the result.',
+      ],
+      [...GOAL_FINISH],
+    ),
+    {
+      key: 'claudeGoalCriteria',
+      type: 'string',
+      inputAs: 'textarea',
+      title: 'Completion criteria (optional)',
+      description:
+        'List what Claude should check for every /goal, one check per line. For example, “Reopen each changed page and list any broken links.” Leave blank to use the task alone. Maximum 1,000 characters.',
+      default: DEFAULT_CLAUDE_GOAL.criteria,
+    },
   ];
 }
 
@@ -126,56 +163,21 @@ export function memorySettings(models: string[] = []): SettingSchemaDesc[] {
   const choices = MEMORY_WORD_SETTINGS.map((choice) => choice.label);
   return [
     settingHeading('headingMemory', SETTING_TEXT.memory),
-    enumSetting(
-      'memoryModel',
-      [
-        'Memory model',
-        'A fixed model receives messages from chats with other providers. Summaries and compaction use model quota.',
-      ],
-      [OWN_MODEL, ...models],
-    ),
-    {
-      key: 'summarizeCloud',
-      type: 'boolean',
-      default: true,
-      title: SETTING_TEXT.summarizeCloud[0],
-      description: SETTING_TEXT.summarizeCloud[1],
-    },
-    {
-      key: 'summarizeLocal',
-      type: 'boolean',
-      default: false,
-      title: SETTING_TEXT.summarizeLocal[0],
-      description: SETTING_TEXT.summarizeLocal[1],
-    },
-    enumSetting(
-      'deleteChatArchive',
-      [
-        'Delete archive with chat',
-        'Keep or remove the summary and transcript in AI chats memory when deleting a Bridge chat.',
-      ],
-      ['Ask on first deletion', 'Yes', 'No'],
-    ),
-    enumSetting(
-      'memoryLimit',
-      ['AI Memory size limit', 'Above this word count, review a shorter version before anything changes.'],
-      ['2000', '1500', '1000', '500', 'Off'],
-    ),
-    { ...enumSetting('memoryWords', SETTING_TEXT.memoryWords, choices), default: DEFAULT_MEMORY_WORDS_LABEL },
     {
       ...enumSetting('memorySaving', SETTING_TEXT.memorySaving, Object.values(MEMORY_SAVING_SETTINGS)),
       default: MEMORY_SAVING_SETTINGS.auto,
     },
+    { ...enumSetting('memoryWords', SETTING_TEXT.memoryWords, choices), default: DEFAULT_MEMORY_WORDS_LABEL },
+    enumSetting('memoryLimit', SETTING_TEXT.memoryLimit, ['2000', '1500', '1000', '500', 'Off']),
+    settingHeading('headingChatMemory', SETTING_TEXT.chatMemory),
+    switchSetting('summarizeCloud', SETTING_TEXT.summarizeCloud, true),
+    switchSetting('summarizeLocal', SETTING_TEXT.summarizeLocal, false),
+    enumSetting('deleteChatArchive', SETTING_TEXT.deleteChatArchive, ['Ask on first deletion', 'Yes', 'No']),
+    enumSetting('memoryModel', SETTING_TEXT.memoryModel, [OWN_MODEL, ...models]),
   ];
 }
 
+/** The keyboard-settings card under this heading records the shortcuts, so they are no fields of Logseq's page. */
 export function keyboardSettings(): SettingSchemaDesc[] {
-  return [
-    settingHeading('headingKeys', SETTING_TEXT.keyboard),
-    textSetting('keyNewChat', SETTING_TEXT.newChat, 'Cmd+T'),
-    textSetting('keyMicrophone', SETTING_TEXT.microphone, 'Cmd+M'),
-    textSetting('keyPrevTab', SETTING_TEXT.previousTab, 'Cmd+Q'),
-    textSetting('keyNextTab', SETTING_TEXT.nextTab, 'Cmd+E'),
-    textSetting('keyCloseTab', SETTING_TEXT.closeTab, 'Cmd+W'),
-  ];
+  return [settingHeading(KEYBOARD_HEADING_KEY, SETTING_TEXT.keyboard)];
 }

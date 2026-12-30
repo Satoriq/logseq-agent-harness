@@ -1,13 +1,15 @@
 /** The "Logseq AI app" card on Logseq's settings page (`docs/FLOATING-CHAT-PLAN.md`, Phase 6). */
 
+import { SETTINGS_CLASS } from '../settings-section/settings-section-constants.ts';
+
 export const HELPER_APP_CLASS = {
-  card: 'lsai-helper-app lsai-native-model-card',
+  card: `lsai-helper-app ${SETTINGS_CLASS.card}`,
   body: 'lsai-helper-app-body',
   row: 'lsai-helper-app-row',
   field: 'lsai-helper-app-field',
-  input: 'lsai-pill-input lsai-helper-app-shortcut',
-  primaryButton: 'lsai-write-btn lsai-write-yes',
-  button: 'lsai-write-btn',
+  primaryButton: SETTINGS_CLASS.mainButton,
+  button: SETTINGS_CLASS.button,
+  checkbox: SETTINGS_CLASS.checkbox,
   command: 'lsai-helper-app-command',
 } as const;
 
@@ -20,9 +22,6 @@ export const PERCENT = 100;
 export const OUTDATED_BRIDGE_ERROR = /not found|404/i;
 
 export const HELPER_APP_TEXT = {
-  intro:
-    'A small app with this chat in its own window, above every other app, shown and hidden with a shortcut from ' +
-    'anywhere. It talks to the Bridge, so it needs the Bridge running.',
   noBridge: 'Set up the Bridge first: the app is built and run by it.',
   outdatedBridge: 'Update the Bridge to use the app: this Bridge does not have it yet.',
   offline: 'The Bridge did not answer. Start it, then open this page again.',
@@ -48,35 +47,6 @@ export const HELPER_APP_TEXT = {
   failed: (why: string) => `The last install failed: ${why}`,
   linuxSandbox: "Electron's sandbox is blocked on this system. Run this once in a terminal, then start the app:",
   autoStart: 'Start with the Bridge (and again after a crash)',
-  shortcut: 'Show or hide Logseq AI app (global)',
-  shortcutHint: 'Press a key combination, then Save. Escape cancels recording.',
-  shortcutSave: 'Save',
-  shortcutFailed: (why: string) => `The shortcut did not work: ${why}`,
-  record: 'Record shortcut',
-  recording: 'Press a shortcut…',
-  cancel: 'Cancel',
-  reset: 'Reset',
-  clear: 'Clear',
-  disabled: 'Off',
   saved: 'Saved.',
   actionFailed: (why: string) => `That did not work: ${why}`,
 } as const;
-
-/** Electron's name for a key, by the `KeyboardEvent.code` of keys whose code is not already that name. */
-export const ELECTRON_KEYS: ReadonlyMap<string, string> = new Map([
-  ['Minus', '-'],
-  ['Equal', '='],
-  ['BracketLeft', '['],
-  ['BracketRight', ']'],
-  ['Backslash', '\\'],
-  ['Semicolon', ';'],
-  ['Quote', "'"],
-  ['Comma', ','],
-  ['Period', '.'],
-  ['Slash', '/'],
-  ['Backquote', '`'],
-  ['ArrowUp', 'Up'],
-  ['ArrowDown', 'Down'],
-  ['ArrowLeft', 'Left'],
-  ['ArrowRight', 'Right'],
-]);

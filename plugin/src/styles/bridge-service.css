@@ -4,6 +4,13 @@
   flex-direction: column;
   gap: var(--lsai-space-6);
 }
+.lsai-settings-card.lsai-service-outdated {
+  background: var(--rx-orange-03, color-mix(in srgb, darkorange 15%, transparent));
+  border-color: var(--rx-orange-09, darkorange);
+}
+.lsai-service-outdated .lsai-service-state {
+  color: var(--rx-orange-11, inherit);
+}
 .lsai-service-state {
   font-size: var(--lsai-font-13);
   font-weight: 600;
@@ -24,6 +31,30 @@
   padding: var(--lsai-space-6) var(--lsai-space-9);
   user-select: all;
 }
+.lsai-service-graph {
+  display: grid;
+  gap: 4px;
+  & label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+  }
+  & select {
+    flex: 1 1 160px;
+    min-width: 0;
+    max-width: 320px;
+    padding: 4px 8px;
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: 1px solid color-mix(in srgb, currentcolor 30%, transparent);
+    border-radius: 6px;
+  }
+  & option {
+    color: initial;
+  }
+}
 .lsai-service-hint:empty,
 .lsai-service-actions:empty {
   display: none;
@@ -31,8 +62,8 @@
 .lsai-service-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--lsai-space-6);
-  margin-top: var(--lsai-space-3);
+  gap: var(--lsai-action-gap);
+  margin-top: var(--lsai-space-4);
 }
 .lsai-service .lsai-bad {
   color: var(--ls-error-text-color, var(--lsai-settings-error));
@@ -41,9 +72,9 @@
 }
 #lsai-panel .lsai-service-panel {
   background: var(--lsai-bg2);
-  border: 1px solid var(--lsai-border);
-  border-radius: var(--lsai-radius-9);
-  padding: var(--lsai-space-9) var(--lsai-space-10);
+  border: var(--lsai-line);
+  border-radius: var(--lsai-radius-card);
+  padding: var(--lsai-card-inset);
 }
 #lsai-panel .lsai-service-panel .lsai-bad {
   color: var(--lsai-bad);

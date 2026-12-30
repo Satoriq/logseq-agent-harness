@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { deletePlugin } from '../src/app/terms-notice/delete-plugin.ts';
+import { isTermsAccepted, saveTermsCopies } from '../src/app/terms-notice/index.ts';
 import { hasAcceptedCurrentTerms, readTermsRecord, saveTermsAcceptance } from '../src/app/terms-notice/terms-record.ts';
-import { TERMS_RECORD_FILE, TERMS_VERSION } from '../src/app/terms-notice/terms-notice-constants.ts';
+import { TERMS_VERSION } from '../../core/src/contracts/terms.ts';
+import { TERMS_RECORD_FILE } from '../src/app/terms-notice/terms-notice-constants.ts';
 import type { TermsAcceptance, TermsStorage } from '../src/app/terms-notice/types.ts';
 
 function memoryStorage(initial?: string): TermsStorage & { files: Map<string, string> } {
@@ -54,4 +58,55 @@ test('older acceptances stay, but only the current version counts', async () => 
     record.acceptances.map((entry) => entry.termsVersion),
     ['2000-01-01', TERMS_VERSION],
   );
+});
+
+test('a storage that fails counts as not accepted', async () => {
+  const failing = { ...memoryStorage(), hasItem: () => Promise.reject(new Error('no storage')) };
+  assert.equal(await isTermsAccepted(failing), false);
+});
+
+test('nothing of the plugin starts above the terms', () => {
+  const entry = readFileSync(new URL('../src/app/plugin-entry.ts', import.meta.url), 'utf8');
+  const main = entry.slice(entry.indexOf('export async function main'));
+  const gate = main.indexOf('await waitForAcceptedTerms(');
+  assert.ok(gate > 0);
+  for (const start of ['useSettingsSchema(', 'new PluginApp(', 'registerCommands(', 'followLogseq(', 'app.start(']) {
+    assert.ok(main.indexOf(start) > gate, `${start} waits for the terms`);
+  }
+});
+
+test("deleting uses Logseq's own uninstall, and says when this Logseq has none", async () => {
+  const removed: string[] = [];
+  const unregister = async (id: string) => void removed.push(id);
+  assert.equal(await deletePlugin({ LSPluginCore: { unregister } }, 'logseq-ai-panel'), true);
+  assert.deepEqual(removed, ['logseq-ai-panel']);
+  assert.equal(await deletePlugin({}, 'logseq-ai-panel'), false);
+});
+
+test('acceptance survives loss of either copy and restores the original click', async () => {
+  const file = memoryStorage();
+  const settings = memoryStorage();
+  const click = acceptance(TERMS_VERSION);
+  await saveTermsCopies(file, click, settings);
+  for (const store of [file, settings]) {
+    assert.deepEqual((await readTermsRecord(store)).acceptances, [click]);
+    store.files.clear();
+    assert.equal(await isTermsAccepted(file, settings), true);
+    assert.deepEqual((await readTermsRecord(store)).acceptances, [click]);
+  }
+});
+
+test('a failed store does not block the other, and two failures cannot count', async () => {
+  const broken = {
+    ...memoryStorage(),
+    hasItem: async () => {
+      throw new Error('unavailable');
+    },
+  };
+  const backup = memoryStorage();
+  await assert.rejects(saveTermsCopies(broken, acceptance(TERMS_VERSION), broken));
+  await saveTermsCopies(broken, acceptance('old'), backup);
+  assert.equal(await isTermsAccepted(broken, backup), false);
+  await saveTermsCopies(broken, acceptance(TERMS_VERSION), backup);
+  assert.equal(await isTermsAccepted(broken, backup), true);
 });

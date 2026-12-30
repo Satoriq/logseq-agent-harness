@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { actionFor, cleanKeys, DEFAULT_KEYS, keyName, parseKeyText } from '../src/settings/keyboard-shortcuts/index.ts';
+import {
+  actionFor,
+  chatTabNumber,
+  cleanKeys,
+  DEFAULT_KEYS,
+  keyName,
+  parseKeyText,
+  readableKeyName,
+  settingForKeyName,
+} from '../src/settings/keyboard-shortcuts/index.ts';
 
 const press = (code: string, mods: Partial<KeyboardEvent> = {}) => ({
   metaKey: false,
@@ -9,6 +18,15 @@ const press = (code: string, mods: Partial<KeyboardEvent> = {}) => ({
   shiftKey: false,
   code,
   ...mods,
+});
+
+test('numbered tabs require exactly the selected modifiers', () => {
+  assert.equal(chatTabNumber(press('Digit9', { shiftKey: true }), 'Shift'), 9);
+  assert.equal(chatTabNumber(press('Digit0', { shiftKey: true }), 'Shift'), null);
+  assert.equal(chatTabNumber(press('Digit1', { ctrlKey: true }), 'Meta'), null);
+  assert.equal(chatTabNumber(press('Digit1', { metaKey: true }), 'Ctrl'), null);
+  assert.equal(chatTabNumber(press('Digit1', { altKey: true, shiftKey: true }), 'Alt'), null);
+  assert.equal(chatTabNumber(press('Digit1', { altKey: true }), 'Alt'), 1);
 });
 
 test('Q goes left, E right, W closes', () => {
@@ -62,4 +80,23 @@ test('microphone defaults to Cmd/Ctrl+M and follows a changed binding', () => {
   const custom = cleanKeys({ microphone: 'Ctrl+Shift+J' });
   assert.equal(actionFor(press('KeyM', { metaKey: true }), custom), null);
   assert.equal(actionFor(press('KeyJ', { ctrlKey: true, shiftKey: true }), custom), 'microphone');
+});
+
+test('a cleared shortcut stays off, and an empty setting means the default', () => {
+  const keys = cleanKeys({ newChat: 'Off', closeTab: '' });
+  assert.equal(actionFor(press('KeyT', { metaKey: true }), keys), null);
+  assert.equal(actionFor(press('KeyW', { metaKey: true }), keys), 'closeTab');
+});
+
+test('a recorded shortcut is kept as text that reads back the same', () => {
+  for (const code of ['KeyJ', 'Digit4', 'ArrowLeft', 'BracketRight', 'Minus', 'Comma', 'Backquote']) {
+    const recorded = keyName(press(code, { metaKey: true, shiftKey: true })) ?? '';
+    const saved = settingForKeyName('newChat', recorded);
+    assert.equal(cleanKeys({ newChat: saved }).newChat, recorded, saved);
+  }
+  assert.equal(settingForKeyName('newChat', 'Mod+Shift+KeyJ'), 'Cmd+Shift+J');
+  assert.equal(settingForKeyName('newChat', DEFAULT_KEYS.newChat), '');
+  assert.equal(settingForKeyName('newChat', ''), 'Off');
+  assert.equal(readableKeyName('Mod+Shift+ArrowLeft', true), 'Command + Shift + Left');
+  assert.equal(readableKeyName('Mod+KeyT', false), 'Control + T');
 });

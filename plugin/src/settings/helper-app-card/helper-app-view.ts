@@ -53,7 +53,6 @@ function notInstalledView(context: ViewContext, overview: HelperOverview): Node[
   const { doc, actions } = context;
   const failure = overview.progress?.phase === 'failed' ? overview.progress : null;
   return [
-    createStatusLine(doc, TEXT.intro),
     row(doc, [
       button(context, {
         label: TEXT.install(megabytes(overview.downloadBytes)),
@@ -67,7 +66,10 @@ function notInstalledView(context: ViewContext, overview: HelperOverview): Node[
 
 function settingsFields(context: ViewContext, settings: HelperSettings): Node[] {
   const { doc, actions, signal } = context;
-  const autoStart = createElement(doc, 'input', { attributes: { type: 'checkbox' } });
+  const autoStart = createElement(doc, 'input', {
+    className: HELPER_APP_CLASS.checkbox,
+    attributes: { type: 'checkbox' },
+  });
   autoStart.checked = settings.autoStart;
   autoStart.addEventListener('change', () => actions.save({ ...settings, autoStart: autoStart.checked }), { signal });
   return [

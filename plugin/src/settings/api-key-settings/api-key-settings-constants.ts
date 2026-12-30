@@ -1,5 +1,7 @@
+import { SETTINGS_CLASS } from '../settings-section/settings-section-constants.ts';
+
 export const API_KEY_CLASS = {
-  card: 'lsai-api-keys lsai-native-model-card',
+  card: SETTINGS_CLASS.card,
   rows: 'lsai-api-key-rows',
   status: 'lsai-api-key-status',
   row: 'lsai-api-key-row',
@@ -8,12 +10,12 @@ export const API_KEY_CLASS = {
   state: 'lsai-api-key-state',
   stateSaved: 'is-set',
   controls: 'lsai-api-key-controls',
-  input: 'lsai-pill-input lsai-api-key-input',
-  saveButton: 'lsai-write-btn lsai-write-yes',
-  removeButton: 'lsai-write-btn',
+  input: `${SETTINGS_CLASS.input} lsai-api-key-input`,
+  saveButton: SETTINGS_CLASS.mainButton,
+  removeButton: SETTINGS_CLASS.button,
   /** Keeps the Remove column aligned in rows without a key; the button is there but unseen. */
-  removePlaceholder: 'lsai-write-btn lsai-api-key-placeholder',
-  linkButton: 'lsai-write-btn lsai-api-key-link',
+  removePlaceholder: `${SETTINGS_CLASS.button} lsai-api-key-placeholder`,
+  linkButton: SETTINGS_CLASS.button,
 } as const;
 
 export const API_KEY_INPUT = { type: 'password', autocomplete: 'off' } as const;

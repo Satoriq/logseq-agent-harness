@@ -1,45 +1,41 @@
 import type { SettingSchemaDesc } from '@logseq/libs/dist/LSPlugin';
-import {
-  isKrakenLevel,
-  isLimitSwitch,
-  KRAKEN_LEVEL_CHOICES,
-  WORK_DEFAULTS,
-} from '../../../../core/src/contracts/work-limits.ts';
+import { isLimitSwitch, WORK_DEFAULTS } from '../../../../core/src/contracts/work-limits.ts';
 import type { LimitKey } from '../../../../core/src/contracts/work-limits.ts';
-import { enumSetting, settingHeading } from './settings-sections.ts';
+import { settingHeading } from './settings-sections.ts';
 
-const fields: Record<LimitKey, [string, string]> = {
+type SettingsPageLimit = Exclude<LimitKey, 'chatAnswersPerSearch' | `kraken${string}`>;
+const fields: Record<SettingsPageLimit, [string, string]> = {
   apiToolRounds: [
-    'Paid API rounds per turn',
-    'After this many rounds, choose Continue for another group or Stop. A round may call multiple tools. Set 0 for unlimited rounds. Additional rounds can incur charges.',
+    'Rounds before asking to continue',
+    'A round is one request to the model. It may call several tools. After this many rounds, choose Continue for another group or Stop to end the reply. Set 0 to skip this pause.',
   ],
   apiTimeMinutes: [
-    'Paid API timeout in minutes',
-    'Use 0 for the existing Bridge setting (initially 60), or 1–1440. By default a warning lets the same reply keep running.',
+    'Time limit per reply (minutes)',
+    'Includes time spent using tools. Enter 1–1,440 minutes. Set 0 to use the Bridge limit, normally 60 minutes. The next setting determines what happens at the limit.',
   ],
   stopAtApiTimeout: [
-    'Stop paid replies at the timeout',
-    'When enabled, the reply stops unless you choose Continue. CLI replies have no overall deadline.',
+    'Stop the reply when time runs out',
+    'Leave off to show a notice and keep working. Turn on to stop at the limit unless you choose Continue. The warning appears 30 minutes before the limit, or immediately for shorter limits.',
   ],
   consultationWaitSeconds: [
-    'Cloud consultation warning in seconds',
-    'Warn while a cloud model is still answering a question from a local model. Set 0 for no warning. Stop cancels the request.',
+    'Warn when a cloud model takes longer than (seconds)',
+    'When a local model asks a cloud model for help, this warning lets you cancel the request. The request keeps running until you choose Stop. Set 0 to turn off the warning.',
   ],
   retryAttempts: [
-    'Retries after temporary failures',
-    'Additional attempts for timed-out reads and temporary API errors before streaming. Set 0 to disable. An ambiguous write is never automatically repeated.',
+    'Extra attempts after a temporary failure',
+    'Applies to timed-out reads and temporary API errors before the reply starts. For example, 2 allows three attempts in total. Set 0 to try only once.',
   ],
   bridgeWaitSeconds: [
-    'Bridge response timeout in seconds',
-    'Wait for a panel request. Read requests can retry. A running model continues independently.',
+    'Wait for the Bridge (seconds)',
+    'How long the panel waits for a response before reporting a timeout. A timeout does not stop a model that is already working. Minimum 1 second.',
   ],
   graphWaitSeconds: [
-    'Logseq CLI timeout in seconds',
-    'Use 0 for the configured CLI timeout (normally 15 seconds). Graph mutations are never automatically retried.',
+    'Wait for a Logseq command (seconds)',
+    'Set 0 to use the Logseq CLI timeout, normally 15 seconds. Commands that change notes are never retried automatically.',
   ],
   catalogWaitSeconds: [
-    'Model discovery timeout in seconds',
-    'Use 0 for provider defaults. Raise this if loading a large model list takes too long.',
+    'Wait for the model list (seconds)',
+    'Increase this if the model list times out before it loads. Set 0 to use each provider’s default.',
   ],
   cliWindowTokens: [
     'Claude and Codex context budget in tokens',
@@ -69,39 +65,14 @@ const fields: Record<LimitKey, [string, string]> = {
     'Pending messages per chat',
     '0 removes the queue count limit. Queued attachments use memory and disk space.',
   ],
-  krakenLevelsUp: [
-    'Levels up (backlinks)',
-    'How many levels of backlinks Kraken follows from the starting pages: 1 is what links to them, 2 is also what links to those pages. 0 skips backlinks. Infinite goes on until no unread page is left, which can use a very large number of tokens.',
-  ],
-  krakenLevelsDown: [
-    'Levels down (links on the page)',
-    'How many levels of outgoing links Kraken follows: 1 is the pages linked from the starting pages, 2 is also the links on those pages. 0 skips them. Infinite goes on until no unread page is left, which can use a very large number of tokens.',
-  ],
-  krakenReportTokens: [
-    'Longest report in tokens',
-    'A longer report goes back to the same Kraken agent to be shortened before your chat gets it. Use 0 for no limit of your own. It never takes more than half of the model’s context window.',
-  ],
-  krakenWeb: [
-    'Search the web',
-    'After the notes, Kraken also searches the web and opens pages, but only in chats where web search (the globe) is on. For Claude and Codex.',
-  ],
   resourceWarningGB: [
     'Bridge resource warning in GB',
     'Warn when the Bridge process or its chat files reach this size. Use 0 to disable warnings. No conversations are deleted.',
   ],
 };
 
-/** The name of a setting, for a window in the panel that shows it too. */
-export function limitTitle(key: LimitKey): string {
-  return fields[key][0];
-}
-
-function controls(...keys: LimitKey[]): SettingSchemaDesc[] {
+function controls(...keys: SettingsPageLimit[]): SettingSchemaDesc[] {
   return keys.map((key) => {
-    if (isKrakenLevel(key)) {
-      return { ...enumSetting(key, fields[key], KRAKEN_LEVEL_CHOICES), default: String(WORK_DEFAULTS[key]) };
-    }
-
     const [title, description] = fields[key];
     const type = isLimitSwitch(key) ? 'boolean' : 'number';
     return { key, title, description, type, default: WORK_DEFAULTS[key] };
@@ -110,29 +81,24 @@ function controls(...keys: LimitKey[]): SettingSchemaDesc[] {
 
 export function workLimitSettings(): SettingSchemaDesc[] {
   return [
-    settingHeading('headingWorkLimits', [
-      'Limits and timeouts · Chat queue and selections',
-      'Changes apply to new messages.',
-    ]),
+    settingHeading('headingWorkLimits', ['Limits: messages', 'These and the limits below apply to new messages.']),
     ...controls('queueSize', 'contextItems'),
     settingHeading('headingContextLimits', [
-      'Claude and Codex context',
+      'Limits: Claude and Codex context',
       'Choose how much space notes, graph results and memory can use.',
     ]),
     ...controls('cliWindowTokens', 'attachedPercent', 'toolPercent', 'cliMemoryWords', 'memoryPercent'),
-    settingHeading('headingKraken', [
-      'Kraken mode',
-      'The Kraken button under the prompt sends a separate agent on the same model through linked notes before the next message is answered. Each level can multiply the pages it reads, and so the tokens it uses. A right click on the button opens these settings too.',
-    ]),
-    ...controls('krakenWeb', 'krakenLevelsUp', 'krakenLevelsDown', 'krakenReportTokens'),
     settingHeading('headingApiLimits', [
-      'Paid API calls',
-      'Continuing a reply or retrying a request can incur additional charges.',
+      'Paid API replies',
+      'Round and time limits apply to models connected with an API key. Claude Code and Codex CLI have separate limits. Continuing or retrying can cost extra.',
     ]),
     ...controls('apiToolRounds', 'apiTimeMinutes', 'stopAtApiTimeout', 'consultationWaitSeconds'),
-    settingHeading('headingConnectionLimits', ['Connection timeouts and retries', '']),
+    settingHeading('headingConnectionLimits', [
+      'Connection timeouts and retries',
+      'These settings control how long the plugin waits for individual requests.',
+    ]),
     ...controls('bridgeWaitSeconds', 'graphWaitSeconds', 'catalogWaitSeconds', 'retryAttempts'),
-    settingHeading('headingResources', ['Bridge memory and disk usage', '']),
+    settingHeading('headingResources', ['Limits: Bridge memory and disk', '']),
     ...controls('resourceWarningGB'),
   ];
 }

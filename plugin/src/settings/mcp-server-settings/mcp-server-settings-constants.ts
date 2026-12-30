@@ -1,5 +1,7 @@
+import { SETTINGS_CLASS } from '../settings-section/settings-section-constants.ts';
+
 export const MCP_SERVER_CLASS = {
-  card: 'lsai-mcp-servers lsai-native-model-card',
+  card: SETTINGS_CLASS.card,
   rows: 'lsai-mcp-server-rows',
   row: 'lsai-mcp-server-row',
   about: 'lsai-mcp-server-about',
@@ -7,7 +9,7 @@ export const MCP_SERVER_CLASS = {
   detail: 'lsai-mcp-server-detail',
   controls: 'lsai-mcp-server-controls',
   status: 'lsai-mcp-server-status',
-  button: 'lsai-write-btn',
+  button: SETTINGS_CLASS.button,
 } as const;
 
 /** A Bridge without the MCP routes answers 404. */

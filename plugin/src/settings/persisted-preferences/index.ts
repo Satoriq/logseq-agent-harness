@@ -5,6 +5,7 @@ import type { Appearance, ChatOptions, ContextPreferences, Prefs } from '../../c
 import { cleanAppearance } from '../appearance-settings/index.ts';
 import { parseJsonObject } from '../../shared/json-utils.ts';
 import { effortForSetting } from '../plugin-settings-schema/index.ts';
+import { normalMode, readSearchModes, storedSearchModes } from '../search-modes/index.ts';
 import type { PrefStore, StoredPrefs } from './types';
 
 export { DEFAULT_MODEL };
@@ -40,6 +41,11 @@ function contextPreferences(raw: object | null, legacyIncludePage: boolean | und
 
 function storedAppearance(stored: StoredPrefs): Appearance {
   return cleanAppearance({
+    floatingFont: stored.appearanceFloatingFont,
+    floatingSize: stored.appearanceFloatingSize,
+    floatingLabelSize: stored.appearanceFloatingLabelSize,
+    appSize: stored.appearanceAppSize,
+    appLabelSize: stored.appearanceAppLabelSize,
     fontFamily: stored.appearanceFont,
     fontSize: stored.appearanceSize,
     lightBackground: stored.appearanceLightBackground,
@@ -70,17 +76,27 @@ function readPreferences(stored: StoredPrefs): Prefs {
     provider: stored.prefDefaultProvider ?? DEFAULT_MODEL.provider,
     model: stored.prefDefaultModel ?? DEFAULT_MODEL.model,
     effort: effortForSetting(stored.defaultEffort),
+    allowInternetImages: stored.allowInternetImages === true,
     showTurnInspector: stored.showTurnInspector === true,
     activityDetail: stored.activityDetail === 'detailed' ? 'detailed' : 'summary',
+    showThinking: stored.showThinking !== false,
+    showActions: stored.showActions !== false,
+    showTokenUsage: stored.showTokenUsage !== false,
+    autoFoldActivity: stored.autoFoldActivity !== false,
+    collapseFullActivity: stored.collapseFullActivity === true,
+    collapseFloatingActivity: stored.collapseFloatingActivity !== false,
     appearance: storedAppearance(stored),
     ...(stored.prefChatId ? { chatId: stored.prefChatId } : {}),
     includePage: stored.prefIncludePage !== false,
     context: contextPreferences(context, stored.prefIncludePage),
     options: storedChatOptions(stored),
+    searchModes: readSearchModes(stored),
     chatApprovalDefaults: chatApprovalDefaults(stored),
     ...(stored.prefLayout ? { layout: stored.prefLayout } : {}),
     inboxClosed: stored.prefInboxClosed === true,
     jobsSeenAt: stored.prefJobsSeenAt ?? 0,
+    numberedChatTabs: stored.numberedChatTabs === true,
+    chatTabModifier: stored.chatTabModifier,
     keys: storedShortcuts(stored),
   };
 }
@@ -88,6 +104,11 @@ function readPreferences(stored: StoredPrefs): Prefs {
 function appearancePatch(preference: Appearance): StoredPrefs {
   const appearance = cleanAppearance(preference);
   return {
+    appearanceFloatingFont: appearance.floatingFont ?? '',
+    appearanceFloatingSize: String(appearance.floatingSize ?? ''),
+    appearanceFloatingLabelSize: String(appearance.floatingLabelSize ?? ''),
+    appearanceAppSize: String(appearance.appSize ?? ''),
+    appearanceAppLabelSize: String(appearance.appLabelSize ?? ''),
     appearanceFont: appearance.fontFamily,
     appearanceSize: appearance.fontSize,
     appearanceLightBackground: appearance.lightBackground,
@@ -101,6 +122,7 @@ function appearancePatch(preference: Appearance): StoredPrefs {
 function storedPatch(preferences: Partial<Prefs>): StoredPrefs {
   const { activityDetail, appearance, provider, model, includePage, context, options, layout, inboxClosed } =
     preferences;
+  const { searchModes } = preferences;
   return {
     ...(appearance === undefined ? {} : appearancePatch(appearance)),
     // Empty clears the legacy one-chat preference, so a deleted id is not retained in the
@@ -109,11 +131,21 @@ function storedPatch(preferences: Partial<Prefs>): StoredPrefs {
     ...omitUndefined({
       activityDetail,
       showTurnInspector: preferences.showTurnInspector,
+      showThinking: preferences.showThinking,
+      showActions: preferences.showActions,
+      showTokenUsage: preferences.showTokenUsage,
+      autoFoldActivity: preferences.autoFoldActivity,
+      collapseFullActivity: preferences.collapseFullActivity,
+      collapseFloatingActivity: preferences.collapseFloatingActivity,
       prefDefaultProvider: provider,
       prefDefaultModel: model,
       prefIncludePage: includePage,
       prefContext: context && JSON.stringify(contextPreferences(context, undefined)),
       prefOptions: options && JSON.stringify(options),
+      prefSearchModes: searchModes && storedSearchModes(searchModes),
+      chatAnswersPerSearch: searchModes && normalMode(searchModes).settings.chatAnswers,
+      numberedChatTabs: preferences.numberedChatTabs,
+      chatTabModifier: preferences.chatTabModifier,
       prefLayout: layout,
       prefInboxClosed: inboxClosed,
       prefJobsSeenAt: preferences.jobsSeenAt,

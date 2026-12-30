@@ -3,9 +3,16 @@
   display: grid;
   gap: var(--lsai-space-6);
 }
+.lsai-local-model-credits {
+  font-size: var(--lsai-font-12);
+}
+.lsai-local-model:first-child {
+  border-top: 0;
+}
 .lsai-local-model {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  overflow-wrap: anywhere;
   align-items: center;
   gap: var(--lsai-space-2) var(--lsai-space-8);
   padding: var(--lsai-space-6) 0;
@@ -39,4 +46,13 @@
   grid-row: 1;
   display: flex;
   gap: var(--lsai-space-6);
+}
+
+@container lsai-settings (width < 420px) {
+  .lsai-local-model-actions {
+    grid-column: 2 / -1;
+    grid-row: auto;
+    flex-wrap: wrap;
+    margin-top: var(--lsai-space-4);
+  }
 }

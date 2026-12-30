@@ -1,11 +1,13 @@
+import { aiApprovalDefaults } from '../src/settings/approval-preferences.ts';
 import { pluginSettingsSchema } from '../src/app/plugin-shell-settings/index.ts';
 import {
   KRAKEN_LEVEL_CHOICES,
   krakenLevelChoice,
+  levelOfChoice,
   LIMIT_KEYS,
   readWorkLimits,
 } from '../../core/src/contracts/work-limits.ts';
-import { caretAfterDigits, groupThousands, readReportTokens } from '../src/chat/kraken-settings-dialog/token-input.ts';
+import { caretAfterDigits, groupThousands, readTypedNumber } from '../src/chat/search-settings-dialog/number-input.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
@@ -27,6 +29,17 @@ import {
   VOICE_RELEASE_SETTINGS,
   VOICE_SETTING_KEY,
 } from '../src/settings/plugin-settings-schema/index.ts';
+import { aiTagNameForSetting, aiTagNameProblem } from '../src/settings/plugin-settings-schema/ai-tag-settings.ts';
+import {
+  maxPicturesForSettings,
+  pictureLimitProblem,
+} from '../src/settings/plugin-settings-schema/picture-limit-settings.ts';
+import {
+  bm25CutoffForSettings,
+  filledScoreLimits,
+  minScoresForSettings,
+  scoreLimitProblem,
+} from '../src/settings/plugin-settings-schema/score-limit-settings.ts';
 import { COHERE_SPEECH_MODEL } from '../src/engine/speech/cohere-speech-constants.ts';
 import { PARAKEET_SPEECH_MODEL } from '../src/engine/speech/speech-constants.ts';
 import type { ProviderInfo } from '../src/contracts/plugin-contracts.ts';
@@ -53,6 +66,15 @@ const providers: ProviderInfo[] = [
     locality: 'local',
     models: [{ id: 'gemma4:12b', label: 'gemma4:12b', efforts: ['auto'] }],
   },
+  {
+    id: 'codex',
+    label: 'Codex',
+    locality: 'cloud',
+    models: [
+      { id: 'gpt-5.6-sol', label: 'GPT-5.6-Sol', efforts: ['auto'] },
+      { id: 'gpt-6.3-astra', label: 'GPT-6.3-Astra', efforts: ['auto'] },
+    ],
+  },
   { id: 'echo', label: 'Echo (test)', locality: 'local', models: [{ id: 'echo', label: 'Echo', efforts: ['auto'] }] },
 ];
 
@@ -73,9 +95,9 @@ test('the lists start with Opus and leave the test provider out', () => {
     workerChoices,
     [
       'Browser-local Hugging Face · Qwen3.5 0.8B',
-      'Claude · Opus 5.5',
-      'Claude · Sonnet 5.5',
-      'Ollama · gemma4:12b',
+      'Claude · Opus (quick reply)',
+      'Claude · Sonnet (quick reply)',
+      'Codex · GPT-6.3-Astra',
       OFF,
     ],
     '@ai may use a Bridge model, or be off',
@@ -91,11 +113,13 @@ test('the lists start with Opus and leave the test provider out', () => {
   assert.equal(withoutLocal?.default, OFF, 'with no local model installed, @ai starts off, never on a cloud model');
 });
 
-test('activity detail is a global appearance choice', () => {
-  const schema = globalSchema([]);
-  const setting = schema.find((s) => s.key === 'activityDetail');
-  assert.equal(setting?.type, 'enum');
-  assert.deepEqual(setting?.enumChoices, ['summary', 'detailed']);
+test('what a reply shows is set in the gear of its card, not on the settings page', () => {
+  const keys = new Set(globalSchema([]).map((setting) => setting.key));
+  const moved = ['activityDetail', 'showTurnInspector', 'collapseFloatingActivity', 'collapseFullActivity'];
+  assert.deepEqual(
+    [...moved, 'headingActivity'].filter((key) => keys.has(key)),
+    [],
+  );
 });
 
 test('native Qwen model actions have a persistent mounting heading even before a provider is ready', () => {
@@ -110,13 +134,18 @@ test('native Qwen model actions have a persistent mounting heading even before a
   );
   assert.match(
     String(schema.find((setting) => setting.key === 'headingNativeQwen')?.description),
-    /never use the Bridge/i,
+    /without the Bridge/i,
   );
 });
 
 test('appearance exposes typography and independent light and dark colours', () => {
   const schema = globalSchema([]);
   for (const key of [
+    'appearanceFloatingFont',
+    'appearanceFloatingSize',
+    'appearanceFloatingLabelSize',
+    'appearanceAppSize',
+    'appearanceAppLabelSize',
     'appearanceFont',
     'appearanceSize',
     'appearanceLightBackground',
@@ -140,13 +169,13 @@ test('removing #private is pointed out, on either list that keeps it', () => {
   assert.equal(privateIsOff({ local: [], cloud: ['#private'], none: [] }), true, 'the Cloud list keeps nothing back');
 });
 
-test('the note about local models sits on the heading above the lists, with or without the bridge', () => {
+test('the privacy heading says what a rule does, with or without the bridge', () => {
   const schema = globalSchema([]);
   const i = schema.findIndex((s) => s.key === PRIVACY_KEY);
   assert.equal(schema[i]?.type, 'heading');
   assert.match(
     String(schema[i]?.description),
-    /Local models can mark a page #private, ai-access:: local-only or ai-access:: none/,
+    /hidden from the models you tick: the block or page itself, and everything inside it/,
   );
   assert.equal(schema[i + 1]?.type, 'heading', 'the lists go right after it');
 });
@@ -154,13 +183,15 @@ test('the note about local models sits on the heading above the lists, with or w
 test('without the bridge there are no model lists, and the rest still shows', () => {
   const keys = globalSchema([]).map((s) => s.key);
   for (const k of ['defaultModel', 'aiModel']) assert.ok(!keys.includes(k), k);
-  assert.ok(keys.includes('keyPrevTab'));
+  assert.ok(keys.includes('headingKeys'));
 });
 
 test('settings that nothing reads are gone from the page', () => {
   const keys = globalSchema(providers).map((s) => s.key);
   for (const k of [
     'consultModel',
+    'noteSearchMode',
+    'keyPrevTab',
     'autoWrites',
     'autoEdits',
     'autoDeletes',
@@ -173,6 +204,19 @@ test('settings that nothing reads are gone from the page', () => {
   ]) {
     assert.ok(!keys.includes(k), k);
   }
+});
+
+test('@ai permissions follow effort and default to asking for every change', () => {
+  const schema = globalSchema(providers);
+  const start = schema.findIndex((item) => item.key === 'aiEffort') + 1;
+  const switches = schema.slice(start, start + 3);
+  assert.deepEqual(
+    switches.map((item) => item.key),
+    ['aiAutoWrites', 'aiAutoEdits', 'aiAutoDeletes'],
+  );
+  assert.ok(switches.every((item) => item.type === 'boolean' && item.default === false));
+  assert.deepEqual(aiApprovalDefaults({}), { writes: false, edits: false, deletes: false });
+  assert.deepEqual(aiApprovalDefaults({ aiAutoWrites: true }), { writes: true, edits: false, deletes: false });
 });
 
 test('@ai web search is offered only with Bridge models, and is off until you turn it on', () => {
@@ -216,6 +260,10 @@ test('@ai reads its model where it runs, so changing it is no settings change', 
 test('default effort: a settings choice after Default model, Auto first, read back as an effort', () => {
   const schema = globalSchema(providers);
   const keys = schema.map((item) => item.key);
+  assert.equal(keys.indexOf('aiEffort'), keys.indexOf('aiModel') + 1);
+  const aiEffort = schema.find((item) => item.key === 'aiEffort');
+  assert.equal(aiEffort?.default, 'Auto');
+  assert.deepEqual(aiEffort?.enumChoices, schema.find((item) => item.key === 'defaultEffort')?.enumChoices);
   assert.equal(keys.indexOf('defaultEffort'), keys.indexOf('defaultModel') + 1);
   const effort = schema.find((item) => item.key === 'defaultEffort');
   assert.deepEqual(effort?.enumChoices, ['Auto', 'Off', 'Low', 'Medium', 'High', 'Extra high', 'Max']);
@@ -256,15 +304,15 @@ test('the voice settings list both models, describe their languages and memory, 
   const model = schema.find((item) => item.key === VOICE_SETTING_KEY.model);
   assert.deepEqual(model?.enumChoices, [PARAKEET_SPEECH_MODEL.label, COHERE_SPEECH_MODEL.label]);
   assert.equal(model?.default, PARAKEET_SPEECH_MODEL.label);
-  assert.match(String(model?.description), /Ukrainian/u);
-  assert.match(String(model?.description), /0\.9 GB.*0\.6 GB/u);
   const release = schema.find((item) => item.key === VOICE_SETTING_KEY.release);
   assert.deepEqual(
     release?.enumChoices,
     VOICE_RELEASE_SETTINGS.map((option) => option.choice),
   );
   assert.equal(release?.default, 'After 5 minutes');
-  assert.match(String(release?.description), /load it again/u);
+  assert.match(String(release?.description), /0\.9 GB.*0\.6 GB.*loads it again/u);
+  const keys = schema.map(({ key }) => key);
+  assert.equal(keys.indexOf(VOICE_SETTING_KEY.model), keys.indexOf(VOICE_SETTING_KEY.heading) + 1);
   assert.equal(speechModelIdForSetting(COHERE_SPEECH_MODEL.label), COHERE_SPEECH_MODEL.id);
   assert.equal(speechModelIdForSetting(undefined), PARAKEET_SPEECH_MODEL.id);
   assert.equal(speechModelIdForSetting('Whisper'), PARAKEET_SPEECH_MODEL.id, 'an unknown name falls back');
@@ -289,13 +337,7 @@ test('limits and timeouts finish settings with and without a bridge', () => {
   }
 });
 
-test('turn inspector is an opt-in setting', () => {
-  const setting = globalSchema([]).find((item) => item.key === 'showTurnInspector');
-  assert.equal(setting?.type, 'boolean');
-  assert.equal(setting?.default, false);
-});
-
-test('settings group controls by task and expose every work limit exactly once', () => {
+test('settings expose each work limit once except controls moved to Search', () => {
   for (const available of [providers, []]) {
     const settings = pluginSettingsSchema(available);
     const sections = new Map<string, string>();
@@ -305,16 +347,14 @@ test('settings group controls by task and expose every work limit exactly once',
       if (item.type === 'heading') heading = item.key;
       sections.set(item.key, heading);
     }
-    for (const key of LIMIT_KEYS) assert.ok(sections.has(key), key);
+    for (const key of LIMIT_KEYS) {
+      assert.equal(sections.has(key), key !== 'chatAnswersPerSearch' && !key.startsWith('kraken'), key);
+    }
     assert.equal(sections.get('bridgeToken'), 'headingBridge');
     assert.equal(sections.get('panelSide'), 'headingAppearance');
     assert.equal(sections.get('appearanceFont'), 'headingAppearance');
-    assert.equal(sections.get('showTurnInspector'), 'headingActivity');
     assert.equal(sections.get('queueSize'), 'headingWorkLimits');
     assert.equal(sections.get('attachedPercent'), 'headingContextLimits');
-    assert.equal(sections.get('krakenLevelsUp'), 'headingKraken');
-    assert.equal(sections.get('krakenReportTokens'), 'headingKraken');
-    assert.equal(sections.get('krakenWeb'), 'headingKraken');
     assert.equal(sections.get('stopAtApiTimeout'), 'headingApiLimits');
     assert.equal(sections.get('retryAttempts'), 'headingConnectionLimits');
     assert.equal(sections.get('resourceWarningGB'), 'headingResources');
@@ -322,33 +362,21 @@ test('settings group controls by task and expose every work limit exactly once',
   }
 });
 
-test('Kraken levels offer 0 to 10 and Infinite, and start at 2', () => {
-  const fields = globalSchema(providers);
-  for (const key of ['krakenLevelsUp', 'krakenLevelsDown']) {
-    const field = fields.find((setting) => setting.key === key);
-    assert.equal(field?.type, 'enum');
-    assert.deepEqual(field.enumChoices, ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'Infinite']);
-    assert.equal(field.default, '2');
-    for (const choice of field.enumChoices) assert.doesNotThrow(() => readWorkLimits({ [key]: choice }));
-  }
-});
-
-test('Kraken searches the web by default, as a switch on the settings page', () => {
-  const field = globalSchema(providers).find((setting) => setting.key === 'krakenWeb');
-  assert.equal(field?.type, 'boolean');
-  assert.equal(field.default, true);
-});
-
 test('every Kraken level comes back from the list as it was saved, and the report needs a whole number', () => {
   for (const choice of KRAKEN_LEVEL_CHOICES) {
     assert.equal(krakenLevelChoice(readWorkLimits({ krakenLevelsUp: choice }).krakenLevelsUp), choice);
+    assert.equal(krakenLevelChoice(levelOfChoice(choice)), choice);
   }
 
-  assert.equal(readReportTokens('0'), 0);
-  assert.equal(readReportTokens('25000'), 25_000);
+  assert.equal(readTypedNumber('reportTokens', '0'), 0);
+  assert.equal(readTypedNumber('reportTokens', '25000'), 25_000);
   for (const written of ['100 000', '100\u00A0000', '100,000'])
-    assert.equal(readReportTokens(written), 100_000, written);
-  for (const wrong of ['', '-1', '1.5', '1,5', 'many']) assert.equal(readReportTokens(wrong), null, wrong);
+    assert.equal(readTypedNumber('reportTokens', written), 100_000, written);
+  assert.equal(readTypedNumber('reportTokens', ''), 0);
+  assert.equal(readTypedNumber('pictures', ''), null);
+  for (const wrong of ['-1', '1.5', '1,5', 'many']) assert.equal(readTypedNumber('reportTokens', wrong), null, wrong);
+  assert.equal(readTypedNumber('notes', '30'), 30);
+  assert.equal(readTypedNumber('notes', '31'), null, 'more than one search may bring');
 });
 
 test('the report length shows its thousands apart, and the cursor stays behind the same digit', () => {
@@ -395,8 +423,166 @@ test('automatic #ai tagging is on by default even before providers load', () => 
   }
 });
 
-test('source diversity is enabled even before model settings load', () => {
-  const toggle = globalSchema([]).find((item) => item.key === 'sourceDiversity');
-  assert.equal(toggle?.default, true);
+test('automatic internet image previews require explicit opt-in', () => {
+  const toggle = globalSchema([]).find((item) => item.key === 'allowInternetImages');
+  assert.equal(toggle?.default, false);
   assert.equal(toggle?.type, 'boolean');
+});
+
+test('source diversity is off by default, also before model settings load', () => {
+  const toggle = globalSchema([]).find((item) => item.key === 'preferDifferentPages');
+  assert.equal(toggle?.default, false);
+  assert.equal(toggle?.type, 'boolean');
+});
+
+test('Search results defaults to fusion on and source diversity off', () => {
+  const settings = globalSchema([]);
+  const start = settings.findIndex((item) => item.key === 'headingSearchResults');
+  assert.ok(start >= 0);
+  assert.deepEqual(
+    settings.slice(start + 1, start + 3).map(({ key, default: value }) => [key, value]),
+    [
+      ['rrf', true],
+      ['preferDifferentPages', false],
+    ],
+  );
+  assert.equal(settings[start + 3]?.key, 'headingLexical');
+});
+
+test('the score limits show the numbers that count', () => {
+  const settingOf = (key: string) => globalSchema([]).find((item) => item.key === key);
+  assert.deepEqual(
+    ['headingNoteSearch', 'scoreLimitGemmaAutomatic', 'scoreLimitGemmaRequested'].map((key) => settingOf(key)?.title),
+    ['Note search (RAG)', 'Similarity threshold: automatic notes', "Similarity threshold: model's own searches"],
+  );
+  assert.deepEqual(
+    ['scoreLimitGemmaAutomatic', 'scoreLimitGemmaRequested'].map((key) => settingOf(key)?.default),
+    ['0.69', '0.69'],
+  );
+  assert.deepEqual(filledScoreLimits({ scoreLimitGemmaAutomatic: ' ', scoreLimitGemmaRequested: '0.5' }), {
+    scoreLimitGemmaAutomatic: '0.69',
+    scoreLimitBm25: '0.30',
+  });
+  assert.deepEqual(filledScoreLimits({ scoreLimitGemmaAutomatic: '0', scoreLimitGemmaRequested: 'high', scoreLimitBm25: '0.4' }), {});
+});
+
+test('the BM25F cutoff beside the Gemma thresholds supports zero and decimal commas', () => {
+  const schema = globalSchema([]);
+  const index = schema.findIndex((item) => item.key === 'scoreLimitGemmaAutomatic');
+  assert.equal(schema[index + 1]?.key, 'scoreLimitBm25');
+  assert.equal(schema[index + 1]?.default, '0.30');
+  assert.equal(bm25CutoffForSettings({ scoreLimitBm25: '0' }), 0);
+  assert.equal(bm25CutoffForSettings({ scoreLimitBm25: '0,45' }), 0.45);
+  assert.equal(bm25CutoffForSettings({ scoreLimitBm25: '1.5' }), 0.3);
+  assert.ok(scoreLimitProblem({ scoreLimitBm25: '1.5' }));
+});
+
+test('a score limit of your own counts for its kind of search only', () => {
+  assert.deepEqual(minScoresForSettings({}), { automatic: 0.69, requested: 0.69 });
+  assert.deepEqual(minScoresForSettings({ scoreLimitGemmaAutomatic: '0.55' }), { automatic: 0.55, requested: 0.69 });
+  assert.equal(minScoresForSettings({ scoreLimitGemmaRequested: ' 0,3 ' }).requested, 0.3, 'a decimal comma');
+  assert.equal(minScoresForSettings({ scoreLimitGemmaRequested: '0' }).requested, 0, '0 lets every note in');
+});
+
+test('an unusable score limit is reported, and the recommended one counts', () => {
+  for (const typed of ['45', '-0.1', 'high', '0.4.5']) {
+    const settings = { scoreLimitGemmaAutomatic: typed };
+    assert.equal(minScoresForSettings(settings).automatic, 0.69, typed);
+    assert.ok(scoreLimitProblem(settings)?.includes(typed), typed);
+  }
+  for (const typed of ['', '  ', '0', '1', '0.5', '0,5']) {
+    assert.equal(scoreLimitProblem({ scoreLimitGemmaRequested: typed }), null, typed);
+  }
+  assert.equal(scoreLimitProblem({}), null);
+});
+
+test('the number of pictures is a whole number without a maximum, and 10 when it is not set', () => {
+  assert.equal(globalSchema([]).find((item) => item.key === 'maxFoundPictures')?.default, 10);
+  for (const typed of [undefined, null, '', -1, 2.5, 'many']) {
+    assert.equal(maxPicturesForSettings({ maxFoundPictures: typed }), 10, String(typed));
+  }
+  for (const typed of [0, 3, 500, '7']) {
+    assert.equal(maxPicturesForSettings({ maxFoundPictures: typed }), Number(typed));
+    assert.equal(pictureLimitProblem({ maxFoundPictures: typed }), null);
+  }
+  assert.equal(pictureLimitProblem({ maxFoundPictures: '' }), null);
+  assert.ok(pictureLimitProblem({ maxFoundPictures: -1 })?.includes('-1'));
+});
+
+test('the AI tag can be any single word that has no other job', () => {
+  assert.equal(aiTagNameForSetting(undefined), 'ai');
+  assert.equal(aiTagNameForSetting('  '), 'ai');
+  assert.equal(aiTagNameForSetting('#Claude'), 'Claude');
+  assert.equal(aiTagNameForSetting('ШІ'), 'ШІ');
+  for (const typed of ['private', '#Private', 'job', 'two words', '[[page]]']) {
+    assert.equal(aiTagNameForSetting(typed), null, typed);
+    assert.ok(aiTagNameProblem(typed), typed);
+  }
+});
+
+test('the choice of a system prompt is the first thing on the settings page', () => {
+  for (const available of [providers, []]) {
+    assert.deepEqual(
+      pluginSettingsSchema(available)
+        .slice(0, 2)
+        .map(({ key }) => key),
+      ['headingSystemPrompt', 'headingBridge'],
+    );
+  }
+});
+
+test('the Bridge and the app start with a warning about running outside the plugin', () => {
+  const schema = pluginSettingsSchema(providers);
+  for (const key of ['headingBridge', 'headingHelperApp']) {
+    assert.match(
+      String(schema.find((item) => item.key === key)?.description),
+      /^\*\*WARNING:\*\* .*outside the plugin/u,
+    );
+  }
+});
+
+test('personal details and archived chats have separate settings and Logseq pages', () => {
+  const schema = globalSchema(providers);
+  const section = (key: string) => {
+    const index = schema.findIndex((item) => item.key === key);
+    assert.ok(index >= 0);
+    return schema.slice(0, index).findLast((item) => item.type === 'heading');
+  };
+  for (const key of ['memorySaving', 'memoryWords', 'memoryLimit']) {
+    assert.equal(section(key)?.title, 'Personal memory');
+    assert.match(section(key)?.description ?? '', /"AI Memory"/);
+  }
+  for (const key of ['summarizeCloud', 'summarizeLocal', 'deleteChatArchive']) {
+    assert.equal(section(key)?.title, 'Chats memory');
+    assert.match(section(key)?.description ?? '', /"AI chats memory"/);
+  }
+});
+
+test('goal controls are specific to Claude Code and default to twenty runs', () => {
+  const schema = globalSchema(providers);
+  const headings = schema.filter((item) => item.type === 'heading').map((item) => item.key);
+  assert.ok(headings.includes('headingClaudeGoal'));
+  assert.ok(!headings.includes('headingKraken'));
+  const runs = schema.find((item) => item.key === 'claudeGoalRuns');
+  assert.equal(runs?.type, 'number');
+  assert.equal(runs?.default, 20);
+  assert.equal(schema.find((item) => item.key === 'claudeGoalCriteria')?.inputAs, 'textarea');
+  assert.equal(schema.find((item) => item.key === 'claudeGoalFinish')?.default, 'Full goal verified');
+  assert.equal(schema.find((item) => item.key === 'claudeGoalReport')?.default, 'Every run');
+  assert.equal(
+    globalSchema(providers.filter((provider) => provider.id !== 'claude')).some((item) =>
+      item.key.startsWith('claudeGoal'),
+    ),
+    false,
+  );
+});
+
+test('Codex Fast is opt-in after @ai effort when priority is available', () => {
+  assert.ok(!globalSchema(providers).some((s) => s.key === 'aiCodexFast'));
+  const list = structuredClone(providers);
+  list.find((p) => p.id === 'codex')!.models[1]!.supportsFast = true;
+  const schema = globalSchema(list);
+  const fast = schema[schema.findIndex((s) => s.key === 'aiEffort') + 1];
+  assert.equal(fast?.key, 'aiCodexFast');
+  assert.equal(fast?.default, false);
 });

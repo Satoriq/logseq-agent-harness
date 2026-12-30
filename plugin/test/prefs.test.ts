@@ -54,6 +54,9 @@ test('appearance preferences persist safely and default to the existing theme', 
     appearance: {
       fontFamily: 'Inter',
       fontSize: 16,
+      floatingFont: 'Fira Code',
+      floatingSize: 13.5,
+      appSize: 17,
       lightBackground: '#f8fafc',
       lightText: '#171717',
       darkBackground: '#111827',
@@ -65,6 +68,9 @@ test('appearance preferences persist safely and default to the existing theme', 
   assert.deepEqual(prefs.get().appearance, {
     fontFamily: 'Inter',
     fontSize: 16,
+    floatingFont: 'Fira Code',
+    floatingSize: 13.5,
+    appSize: 17,
     lightBackground: '#f8fafc',
     lightText: '#171717',
     darkBackground: '#111827',
@@ -78,8 +84,8 @@ test('options come back as they went in', () => {
     () => saved,
     (p) => Object.assign(saved, p),
   );
-  prefs.set({ options: { fallback: 'haiku', web: true } });
-  assert.deepEqual(prefs.get().options, { fallback: 'haiku', web: true });
+  prefs.set({ options: { compact: '200k', web: true } });
+  assert.deepEqual(prefs.get().options, { compact: '200k', web: true });
 });
 
 test('the old web search setting still counts', () => {

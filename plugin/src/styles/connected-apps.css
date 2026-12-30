@@ -1,0 +1,99 @@
+/* Settings page: the apps that use the notes through the Bridge, one group per app with a line per graph. */
+.lsai-app-link-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lsai-space-20);
+}
+.lsai-app-link-rows[hidden],
+.lsai-app-link-how[hidden],
+.lsai-app-link-state[hidden],
+.lsai-app-link-form[hidden],
+.lsai-app-link-field[hidden] {
+  display: none;
+}
+.lsai-app-link-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lsai-space-4);
+}
+.lsai-app-link-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lsai-space-6) var(--lsai-space-8);
+}
+.lsai-app-link-dot {
+  flex: 0 0 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--lx-gray-08, var(--rx-gray-08));
+}
+.lsai-app-link-dot[data-state='online'] {
+  background: var(--rx-green-09);
+}
+.lsai-app-link-dot[data-state='waiting'] {
+  background: var(--rx-amber-09);
+}
+.lsai-app-link-dot[data-state='offline'] {
+  background: var(--rx-red-09);
+}
+.lsai-app-link-name {
+  flex: 1 1 160px;
+  font-size: var(--lsai-font-13);
+  font-weight: 600;
+  color: var(--lx-gray-12, var(--rx-gray-12));
+}
+.lsai-app-link-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lsai-space-6);
+}
+.lsai-app-link-state {
+  line-height: 1.4;
+  color: var(--lx-gray-12, var(--rx-gray-12));
+}
+.lsai-app-link-graphs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lsai-space-6);
+}
+.lsai-app-link-graph {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--lsai-space-8);
+}
+.lsai-app-link-graph-text {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lsai-app-link-server {
+  font-size: var(--lsai-font-12);
+}
+.lsai-app-link-how,
+.lsai-app-link-about {
+  font-size: var(--lsai-font-12);
+  line-height: 1.4;
+  color: var(--lx-gray-10, var(--rx-gray-10));
+}
+.lsai-app-link-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lsai-space-6);
+  margin-top: var(--lsai-space-6);
+}
+.lsai-app-link-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lsai-space-6);
+}
+.lsai-app-link-field > .lsai-app-link-about {
+  flex: 1 1 200px;
+}
+.lsai-app-link-field > input {
+  flex: 1 1 200px;
+  width: auto;
+  min-width: 0;
+}

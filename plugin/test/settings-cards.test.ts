@@ -19,11 +19,14 @@ import {
 import type { LocalModelState, NativeModelTaskStatus } from '../src/settings/native-model-settings/types.ts';
 import {
   addBannedWord,
-  addRule,
+  addHidingRule,
+  addSharedRule,
+  hidingRules,
   removeBannedWord,
-  removeRule,
+  removeSharedRule,
   replaceStaticRules,
   ruleLines,
+  setHiddenFrom,
 } from '../src/settings/native-privacy-settings/privacy-policy-edits.ts';
 
 const GB = 1_000_000_000;
@@ -123,17 +126,38 @@ test('a model row shows progress, locks while busy, and asks before deleting', (
 });
 
 test('privacy edits change only their own list and keep the rest of the latest policy', async () => {
-  const added = await addRule('cloud', '  #new ')(policy());
-  assert.deepEqual(added.pills, { local: ['#private'], cloud: ['work', '#new'], none: [] });
+  const added = await addHidingRule('  #new ')(policy());
+  assert.deepEqual(added.pills, { local: ['#private', '#new'], cloud: ['work'], none: [] });
   assert.deepEqual(added.staticRules, policy().staticRules);
   assert.deepEqual(Object.keys(added).sort(), ['bannedWords', 'pills', 'staticRules']);
 
-  assert.deepEqual((await addRule('local', '#PRIVATE')(policy())).pills.local, ['#private']);
-  assert.deepEqual((await removeRule('cloud', 'work')(policy())).pills.cloud, []);
+  assert.deepEqual((await addSharedRule('#open')(policy())).pills.cloud, ['work', '#open']);
+  assert.deepEqual((await removeSharedRule('work')(policy())).pills.cloud, []);
   assert.deepEqual((await addBannedWord('Secret')(policy())).bannedWords, ['password', 'Secret']);
   assert.deepEqual((await addBannedWord('PASSWORD')(policy())).bannedWords, ['password']);
   assert.deepEqual((await removeBannedWord('password')(policy())).bannedWords, []);
   assert.deepEqual((await replaceStaticRules(['a'], ['b'])(policy())).staticRules, { deny: ['a'], allow: ['b'] });
+});
+
+test('the two boxes of a rule are the stored lists, and a repeated rule never gets weaker', async () => {
+  const pills = { local: ['#private', 'Diary', '/a/'], cloud: [], none: ['#PRIVATE', '/A/'] };
+  const both = { local: true, cloud: true };
+  const cloudOnly = { local: false, cloud: true };
+  const rows = Object.fromEntries(hidingRules(pills).map(({ rule, hiddenFrom }) => [rule, hiddenFrom]));
+  // A tag in both lists is one row with both boxes; regular expressions differ by letter case.
+  assert.deepEqual(rows, { '#PRIVATE': both, '/A/': both, '/a/': cloudOnly, Diary: cloudOnly });
+
+  const current = { ...policy(), pills };
+  assert.deepEqual((await addHidingRule('#Private')(current)).pills, pills);
+  assert.deepEqual((await setHiddenFrom('Diary', both)(current)).pills, {
+    ...{ local: ['#private', '/a/'], cloud: [], none: ['#PRIVATE', '/A/', 'Diary'] },
+  });
+  assert.deepEqual((await setHiddenFrom('#PRIVATE', cloudOnly)(current)).pills, {
+    ...{ local: ['Diary', '/a/', '#PRIVATE'], cloud: [], none: ['/A/'] },
+  });
+  assert.deepEqual((await setHiddenFrom('#PRIVATE', { local: false, cloud: false })(current)).pills, {
+    ...{ local: ['Diary', '/a/'], cloud: [], none: ['/A/'] },
+  });
 });
 
 test('static rules are one trimmed rule per non-blank line', () => {

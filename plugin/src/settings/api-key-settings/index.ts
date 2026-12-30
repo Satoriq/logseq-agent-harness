@@ -19,6 +19,9 @@ export type ApiKeySettingsOptions = {
   openLink: (url: string) => void;
 };
 
+/** The last list the Bridge sent. It outlives a card, so the next one has its rows at once. */
+export type KnownApiKeys = { current: readonly ApiKeyStatus[] };
+
 /** A Save or Remove sent to the Bridge, and what to say about it. */
 type KeyChange = {
   send: () => Promise<ApiKeyStatus[]>;
@@ -36,6 +39,10 @@ export function apiKeyListFailure(error: unknown): string {
   return isOutdated ? API_KEY_TEXT.outdatedBridge : API_KEY_TEXT.offlineBridge;
 }
 
+function isSameKeyList(first: readonly ApiKeyStatus[], second: readonly ApiKeyStatus[]): boolean {
+  return JSON.stringify(first) === JSON.stringify(second);
+}
+
 function keyStateText({ set, unencrypted }: ApiKeyStatus): string {
   if (!set) return API_KEY_TEXT.notSet;
 
@@ -50,13 +57,16 @@ function keyStateText({ set, unencrypted }: ApiKeyStatus): string {
 export class ApiKeyCard extends Component {
   readonly #doc: Document;
   readonly #options: ApiKeySettingsOptions;
+  readonly #known: KnownApiKeys;
   readonly #rows: HTMLDivElement;
   readonly #status: HTMLDivElement;
   /** The rows are rebuilt after every change; their listeners go with them. */
   #rowsLifecycle = new AbortController();
   #isBusy = false;
+  /** Set by a Save or Remove: a list asked for earlier may not have it. */
+  #isFirstListOutdated = false;
 
-  constructor(doc: Document, options: ApiKeySettingsOptions) {
+  constructor(doc: Document, options: ApiKeySettingsOptions, known: KnownApiKeys = { current: [] }) {
     const rows = createElement(doc, 'div', { className: API_KEY_CLASS.rows });
     const status = createElement(doc, 'div', {
       className: API_KEY_CLASS.status,
@@ -65,6 +75,7 @@ export class ApiKeyCard extends Component {
     super(createElement(doc, 'section', { className: API_KEY_CLASS.card, children: [rows, status] }));
     this.#doc = doc;
     this.#options = options;
+    this.#known = known;
     this.#rows = rows;
     this.#status = status;
     this.#loadKeys();
@@ -83,13 +94,22 @@ export class ApiKeyCard extends Component {
       return;
     }
 
-    this.#setStatus(API_KEY_TEXT.checking);
+    const shown = this.#known.current;
+    if (shown.length > 0) this.#renderRows(shown);
+    else this.#setStatus(API_KEY_TEXT.checking);
+
     list().then(
       (keys) => {
-        this.#renderRows(keys);
+        if (this.#isFirstListOutdated) return;
+
+        // Rows that are already right stay, with any key being typed into them.
+        if (!isSameKeyList(keys, shown)) this.#renderRows(keys);
+
         this.#setStatus('');
       },
-      (error: unknown) => this.#setStatus(apiKeyListFailure(error), 'bad'),
+      (error: unknown) => {
+        if (!this.#isFirstListOutdated) this.#setStatus(apiKeyListFailure(error), 'bad');
+      },
     );
   }
 
@@ -103,6 +123,7 @@ export class ApiKeyCard extends Component {
   }
 
   #renderRows(keys: readonly ApiKeyStatus[]): void {
+    this.#known.current = keys;
     if (this.signal.aborted) return;
 
     this.#rowsLifecycle.abort();
@@ -224,6 +245,7 @@ export class ApiKeyCard extends Component {
     if (this.#isBusy) return;
 
     this.#isBusy = true;
+    this.#isFirstListOutdated = true;
     if (change.pending !== undefined) this.#setStatus(change.pending);
 
     change
@@ -242,11 +264,12 @@ export class ApiKeyCard extends Component {
 
 /** Mounts the card right after the "API keys" heading whenever the settings page shows. */
 export function watchApiKeySettings(doc: Document, options: () => ApiKeySettingsOptions): () => void {
+  const known: KnownApiKeys = { current: [] };
   const section = watchSettingsSection({
     doc,
     headingKey: API_KEYS_KEY,
     identity: alwaysShown,
-    create: () => new ApiKeyCard(doc, options()),
+    create: () => new ApiKeyCard(doc, options(), known),
   });
   return () => section.stop();
 }

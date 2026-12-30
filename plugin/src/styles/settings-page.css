@@ -1,0 +1,385 @@
+/* Logseq's settings page for this plugin: one look for our cards and for Logseq's own fields between them.
+   It lies outside #lsai-panel, so it uses Logseq's colours. --lx-* only exist once Logseq sets data-color;
+   --rx-* always do, in both themes. */
+.lsai-settings-card {
+  background: var(--lx-gray-02, var(--rx-gray-02));
+  border: 1px solid var(--lx-gray-06, var(--rx-gray-06));
+  container: lsai-settings / inline-size;
+  border-radius: var(--lsai-radius-card);
+  font-size: var(--lsai-font-13);
+  margin: var(--lsai-section-gap) var(--lsai-gutter);
+  padding: var(--lsai-card-inset);
+}
+.lsai-settings-card:empty {
+  display: none;
+}
+.lsai-settings-title {
+  color: var(--lx-gray-12, var(--rx-gray-12));
+  font-size: var(--lsai-font-13);
+  font-weight: 600;
+}
+.lsai-settings-hint,
+.lsai-settings-warning,
+.lsai-settings-error,
+.lsai-settings-card .lsai-hint {
+  color: var(--lx-gray-11, var(--rx-gray-11));
+  font-size: var(--lsai-font-13);
+  line-height: 1.4;
+  margin: var(--lsai-space-6) 0;
+}
+.lsai-settings-warning {
+  color: var(--rx-amber-11);
+}
+.lsai-settings-error,
+.lsai-settings-card .lsai-hint.lsai-bad {
+  color: var(--ls-error-text-color, var(--lsai-settings-error));
+}
+.lsai-settings-hint:empty,
+.lsai-settings-warning:empty,
+.lsai-settings-error:empty,
+.lsai-settings-card .lsai-hint:empty {
+  display: none;
+}
+.lsai-settings-button {
+  background: var(--lx-gray-05, var(--rx-gray-05));
+  border: 0;
+  border-radius: var(--lsai-radius-control);
+  color: var(--lx-gray-12, var(--rx-gray-12));
+  cursor: pointer;
+  font-size: var(--lsai-font-13);
+  line-height: 20px;
+  min-height: var(--lsai-control-compact);
+  padding: var(--lsai-space-4) var(--lsai-space-10);
+  white-space: nowrap;
+}
+.lsai-settings-button-main {
+  background: var(--lx-accent-09, var(--rx-gray-09));
+  color: var(--lsai-on-settings-accent);
+}
+.lsai-settings-button-danger {
+  color: var(--ls-error-text-color, var(--lsai-settings-error));
+}
+.lsai-settings-button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.lsai-settings-input {
+  background: var(--lx-gray-01, var(--rx-gray-01));
+  border: 1px solid var(--lx-gray-07, var(--rx-gray-07));
+  border-radius: var(--lsai-radius-control);
+  box-sizing: border-box;
+  color: var(--lx-gray-12, var(--rx-gray-12));
+  font-size: var(--lsai-font-13);
+  line-height: 20px;
+  padding: var(--lsai-space-3) var(--lsai-space-8);
+  width: 100%;
+}
+.lsai-settings-input:focus {
+  border-color: var(--lx-accent-09, var(--rx-gray-09));
+  outline: none;
+}
+/* The size, corners and colour of Logseq's own checkbox. */
+.lsai-settings-checkbox {
+  appearance: none;
+  background: transparent center / 12px no-repeat;
+  border: 1px solid var(--lx-accent-09, var(--rx-gray-09));
+  border-radius: var(--lsai-radius-4);
+  cursor: pointer;
+  flex: none;
+  height: 16px;
+  margin: 0;
+  width: 16px;
+}
+.lsai-settings-checkbox:checked {
+  background-color: var(--lx-accent-09, var(--rx-gray-09));
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5L20 7'/%3E%3C/svg%3E");
+}
+.lsai-settings-checkbox:focus-visible {
+  outline: 2px solid var(--lx-accent-09, var(--rx-gray-09));
+  outline-offset: 2px;
+}
+.lsai-settings-checkbox:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* Logseq normally gives every plugin a 600px minimum. Only our own page can reflow below it. */
+.cp__plugins-settings article .panel-wrap[data-id='logseq-ai-panel'] {
+  min-width: 0;
+}
+
+/* provideStyle is global. Keep the host's form overrides inside this plugin's settings. */
+[data-id='logseq-ai-panel'] .cp__plugins-settings-inner:not([data-mode='code']) {
+  --lsai-settings-fg: var(--lx-gray-12, var(--rx-gray-12, currentColor));
+  --lsai-settings-bg: var(--lx-gray-01, var(--ls-primary-background-color, var(--rx-gray-01)));
+  --lsai-settings-surface: var(--lx-gray-02, var(--ls-secondary-background-color, var(--rx-gray-02)));
+  --lsai-settings-muted: color-mix(in srgb, var(--lsai-settings-fg) 72%, var(--lsai-settings-surface));
+  --lsai-settings-line: 1px solid color-mix(in srgb, var(--lsai-settings-fg) 14%, var(--lsai-settings-surface));
+  --lsai-settings-accent: var(--lx-accent-09, var(--ls-link-text-color, var(--rx-gray-09)));
+  --lsai-settings-inset: var(--lsai-space-18);
+  container: lsai-page / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: var(--lsai-space-10) var(--lsai-space-8) var(--lsai-space-28);
+
+  & > * {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  & > .heading-item {
+    border: 0;
+    margin: var(--lsai-space-34) 0 var(--lsai-space-14);
+    padding: 0;
+  }
+  & > .edit-file + .heading-item {
+    margin-top: var(--lsai-space-6);
+  }
+  & > .heading-item > h2 {
+    color: var(--lsai-settings-fg);
+    font-size: var(--lsai-font-19);
+    font-weight: 700;
+    line-height: 1.4;
+    margin: 0;
+  }
+  & > .heading-item > .html-content:not(:empty) {
+    margin-top: var(--lsai-space-8);
+  }
+  & :is(.heading-item, .desc-item) .html-content {
+    color: var(--lsai-settings-muted);
+    font-size: var(--lsai-font-13);
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+    padding: 0;
+    text-wrap: pretty;
+  }
+  & .html-content > p {
+    margin: 0;
+    padding: 0;
+  }
+  & .html-content > p + p {
+    margin-top: var(--lsai-space-8);
+  }
+  & .html-content strong {
+    color: var(--lsai-settings-fg);
+    font-weight: 600;
+  }
+
+  /* The prompt action is a sibling of its heading, inserted by watchMentionPrompt. */
+  & > .heading-item:has(+ .lsai-edit-mode-prompt) {
+    grid-column: 1;
+    padding-inline-end: var(--lsai-space-24);
+  }
+  & > .lsai-edit-mode-prompt {
+    grid-column: 2;
+    align-self: start;
+    margin-top: var(--lsai-space-30);
+    color: var(--lsai-settings-fg);
+    border: var(--lsai-settings-line);
+  }
+
+  /* Contiguous fields form one group. The same inset and outline frame custom cards. */
+  & > :is(.desc-item, .lsai-settings-card) {
+    background: var(--lsai-settings-surface);
+    border: var(--lsai-settings-line);
+    border-radius: var(--lsai-radius-card);
+    margin: 0;
+    padding: var(--lsai-space-16) var(--lsai-settings-inset);
+  }
+  & > .lsai-settings-card:not(:empty) + .desc-item {
+    margin-top: var(--lsai-space-12);
+  }
+  & > .desc-item:has(+ .desc-item) {
+    border-bottom: 0;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+  & > .desc-item + .desc-item {
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+  }
+  & > .desc-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(206px, 36%, 248px);
+    grid-template-rows: auto auto;
+    gap: var(--lsai-space-5) var(--lsai-space-24);
+  }
+  & .desc-item > h2 {
+    grid-area: 1 / 1;
+    color: var(--lsai-settings-fg);
+    font-size: var(--lsai-font-14);
+    font-weight: 600;
+    line-height: 1.45;
+    margin: 0;
+    padding: 0;
+  }
+  & .desc-item > h2 > strong {
+    font-weight: inherit;
+  }
+  & .desc-item > h2 :is(code, .ls-icon-caret-right) {
+    display: none;
+  }
+
+  /* Logseq wraps selects in one more label. Share the tracks so every label covers the
+     whole row and a wrapped title always pushes its description down. */
+  & .desc-item > .form-control,
+  & .desc-item > .form-control > .wrap {
+    display: grid;
+    grid-area: 1 / 1 / -1 / -1;
+    grid-template: subgrid / subgrid;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+  }
+  & .desc-item .html-content {
+    grid-area: 2 / 1;
+  }
+  & .desc-item :is(.form-input, .form-select) {
+    grid-area: 1 / 2 / -1;
+    align-self: center;
+    box-sizing: border-box;
+    background-color: var(--lsai-settings-bg);
+    border: 1px solid color-mix(in srgb, var(--lsai-settings-fg) 28%, var(--lsai-settings-surface));
+    border-radius: var(--lsai-radius-control);
+    color: var(--lsai-settings-fg);
+    font-size: var(--lsai-font-13);
+    line-height: 20px;
+    height: var(--lsai-space-34);
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding-inline: var(--lsai-space-10);
+  }
+  /* Logseq can wrap the editor in a label. Keep each wrapper below the title in normal flow. */
+  & > .desc-item:has(textarea),
+  & > .desc-item:has(textarea) > .form-control,
+  & > .desc-item:has(textarea) > .form-control > .wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--lsai-space-5);
+    height: auto;
+    min-width: 0;
+  }
+  & .desc-item:has(textarea) textarea {
+    grid-area: 3 / 1;
+    position: static;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    flex: none;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    height: 10em;
+    min-height: 6em;
+    padding: var(--lsai-space-10);
+    resize: vertical;
+  }
+  & .desc-item .form-select {
+    /* Logseq sets an important padding shorthand, leaving no room for the arrow. */
+    padding-inline: var(--lsai-space-10) var(--lsai-space-30) !important;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+  & .desc-item :is(.form-input, .form-select):focus,
+  & :is(.lsai-settings-input, .lsai-settings-button, .lsai-edit-mode-prompt, [role='checkbox']):focus-visible {
+    box-shadow: none;
+    outline: 2px solid var(--lsai-settings-accent);
+    outline-offset: 2px;
+  }
+  & .desc-item.as-toggle {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  & .as-toggle > .form-control {
+    cursor: pointer;
+  }
+  & .as-toggle > .form-control > :not(.html-content) {
+    grid-area: 1 / 2 / -1;
+    place-self: center end;
+  }
+  & .as-toggle [role='checkbox'] {
+    display: inline-grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    flex: none;
+  }
+  & .as-toggle [role='checkbox'] > * {
+    display: grid;
+    place-items: center;
+    line-height: 1;
+  }
+  & .as-toggle [role='checkbox'] svg {
+    display: block;
+    width: 14px;
+    height: 14px;
+    margin: 0;
+  }
+  & .as-toggle [role='checkbox']:not([aria-checked='true']) {
+    border-color: color-mix(in srgb, var(--lsai-settings-fg) 55%, var(--lsai-settings-surface));
+  }
+  & .as-toggle:hover {
+    background: color-mix(in srgb, var(--lsai-settings-fg) 4%, var(--lsai-settings-surface));
+  }
+
+  @container lsai-page (width < 560px) {
+    & > .desc-item:not(.as-toggle) {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto auto auto;
+    }
+    & .desc-item :is(.form-input, .form-select) {
+      grid-area: 3 / 1;
+      margin-top: var(--lsai-space-6);
+    }
+    & > .heading-item:has(+ .lsai-edit-mode-prompt) {
+      grid-column: 1 / -1;
+      padding: 0;
+    }
+    & > .lsai-edit-mode-prompt {
+      grid-column: 1 / -1;
+      justify-self: start;
+      margin: 0 0 var(--lsai-space-16);
+    }
+  }
+}
+
+/* Keyboard shortcuts: a row per shortcut, its message on a line of its own. */
+.lsai-keyboard {
+  display: grid;
+  gap: var(--lsai-section-gap);
+}
+.lsai-keyboard-group {
+  display: grid;
+  gap: var(--lsai-space-6);
+}
+.lsai-keyboard-combination {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lsai-space-4) var(--lsai-space-8);
+}
+.lsai-shortcut {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lsai-space-4) var(--lsai-space-6);
+}
+.lsai-shortcut-label {
+  flex: 1 1 170px;
+}
+.lsai-shortcut-keys {
+  background: var(--lx-gray-01, var(--rx-gray-01));
+  border: 1px solid var(--lx-gray-07, var(--rx-gray-07));
+  border-radius: var(--lsai-radius-control);
+  box-sizing: border-box;
+  flex: 0 0 180px;
+  font-size: var(--lsai-font-12);
+  line-height: 20px;
+  min-height: var(--lsai-control-compact);
+  padding: var(--lsai-space-3) var(--lsai-space-8);
+}
+.lsai-settings-card .lsai-hint.lsai-shortcut-hint {
+  flex-basis: 100%;
+  margin: 0;
+}

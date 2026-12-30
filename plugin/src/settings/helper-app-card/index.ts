@@ -2,7 +2,7 @@ import { errorMessage } from '../../../../core/src/shared/errors.ts';
 import type { HelperOverview, HelperSettings } from '../../../../core/src/contracts/helper-app.ts';
 import { Component } from '../../shared/dom/component.ts';
 import { createElement, DOM_ATTRIBUTE, setChildren, updateElement } from '../../shared/dom/element.ts';
-import { createStatusLine, statusLineClassName } from '../../shared/dom/status-line.ts';
+import { statusLineClassName } from '../../shared/dom/status-line.ts';
 import type { StatusTone } from '../../shared/dom/status-line.ts';
 import type { BridgeClient } from '../../transport/bridge-client/index.ts';
 import { HELPER_APP_KEY } from '../plugin-settings-schema/index.ts';
@@ -14,7 +14,6 @@ import {
   HELPER_POLL_MS,
   OUTDATED_BRIDGE_ERROR,
 } from './helper-app-card-constants.ts';
-import { shortcutField } from './shortcut-field.ts';
 import { helperAppView, isInstalling } from './helper-app-view.ts';
 import type { HelperAppActions } from './helper-app-view.ts';
 
@@ -34,14 +33,12 @@ function loadFailure(error: unknown): string {
 
 /**
  * The Logseq AI app on Logseq's settings page: install it (after asking), follow the install, show or hide
- * its window, change its shortcut and start, or remove it. Everything goes through the Bridge.
+ * its window, change whether it starts with the Bridge, or remove it. Everything goes through the Bridge.
  */
 export class HelperAppCard extends Component {
   readonly #options: HelperAppCardOptions;
   readonly #body: HTMLDivElement;
   readonly #status: HTMLDivElement;
-  readonly #shortcut: HTMLElement;
-  readonly #shortcutStatus: HTMLElement;
   #pollTimer: ReturnType<typeof setTimeout> | undefined;
   /** Rebuilt with every render, so the old fields' listeners go with them. */
   #viewLifecycle = new AbortController();
@@ -57,15 +54,6 @@ export class HelperAppCard extends Component {
     this.#options = options;
     this.#body = body;
     this.#status = status;
-    this.#shortcut = createElement(doc, 'section', { className: HELPER_APP_CLASS.card });
-    this.#shortcutStatus = createStatusLine(doc, '');
-    const shortcuts = watchSettingsSection({
-      doc,
-      headingKey: 'headingKeys',
-      identity: alwaysShown,
-      create: () => ({ root: this.#shortcut, destroy: () => undefined }),
-    });
-    this.signal.addEventListener('abort', () => shortcuts.stop(), { once: true });
     void this.#load();
   }
 
@@ -100,20 +88,6 @@ export class HelperAppCard extends Component {
     this.#viewLifecycle = new AbortController();
     const context = { doc: this.#options.doc, signal: this.#viewLifecycle.signal, actions: this.#actions(overview) };
     setChildren(this.#body, helperAppView(context, overview));
-    const report = overview.run.report;
-    this.#shortcutStatus.replaceChildren();
-    setChildren(
-      this.#shortcut,
-      overview.installed
-        ? [
-            shortcutField(context, overview.settings),
-            ...(report?.shortcut === 'failed' && report.shortcutProblem
-              ? [createStatusLine(context.doc, TEXT.shortcutFailed(report.shortcutProblem), 'bad')]
-              : []),
-            this.#shortcutStatus,
-          ]
-        : [],
-    );
     this.#options.onInstalled?.(overview.installed);
     clearTimeout(this.#pollTimer);
     // An install takes minutes; its progress is asked for until it ends.
@@ -137,38 +111,33 @@ export class HelperAppCard extends Component {
           return client.helperStatus();
         }),
       save: (settings: HelperSettings) =>
-        this.#run(
-          async (client) => {
-            // Pinning can change in the app while this settings page is open.
-            const latest = await client.helperStatus();
-            await client.saveHelperSettings({
-              ...latest.settings,
-              shortcut: settings.shortcut,
-              autoStart: settings.autoStart,
-            });
-            return client.helperStatus();
-          },
-          TEXT.saved,
-          settings.shortcut !== overview.settings.shortcut ? this.#shortcutStatus : this.#status,
-        ),
+        this.#run(async (client) => {
+          // Pinning can change in the app while this settings page is open.
+          const latest = await client.helperStatus();
+          await client.saveHelperSettings({
+            ...latest.settings,
+            autoStart: settings.autoStart,
+          });
+          return client.helperStatus();
+        }, TEXT.saved),
     };
   }
 
-  #run(send: (client: HelperClient) => Promise<HelperOverview>, done = '', status: HTMLElement = this.#status): void {
+  #run(send: (client: HelperClient) => Promise<HelperOverview>, done = ''): void {
     const client = this.#client();
     if (!client) return;
 
     send(client).then(
       (overview) => {
         this.#render(overview);
-        this.#setStatus(done, 'neutral', status);
+        this.#setStatus(done);
       },
-      (error: unknown) => this.#setStatus(TEXT.actionFailed(errorMessage(error, '')), 'bad', status),
+      (error: unknown) => this.#setStatus(TEXT.actionFailed(errorMessage(error, '')), 'bad'),
     );
   }
 
-  #setStatus(text: string, tone: StatusTone = 'neutral', status: HTMLElement = this.#status): void {
-    if (!this.signal.aborted) updateElement(status, { text, className: statusLineClassName(tone) });
+  #setStatus(text: string, tone: StatusTone = 'neutral'): void {
+    if (!this.signal.aborted) updateElement(this.#status, { text, className: statusLineClassName(tone) });
   }
 }
 

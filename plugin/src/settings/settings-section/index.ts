@@ -27,7 +27,8 @@ export const alwaysShown = async (): Promise<true> => Promise.resolve(true);
 
 /**
  * Keeps one card right after its heading while Logseq's settings page is open. Logseq re-renders that page
- * freely, so the card is re-checked on the next animation frame after any change to the page.
+ * freely, so the card is re-checked on the next animation frame after any change to the page. A card that lost
+ * its place is put back as it was, with its rows and typed text; closing the page ends it.
  */
 class SettingsSectionWatcher<Identity> implements SettingsSection {
   readonly #options: SettingsSectionOptions<Identity>;
@@ -68,7 +69,10 @@ class SettingsSectionWatcher<Identity> implements SettingsSection {
 
   #scheduleMount(): void {
     const { doc } = this.#options;
-    if (this.#pendingFrame !== null || doc.getElementsByClassName(LOGSEQ_SETTINGS_PAGE_CLASS).length === 0) return;
+    if (this.#pendingFrame !== null) return;
+
+    const isPageOpen = doc.getElementsByClassName(LOGSEQ_SETTINGS_PAGE_CLASS).length > 0;
+    if (!isPageOpen && !this.#mounted) return;
 
     this.#pendingFrame = this.#frameScheduler().requestAnimationFrame(() => {
       this.#pendingFrame = null;
@@ -91,7 +95,12 @@ class SettingsSectionWatcher<Identity> implements SettingsSection {
       return;
     }
 
-    if (this.#mounted?.identity === identity && this.#mounted.card.root === heading.nextElementSibling) return;
+    if (this.#mounted?.identity === identity) {
+      const { root } = this.#mounted.card;
+      if (root !== heading.nextElementSibling) heading.after(root);
+
+      return;
+    }
 
     this.#unmount();
     const card = this.#options.create(identity);

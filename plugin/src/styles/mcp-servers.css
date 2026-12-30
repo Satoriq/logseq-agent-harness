@@ -44,3 +44,14 @@
 .lsai-mcp-server-status.lsai-bad {
   color: var(--ls-error-text-color, var(--lsai-settings-error));
 }
+
+@container lsai-settings (width < 420px) {
+  .lsai-mcp-server-row {
+    align-items: stretch;
+    flex-direction: column;
+    gap: var(--lsai-label-gap);
+  }
+  .lsai-mcp-server-controls {
+    flex-wrap: wrap;
+  }
+}

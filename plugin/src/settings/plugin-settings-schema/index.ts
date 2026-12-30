@@ -8,13 +8,19 @@ import {
   appearanceSettings,
   approvalSettings,
   connectedAppSettings,
+  claudeGoalSettings,
   keyboardSettings,
   memorySettings,
   modelSettings,
   settingHeading,
+  switchSetting,
 } from './settings-sections.ts';
-import { SETTING_TEXT, TOGGLE_TEXT } from './settings-text-constants.ts';
-import { noteSearchModeSetting } from './note-search-settings.ts';
+import { SETTING_TEXT } from './settings-text-constants.ts';
+import { aiTagSettings } from './ai-tag-settings.ts';
+import { chatHistorySettings } from './chat-history-settings.ts';
+import { pastChatSettings } from './past-chat-settings.ts';
+import { pictureLimitSetting } from './picture-limit-settings.ts';
+import { scoreLimitSettings } from './score-limit-settings.ts';
 import { voiceSettingsSchema } from './voice-settings.ts';
 import { DEFAULT_MEMORY_WORDS } from '../../../../core/src/memory/memory-page.ts';
 
@@ -28,9 +34,9 @@ export {
   OFF,
   DEFAULT_EFFORT_CHOICES,
   DEFAULT_MEMORY_WORDS_LABEL,
+  KEYBOARD_HEADING_KEY,
   MEMORY_SAVING_SETTINGS,
   MEMORY_WORD_SETTINGS,
-  PRIVACY_LEVELS,
 } from './plugin-settings-schema-constants.ts';
 export {
   movedVoiceRelease,
@@ -57,6 +63,9 @@ export function memoryAutoForSetting(label: string | undefined): boolean {
   return label !== MEMORY_SAVING_SETTINGS.ask;
 }
 
+/** system-prompt-card puts the prompts to choose from under this heading. */
+export const SYSTEM_PROMPT_KEY = 'headingSystemPrompt';
+
 /** bridge-service-card puts the Bridge's one-click buttons under this heading. */
 export const BRIDGE_SERVICE_KEY = 'headingBridge';
 
@@ -69,8 +78,12 @@ export const API_KEYS_KEY = 'headingApiKeys';
 /** mcp-server-settings puts the connected servers under this heading; a token is never a Logseq setting. */
 export const MCP_SERVERS_KEY = 'headingMcpServers';
 
-/** native-model-settings puts the model checklist and the note-search card under this heading. */
+/** connected-apps-card puts the apps that use the notes, with their buttons, under this heading. */
+export { CONNECTED_APPS_KEY } from './settings-sections.ts';
+
+/** native-model-settings puts its three cards under these headings: chat models, note search, voice models. */
 export const NATIVE_MODELS_HEADING_KEY = 'headingNativeQwen';
+export const NOTE_SEARCH_HEADING_KEY = 'headingNoteSearch';
 
 /** That page can't show a list of pills, so native-privacy-settings.ts puts one under this heading. */
 export const PRIVACY_KEY = 'headingPrivacy';
@@ -120,7 +133,29 @@ export function pickFor(providers: ProviderInfo[], label: string | undefined): M
   return allModels(providers).find((modelOption) => modelOption.label === label)?.pick ?? null;
 }
 
-/** First on the page, right above the Bridge's URL and token. */
+const LEGACY_VERSION = /^[^0-9]*[45](?!\d)/u;
+
+// Claude CLI aliases follow the installed version. Keep their quick-reply labels stable across updates.
+export function mentionModels(providers: readonly ProviderInfo[]): ProviderInfo[] {
+  return providers.map((provider) => ({
+    ...provider,
+    models: provider.models.flatMap((model) => {
+      if (provider.id === 'claude' && (model.id === 'sonnet' || model.id === 'opus')) {
+        const alias = model.id === 'sonnet' ? 'Sonnet' : 'Opus';
+        return [{ ...model, label: `${alias} (quick reply)` }];
+      }
+
+      return LEGACY_VERSION.test(model.label) ? [] : [model];
+    }),
+  }));
+}
+
+/** First on the page. */
+export function systemPromptHeading(): SettingSchemaDesc {
+  return settingHeading(SYSTEM_PROMPT_KEY, SETTING_TEXT.systemPrompt);
+}
+
+/** Right above the Bridge's URL and token. */
 export function bridgeServiceHeading(): SettingSchemaDesc {
   return settingHeading(BRIDGE_SERVICE_KEY, SETTING_TEXT.bridgeService);
 }
@@ -130,40 +165,71 @@ export function helperAppHeading(): SettingSchemaDesc {
   return settingHeading(HELPER_APP_KEY, SETTING_TEXT.helperApp);
 }
 
+/** What runs on this computer, each section with its own card of downloads. */
+function localModelSettings(): SettingSchemaDesc[] {
+  return [
+    settingHeading(NATIVE_MODELS_HEADING_KEY, SETTING_TEXT.nativeModels),
+    settingHeading(NOTE_SEARCH_HEADING_KEY, SETTING_TEXT.noteSearch),
+    ...scoreLimitSettings(),
+    pictureLimitSetting(),
+    ...pastChatSettings(),
+    ...chatHistorySettings(),
+    ...voiceSettingsSchema(),
+  ];
+}
+
+function searchResultSettings(): SettingSchemaDesc[] {
+  return [
+    settingHeading('headingSearchResults', SETTING_TEXT.searchResults),
+    switchSetting(
+      'rrf',
+      [
+        'Reciprocal Rank Fusion',
+        'Rank qualifying BM25F and Gemma matches together by default in new Normal and Kraken chats. Turn off for word matches first. Adjust the limits in chat search settings.',
+      ],
+      true,
+    ),
+    switchSetting('preferDifferentPages', SETTING_TEXT.preferDifferentPages, false),
+    settingHeading('headingLexical', [
+      'BM25 lexical search',
+      'Adjust how much each part of a note matters. Zero turns off a field. Changes apply to the next search.',
+    ]),
+  ];
+}
+
+/** In this order: connections, models, what they may read and change, what they write, looks, search results, limits. */
 export function globalSchema(providers: ProviderInfo[], panel: SettingSchemaDesc[] = []): SettingSchemaDesc[] {
   const labelsOf = (list: ProviderInfo[]): string[] => allModels(list).map((modelOption) => modelOption.label);
   const models = labelsOf(providers);
-  const nativeModels = labelsOf(providers.filter((provider) => provider.id === NATIVE_PROVIDER_ID));
+  // Match the first version number so Qwen3.5 stays available alongside GPT-6.5.
+  const mentionProviders = mentionModels(providers);
+  const nativeModels = labelsOf(mentionProviders.filter((provider) => provider.id === NATIVE_PROVIDER_ID));
+  const mentionBridgeModels = labelsOf(mentionProviders.filter((provider) => provider.id !== NATIVE_PROVIDER_ID));
   const bridgeModels = labelsOf(providers.filter((provider) => provider.id !== NATIVE_PROVIDER_ID));
-  const hasBridgeModels = bridgeModels.length > 0;
 
   return [
     settingHeading(API_KEYS_KEY, SETTING_TEXT.apiKeys),
     settingHeading(MCP_SERVERS_KEY, SETTING_TEXT.mcpServers),
-    settingHeading(NATIVE_MODELS_HEADING_KEY, SETTING_TEXT.nativeModels),
-    noteSearchModeSetting(),
-    {
-      key: 'sourceDiversity',
-      type: 'boolean',
-      default: true,
-      ...TOGGLE_TEXT.sourceDiversity,
-    },
     ...(models.length > 0 ? modelSettings(models) : []),
-    settingHeading('headingAiTag', ['AI writing', '']),
-    {
-      key: 'aiTagEnabled',
-      type: 'boolean',
-      default: true,
-      ...TOGGLE_TEXT.aiTagEnabled,
-    },
+    ...localModelSettings(),
+    settingHeading(PRIVACY_KEY, SETTING_TEXT.privacy),
+    settingHeading('headingInternetImages', SETTING_TEXT.internetImages),
+    switchSetting('allowInternetImages', SETTING_TEXT.allowInternetImages, false),
     ...approvalSettings(),
     ...connectedAppSettings(),
-    ...aiMentionSettings(nativeModels, bridgeModels),
-    settingHeading(PRIVACY_KEY, SETTING_TEXT.privacy),
-    ...(hasBridgeModels ? memorySettings(bridgeModels) : []),
-    ...voiceSettingsSchema(),
+    ...aiTagSettings(),
+    ...aiMentionSettings(
+      nativeModels,
+      mentionBridgeModels,
+      mentionProviders.some(
+        (provider) => provider.id === 'codex' && provider.models.some((model) => model.supportsFast),
+      ),
+    ),
+    ...(bridgeModels.length > 0 ? memorySettings(bridgeModels) : []),
+    ...(providers.some(({ id }) => id === 'claude') ? claudeGoalSettings() : []),
     ...keyboardSettings(),
     ...appearanceSettings(panel),
+    ...searchResultSettings(),
     ...workLimitSettings(),
   ];
 }

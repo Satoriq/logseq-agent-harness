@@ -10,7 +10,7 @@
   align-items: center;
   gap: var(--lsai-space-6) var(--lsai-space-12);
 }
-@media (max-width: 560px) {
+@container lsai-settings (max-width: 520px) {
   .lsai-api-key-row {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -35,20 +35,13 @@
 .lsai-api-key-controls {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--lsai-space-6);
   min-width: 0;
 }
 .lsai-api-key-input {
-  flex: 1 1 auto;
+  flex: 1 1 120px;
   min-width: 0;
-  padding: var(--lsai-space-3) var(--lsai-space-8);
-  background: var(--lx-gray-01, var(--rx-gray-01));
-  border: 1px solid var(--lx-gray-07, var(--rx-gray-07));
-  border-radius: var(--lsai-radius-5);
-}
-.lsai-api-key-input:focus {
-  border-color: var(--lx-accent-09, var(--rx-gray-09));
-  outline: none;
 }
 .lsai-api-key-placeholder {
   visibility: hidden;

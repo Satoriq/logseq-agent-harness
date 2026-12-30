@@ -1,0 +1,45 @@
+/* Settings page: the system prompts to choose from, one row each, with the text of a row beside its radio button. */
+.lsai-system-prompts {
+  display: grid;
+  gap: var(--lsai-section-gap);
+  margin: 0 0 var(--lsai-section-gap);
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+}
+.lsai-system-prompt {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: var(--lsai-space-2) var(--lsai-space-8);
+  align-items: center;
+  margin: 0;
+  cursor: pointer;
+}
+/* The size and colours of our checkbox on this page, as a circle with a dot. */
+.lsai-system-prompt-radio {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  background: transparent;
+  border: 1px solid var(--lx-accent-09, var(--rx-gray-09));
+  border-radius: 50%;
+  cursor: inherit;
+}
+.lsai-system-prompt-radio:checked {
+  background: radial-gradient(circle, var(--lx-accent-09, var(--rx-gray-09)) 0 4px, transparent 5px);
+}
+.lsai-system-prompt-radio:focus-visible {
+  outline: 2px solid var(--lx-accent-09, var(--rx-gray-09));
+  outline-offset: 2px;
+}
+.lsai-system-prompt-name {
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--lx-gray-12, var(--rx-gray-12));
+}
+.lsai-system-prompt-about {
+  grid-column: 2;
+  line-height: 1.4;
+  color: var(--lx-gray-11, var(--rx-gray-11));
+}
