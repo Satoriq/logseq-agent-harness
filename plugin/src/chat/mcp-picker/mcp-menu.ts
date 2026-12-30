@@ -53,18 +53,24 @@ export class McpMenu {
       children: [
         isBrowserLocal && menuHint(doc, MCP_MENU_TEXT.browserLocal),
         this.#list,
+        createElement(doc, 'div', {
+          className: POPUP_MENU_CLASS.actions,
+          children: [
+            this.#action({ name: 'plus', label: MCP_MENU_TEXT.add, title: MCP_MENU_TEXT.addTitle }, options.onAdd),
+            this.#action(
+              { name: 'settings', label: MCP_MENU_TEXT.manage, title: MCP_MENU_TEXT.manageTitle },
+              options.port.openSettings,
+            ),
+          ],
+        }),
         this.#problem,
-        this.#action({ name: 'plus', label: MCP_MENU_TEXT.add, title: MCP_MENU_TEXT.addTitle }, options.onAdd),
-        this.#action(
-          { name: 'settings', label: MCP_MENU_TEXT.manage, title: MCP_MENU_TEXT.manageTitle },
-          options.port.openSettings,
-        ),
       ],
     });
     if (known) this.#show(known);
     else setChildren(this.#list, [menuHint(doc, MCP_MENU_TEXT.loading)]);
 
-    void this.#read();
+    const ready = this.#read();
+    if (known === undefined) options.menu.waitFor(ready);
   }
 
   #action(row: ActionWords, run: () => void): HTMLElement {

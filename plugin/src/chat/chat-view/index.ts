@@ -1,11 +1,12 @@
+import { editModePrompt } from '../mode-prompt.ts';
 import { chatViewLayout } from './chat-view-layout.ts';
 import { projectOptions } from './project-options.ts';
 import { branchChat } from './branch-chat.ts';
 import { FastNote } from './fast-note.ts';
 import { saveChat } from './save-chat.ts';
 import { modelAction, handOffModel } from './model-route.ts';
-import { eventDestination, forgetChoices, visibilityAction, restoredChoices, shareSubject } from './view-decisions.ts';
-import type { ActivityDetail, BridgeEvent, ChatMeta, ChatState, Job } from '../../contracts/plugin-contracts.ts';
+import { forgetChoices, visibilityAction, restoredChoices, shareSubject } from './view-decisions.ts';
+import type { BridgeEvent, ChatMeta, ChatState, Job } from '../../contracts/plugin-contracts.ts';
 import { updateElement, createElement } from '../../shared/dom/element.ts';
 import type { ModelChoice } from '../../shared/popup-menu/index.ts';
 import type { Tab } from '../../workspace/tab-layout/index.ts';
@@ -13,16 +14,19 @@ import type { ContextChips, CurrentContextPage } from '../context-chips/index.ts
 import { ModelControls } from '../model-controls/index.ts';
 import { createContextChips } from './chat-context.ts';
 import { ChatDialogs, dictationFor } from './chat-dialogs.ts';
+import { markActivityPreferences } from './activity-settings.ts';
 import { ChatFeed } from './chat-feed.ts';
+import type { ChatStatus } from './chat-status.ts';
 import { ChatStream } from './chat-stream.ts';
 import { CHAT_VIEW_CLASS, CHAT_VIEW_TEXT } from './chat-view-constants.ts';
 import { Composer, type ComposerOptions, type Draft } from './composer.ts';
 import { DraftBar, UsageBanner, type DecideDraft } from './composer-bars.ts';
-import { chatMenuRows, settingsMenuRows } from './composer-menus.ts';
-import { obeyPanelCommand } from './event-handlers.ts';
+import { commandActions, chatMenuRows, settingsMenuRows } from './composer-menus.ts';
+import { isPanelCommand, obeyPanelCommand } from './event-handlers.ts';
 import { MessageSender } from './message-sender.ts';
 import { pinReply } from './pin-reply.ts';
 import { ShareCheck } from './share-check.ts';
+import { StatusTracker } from './status-tracker.ts';
 import type { ViewDeps } from './types.ts';
 
 export type { ViewDeps } from './types.ts';
@@ -44,33 +48,38 @@ export class ChatView {
   readonly #stream: ChatStream;
   readonly #sender: MessageSender;
   readonly #listeners = new AbortController();
+  readonly #status: StatusTracker;
   #title: string;
   #isBusy = false;
   #isCancelling = false;
   #isVisible = false;
-  #needsAttention = false;
+  #preparedFilter = '';
   readonly #fastNote = new FastNote((text) => this.#tell(text));
 
   constructor(tab: Tab, title: string, { services, callbacks }: ViewDeps) {
-    const { doc, editor, prefs } = services;
+    const { doc, editor } = services;
     this.tab = tab;
     this.#title = title;
     this.#services = services;
     this.#callbacks = callbacks;
     this.root = createElement(doc, 'div', { className: CHAT_VIEW_CLASS.view, hidden: true });
+    this.#status = new StatusTracker({
+      root: this.root,
+      signal: this.#listeners.signal,
+      isBusy: () => this.#isBusy,
+      isVisible: () => this.#isVisible,
+      cards: () => this.#feed.changes.pending(),
+      onChange: callbacks.onChange,
+    });
     this.#controls = this.#createModelControls();
-    this.#contextChips = createContextChips(
-      { ...services, onPrefs: callbacks.onPrefs, project: () => this.#composer.project.sentName },
-      this.#controls,
-      tab,
-    );
+    this.#contextChips = createContextChips({ ...services, onPrefs: callbacks.onPrefs }, this.#controls, tab);
     this.#dialogs = new ChatDialogs(this.root, { ...services, callbacks }, this.#controls);
     this.#draftBar = new DraftBar(doc);
     this.#banner = new UsageBanner(doc, (url) => editor.openExternal(url));
     this.#share = this.#createShareCheck();
     this.#composer = new Composer(this.#composerOptions(), this.root);
     this.#feed = new ChatFeed({
-      dependencies: { ...services, onUsage: callbacks.onUsage },
+      dependencies: { ...services, onUsage: callbacks.onUsage, onActivityPrefs: callbacks.onActivityPrefs },
       controls: this.#controls,
       contextChips: this.#contextChips,
       isBrowserLocal: this.#isBrowserLocal,
@@ -79,13 +88,13 @@ export class ChatView {
       onBranch: (replyId) => branchChat(callbacks, replyId, (message) => this.#tell(message)),
       onPin: pinReply(services, callbacks, { chatId: () => this.tab.chatId, tell: (text) => this.#tell(text) }),
       onBusyChange: (isBusy) => this.#setBusy(isBusy),
+      onWaitingChange: () => this.#status.report(),
       onTurnEnd: () => this.#endTurn(),
     });
     this.#stream = this.#createStream();
     this.#sender = this.#createSender();
     this.#buildView();
-    this.root.dataset.inspector = String(prefs.get().showTurnInspector === true);
-    this.setActivityDetail(prefs.get().activityDetail);
+    this.showActivityPreferences();
   }
 
   get title(): string {
@@ -100,9 +109,9 @@ export class ChatView {
     return this.#isBusy;
   }
 
-  /** A card is waiting in a tab you aren't looking at. */
-  get attention(): boolean {
-    return this.#needsAttention;
+  /** Null for a chat that hasn't started, was stopped, or finished and was looked at. */
+  get status(): ChatStatus | null {
+    return this.#status.status;
   }
 
   /** Nothing here yet, so opening a chat can use this tab. */
@@ -124,8 +133,20 @@ export class ChatView {
     await this.#stream.load();
   }
 
+  /** For a tab restored behind another one: reads how its chat stands, and follows a reply that still runs. */
+  async readStatus(): Promise<void> {
+    const state = await this.#stream.peek();
+    if (!state) return;
+    if (state.busy) return this.#stream.load(state);
+
+    this.#status.readStored(state);
+    this.#status.report();
+  }
+
   /** Puts a chat into this tab. */
   async openChat(chatId: string, title: string): Promise<void> {
+    if (this.tab.chatId !== chatId) this.#controls.resetContinueMode();
+
     this.tab.chatId = chatId;
     forgetChoices(this.tab);
     this.#controls.paintOptions();
@@ -138,8 +159,12 @@ export class ChatView {
 
     this.#isVisible = isVisible;
     updateElement(this.root, { hidden: !isVisible });
-
-    if (isVisible) this.#needsAttention = false;
+    if (isVisible) {
+      this.#status.markSeen();
+      this.#prepareFilter();
+    } else {
+      this.#preparedFilter = '';
+    }
 
     const action = visibilityAction({
       visible: isVisible,
@@ -174,8 +199,12 @@ export class ChatView {
 
   // ---------- what the panel tells a chat ----------
 
-  toggleMicrophone(): void {
-    this.#composer.toggleMicrophone();
+  get isDictating(): boolean {
+    return this.#composer.isDictating;
+  }
+
+  toggleMicrophone(): Promise<void> {
+    return this.#composer.toggleMicrophone();
   }
 
   focus(): void {
@@ -225,17 +254,19 @@ export class ChatView {
     if (!this.#contextChips.isOpen) this.#contextChips.render();
 
     this.#controls.paintOptions();
+    this.#prepareFilter();
   }
 
-  /** Called by the global Appearance setting; no activity is lost when the view switches modes. */
-  setActivityDetail(detail: ActivityDetail): void {
-    this.root.classList.toggle(CHAT_VIEW_CLASS.detailedActivity, detail === 'detailed');
-    this.#feed.refreshSteps();
+  /** Shows or hides parts of every reply, finished ones too. Nothing drawn is lost, so each can come back. */
+  showActivityPreferences(): void {
+    markActivityPreferences(this.root, this.#services.prefs.get());
+    this.#feed.refreshActivity();
   }
 
   /** This tab's model, or the default until it has one. */
   fillProviders(): void {
     this.#controls.showTabChoice();
+    this.#prepareFilter();
     this.#callbacks.onProviderChange();
   }
 
@@ -261,10 +292,8 @@ export class ChatView {
   }
 
   #setBusy(isBusy: boolean): void {
-    if (this.#isBusy !== isBusy) {
-      this.#isBusy = isBusy;
-      this.#callbacks.onChange();
-    }
+    this.#isBusy = isBusy;
+    this.#status.report();
 
     if (!isBusy) this.#setCancelling(false);
 
@@ -273,7 +302,7 @@ export class ChatView {
   }
 
   #endTurn(): void {
-    this.#needsAttention = false;
+    this.#status.endTurn();
     this.#setBusy(false);
     if (!this.#isVisible) this.#stream.release();
 
@@ -283,6 +312,7 @@ export class ChatView {
   // ---------- the chat's events ----------
 
   #show(state: ChatState): void {
+    this.#status.readStored(state);
     this.#setBusy(false);
     this.#title = state.chat.title;
     this.#adoptChoices(state.chat);
@@ -302,19 +332,35 @@ export class ChatView {
   }
 
   #onEvent(event: BridgeEvent): void {
-    const destination = eventDestination(event, this.#isVisible);
+    if (isPanelCommand(event)) return obeyPanelCommand(event, this.#services);
 
-    if (destination === 'command') return obeyPanelCommand(event, this.#services);
-
-    if (destination === 'attention') {
-      this.#needsAttention = true;
-      this.#callbacks.onChange();
-    }
-
+    this.#status.receive(event);
     this.#feed.draw(event);
+    this.#status.report();
   }
 
   // ---------- the composer's choices ----------
+
+  // A blank tab has no stored chat until its first send. Warm the CLI without creating one.
+  #prepareFilter(): void {
+    const { bridge, providers } = this.#services;
+    if (!this.#isVisible || this.tab.chatId || !bridge || this.#isBrowserLocal) return;
+
+    const { providerId, search } = this.#controls;
+    const settings = search?.settings;
+    if (!search || !settings?.filterResults || !['codex', 'claude'].includes(settings.filterProvider) ||
+        !providers().some((provider) => provider.id === providerId && provider.locality === 'cloud')) {
+      this.#preparedFilter = '';
+      return;
+    }
+
+    const key = JSON.stringify([providerId, settings.filterProvider, settings.filterModel, settings.filterEffort]);
+    if (key === this.#preparedFilter) return;
+    this.#preparedFilter = key;
+    void bridge.prepareFilter(providerId, search).catch(() => {
+      if (this.#preparedFilter === key) this.#preparedFilter = '';
+    });
+  }
 
   #createModelControls(): ModelControls {
     const { doc, editor, prefs, providers } = this.#services;
@@ -327,11 +373,13 @@ export class ChatView {
       preferences: prefs.get,
       onPickModel: (choice) => this.#pickModel(choice),
       onFastChange: (isOn) => this.#fastNote.show(isOn, this.#services.credits()),
-      onChange: this.#callbacks.onChange,
+      onChange: () => {
+        this.#callbacks.onChange();
+        this.#prepareFilter();
+      },
       openPluginSettings: () => editor.openPluginSettings(),
       openEngineControls: () => this.#dialogs.openEngineControls(),
-      openChatSettings: () => this.#dialogs.openChatSettings(),
-      openKrakenSettings: () => this.#dialogs.openKrakenSettings(),
+      openSearchSettings: () => this.#dialogs.openSearchSettings(),
       settingsMenu: () =>
         settingsMenuRows(this.#dialogs, {
           ...{ editor, isBrowserLocal: this.#isBrowserLocal, openRules: this.#callbacks.openRules },
@@ -402,6 +450,8 @@ export class ChatView {
 
   #composerOptions(): ComposerOptions {
     const [tab, controls, services] = [this.tab, this.#controls, this.#services];
+    // The helper window can send messages but only Logseq can edit global prompts.
+    const prompts = services.editor.openGoals ? services.bridge : null;
     return {
       doc: services.doc,
       isBrowserLocal: this.#isBrowserLocal,
@@ -412,17 +462,21 @@ export class ChatView {
       mcpServers: this.#services.mcpServers,
       project: projectOptions({ tab, controls, services, callbacks: this.#callbacks }),
       isHeld: () => this.#share.question.isOpen,
-      onTyping: services.prepareSearch,
+      onTyping: this.#isBrowserLocal ? services.prepareSearch : undefined,
       onSend: () => void this.send(),
       onStop: () => void this.#stop(),
       chatMenu: () =>
         chatMenuRows({
+          continueRows: controls.continueMenu(
+            prompts ? () => editModePrompt(services.doc, prompts, 'continue') : undefined,
+          ),
+          editGoal: prompts ? () => editModePrompt(services.doc, prompts, 'goal') : undefined,
+          ...commandActions(controls.providerId, this.#composer),
           isBrowserLocal: this.#isBrowserLocal,
           isPreviewDisabled: this.#isBusy || !this.#composer.isReady,
           isChatDisabled: !this.tab.chatId || this.#isBusy,
           preview: () => void this.#sender.preview(this.root),
           saveChat: () => void saveChat(this.#services.bridge, this.tab.chatId, this.#feed.transcript),
-          reviewMemory: () => void this.#sender.reviewMemory(),
         }),
     };
   }

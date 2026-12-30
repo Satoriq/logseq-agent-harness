@@ -78,6 +78,17 @@ export class ChatStream {
     this.follow(bridge, chatId, state.lastSeq);
   }
 
+  /** The stored chat of a tab that was never drawn. Null when it is drawn meanwhile or can't be read. */
+  async peek(): Promise<ChatState | null> {
+    const { bridge } = this.#options;
+    const chatId = this.#options.chatId();
+    if (!bridge || !chatId || this.#loading > 0) return null;
+
+    // The tab in view reports a Bridge that doesn't answer.
+    const state = await bridge.chat(chatId).catch(() => null);
+    return this.#isCurrent(0, chatId) ? state : null;
+  }
+
   /** Back in view. The chat is still drawn here, so unless something happened meanwhile only the stream starts again. */
   async resume(): Promise<void> {
     const { bridge, isVisible } = this.#options;
@@ -94,7 +105,10 @@ export class ChatStream {
     else await this.load(state);
   }
 
+  /** Only one stream follows the chat: two would draw the same text twice. */
   follow(bridge: BridgeClient, chatId: string, after: number): void {
+    this.#unsubscribe?.();
+    this.#seq = after;
     this.#unsubscribe = bridge.subscribe(chatId, after, {
       onEvent: (event) => {
         if (!this.#isDestroyed && chatId === this.#options.chatId()) this.#receive(event);
@@ -140,6 +154,10 @@ export class ChatStream {
       void this.#reloadAfterRestart(event.epoch || null);
       return;
     }
+
+    // Events without a place in the log have seq 0.
+    const isDrawn = event.seq > 0 && event.seq <= this.#seq;
+    if (isDrawn) return;
 
     this.#epoch = event.epoch || this.#epoch;
     if (event.seq > 0) this.#seq = event.seq;

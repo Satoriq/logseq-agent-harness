@@ -1,3 +1,5 @@
+import { promptButton } from '../mode-prompt.ts';
+import type { PromptPort } from '../mode-prompt.ts';
 import type { ModelChoice } from '../../../../core/src/contracts/bridge-settings.ts';
 import type {
   InvestigationEstimate,
@@ -34,6 +36,7 @@ export type InvestigationsPort = {
 export type ChosenModel = (ModelChoice & { label: string }) | null;
 
 export type InvestigationsDialogOptions = {
+  prompts?: PromptPort | null;
   doc: Document;
   host: HTMLElement;
   project: ProjectSummary;
@@ -50,7 +53,6 @@ class InvestigationsDialog {
   readonly #modal: ModalDialog;
   readonly #form: InvestigationForm;
   readonly #list: HTMLElement;
-  readonly #notice: HTMLElement;
   #isWorking = false;
   /** Counted for exactly what the form says now. */
   #isCounted = false;
@@ -60,11 +62,11 @@ class InvestigationsDialog {
     const title = INVESTIGATIONS_TEXT.title(project.name);
     this.#options = options;
     this.#modal = new ModalDialog({
+      size: 'wide',
       ...{ document: doc, host, label: title, title, closeTitle: INVESTIGATIONS_TEXT.close },
       ...{ instanceKey: INVESTIGATIONS_KEY, onClose: closeMenu },
     });
     this.#list = createElement(doc, 'div', { className: INVESTIGATIONS_CLASS.list });
-    this.#notice = createElement(doc, 'div', {});
     this.#form = new InvestigationForm({
       doc,
       signal: this.#modal.lifecycleSignal,
@@ -77,10 +79,10 @@ class InvestigationsDialog {
     const readBy = model ? INVESTIGATIONS_TEXT.model(model.label) : INVESTIGATIONS_TEXT.noModel;
     setChildren(this.#modal.body, [
       this.#hint(INVESTIGATIONS_TEXT.about),
+      this.#options.prompts && promptButton(doc, this.#options.prompts, 'investigation'),
       this.#list,
       this.#form.root,
       createStatusLine(doc, readBy, model ? 'neutral' : 'bad'),
-      this.#notice,
     ]);
     this.#renderActions();
     this.#modal.open();
@@ -161,7 +163,7 @@ class InvestigationsDialog {
 
   #edited(): void {
     this.#isCounted = false;
-    setChildren(this.#notice, []);
+    setChildren(this.#modal.notice, []);
     this.#renderActions();
   }
 
@@ -236,12 +238,12 @@ class InvestigationsDialog {
     const { doc } = this.#options;
     this.#isWorking = true;
     this.#renderActions();
-    setChildren(this.#notice, [createStatusLine(doc, progress)]);
+    setChildren(this.#modal.notice, [createStatusLine(doc, progress)]);
 
     try {
-      setChildren(this.#notice, [await run()]);
+      setChildren(this.#modal.notice, [await run()]);
     } catch (error) {
-      setChildren(this.#notice, [createStatusLine(doc, errorMessage(error, INVESTIGATIONS_TEXT.failed), 'bad')]);
+      setChildren(this.#modal.notice, [createStatusLine(doc, errorMessage(error, INVESTIGATIONS_TEXT.failed), 'bad')]);
     } finally {
       this.#isWorking = false;
       this.#renderActions();

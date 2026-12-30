@@ -21,9 +21,21 @@ export class McpPicker {
   readonly #options: McpPickerOptions;
   #known: readonly McpServerStatus[] | undefined;
   #isOpen = false;
+  #isReading = false;
 
   constructor(options: McpPickerOptions) {
     this.#options = options;
+  }
+
+  /** Reads the list before the menu opens, so that it is drawn at its full height. */
+  async preload(): Promise<void> {
+    if (this.#known !== undefined || this.#isReading) return;
+
+    this.#isReading = true;
+    const known = await this.#options.port?.list().catch(() => undefined);
+    this.#isReading = false;
+    // The menu can have read a newer list meanwhile.
+    this.#known ??= known;
   }
 
   /** `anchor` opens the menu, and opens it again after a server was added. */

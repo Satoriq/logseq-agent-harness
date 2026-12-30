@@ -1,3 +1,5 @@
+import { JOB_LIMIT } from '../../../../core/src/contracts/scheduled-jobs.ts';
+import { editPrompt, promptButton } from '../mode-prompt.ts';
 import type { JobAction, JobList, ScheduledJob } from '../../../../core/src/contracts/scheduled-jobs.ts';
 import type { TaskJobAction, TaskJobList } from '../../../../core/src/contracts/task-jobs.ts';
 import { errorMessage } from '../../../../core/src/shared/errors.ts';
@@ -7,13 +9,14 @@ import { keepFocus } from '../../shared/dom/keep-focus.ts';
 import { createStatusLine } from '../../shared/dom/status-line.ts';
 import { ModalDialog } from '../../shared/modal-dialog/index.ts';
 import { closeMenu } from '../../shared/popup-menu/index.ts';
-import type { ModelChoice } from '../../shared/popup-menu/index.ts';
 import { draftOf, fitEffort, newDraft, settingsOf } from './job-draft.ts';
 import type { JobDraft } from './job-draft.ts';
 import { JobForm } from './job-form.ts';
 import { jobItem } from './job-item.ts';
 import { JOB_TEMPLATES } from './job-templates-constants.ts';
 import { JOB_FORM_TEXT, JOBS_CLASS, JOBS_KEY, JOBS_TEXT } from './jobs-dialog-constants.ts';
+import { findModel } from './model-fields.ts';
+import { loadingLine } from './run-lines.ts';
 import type { RunLineOptions } from './run-lines.ts';
 import { taskSection } from './task-section.ts';
 import type { JobsDialogOptions, JobsPort, OpenForm } from './types.ts';
@@ -26,10 +29,13 @@ type ActionButton = { label: string; title: string; isPrimary?: boolean; onClick
 export class JobsDialog {
   readonly #options: JobsDialogOptions;
   readonly #modal: ModalDialog;
-  readonly #notice: HTMLElement;
   #jobs: ScheduledJob[] | null = null;
+  /** Why there is no list of jobs. */
+  #jobsProblem = '';
   /** Null until they are found, and with a Bridge that is older than them. */
   #tasks: TaskJobList | null = null;
+  #hasNoTasks = false;
+  #areRulesOpen = false;
   #form: OpenForm | null;
   #isBusy = false;
   /** The job whose deletion waits for an answer. */
@@ -41,6 +47,7 @@ export class JobsDialog {
     this.#options = options;
     this.#form = options.unfinished;
     this.#modal = new ModalDialog({
+      size: 'wide',
       ...{ document: doc, host, label: JOBS_TEXT.title, title: JOBS_TEXT.title, closeTitle: JOBS_TEXT.close },
       ...{ instanceKey: JOBS_KEY, dialogClassName: JOBS_CLASS.dialog },
       onClose: () => {
@@ -48,7 +55,6 @@ export class JobsDialog {
         onClosed(this.#form);
       },
     });
-    this.#notice = createElement(doc, 'div', {});
   }
 
   open(): void {
@@ -67,16 +73,32 @@ export class JobsDialog {
     // Finding the tasks takes longer, because the Bridge looks for them in the graph.
     const tasks = port.tasks().then(
       (list) => this.#takeTasks(list),
-      () => undefined,
+      () => this.#missTasks(),
     );
 
     try {
       this.#take(await port.list());
     } catch (error) {
-      this.#say(errorMessage(error, JOBS_TEXT.failed), true);
+      this.#missJobs(errorMessage(error, JOBS_TEXT.failed));
     }
 
     await tasks;
+  }
+
+  /** A list that was read before stays on screen. */
+  #missJobs(problem: string): void {
+    if (this.#modal.isClosed) return;
+
+    this.#jobsProblem = problem;
+    if (this.#jobs) this.#say(problem, true);
+    else if (!this.#form) this.#render();
+  }
+
+  #missTasks(): void {
+    if (this.#modal.isClosed) return;
+
+    this.#hasNoTasks = true;
+    if (!this.#tasks && !this.#form) this.#render();
   }
 
   #takeTasks(list: TaskJobList): void {
@@ -108,11 +130,11 @@ export class JobsDialog {
     keepFocus(this.#modal.dialog, () => {
       setChildren(this.#modal.body, [
         createStatusLine(doc, JOBS_TEXT.about),
+        this.#options.prompts && promptButton(doc, this.#options.prompts, 'jobs'),
         port ? this.#list(port) : createStatusLine(doc, JOBS_TEXT.noBridge, 'bad'),
-        port && this.#tasks && this.#taskList(port, this.#tasks),
+        port && this.#taskList(port),
         port && this.#jobs?.length === 0 && this.#ideas(),
         createStatusLine(doc, JOBS_TEXT.onlyOpen),
-        this.#notice,
       ]);
       const add = { label: JOBS_TEXT.add, title: JOBS_TEXT.addTitle, isPrimary: true };
       this.#showActions(port ? [{ ...add, onClick: () => this.#openNew() }] : []);
@@ -121,7 +143,13 @@ export class JobsDialog {
 
   #list(port: JobsPort): HTMLElement {
     const { doc } = this.#options;
-    if (!this.#jobs) return createStatusLine(doc, JOBS_TEXT.loading);
+
+    if (!this.#jobs) {
+      return this.#jobsProblem === ''
+        ? loadingLine(doc, JOBS_TEXT.loading)
+        : createStatusLine(doc, this.#jobsProblem, 'bad');
+    }
+
     if (this.#jobs.length === 0) return createStatusLine(doc, JOBS_TEXT.empty);
 
     return createElement(doc, 'ul', {
@@ -130,10 +158,20 @@ export class JobsDialog {
     });
   }
 
-  #taskList(port: JobsPort, list: TaskJobList): HTMLElement {
-    return taskSection(list, {
-      doc: this.#options.doc,
-      canStart: this.#hasModel(this.#options.defaultModel()),
+  #taskList(port: JobsPort): HTMLElement {
+    const { doc, providers, defaultModel } = this.#options;
+    return taskSection({
+      prompts: this.#options.prompts,
+      ...{ doc, signal: this.#modal.lifecycleSignal, providers: providers(), defaultModel: defaultModel() },
+      ...{ list: this.#tasks, hasFailed: this.#hasNoTasks, areRulesOpen: this.#areRulesOpen },
+      toggleRules: () => {
+        this.#areRulesOpen = !this.#areRulesOpen;
+        this.#render();
+      },
+      saveRules: (rules) =>
+        void this.#change(async () => {
+          this.#takeTasks(await port.saveTaskRules(rules));
+        }),
       optionsFor: (id) => ({
         ...this.#runOptions(id),
         act: (action: TaskJobAction) =>
@@ -179,6 +217,14 @@ export class JobsDialog {
     return jobItem(job, {
       ...{ ...this.#runOptions(id), page: this.#options.page(), isAsking: this.#askedJob === id },
       act: (action) => void this.#act(port, job, action),
+      editPrompt: () =>
+        editPrompt(this.#options.doc, {
+          title: `${job.name} prompt`,
+          limit: JOB_LIMIT.instructionChars,
+          required: true,
+          read: () => Promise.resolve(job.instructions),
+          save: async (text) => this.#take(await port.editPrompt(id, text)),
+        }),
       edit: () => this.#openForm({ id, draft: draftOf(job, Date.now()) }),
       copy: () => this.#openForm({ id: null, draft: { ...draftOf(job, Date.now()), name: '' } }),
       ask: (isAsking) => {
@@ -190,17 +236,22 @@ export class JobsDialog {
   }
 
   #renderForm(port: JobsPort, open: OpenForm): void {
-    const { doc, providers, projects } = this.#options;
+    const { doc, providers, projects, defaultModel } = this.#options;
     const isNew = open.id === null;
     const { draft } = open;
     const form = new JobForm({
+      scroller: this.#modal.body,
       ...{ doc, signal: this.#modal.lifecycleSignal, port, providers: providers(), draft, isNew },
-      page: this.#options.page(),
+      ...{ page: this.#options.page(), defaultModel: defaultModel() },
+      onEdit: () => this.#say(''),
     });
     const title = isNew ? JOB_FORM_TEXT.newTitle : JOB_FORM_TEXT.editTitle;
-    setChildren(this.#modal.body, [createElement(doc, 'strong', { text: title }), form.root, this.#notice]);
+    setChildren(this.#modal.body, [
+      createElement(doc, 'h3', { className: JOBS_CLASS.formTitle, text: title }),
+      form.root,
+    ]);
     this.#showFormActions(port, open);
-    this.#modal.dialog.scrollTop = 0;
+    this.#modal.body.scrollTop = 0;
     void projects()
       .then((found) => {
         if (this.#form === open && !this.#modal.isClosed) form.showProjects(found);
@@ -232,7 +283,7 @@ export class JobsDialog {
   }
 
   #say(text: string, isProblem = false): void {
-    setChildren(this.#notice, [
+    setChildren(this.#modal.notice, [
       text !== '' && createStatusLine(this.#options.doc, text, isProblem ? 'bad' : 'neutral'),
     ]);
   }
@@ -244,21 +295,14 @@ export class JobsDialog {
     this.#openForm({ id: null, draft });
   }
 
-  #hasModel({ provider, model }: ModelChoice): boolean {
-    return this.#options
-      .providers()
-      .some(({ id, models }) => id === provider && models.some((info) => info.id === model));
-  }
-
   /** The model of a new chat if the Bridge has it, else the Bridge's first one. */
   #startingModel(): Pick<JobDraft, 'model' | 'effort'> {
     const providers = this.#options.providers();
     const wanted = this.#options.defaultModel();
     const first = providers.find(({ models }) => models.length > 0);
     const fallback = first?.models[0] ? { provider: first.id, model: first.models[0].id } : null;
-    const model = this.#hasModel(wanted) ? wanted : fallback;
-    const info = providers.find(({ id }) => id === model?.provider)?.models.find(({ id }) => id === model?.model);
-    return { model, effort: fitEffort('auto', info) };
+    const model = findModel(providers, wanted) ? wanted : fallback;
+    return { model, effort: fitEffort('auto', findModel(providers, model)?.model) };
   }
 
   #openForm(form: OpenForm): void {

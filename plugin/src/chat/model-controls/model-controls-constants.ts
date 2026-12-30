@@ -1,23 +1,47 @@
 import type { AutoApprove } from '../../contracts/plugin-contracts';
 
+export const CONTINUE_TEXT = {
+  label: 'Continue',
+  title: 'Resume after usage limits and check unfinished work',
+  on: 'On',
+  enable: 'Enable continue mode',
+  enableDetail: 'Resume after limits reset and check for unfinished work. Uses extra model calls.',
+  checker: 'Who checks progress',
+  currentModel: 'Current model',
+  differentModel: (provider: string) => `Different model (${provider})`,
+  differentDetail: (provider: string) =>
+    `${provider} gets the request, text files and replies. At its limit, the current model takes over checks.`,
+  checkerUnavailable: (provider: string) => `${provider} is unavailable, so the current model checks.`,
+  checkModel: (provider: string) => `${provider} check model`,
+  checkEffort: 'Check effort',
+  second: 'Use second provider',
+  secondDetail: (provider: string) => `If you hit a limit, send this request and its attachments to ${provider}.`,
+  secondUnavailable: (provider: string) => `${provider} is unavailable.`,
+  model: (provider: string) => `${provider} model`,
+  noModel: 'Unavailable',
+  effort: 'Effort',
+  effortName: 'Second provider effort',
+  share: 'Pass current chat context',
+  shareDetail: (provider: string) =>
+    `Share this chat’s history and progress for this request. Include local messages only if already shared with ${provider}.`,
+} as const;
+
 export const MODEL_CONTROLS_CLASS = {
+  continueModel: 'lsai-continue-model',
+  continuePicker: 'lsai-pill',
   model: 'lsai-pill lsai-model',
   effort: 'lsai-pill lsai-effort',
   engine: 'lsai-pill lsai-engine',
   settings: 'lsai-icon lsai-open-settings',
-  web: 'lsai-round lsai-web',
-  kraken: 'lsai-round lsai-kraken',
-  plan: 'lsai-round lsai-plan',
+  search: 'lsai-round lsai-search-settings',
   fast: 'lsai-round lsai-fast',
   on: 'lsai-on',
-  unavailable: 'lsai-unavailable',
 } as const;
 
 export const ENGINE_CHEVRON_SIZE = 14;
 
-/** What the approval menu can set. It never grants edit or delete automation; Chat settings can. */
+/** What holds until the plugin settings say otherwise, and always for the browser engine. */
 export const REVIEW_EVERY_CHANGE: AutoApprove = { writes: false, edits: false, deletes: false };
-export const AUTO_APPROVE_NEW_BLOCKS: AutoApprove = { writes: true, edits: false, deletes: false };
 
 export const MODEL_CONTROLS_TEXT = {
   model: 'Model',
@@ -25,8 +49,8 @@ export const MODEL_CONTROLS_TEXT = {
   unknownModel: 'This model',
   effort: 'Effort',
   settings: 'Settings',
+  engineName: 'Engine',
   engineTitle: 'Status and restart controls',
-  engineButton: 'Engine',
   engine: {
     browserLocal: 'Engine: Browser local',
     ollama: 'Engine: Bridge · Ollama',
@@ -34,24 +58,15 @@ export const MODEL_CONTROLS_TEXT = {
     bridge: 'Engine: Bridge',
   },
   web: {
-    title: 'Web search',
-    on: (provider: string) =>
-      `Web search is on: ${provider} may search the internet for this chat. Click to turn it off.`,
-    off: (provider: string) => `Web search is off for this chat. Click to let ${provider} search the internet.`,
     unavailable: (provider: string) => `Web search is unavailable for ${provider} in this bridge.`,
-    labelOn: 'Web search on',
-    labelOff: 'Web search off',
-    labelUnavailable: (provider: string) => `Web search unavailable for ${provider}`,
   },
-  kraken: {
-    title: 'Kraken mode',
-    on: 'Kraken mode is on for the next message: a separate agent follows the links in your notes first, and searches the web when the globe is on. Click to turn it off.\n\nRight click for settings',
-    off: 'Kraken mode: send a separate agent deep into linked notes, and the web when the globe is on, before the next message is answered. It uses many more tokens.\n\nRight click for settings',
-  },
-  planner: {
-    title: 'Plan first',
-    on: 'Plan first is on for the next message: a separate agent of the same model reads your notes and plans it, then the work starts. Click to turn it off.',
-    off: 'Plan first: let a separate agent of the same model read and plan the next message before the work starts. It uses more tokens.',
+  search: {
+    label: (mode: string) => `Search: ${mode}`,
+    changed: (mode: string) => `${mode}, changed for this chat`,
+    ownSettings: 'this chat’s own settings',
+    withoutAgent: 'How this chat searches your notes and the web. Click for the modes and limits.',
+    withAgent:
+      'A separate agent searches before each message is answered, which uses many more tokens. Click for the modes and limits.',
   },
   fastTitle: 'Fast mode: up to 2.5× faster, paid from your usage credits at higher rates, not from your plan',
   permission: {
@@ -59,14 +74,5 @@ export const MODEL_CONTROLS_TEXT = {
     additions: 'Auto-approve new blocks',
     all: 'Auto-approve all changes',
     custom: 'Custom auto-approval',
-    inherited: (label: string) => `Global: ${label}`,
-  },
-  permissionMenu: {
-    heading: 'Change approval for this chat',
-    reviewTitle: 'Keep every proposed write, edit and delete on a review card',
-    additionsTitle: 'New blocks, tasks and pages can skip review. Edits, moves and deletes always require review.',
-    moreHeading: 'More control',
-    settings: 'Chat settings…',
-    settingsTitle: 'Approval rules and backup model for this chat',
   },
 } as const;

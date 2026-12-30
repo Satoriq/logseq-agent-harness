@@ -51,7 +51,6 @@ class JournalSummariesDialog {
   readonly #modal: ModalDialog;
   readonly #state: HTMLElement;
   readonly #form: HTMLElement;
-  readonly #notice: HTMLElement;
   #range: SummaryRange = 'quarter';
   #known: SummaryState | null = null;
   #isWorking = false;
@@ -73,7 +72,6 @@ class JournalSummariesDialog {
     });
     this.#state = createElement(doc, 'div', {});
     this.#form = createElement(doc, 'div', { className: SUMMARIES_CLASS.form });
-    this.#notice = createElement(doc, 'div', {});
   }
 
   open(): void {
@@ -84,7 +82,6 @@ class JournalSummariesDialog {
       this.#state,
       this.#form,
       createStatusLine(doc, readBy, model ? 'neutral' : 'bad'),
-      this.#notice,
     ]);
     setChildren(this.#state, [createStatusLine(doc, SUMMARIES_TEXT.loading)]);
     this.#modal.open();
@@ -105,7 +102,7 @@ class JournalSummariesDialog {
       this.#render(state);
       if (state.run) this.#timer = setTimeout(() => void this.#load(() => port.state()), REFRESH_MS);
     } catch (error) {
-      setChildren(this.#notice, [createStatusLine(doc, errorMessage(error, SUMMARIES_TEXT.failed), 'bad')]);
+      setChildren(this.#modal.notice, [createStatusLine(doc, errorMessage(error, SUMMARIES_TEXT.failed), 'bad')]);
     }
   }
 
@@ -146,7 +143,7 @@ class JournalSummariesDialog {
         this.#range = range;
         this.#isCounted = false;
         this.#question = null;
-        setChildren(this.#notice, []);
+        setChildren(this.#modal.notice, []);
         this.#renderForm();
         this.#renderActions();
       },
@@ -171,14 +168,14 @@ class JournalSummariesDialog {
   #ask(question: Question): void {
     this.#question = question;
     this.#isCounted = false;
-    setChildren(this.#notice, [createStatusLine(this.#options.doc, question.text)]);
+    setChildren(this.#modal.notice, [createStatusLine(this.#options.doc, question.text)]);
     this.#renderActions();
   }
 
   /** Answers the question, or drops it without `act`. */
   #answer(act?: Question['act']): void {
     this.#question = null;
-    setChildren(this.#notice, []);
+    setChildren(this.#modal.notice, []);
     if (act) void this.#load(act);
     else this.#renderActions();
   }
@@ -186,7 +183,7 @@ class JournalSummariesDialog {
   async #stop(): Promise<void> {
     const { doc, port } = this.#options;
     await this.#load(() => port.stop());
-    if (this.#known?.run === null) setChildren(this.#notice, [createStatusLine(doc, SUMMARIES_TEXT.stopped)]);
+    if (this.#known?.run === null) setChildren(this.#modal.notice, [createStatusLine(doc, SUMMARIES_TEXT.stopped)]);
   }
 
   #renderActions(): void {
@@ -249,7 +246,7 @@ class JournalSummariesDialog {
     if (!choice) return;
 
     this.#isCounted = false;
-    setChildren(this.#notice, []);
+    setChildren(this.#modal.notice, []);
     void this.#load(() => this.#options.port.start({ range: this.#range, choice }));
   }
 
@@ -261,7 +258,7 @@ class JournalSummariesDialog {
     const range = this.#range;
     this.#isWorking = true;
     this.#renderActions();
-    setChildren(this.#notice, [createStatusLine(doc, SUMMARIES_TEXT.counting)]);
+    setChildren(this.#modal.notice, [createStatusLine(doc, SUMMARIES_TEXT.counting)]);
 
     try {
       const { weeks, months, tokens } = await port.estimate({ range, choice });
@@ -271,9 +268,9 @@ class JournalSummariesDialog {
         weeks + months > 0
           ? [SUMMARIES_TEXT.counted(weeks, months, tokens), SUMMARIES_TEXT.sends(this.#options.model?.label ?? '')]
           : [SUMMARIES_TEXT.nothing];
-      setChildren(this.#notice, isSame ? lines.map((line) => createStatusLine(doc, line)) : []);
+      setChildren(this.#modal.notice, isSame ? lines.map((line) => createStatusLine(doc, line)) : []);
     } catch (error) {
-      setChildren(this.#notice, [createStatusLine(doc, errorMessage(error, SUMMARIES_TEXT.failed), 'bad')]);
+      setChildren(this.#modal.notice, [createStatusLine(doc, errorMessage(error, SUMMARIES_TEXT.failed), 'bad')]);
     } finally {
       this.#isWorking = false;
       this.#renderActions();

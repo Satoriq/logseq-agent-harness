@@ -3,40 +3,16 @@ import { prefStore } from '../src/settings/persisted-preferences/index.ts';
 import type { StoredPrefs } from '../src/settings/persisted-preferences/index.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { effectiveAuto, toggleChatAuto } from '../src/settings/approval-preferences.ts';
 import type { AutoApprove } from '../src/contracts/plugin-contracts.ts';
 
-const defaults: AutoApprove = { writes: true, edits: false, deletes: true };
-
-test('chat approval rules initially mirror plugin defaults without taking ownership', () => {
-  assert.deepEqual(effectiveAuto(undefined, defaults), defaults);
-  assert.notEqual(
-    effectiveAuto(undefined, defaults),
-    defaults,
-    'the modal draft never aliases the global settings object',
-  );
-});
-
-test('changing a visible rule creates only a chat override and restoring defaults re-inherits', () => {
-  const changed = toggleChatAuto(undefined, defaults, 'edits');
-  assert.deepEqual(changed, { writes: true, edits: true, deletes: true });
-  assert.deepEqual(defaults, { writes: true, edits: false, deletes: true }, 'the plugin default stays unchanged');
-  assert.equal(toggleChatAuto(changed, defaults, 'edits'), undefined);
-});
-
-test('each visible switch starts from the effective chat rule', () => {
-  const own: AutoApprove = { writes: false, edits: true, deletes: false };
-  assert.deepEqual(effectiveAuto(own, defaults), own);
-  assert.deepEqual(toggleChatAuto(own, defaults, 'writes'), { writes: true, edits: true, deletes: false });
-});
-
-test('existing chats follow live approval settings until overridden, without saving defaults on tabs', () => {
+test('every chat follows the plugin settings, also one saved with approval rules of its own', () => {
   const stored: StoredPrefs = {};
   const prefs = prefStore(
     () => stored,
     () => {},
   );
-  const chatOptions: { auto?: AutoApprove } = {};
+  const approveAll: AutoApprove = { writes: true, edits: true, deletes: true };
+  const chatOptions = { auto: approveAll };
   const controls = {
     providerId: 'codex',
     chatOptions,
@@ -45,15 +21,35 @@ test('existing chats follow live approval settings until overridden, without sav
     },
   } as Parameters<typeof sendInput>[1];
   const send = () => sendInput({ text: 'Hi', attachments: [] }, controls, []).options?.auto;
-  const review = { writes: false, edits: false, deletes: false };
-  assert.deepEqual(send(), review);
+  assert.deepEqual(send(), { writes: false, edits: false, deletes: false });
   stored.chatAutoWrites = true;
   stored.chatAutoDeletes = true;
-  assert.deepEqual(send(), defaults);
-  assert.deepEqual(chatOptions, {});
-  chatOptions.auto = review;
-  stored.chatAutoEdits = true;
-  assert.deepEqual(send(), review);
-  delete chatOptions.auto;
-  assert.deepEqual(send(), { writes: true, edits: true, deletes: true });
+  assert.deepEqual(send(), { writes: true, edits: false, deletes: true });
+});
+
+import { chatCommand, withCommand } from '../../core/src/contracts/chat-commands.ts';
+import { chatMenuRows } from '../src/chat/chat-view/composer-menus.ts';
+
+test('chat commands preserve the draft and replace each other', () => {
+  let draft = 'Sort trips';
+  const actions = {
+    isBrowserLocal: false,
+    isPreviewDisabled: false,
+    isChatDisabled: false,
+    preview() {},
+    saveChat() {},
+    command: (command: 'goal' | 'plan') => {
+      draft = withCommand(command, draft);
+    },
+  };
+  const rows = chatMenuRows(actions);
+  for (const command of ['plan', 'goal']) {
+    const row = rows.find((item) => item.kind === 'item' && item.label.endsWith('/' + command));
+    assert.ok(row?.kind === 'item');
+    row.pick();
+    assert.equal(draft, `/${command} Sort trips`);
+    assert.equal(chatCommand(draft), command);
+  }
+  assert.equal(chatCommand('/planner'), undefined);
+  assert.equal(chatMenuRows({ ...actions, isBrowserLocal: true }).length, 1);
 });

@@ -1,7 +1,7 @@
 import { errorMessage } from '../../../../core/src/shared/errors.ts';
 import { createButton } from '../../shared/dom/buttons.ts';
 import { copyText } from '../../shared/dom/clipboard.ts';
-import { updateElement, createElement, setChildren } from '../../shared/dom/element.ts';
+import { createElement, setChildren } from '../../shared/dom/element.ts';
 import { createStatusLine } from '../../shared/dom/status-line.ts';
 import { ModalDialog } from '../../shared/modal-dialog/index.ts';
 import { MICROPHONE_BLOCKED_DIALOG } from './dictation-button-constants.ts';
@@ -49,7 +49,6 @@ export async function launcherOffer(bridge: MicrophoneLauncherBridge | null): Pr
 class MicrophoneBlockedDialog {
   readonly #options: MicrophoneBlockedDialogOptions;
   readonly #modal: ModalDialog;
-  readonly #copyNotice: HTMLElement;
   #step: DialogStep;
 
   constructor(options: MicrophoneBlockedDialogOptions, offer: LauncherOffer) {
@@ -63,8 +62,6 @@ class MicrophoneBlockedDialog {
       closeTitle: TEXT.close,
       instanceKey: MICROPHONE_BLOCKED_DIALOG.instanceKey,
     });
-    this.#copyNotice = createStatusLine(options.doc, '');
-    updateElement(this.#copyNotice, { hidden: true });
   }
 
   open(): void {
@@ -73,7 +70,7 @@ class MicrophoneBlockedDialog {
   }
 
   #render(): void {
-    setChildren(this.#modal.body, [this.#createParagraph(TEXT.why), ...this.#stepContent(), this.#copyNotice]);
+    setChildren(this.#modal.body, [this.#createParagraph(TEXT.why), ...this.#stepContent()]);
     setChildren(this.#modal.actions, this.#stepButtons());
   }
 
@@ -157,14 +154,14 @@ class MicrophoneBlockedDialog {
 
   async #copyCommand(command: string): Promise<void> {
     const copied = await copyText(this.#options.doc, command);
-    updateElement(this.#copyNotice, { text: copied ? TEXT.copied : TEXT.copyFallback, hidden: false });
+    setChildren(this.#modal.notice, [createStatusLine(this.#options.doc, copied ? TEXT.copied : TEXT.copyFallback)]);
   }
 
   #showStep(step: DialogStep): void {
     if (this.#modal.isClosed) return;
 
     this.#step = step;
-    updateElement(this.#copyNotice, { hidden: true });
+    setChildren(this.#modal.notice, []);
     this.#render();
   }
 

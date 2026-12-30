@@ -1,14 +1,6 @@
-import type { BridgeEvent, ChatMeta } from '../../contracts/plugin-contracts.ts';
-import { BRIDGE_EVENT } from '../../../../core/src/contracts/bridge-events.ts';
+import type { ChatMeta } from '../../contracts/plugin-contracts.ts';
+import { modelFreeOptions } from '../../workspace/tab-layout/index.ts';
 import type { Tab } from '../../workspace/tab-layout/index.ts';
-import { isPanelCommand } from './event-handlers.ts';
-
-export function eventDestination(event: BridgeEvent, visible: boolean): 'command' | 'attention' | 'feed' {
-  if (isPanelCommand(event)) return 'command';
-  if (!visible && event.type === BRIDGE_EVENT.approvalRequest && event.data.auto !== true) return 'attention';
-
-  return 'feed';
-}
 
 export function visibilityAction(state: {
   visible: boolean;
@@ -29,7 +21,8 @@ export function forgetChoices(tab: Tab): void {
 
 export function restoredChoices(tab: Tab, { provider, model, effort, options }: ChatMeta): Partial<Tab> | null {
   if (tab.provider || !provider) {
-    return !tab.options && options?.instructions ? { options: { instructions: options.instructions } } : null;
+    const kept = modelFreeOptions(options);
+    return !tab.options && kept ? { options: kept } : null;
   }
 
   return { provider, ...(model && { model }), ...(effort && { effort }), ...(options && { options }) };

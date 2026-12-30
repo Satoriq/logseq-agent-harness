@@ -1,6 +1,5 @@
-import { RESEARCH_SKILLS } from '../../../../core/src/skills/research-skills.ts';
-import { MAX_SKILLS_PER_MESSAGE } from '../../../../core/src/contracts/skills.ts';
 import type { SkillRef, SkillSummary } from '../../../../core/src/contracts/skills.ts';
+import { withBundledSkills } from '../../../../core/src/skills/bundled-skills.ts';
 import { errorMessage } from '../../../../core/src/shared/errors.ts';
 import { createElement, setChildren } from '../../shared/dom/element.ts';
 import type { ElementChildren } from '../../shared/dom/element.ts';
@@ -60,7 +59,8 @@ export class SkillMenu {
     if (known === undefined) this.#show([this.#search, this.#hint(SKILL_TEXT.loading)]);
     else this.#showSkills(known);
 
-    void this.#read();
+    const ready = this.#read();
+    if (known === undefined) options.menu.waitFor(ready);
   }
 
   async #read(): Promise<void> {
@@ -80,9 +80,13 @@ export class SkillMenu {
   }
 
   #showSkills(skills: readonly SkillSummary[] | null): void {
-    this.#skills = [...(skills ?? []), ...RESEARCH_SKILLS];
+    this.#skills = withBundledSkills(skills ?? []);
     this.#paintMatches();
-    this.#show([this.#search, this.#list, this.#addRow(), skills && this.#editRow()]);
+    const actions = createElement(this.#options.doc, 'div', {
+      className: POPUP_MENU_CLASS.actions,
+      children: [this.#addRow(), skills && this.#editRow()],
+    });
+    this.#show([this.#search, this.#list, actions]);
   }
 
   #show(rows: ElementChildren): void {
@@ -103,12 +107,10 @@ export class SkillMenu {
   #skillRow({ uuid, name, description }: SkillSummary): HTMLButtonElement {
     const { menu, picked, onPick } = this.#options;
 
-    const state = () => {
-      const selection = picked();
-      const isChecked = selection.some((skill) => skill.uuid === uuid);
-      const isDisabled = !isChecked && selection.length >= MAX_SKILLS_PER_MESSAGE;
-      return { isChecked, isDisabled, title: isDisabled ? SKILL_TEXT.limit : description || name };
-    };
+    const state = () => ({
+      isChecked: picked().some((skill) => skill.uuid === uuid),
+      title: description || name,
+    });
 
     const row = menuCheckRow(this.#options, {
       ...{ name, detail: description, ...state() },
@@ -127,15 +129,12 @@ export class SkillMenu {
   }
 
   #editRow(): HTMLElement {
-    const { port, menu } = this.#options;
+    const { port } = this.#options;
     return menuActionRow(this.#options, {
       label: SKILL_TEXT.edit,
       title: SKILL_TEXT.editTitle,
       name: 'pencil',
-      onClick: () => {
-        menu.close();
-        port.openPage();
-      },
+      onClick: () => port.openPage(),
     });
   }
 

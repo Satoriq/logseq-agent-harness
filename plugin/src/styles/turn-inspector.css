@@ -1,4 +1,4 @@
-/* ---------- 2026-12-11: context ring, folded turn inspector, fixed thinking box, run notices ---------- */
+/* ---------- 2026-12-11: context ring, folded turn inspector, run notices ---------- */
 
 /* The ring fills as the context window fills; past half it mixes toward red, fully red at 90%. */
 #lsai-panel .lsai-ring {
@@ -19,14 +19,12 @@
   color: var(--lsai-bad);
 }
 
-/* The turn inspector and the thinking box are one family: same frame, same quiet header. */
-#lsai-panel .lsai-turn-inspector,
-#lsai-panel .lsai-thinking {
+#lsai-panel .lsai-turn-inspector {
   margin-top: var(--lsai-space-8);
   padding: 0;
   background: var(--lsai-code);
   border: 1px solid color-mix(in srgb, var(--lsai-border) 82%, transparent);
-  border-radius: var(--lsai-radius-8);
+  border-radius: var(--lsai-radius-control);
 }
 #lsai-panel .lsai-turn-inspector {
   display: grid;
@@ -39,8 +37,7 @@
 #lsai-panel .lsai-turn-inspector > :not(.lsai-turn-inspector-head) {
   margin: 0 var(--lsai-space-9);
 }
-#lsai-panel .lsai-turn-inspector-head,
-#lsai-panel .lsai-thinking-head {
+#lsai-panel .lsai-turn-inspector-head {
   display: flex;
   align-items: center;
   gap: var(--lsai-space-10);
@@ -59,7 +56,7 @@
   font-size: var(--lsai-font-11);
   text-align: left;
   border: 0;
-  border-radius: var(--lsai-radius-8);
+  border-radius: var(--lsai-radius-control);
   cursor: pointer;
 }
 #lsai-panel .lsai-turn-inspector-head:hover .lsai-turn-inspector-title {
@@ -89,37 +86,13 @@
   transform: none;
 }
 
-/* A fixed box from the first word: the header stays put and only the text below it scrolls,
-   following the newest thought unless you scrolled up to read. */
-#lsai-panel .lsai-thinking {
-  display: flex;
-  flex-direction: column;
-  height: 132px;
-  max-height: none;
-  overflow: hidden;
-}
-#lsai-panel .lsai-thinking[hidden] {
-  display: none;
-}
-#lsai-panel .lsai-thinking-head {
-  position: static;
-  flex: 0 0 auto;
-}
-#lsai-panel .lsai-thinking-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  padding: 0 var(--lsai-space-9) var(--lsai-space-8);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
 #lsai-panel .lsai-run:not(.lsai-run-open) > .lsai-error {
   display: none;
 }
 #lsai-panel .lsai-run-open:not(.lsai-has-trace) > .lsai-run-header:has(~ .lsai-error) {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
-  border-bottom: 1px solid var(--lsai-border);
+  border-bottom: var(--lsai-line);
   margin-bottom: var(--lsai-space-8);
 }
 /* Notices inside a run card (an API retry, a context warning) line up with the card's content. */
@@ -139,7 +112,8 @@
 #lsai-panel .lsai-run > .lsai-slot + .lsai-error {
   padding-top: var(--lsai-space-2);
 }
-#lsai-panel [data-inspector='false'] .lsai-turn-inspector {
+#lsai-panel [data-inspector='false'] .lsai-turn-inspector,
+#lsai-panel [data-token-usage='false'] .lsai-step-tokens {
   display: none;
 }
 #lsai-panel .lsai-run-trace .lsai-steps-head {
@@ -181,10 +155,6 @@
 #lsai-panel .lsai-prompt-dialog {
   font-family: system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
-}
-#lsai-panel .lsai-prompt-dialog .lsai-modal-head {
-  font-size: var(--lsai-font-15);
-  margin-bottom: var(--lsai-space-10);
 }
 #lsai-panel .lsai-prompt-dialog .lsai-prompt-view {
   display: block;
@@ -242,7 +212,7 @@
   margin: var(--lsai-space-10) 0;
 }
 #lsai-panel .lsai-prompt-view details {
-  border-top: 1px solid var(--lsai-border);
+  border-top: var(--lsai-line);
 }
 #lsai-panel .lsai-prompt-view summary {
   cursor: pointer;
@@ -256,5 +226,5 @@
   overflow: auto;
   padding: var(--lsai-space-10);
   background: var(--lsai-bg2);
-  border-radius: var(--lsai-radius-8);
+  border-radius: var(--lsai-radius-control);
 }

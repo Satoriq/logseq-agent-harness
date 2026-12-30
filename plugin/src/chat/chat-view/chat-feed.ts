@@ -1,3 +1,4 @@
+import type { ImagePreferences } from '../../shared/markdown-renderer/types.ts';
 import { showPrompt } from './prompt-dialog.ts';
 import type { ApprovalView } from '../../../../core/src/contracts/approval.ts';
 import { recordWarning, type WarningContext } from '../../shared/warning-log/index.ts';
@@ -16,7 +17,8 @@ import { ChangeCards } from '../approval-cards/index.ts';
 import type { ContextChips } from '../context-chips/index.ts';
 import type { ModelControls } from '../model-controls/index.ts';
 import { QueueView } from '../queue-view/index.ts';
-import { ReviewTray } from '../review-tray/index.ts';
+import { needsReview } from '../approval-cards/approval-card-view.ts';
+import { createActivitySettingsButton } from './activity-settings.ts';
 import { replyModelLabel } from './answer-view.ts';
 import { journalSuggestion } from './chat-suggestions.ts';
 import { CHAT_VIEW_TEXT, RUN_TEXT } from './chat-view-constants.ts';
@@ -32,7 +34,7 @@ const SAVE_CHAT_TOOL = 'save_chat';
 
 export type ChatFeedOptions = {
   dependencies: Pick<ViewServices, 'doc' | 'editor' | 'bridge' | 'prefs' | 'providers'> &
-    Pick<ViewCallbacks, 'onUsage'>;
+    Pick<ViewCallbacks, 'onUsage' | 'onActivityPrefs'>;
   controls: ModelControls;
   contextChips: ContextChips;
   isBrowserLocal: boolean;
@@ -44,6 +46,8 @@ export type ChatFeedOptions = {
   /** Absent for an engine that keeps no pinned answers. */
   onPin: PinReply | undefined;
   onBusyChange: (isBusy: boolean) => void;
+  /** A card started or stopped waiting for you. */
+  onWaitingChange: () => void;
   onTurnEnd: () => void;
 };
 
@@ -51,8 +55,6 @@ export type ChatFeedOptions = {
 export class ChatFeed {
   readonly transcript: Transcript;
   readonly queue: QueueView;
-  /** Waiting changes, kept in sight while their cards are scrolled away. */
-  readonly reviewTray: ReviewTray;
   readonly changes: ChangeCards;
   readonly #options: ChatFeedOptions;
   readonly #handlers: EventHandlers;
@@ -68,21 +70,22 @@ export class ChatFeed {
     this.transcript = new Transcript({
       doc,
       editor,
+      imagePreferences: () => this.#imagePreferences(),
       modelLabel: (provider, model) => this.#modelLabel(provider, model),
       onSuggestion: options.onSuggestion,
       onBranch: options.onBranch,
       onPin: options.onPin,
     });
     this.queue = new QueueView(doc);
-    this.reviewTray = new ReviewTray({ doc, onFocus: (id) => this.changes.focusCard(id) });
     this.changes = new ChangeCards({
       doc,
       bridge: () => bridge,
       onChange: () => {
         if (!this.#isReplaying) this.transcript.scrollToEnd();
       },
-      onPendingChange: (cards) => {
-        this.reviewTray.show(cards);
+      onPendingChange: () => {
+        // Saved cards come and go while a chat is drawn again.
+        if (!this.#isReplaying) options.onWaitingChange();
         this.#run?.paintStatus();
       },
     });
@@ -115,7 +118,7 @@ export class ChatFeed {
       this.#logQuestion(event.data);
     }
 
-    if (this.changes.onEvent(event, () => this.#cardSlot(event))) {
+    if (this.changes.onEvent(event, () => this.#cardSlot(event), this.#isReplaying ? 'history' : 'live')) {
       const isAnswer = event.type === BRIDGE_EVENT.approvalResolved && event.data.detail !== UNDONE_DETAIL;
       if (isAnswer) this.#run?.setWord(RUN_TEXT.working);
     } else handleEvent(this.#handlers, event);
@@ -191,13 +194,12 @@ export class ChatFeed {
     this.#run = null;
   }
 
-  refreshSteps(): void {
-    this.#run?.refreshSteps();
+  refreshActivity(): void {
+    this.#run?.refreshActivity();
   }
 
   destroy(): void {
     this.transcript.destroy();
-    this.reviewTray.destroy();
     this.queue.destroy();
     this.#contextRun?.context.close();
     this.releaseRun();
@@ -207,6 +209,8 @@ export class ChatFeed {
   /** It is history, not a fresh stream: it asks the panel for nothing. */
   #replay(state: ChatState): void {
     this.#isReplaying = true;
+    const { log } = this.transcript;
+    log.dataset.replaying = 'true';
 
     try {
       for (const item of historyItems(state)) {
@@ -214,6 +218,9 @@ export class ChatFeed {
         else if (!isPanelCommand(item.event)) this.draw(item.event);
       }
     } finally {
+      // Commit the saved layout before enabling transitions for live changes.
+      void log.offsetHeight;
+      delete log.dataset.replaying;
       this.#isReplaying = false;
     }
   }
@@ -228,6 +235,7 @@ export class ChatFeed {
       this.changes.onEvent(
         { seq: 0, epoch: '', type: BRIDGE_EVENT.approvalResolved, ts: Date.now(), data },
         () => this.transcript.log,
+        'history',
       );
     }
 
@@ -236,10 +244,13 @@ export class ChatFeed {
   }
 
   /** Reopened while a reply is running: keep Stop available and say what it's waiting for. */
-  #resumeRun({ approvals = [], timeoutWarning }: ChatState): void {
+  #resumeRun({ approvals = [], timeoutWarning, replyText, replyPreview }: ChatState): void {
     this.#options.onBusyChange(true);
+    const run = this.#runOf(undefined);
     // A card says that for itself.
-    this.#runOf(undefined).setWord(approvals.length > 0 ? null : RUN_TEXT.stillWorking);
+    run.setWord(approvals.length > 0 ? null : RUN_TEXT.stillWorking);
+    if (replyText) run.addText(replyText);
+    if (replyPreview) run.previewText(replyPreview);
     if (timeoutWarning) this.#showTimeoutWarning(timeoutWarning);
   }
 
@@ -267,6 +278,13 @@ export class ChatFeed {
     this.#run = null;
   }
 
+  #imagePreferences(): ImagePreferences {
+    return {
+      chatId: this.#options.chatId(),
+      allowInternetImages: this.#options.dependencies.prefs.get().allowInternetImages === true,
+    };
+  }
+
   #createRun(turnId: string | undefined): RunView {
     const { controls, contextChips, dependencies } = this.#options;
     const { doc, editor, prefs } = dependencies;
@@ -281,10 +299,15 @@ export class ChatFeed {
         : {}),
       doc,
       editor,
+      imagePreferences: () => this.#imagePreferences(),
       turnId,
       label: this.#modelLabel(controls.providerId, controls.modelId),
       isDetailed: () => prefs.get().activityDetail === 'detailed',
-      hasWaitingCard: () => this.reviewTray.hasWaiting,
+      autoFoldActivity: () => prefs.get().autoFoldActivity !== false,
+      showsThinking: () => prefs.get().showThinking !== false,
+      showsActions: () => prefs.get().showActions !== false,
+      settingsButton: createActivitySettingsButton(doc, { prefs, onChange: dependencies.onActivityPrefs }),
+      hasWaitingCard: () => this.changes.pending().some(needsReview),
       onContextOpen: (run) => {
         if (this.#contextRun !== run) this.#contextRun?.context.close();
 
@@ -313,8 +336,10 @@ export class ChatFeed {
       [BRIDGE_EVENT.turnDequeued]: (event) => this.queue.remove(event.data.id),
       [BRIDGE_EVENT.turnQueueFailed]: (event) => {
         this.queue.remove(event.data.id);
-        this.alert(event.data.message ?? CHAT_VIEW_TEXT.unknownError, { source: 'queue', turnId: event.turnId });
-        this.transcript.addError(CHAT_VIEW_TEXT.queuedTaskFailed(event.data.message));
+        this.alert(event.data.message ?? CHAT_VIEW_TEXT.unknownError, {
+          ...{ source: 'queue', turnId: event.turnId, isError: true },
+        });
+        this.transcript.addError(CHAT_VIEW_TEXT.queuedTaskFailed(event.data.message), event.ts);
       },
       [BRIDGE_EVENT.turnStart]: (event) => this.#startTurn(event),
       [BRIDGE_EVENT.turnEnd]: (event) => {
@@ -351,9 +376,9 @@ export class ChatFeed {
       },
       [BRIDGE_EVENT.error]: (event) => {
         const message = event.data.message ?? CHAT_VIEW_TEXT.unknownError;
-        this.alert(message, { source: 'chat', turnId: event.turnId });
-        if (this.#run) this.#run.insertNotice(this.transcript.createError(message), { isFailure: true });
-        else this.transcript.addError(message);
+        this.alert(message, { source: 'chat', turnId: event.turnId, isError: true });
+        if (this.#run) this.#run.insertNotice(this.transcript.createError(message, event.ts), { isFailure: true });
+        else this.transcript.addError(message, event.ts);
       },
     };
   }

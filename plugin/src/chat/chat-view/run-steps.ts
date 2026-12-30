@@ -1,5 +1,6 @@
 import type { BridgeEventPayloads } from '../../../../core/src/contracts/bridge-events.ts';
 import type { BRIDGE_EVENT } from '../../../../core/src/contracts/bridge-events.ts';
+import { animateOpening } from '../../shared/dom/animate-opening.ts';
 import { createButton } from '../../shared/dom/buttons.ts';
 import { classNames } from '../../shared/dom/class-names.ts';
 import { setChildren, createElement, DOM_ATTRIBUTE, setAttributes, updateElement } from '../../shared/dom/element.ts';
@@ -7,6 +8,8 @@ import { icon } from '../../shared/icon-library/index.ts';
 import type { IconName } from '../../shared/icon-library/index.ts';
 import { formatElapsedTime, showsAsChange, stepWords } from '../chat-view-utils.ts';
 import { CHAT_ICON_SIZE_PX, CHAT_VIEW_CLASS, RUN_CLASS, RUN_TEXT, STEPS_CLASS } from './chat-view-constants.ts';
+import { StepGroup } from './step-group.ts';
+import type { Step } from './step-rows.ts';
 
 /** Fixed bridge tool names get a quiet, recognisable symbol; note/model text never chooses SVG. */
 const ACTION_ICONS: readonly (readonly [RegExp, IconName])[] = [
@@ -24,7 +27,6 @@ const ACTION_ICONS: readonly (readonly [RegExp, IconName])[] = [
 
 type ToolStart = BridgeEventPayloads[typeof BRIDGE_EVENT.toolStart];
 type ToolEnd = BridgeEventPayloads[typeof BRIDGE_EVENT.toolEnd];
-type Step = { row: HTMLElement; text: HTMLElement; rest: string };
 
 function stepIconName(name: string, verb: string): IconName {
   const action = `${name} ${verb}`.toLowerCase();
@@ -37,39 +39,44 @@ function outcomeText(rest: string, { ok, hiddenCount = 0, summary = 'failed' }: 
   return hiddenCount > 0 ? `${rest}${RUN_TEXT.hiddenByPrivacy(hiddenCount)}` : rest;
 }
 
-/** A run's tool actions. They stay open while they are current, then fold to one summary line. */
+export type RunStepsOptions = {
+  isDetailed: () => boolean;
+  showsThinking: () => boolean;
+  showsActions: () => boolean;
+  /** Absent when nothing can say what was sent to the model. */
+  inspect?: ((usage: string) => void) | undefined;
+};
+
+/**
+ * What a run did, in order: its tool actions, with the model's thoughts between them. The actions stay open while they
+ * are current. When the run is over, all of it folds to one line.
+ */
 export class RunSteps {
   readonly root: HTMLElement;
   /** How many actions there were, for the run's header. */
   readonly count: HTMLElement;
   readonly #doc: Document;
-  readonly #isDetailed: () => boolean;
+  readonly #options: RunStepsOptions;
   readonly #head: HTMLButtonElement;
   readonly #body: HTMLElement;
   readonly #tokens: HTMLElement;
-  readonly #steps = new Map<string, Step>();
+  readonly #groups: StepGroup[] = [];
+  readonly #calls = new Map<string, { step: Step; group: StepGroup }>();
+  #hasThoughts = false;
+  /** The next action starts a group of its own, because a thought came after the last one. */
+  #isGroupOver = true;
   /** Tool actions are the most recent visible activity in this run. */
   #isCurrent = false;
+  #isRunning = true;
   /** You opened or closed the steps yourself: don't fold them for you. */
   #isTouched = false;
   #usage: string | null = null;
   #elapsedMs?: number;
 
-  setUsage(usage: string | null, exact: string | null): void {
-    if (!usage || this.#usage === (exact ?? usage) || (usage === RUN_TEXT.inspect && this.#usage)) return;
-
-    this.#usage = exact ?? usage;
-    updateElement(this.#tokens, {
-      text: usage,
-      hidden: false,
-      title: this.#tokens.tagName === 'BUTTON' ? `Inspect turn context · ${RUN_TEXT.usageTitle}` : RUN_TEXT.usageTitle,
-    });
-    this.update();
-  }
-
-  constructor(doc: Document, isDetailed: () => boolean, inspect?: (usage: string) => void) {
+  constructor(doc: Document, options: RunStepsOptions) {
+    const { inspect } = options;
     this.#doc = doc;
-    this.#isDetailed = isDetailed;
+    this.#options = options;
     this.count = createElement(doc, 'span', { className: RUN_CLASS.count });
     this.#tokens = inspect
       ? createButton(doc, {
@@ -86,8 +93,9 @@ export class RunSteps {
       title: RUN_TEXT.stepsTitle,
       content: [],
       onClick: () => {
-        this.markTouched();
-        this.#setExpanded(!this.root.classList.contains(STEPS_CLASS.expanded));
+        this.#isTouched = true;
+        const isExpanded = this.root.classList.contains(STEPS_CLASS.expanded);
+        animateOpening(this.root, 'section', () => this.#setExpanded(!isExpanded));
       },
     });
     updateElement(this.#head, { hidden: true });
@@ -98,47 +106,63 @@ export class RunSteps {
     });
   }
 
-  markTouched(): void {
-    this.#isTouched = true;
+  get #showsThoughts(): boolean {
+    return this.#hasThoughts && this.#options.showsThinking();
   }
 
-  expand(): void {
-    this.#setExpanded(true);
+  setUsage(usage: string | null, exact: string | null): void {
+    if (!usage || this.#usage === (exact ?? usage) || (usage === RUN_TEXT.inspect && this.#usage)) return;
+
+    this.#usage = exact ?? usage;
+    updateElement(this.#tokens, {
+      text: usage,
+      hidden: false,
+      title: this.#tokens.tagName === 'BUTTON' ? `Inspect turn context · ${RUN_TEXT.usageTitle}` : RUN_TEXT.usageTitle,
+    });
+    this.update();
   }
 
   /** Adds a running action. Returns what it does in words. */
   start({ callId, name, label }: ToolStart): string {
     const { verb, rest } = stepWords(label ?? (name || 'working'));
-    const stepIcon = icon(this.#doc, stepIconName(name, verb), CHAT_ICON_SIZE_PX.step);
-    stepIcon.classList.add(STEPS_CLASS.icon);
-    const text = createElement(this.#doc, 'span', { className: STEPS_CLASS.text, text: rest });
     const words = [verb, rest].filter(Boolean).join(' ');
-    const row = createElement(this.#doc, 'div', {
-      className: classNames(STEPS_CLASS.runningStep, { [STEPS_CLASS.shownAsChange]: showsAsChange(name) }),
-      title: words,
-      children: [stepIcon, createElement(this.#doc, 'b', { className: STEPS_CLASS.verb, text: verb }), text],
-    });
-    this.#body.append(row);
-    this.#steps.set(callId, { row, text, rest });
+    const step = this.#createStep({ name, verb, rest, words });
+    const group = this.#currentGroup();
+    group.add(step);
+    this.#calls.set(callId, { step, group });
     this.#isCurrent = true;
     this.update();
     return words;
   }
 
   end(result: ToolEnd): void {
-    const step = this.#steps.get(result.callId);
-    if (!step) return;
+    const call = this.#calls.get(result.callId);
+    if (!call) return;
 
-    updateElement(step.text, { text: outcomeText(step.rest, result) });
-    step.row.classList.remove(STEPS_CLASS.running);
-    step.row.classList.add(result.ok ? STEPS_CLASS.succeeded : STEPS_CLASS.failed);
+    const { step, group } = call;
+    if ((step.name === 'web_search' || step.name === 'WebFetch') && result.label)
+      step.rest = stepWords(result.label).rest;
+    step.outcome = outcomeText(step.rest, result);
+    step.text.toggleAttribute('data-notice', !result.ok || (result.hiddenCount ?? 0) > 0);
+    step.state = result.ok ? 'success' : 'failure';
+    step.row.classList.toggle(STEPS_CLASS.failed, !result.ok);
     // One that failed before it got to a card has no other place to say so.
     if (!result.ok) step.row.classList.remove(STEPS_CLASS.shownAsChange);
 
+    group.render();
     this.update();
   }
 
-  /** A thought, card, status, or response supersedes the previously visible actions. */
+  /** Puts a thought after what the run did so far. */
+  addThought(thought: HTMLElement): void {
+    this.#body.append(thought);
+    this.#hasThoughts = true;
+    this.#isGroupOver = true;
+    this.#isCurrent = false;
+    this.update();
+  }
+
+  /** A card, status, or response supersedes the previously visible actions. */
   fold(): void {
     if (!this.#isCurrent) return;
 
@@ -146,43 +170,98 @@ export class RunSteps {
     this.#syncVisibility();
   }
 
-  /** The run is over: the actions stay as a one-line receipt, with the time when it finished normally. */
+  /** The run is over: a one-line receipt stays, with the time when it finished normally. */
   settle(elapsedMs?: number): void {
     this.#isCurrent = false;
+    this.#isRunning = false;
     this.update(elapsedMs);
   }
 
   update(elapsedMs = this.#elapsedMs): void {
     this.#elapsedMs = elapsedMs;
-    const rows = [...this.#body.children].filter((row) => !row.classList.contains(STEPS_CLASS.shownAsChange));
-    const failedCount = rows.filter((row) => row.classList.contains(STEPS_CLASS.failed)).length;
-    this.root.classList.toggle(STEPS_CLASS.detailed, this.#isDetailed());
-    const empty = rows.length === 0;
-    const hidden = empty && !this.#usage;
-    this.#head.disabled = empty;
-    updateElement(this.#head, { hidden });
-    updateElement(this.count, { text: rows.length === 0 ? '' : RUN_TEXT.actionCount(rows.length) });
-    if (hidden) return;
+    const shown = this.#groups.flatMap((group) => group.shown);
+    const failedCount = shown.filter(({ state }) => state === 'failure').length;
+    this.root.classList.toggle(STEPS_CLASS.detailed, this.#options.isDetailed());
+    const isEmpty = shown.length === 0 && !this.#showsThoughts;
+    const isHidden = isEmpty && !this.#usage;
+    this.#head.disabled = isEmpty || (!this.#options.showsActions() && !this.#showsThoughts);
+    updateElement(this.#head, { hidden: isHidden });
+    const count = shown.length === 0 ? '' : RUN_TEXT.actionCount(shown.length);
+    updateElement(this.count, { text: count });
+    if (isHidden) return;
 
     const summary =
       [
         elapsedMs === undefined ? '' : RUN_TEXT.activityDuration(formatElapsedTime(elapsedMs)),
-        empty ? '' : RUN_TEXT.actionCount(rows.length),
+        count,
         failedCount === 0 ? '' : RUN_TEXT.failedCount(failedCount),
       ]
         .filter(Boolean)
         .join(' · ') || 'Activity';
     setChildren(this.#head, [
       createElement(this.#doc, 'span', { text: summary }),
-      !empty && icon(this.#doc, 'chevron', CHAT_ICON_SIZE_PX.chevron),
+      !isEmpty && icon(this.#doc, 'chevron', CHAT_ICON_SIZE_PX.chevron),
     ]);
     this.#syncVisibility();
   }
 
-  /** Keeps the actions you are watching open, then folds them as soon as work moves on. */
+  #createStep({ name, verb, rest, words }: { name: string; verb: string; rest: string; words: string }): Step {
+    const stepIcon = icon(this.#doc, stepIconName(name, verb), CHAT_ICON_SIZE_PX.step);
+    stepIcon.classList.add(STEPS_CLASS.icon);
+    const text = createElement(this.#doc, 'span', { className: STEPS_CLASS.text, text: rest });
+    const toggle = createButton(this.#doc, {
+      className: STEPS_CLASS.toggle,
+      label: RUN_TEXT.showMore,
+      onClick: () => {
+        const expanded = text.toggleAttribute('data-expanded');
+        toggle.textContent = expanded ? RUN_TEXT.showLess : RUN_TEXT.showMore;
+        toggle.setAttribute('aria-expanded', String(expanded));
+      },
+    });
+    toggle.hidden = true;
+    toggle.setAttribute('aria-expanded', 'false');
+    const measure = () => {
+      toggle.hidden =
+        text.hasAttribute('data-notice') ||
+        (!text.hasAttribute('data-expanded') && text.scrollHeight <= text.clientHeight);
+    };
+    new ResizeObserver(measure).observe(text);
+    new MutationObserver(measure).observe(text, { childList: true, attributeFilter: ['data-notice'] });
+    const row = createElement(this.#doc, 'div', {
+      className: classNames(STEPS_CLASS.runningStep, { [STEPS_CLASS.shownAsChange]: showsAsChange(name) }),
+      title: words,
+      children: [stepIcon, createElement(this.#doc, 'b', { className: STEPS_CLASS.verb, text: verb }), text, toggle],
+    });
+    const groupName = name === 'get_page' ? 'get_pages' : name;
+    return { row, text, rest, name: groupName, verb, outcome: rest, state: 'running' };
+  }
+
+  #currentGroup(): StepGroup {
+    const current = this.#groups.at(-1);
+    if (current && !this.#isGroupOver) return current;
+
+    const group = new StepGroup(this.#doc);
+    this.#groups.push(group);
+    this.#body.append(group.root);
+    this.#isGroupOver = false;
+    return group;
+  }
+
+  /** Keeps the actions you are watching open, then folds them as soon as work moves on. Thoughts stay until the end. */
   #syncVisibility(): void {
-    if (this.#isDetailed()) this.#setExpanded(true);
-    else if (!this.#isTouched) this.#setExpanded(this.#isCurrent);
+    const isDetailed = this.#options.isDetailed();
+    const current = this.#isCurrent ? this.#groups.at(-1) : undefined;
+
+    for (const group of this.#groups) {
+      group.update({
+        isSplit: this.#hasThoughts,
+        isOpen: isDetailed || group === current,
+        only: this.#groups.length === 1,
+      });
+    }
+
+    const isFollowed = this.#isCurrent || (this.#isRunning && this.#showsThoughts);
+    if (!this.#isTouched) this.#setExpanded(isDetailed || isFollowed);
   }
 
   #setExpanded(isExpanded: boolean): void {

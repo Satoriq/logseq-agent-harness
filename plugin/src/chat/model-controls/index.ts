@@ -12,6 +12,9 @@ import type {
   Prefs,
   ProviderInfo,
 } from '../../contracts/plugin-contracts';
+import type { SearchChoice } from '../../../../core/src/contracts/search-settings.ts';
+import { readSearchModes } from '../../settings/search-modes/index.ts';
+import type { SearchModes } from '../../settings/search-modes/index.ts';
 import type { Tab } from '../../workspace/tab-layout/types';
 import {
   ENGINE_CHEVRON_SIZE,
@@ -20,18 +23,17 @@ import {
   REVIEW_EVERY_CHANGE,
 } from './model-controls-constants.ts';
 import {
-  approvalSummary,
   engineLabel,
   findModel,
   findProvider,
   hasFastMode,
   initialChoice,
   offeredEffort,
-  webSearchButton,
+  reviewMode,
+  webSearchState,
 } from './model-controls-view.ts';
-import { permissionRows } from './permission-rows.ts';
-import { KrakenButton } from './kraken-button.ts';
-import { PlannerButton } from './planner-button.ts';
+import { ContinueSettings } from './continue-settings.ts';
+import { searchButton, searchChoiceOf } from './search-choice.ts';
 
 const CLASS = MODEL_CONTROLS_CLASS;
 const TEXT = MODEL_CONTROLS_TEXT;
@@ -52,20 +54,32 @@ export type ModelControlsOptions = {
   onChange: () => void;
   openPluginSettings: () => void;
   openEngineControls: () => void;
-  openChatSettings: () => void;
-  openKrakenSettings: () => void;
+  openSearchSettings: () => void;
   settingsMenu: () => MenuRow[];
 };
 
 /**
- * Which model answers this chat, and how: the model, effort and engine, web search, Kraken mode, fast mode, and how changes
+ * Which model answers this chat, and how: the model, effort and engine, web search, how it searches, fast mode, and how changes
  * are approved. The composer places these controls alongside its other actions.
  */
 export class ModelControls {
-  readonly web: HTMLButtonElement;
+  readonly searchSettings: HTMLButtonElement;
   readonly fast: HTMLButtonElement;
-  readonly #kraken: KrakenButton;
-  readonly #planner: PlannerButton;
+  #continue = new ContinueSettings();
+
+  resetContinueMode() {
+    this.#continue = new ContinueSettings();
+  }
+
+  get continueMode() {
+    return this.#continue.choice(this.providerId);
+  }
+
+  continueMenu(edit?: () => void) {
+    const { doc, providers } = this.#options;
+    return this.#continue.rows({ doc, primary: this.providerId, providers: providers(), edit });
+  }
+
   readonly engine: HTMLButtonElement;
   readonly settings: HTMLButtonElement;
   readonly #model: Picker;
@@ -89,13 +103,10 @@ export class ModelControls {
       onClick: () => openMenu(this.settings, this.#settingsRows()),
     });
     this.engine = this.#createEngineButton();
-    this.web = this.#createWebButton();
     this.fast = this.#createFastButton();
-    const agent = { doc: options.doc, signal: this.#listeners.signal, isBrowserLocal: options.isBrowserLocal };
-    this.#kraken = new KrakenButton({ ...agent, openSettings: options.openKrakenSettings });
-    this.#planner = new PlannerButton(agent);
-    // The browser engine has no web search, and each of its changes is always reviewed.
-    updateElement(this.web, { hidden: options.isBrowserLocal });
+    this.searchSettings = this.#createSearchButton();
+    // The browser engine has no web search and searches in one way only.
+    updateElement(this.searchSettings, { hidden: options.isBrowserLocal });
     this.#paintControls();
   }
 
@@ -138,31 +149,26 @@ export class ModelControls {
 
   /** True when the next message may search the web. */
   get searchesWeb(): boolean {
-    return this.#webButton().isOn;
+    return this.webSearch.isOn;
   }
 
-  /** True when Kraken goes through the linked notes, and the web, before the next message is answered. */
-  get sendsKraken(): boolean {
-    return this.#kraken.isOn;
+  get searchModes(): SearchModes {
+    return this.#options.preferences().searchModes ?? readSearchModes({});
   }
 
-  get kraken(): HTMLButtonElement {
-    return this.#kraken.root;
+  /** How this chat searches. Null in browser-local chats, where nothing about it can be chosen. */
+  get search(): SearchChoice | null {
+    return this.#options.isBrowserLocal ? null : searchChoiceOf(this.#options.tab, this.searchModes, this.providerId);
   }
 
-  get plan(): HTMLButtonElement {
-    return this.#planner.root;
+  setSearch(search: SearchChoice): void {
+    this.setChatOptions({ ...this.chatOptions, search });
   }
 
-  /** True when a separate agent plans the next message before it is worked on. */
-  get plansFirst(): boolean {
-    return this.#planner.isOn;
-  }
-
-  /** Kraken and the planner were for the message that was just sent. */
-  clearOneTimeChoices(): void {
-    this.#kraken.set(false);
-    this.#planner.set(false);
+  /** From its first message on, a chat keeps its search, whatever happens to the mode or to the default. */
+  keepSearch(): void {
+    const { search } = this;
+    if (search) this.#options.tab.options = { ...this.chatOptions, search };
   }
 
   /** Shows this tab's model, or the default until it has one. */
@@ -203,7 +209,7 @@ export class ModelControls {
     this.#options.onChange();
   }
 
-  /** The Bridge's setting, in force while this chat has none of its own. */
+  /** What the plugin settings let every chat change without a card. */
   get globalAuto(): AutoApprove {
     if (this.#options.isBrowserLocal) return REVIEW_EVERY_CHANGE;
 
@@ -213,7 +219,7 @@ export class ModelControls {
   /** Call after the chat's settings changed elsewhere, so no control shows another chat's choice. */
   paintOptions(): void {
     this.#paintPermission();
-    this.#paintWeb();
+    this.#paintSearch();
     this.#paintFast();
   }
 
@@ -253,21 +259,20 @@ export class ModelControls {
       signal: this.#listeners.signal,
       content: [
         icon(doc, 'engine'),
-        createElement(doc, 'span', { text: TEXT.engineButton }),
+        createElement(doc, 'span', { text: TEXT.engineName }),
         icon(doc, 'chevron', ENGINE_CHEVRON_SIZE),
       ],
       onClick: openEngineControls,
     });
   }
 
-  #createWebButton(): HTMLButtonElement {
+  #createSearchButton(): HTMLButtonElement {
     return createButton(this.#options.doc, {
-      className: CLASS.web,
-      title: TEXT.web.title,
-      icon: icon(this.#options.doc, 'globe'),
-      pressed: false,
+      className: CLASS.search,
+      title: TEXT.search.withoutAgent,
+      icon: icon(this.#options.doc, 'search'),
       signal: this.#listeners.signal,
-      onClick: () => this.setChatOptions({ ...this.chatOptions, web: !this.searchesWeb }),
+      onClick: this.#options.openSearchSettings,
     });
   }
 
@@ -294,7 +299,7 @@ export class ModelControls {
     this.saveChoicesToTab();
   }
 
-  /** Approval always lives in Settings. In narrow panes, Engine moves here too. */
+  /** In narrow panes, Engine moves here too. */
   #settingsRows(): MenuRow[] {
     const { isBrowserLocal, openEngineControls, settingsMenu } = this.#options;
     const rows: MenuRow[] = [];
@@ -306,15 +311,6 @@ export class ModelControls {
         name: 'engine',
         pick: openEngineControls,
       });
-    }
-
-    if (!isBrowserLocal) {
-      rows.push(
-        ...permissionRows({
-          ...{ own: this.chatOptions.auto, global: this.globalAuto, openChatSettings: this.#options.openChatSettings },
-          choose: (auto) => this.setChatOptions({ ...this.chatOptions, auto }),
-        }),
-      );
     }
 
     return [...rows, ...settingsMenu()];
@@ -342,22 +338,22 @@ export class ModelControls {
   #paintPermission(): void {
     if (this.#options.isBrowserLocal) return;
 
-    const { label, value } = approvalSummary(this.chatOptions.auto, this.globalAuto);
+    const { label, value } = reviewMode(this.globalAuto);
     updateElement(this.settings, { title: `${TEXT.settings} · ${label}`, dataset: { approval: value } });
   }
 
   /** Search is opt-out: a chat without a saved choice searches when its model can. */
-  #webButton(): ReturnType<typeof webSearchButton> {
-    return webSearchButton(this.provider, this.chatOptions.web !== false);
+  get webSearch(): ReturnType<typeof webSearchState> {
+    return webSearchState(this.provider, this.chatOptions.web !== false);
   }
 
-  #paintWeb(): void {
-    const { isAvailable, isOn, title, label } = this.#webButton();
-    this.web.disabled = !isAvailable;
-    this.web.classList.toggle(CLASS.on, isOn);
-    this.web.classList.toggle(CLASS.unavailable, !isAvailable);
-    this.web.title = title;
-    setAttributes(this.web, { [DOM_ATTRIBUTE.ariaPressed]: String(isOn), [DOM_ATTRIBUTE.ariaLabel]: label });
+  #paintSearch(): void {
+    if (!this.search) return;
+
+    const { isOn, title, label } = searchButton(this.search, this.searchModes);
+    updateElement(this.searchSettings, { title, dataset: { web: String(this.webSearch.isOn) } });
+    this.searchSettings.classList.toggle(CLASS.on, isOn);
+    setAttributes(this.searchSettings, { [DOM_ATTRIBUTE.ariaLabel]: label });
   }
 
   #paintFast(): void {

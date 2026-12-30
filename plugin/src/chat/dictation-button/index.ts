@@ -47,6 +47,7 @@ export type DictationButtonOptions = {
 const dictationLog = createLogger('dictation');
 const TICK_MS = 1000;
 const MS_PER_SECOND = 1000;
+const NO_SPEECH_NOTICE_MS = 30 * MS_PER_SECOND;
 const SECONDS_PER_MINUTE = 60;
 
 /**
@@ -62,6 +63,7 @@ export class DictationButton extends Component {
   #phase: DictationPhase = 'idle';
   #recording: MicrophoneRecording | null = null;
   #startedAt = 0;
+  #noticeTimer: ReturnType<typeof setTimeout> | undefined;
   #ticker: ReturnType<typeof setInterval> | undefined;
 
   constructor(options: DictationButtonOptions) {
@@ -75,7 +77,7 @@ export class DictationButton extends Component {
       onClick: () => clicks.handle(),
     });
     super(button);
-    clicks.handle = () => void this.#handleClick();
+    clicks.handle = () => void this.toggle();
     this.#button = button;
     this.#options = options;
     this.notice = createElement(options.doc, 'div', {
@@ -89,14 +91,21 @@ export class DictationButton extends Component {
     return SOUND_SETTINGS[this.#options.microphoneHelp.system];
   }
 
+  /** From the click until the text is in the draft. */
+  get isActive(): boolean {
+    return this.#phase !== 'idle';
+  }
+
   override destroy(): void {
+    clearTimeout(this.#noticeTimer);
     this.#stopTicker();
     this.#recording?.cancel();
     this.#recording = null;
     super.destroy();
   }
 
-  async #handleClick(): Promise<void> {
+  /** A click on the mic. Resolves when it records, or when the recording's text was handed over. */
+  async toggle(): Promise<void> {
     if (this.#phase === 'idle') await this.#start();
     else if (this.#phase === 'recording') await this.#finishRecording();
   }
@@ -213,7 +222,11 @@ export class DictationButton extends Component {
 
     const text = await this.#options.port.transcribe(samples.slice(0, MAX_SPEECH_SAMPLES));
     if (this.signal.aborted) return;
-    if (text === '') return this.#showFailure(DICTATION_TEXT.nothingHeard({ device, decibels }, this.#soundSettings));
+    if (text === '') {
+      this.#showFailure(DICTATION_TEXT.nothingHeard({ device, decibels }, this.#soundSettings));
+      this.#noticeTimer = setTimeout(() => this.#setNotice(null), NO_SPEECH_NOTICE_MS);
+      return;
+    }
 
     this.#setNotice(null);
     this.#render('idle');
@@ -241,6 +254,7 @@ export class DictationButton extends Component {
   }
 
   #setNotice(text: string | null, tone: StatusTone = 'neutral'): void {
+    clearTimeout(this.#noticeTimer);
     updateElement(this.notice, {
       hidden: text === null,
       text: text ?? '',

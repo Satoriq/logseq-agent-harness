@@ -10,18 +10,13 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: var(--lsai-space-6);
-  padding: var(--lsai-space-8) var(--lsai-space-12);
-  border-bottom: 1px solid var(--lsai-border);
+  gap: var(--lsai-space-4);
+  border-bottom: var(--lsai-line);
   -webkit-app-region: no-drag;
 }
-#lsai-panel .lsai-head::before {
-  content: 'Logseq AI';
-  flex: 0 0 auto;
-  margin-right: var(--lsai-space-4);
-  color: var(--lsai-fg);
-  font-size: var(--lsai-font-15);
-  font-weight: 650;
+/* The first icon, not its button's box, lines up with the tabs below. */
+#lsai-panel .lsai-head > .lsai-icon:first-child {
+  margin-inline-start: calc(-1 * var(--lsai-space-6));
 }
 #lsai-panel .lsai-alert {
   flex: 1 1 auto;
@@ -31,7 +26,8 @@
 #lsai-panel .lsai-close {
   margin-left: auto;
 }
-#lsai-panel .lsai-icon {
+#lsai-panel .lsai-icon,
+dialog.lsai-mode-prompt .lsai-icon {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -39,22 +35,19 @@
   width: 30px;
   height: 30px;
   padding: 0;
-  border-radius: var(--lsai-radius-8);
+  border-radius: var(--lsai-radius-control);
   border: none;
   background: transparent;
   color: var(--lsai-fg2);
   cursor: pointer;
 }
-#lsai-panel .lsai-icon:hover {
+#lsai-panel .lsai-head .lsai-icon {
+  height: var(--lsai-control-height);
+}
+#lsai-panel .lsai-icon:hover,
+dialog.lsai-mode-prompt .lsai-icon:enabled:hover {
   background: var(--lsai-bg3);
   color: var(--lsai-fg);
-}
-#lsai-panel .lsai-head-new {
-  color: var(--lsai-mark);
-}
-#lsai-panel .lsai-head-new:hover {
-  color: var(--lsai-on-accent);
-  background: var(--lsai-mark);
 }
 #lsai-panel .lsai-status {
   font-size: 11.5px;

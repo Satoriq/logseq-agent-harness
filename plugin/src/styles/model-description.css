@@ -1,5 +1,5 @@
 /* Settings page: what a model card is for, in plain words. */
-.lsai-native-model-about {
+.lsai-settings-hint {
   color: var(--lx-gray-11, var(--rx-gray-11));
   font-size: 12.5px;
   line-height: 1.45;

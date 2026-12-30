@@ -1,9 +1,11 @@
 /* The transcript has breathing room; outgoing and incoming messages have distinct roles. */
 #lsai-panel .lsai-log {
-  padding: var(--lsai-space-28) clamp(var(--lsai-space-16), 3.1cqi, var(--lsai-space-34)) var(--lsai-space-30);
+  padding: var(--lsai-space-24) var(--lsai-gutter);
   gap: var(--lsai-space-24);
   align-items: stretch;
-  scroll-padding-bottom: 30px;
+  scroll-padding-bottom: var(--lsai-space-24);
+  /* Text fades out before the tabs instead of being cut in half at their line. */
+  mask-image: linear-gradient(to bottom, transparent, var(--lsai-mask-opaque) var(--lsai-space-10));
 }
 #lsai-panel .lsai-log > * {
   width: var(--lsai-transcript-width);
@@ -29,10 +31,10 @@
   width: fit-content;
   max-width: var(--lsai-user-width);
   max-height: 9em;
-  padding: var(--lsai-space-11) var(--lsai-space-13);
+  padding: var(--lsai-space-10) var(--lsai-card-inset);
   background: var(--lsai-user);
   border: 1px solid var(--lsai-user-border);
-  border-radius: var(--lsai-radius-13) var(--lsai-radius-13) var(--lsai-radius-4) var(--lsai-radius-13);
+  border-radius: var(--lsai-radius-card) var(--lsai-radius-card) var(--lsai-radius-4) var(--lsai-radius-card);
   box-shadow: none;
   font-size: var(--lsai-font-15);
   line-height: 1.52;
@@ -41,7 +43,7 @@
   align-self: flex-start;
   width: var(--lsai-answer-width);
   max-width: var(--lsai-answer-width);
-  gap: var(--lsai-space-9);
+  gap: var(--lsai-action-gap);
   padding-left: 0;
 }
 #lsai-panel .lsai-answer {

@@ -1,87 +1,91 @@
-import { createElement, DOM_ATTRIBUTE, updateElement } from '../../shared/dom/element.ts';
-import { RUN_TEXT, SCROLL_END_TOLERANCE_PX, THINKING_CLASS } from './chat-view-constants.ts';
+import { createElement } from '../../shared/dom/element.ts';
+import { createButton } from '../../shared/dom/buttons.ts';
+import { RUN_TEXT, STEPS_CLASS } from './chat-view-constants.ts';
 
 const LEADING_WHITESPACE = /^\s+/;
-/** Two elements per pass: a label row and its text. */
-const MAX_THINKING_ELEMENTS = 10;
-/** How much of one thinking pass stays on screen. */
-const MAX_PASS_CHARS = 4_000;
+/** Codex writes the title of each thought in bold. The text here is plain, so the marks would show. */
+const BOLD_MARKS = /\*\*/g;
+/** Half of a bold mark. The other half can come with the next words. */
+const HALF_MARK = '*';
 
 /**
- * What the model thinks, as plain text: a label per pass, and only the end of a long thought.
- * Keeping only recent passes prevents a long tool loop from expanding the run card forever.
+ * What the model thinks, and what it says between its steps, as plain text: one paragraph for each time.
  */
 export class RunThinking {
-  readonly root: HTMLElement;
   readonly #doc: Document;
-  readonly #onNewPass: () => void;
-  readonly #body: HTMLElement;
-  #passes = 0;
-  /** The current pass's text. */
-  #pass: HTMLElement | null = null;
+  readonly #place: (thought: HTMLElement) => void;
+  /** The thought that is being written. */
+  #thought: HTMLElement | null = null;
+  #hasThoughts = false;
+  /** Hold trailing whitespace and a possible half mark until more text arrives. */
+  #waiting = '';
 
-  constructor(doc: Document, onNewPass: () => void) {
+  /** `place` puts a new thought where it belongs in the run. */
+  constructor(doc: Document, place: (thought: HTMLElement) => void) {
     this.#doc = doc;
-    this.#onNewPass = onNewPass;
-    this.#body = createElement(doc, 'div', {
-      className: THINKING_CLASS.body,
-      attributes: { [DOM_ATTRIBUTE.role]: 'log', [DOM_ATTRIBUTE.ariaLive]: 'off' },
-    });
-    this.root = createElement(doc, 'section', {
-      className: THINKING_CLASS.root,
-      hidden: true,
-      attributes: { [DOM_ATTRIBUTE.ariaLabel]: RUN_TEXT.thinkingActivity },
-      children: [createElement(doc, 'div', { className: THINKING_CLASS.head, text: RUN_TEXT.thinking }), this.#body],
-    });
+    this.#place = place;
+  }
+
+  get hasThoughts(): boolean {
+    return this.#hasThoughts;
   }
 
   /** False when there was nothing to show. */
-  add(text: string, isLocal: boolean): boolean {
+  add(text: string): boolean {
     // Some providers send an empty marker before any actual reasoning. It is useful to their
-    // stream protocol, but rendering it made an empty "Thinking / Reasoning" panel that looked
-    // like the task had stalled. Once a pass has started, preserve whitespace-only chunks: a
-    // streamed space may be the separator between two otherwise separate text chunks.
-    if (this.#pass === null && text.trim() === '') return false;
+    // stream protocol, but an empty paragraph would look like the task had stalled. Once a thought
+    // has started, preserve whitespace-only chunks: a streamed space may be the separator between
+    // two otherwise separate text chunks.
+    if (this.#thought === null && text.trim() === '') return false;
 
-    this.#append(this.#pass ?? this.#startPass(isLocal), text);
+    this.#append(this.#thought ?? this.#startThought(), text);
     return true;
   }
 
-  /** The next thought starts a pass of its own. */
+  /** The next thought starts a paragraph of its own. */
   endPass(): void {
-    this.#pass = null;
+    if (this.#waiting.endsWith(HALF_MARK)) this.#thought?.append(this.#waiting);
+    this.#waiting = '';
+    this.#thought = null;
   }
 
-  #startPass(isLocal: boolean): HTMLElement {
-    this.#passes += 1;
-    this.#onNewPass();
-    const label = RUN_TEXT.reasoning(this.#passes, isLocal);
-    const pass = createElement(this.#doc, 'div', { className: THINKING_CLASS.said, hidden: true });
-    this.#body.append(
-      createElement(this.#doc, 'div', {
-        className: THINKING_CLASS.row,
-        children: [
-          createElement(this.#doc, 'span', { className: THINKING_CLASS.dot }),
-          createElement(this.#doc, 'span', { className: THINKING_CLASS.label, text: label }),
-        ],
-      }),
-      pass,
-    );
-    while (this.#body.children.length > MAX_THINKING_ELEMENTS) this.#body.firstElementChild?.remove();
-
-    updateElement(this.root, { hidden: false });
-    this.#pass = pass;
-    return pass;
+  #startThought(): HTMLElement {
+    const thought = createElement(this.#doc, 'div', { className: STEPS_CLASS.thought });
+    this.#thought = thought;
+    this.#hasThoughts = true;
+    const group = createElement(this.#doc, 'div', { children: [thought] });
+    const toggle = createButton(this.#doc, {
+      className: STEPS_CLASS.thoughtToggle,
+      label: RUN_TEXT.showMore,
+      onClick: () => {
+        const expanded = thought.toggleAttribute('data-expanded');
+        toggle.textContent = expanded ? RUN_TEXT.showLess : RUN_TEXT.showMore;
+        toggle.setAttribute('aria-expanded', String(expanded));
+      },
+    });
+    toggle.hidden = true;
+    toggle.setAttribute('aria-expanded', 'false');
+    group.append(toggle);
+    const measure = () => {
+      toggle.hidden = !thought.hasAttribute('data-expanded') && thought.scrollHeight <= thought.clientHeight;
+    };
+    new ResizeObserver(measure).observe(thought);
+    this.#place(group);
+    return thought;
   }
 
-  #append(pass: HTMLElement, addition: string): void {
-    if (addition === '') return;
-
-    const box = this.#body;
-    const isAtEnd = box.scrollHeight - box.scrollTop - box.clientHeight < SCROLL_END_TOLERANCE_PX.thinking;
-    const text = `${pass.textContent}${addition}`.slice(-MAX_PASS_CHARS).replace(LEADING_WHITESPACE, '');
-    updateElement(pass, { text, hidden: text === '' });
-    // Follow the newest text, unless you scrolled up to read.
-    if (isAtEnd) box.scrollTop = box.scrollHeight;
+  #append(thought: HTMLElement, addition: string): void {
+    const text = `${this.#waiting}${addition}`.replace(BOLD_MARKS, '');
+    const words = text.endsWith(HALF_MARK) ? text.slice(0, -HALF_MARK.length) : text;
+    // A trailing blank line would take up a row of the three-line preview.
+    const visible = words.trimEnd();
+    this.#waiting = text.slice(visible.length);
+    const added = thought.hasChildNodes() ? visible : visible.replace(LEADING_WHITESPACE, '');
+    if (added) {
+      thought.append(added);
+      const toggle = thought.nextElementSibling;
+      if (toggle?.hasAttribute('hidden') && thought.scrollHeight > thought.clientHeight)
+        toggle.removeAttribute('hidden');
+    }
   }
 }

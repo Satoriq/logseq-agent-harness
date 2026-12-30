@@ -17,7 +17,10 @@ export type NoteRef = { uuid: string; ordinal: number };
 
 export type PanelRequestDeps = {
   bridge: {
-    completeNoteSearch(id: string, result: { refs: readonly NoteRef[] } | { error: string }): Promise<unknown>;
+    completeNoteSearch(
+      id: string,
+      result: { refs: readonly NoteRef[]; lexical?: true } | { error: string },
+    ): Promise<unknown>;
     completeEditorAction(id: string, ok: boolean, message?: string): Promise<unknown>;
   } | null;
   /**
@@ -26,11 +29,23 @@ export type PanelRequestDeps = {
    */
   showsGraph?: (bridgeGraph: string) => Promise<boolean>;
   searchNotes?: (request: {
+    lexical?: { offset: number; limit: number; include: string[] };
+    policyDigest?: string;
     query: string;
     locality: 'local' | 'cloud';
     graph: string;
     purpose?: NoteSearchPurpose;
     project?: string | undefined;
+    pastChats?: boolean;
+    askingChat?: string | undefined;
+    projectChats?: readonly string[];
+    hybridWords?: number;
+    hybridVectors?: number;
+    bm25Cutoff?: number;
+    gemmaCutoff?: number;
+    rrf?: boolean;
+    notes?: number;
+    pictures?: number;
   }) => Promise<NoteRef[]>;
   renamePage?: (oldTitle: string, newTitle: string, pageUuid: string) => Promise<void>;
   /** The block that has the cursor: its id, or whether there is one. */
@@ -52,17 +67,29 @@ function renameFailure(error: unknown): string {
 
 type PanelBridge = NonNullable<PanelRequestDeps['bridge']>;
 type NoteSearchRequest = {
+  lexical?: { offset: number; limit: number; include: string[] };
+  policyDigest?: string;
   id: string;
   query: string;
   locality: 'local' | 'cloud';
   graph?: string;
   purpose?: NoteSearchPurpose;
   project?: string;
+  pastChats?: true;
+  askingChat?: string;
+  projectChats?: string[];
+  hybridWords?: number;
+  hybridVectors?: number;
+  bm25Cutoff?: number;
+  gemmaCutoff?: number;
+  rrf?: boolean;
+  notes?: number;
+  pictures?: number;
 };
 type RenameRequest = { id: string; oldTitle: string; newTitle: string; pageUuid: string; graph?: string };
 
-function isUsableSearch({ query, graph = '', project }: NoteSearchRequest): boolean {
-  if (project !== undefined && !isUuid(project)) return false;
+function isUsableSearch({ query, graph = '', project, askingChat }: NoteSearchRequest): boolean {
+  if (![project, askingChat].every((id) => id === undefined || isUuid(id))) return false;
 
   return query.trim() !== '' && query.length <= MAX_QUERY_CHARS && graph !== '';
 }
@@ -76,7 +103,7 @@ async function isForOpenGraph(graph: string, { showsGraph }: PanelRequestDeps): 
 }
 
 async function answerNoteSearch(
-  { id, query, locality, graph = '', purpose, project }: NoteSearchRequest,
+  { id, graph = '', ...search }: NoteSearchRequest,
   bridge: PanelBridge,
   dependencies: PanelRequestDeps,
 ): Promise<void> {
@@ -85,7 +112,8 @@ async function answerNoteSearch(
   if (!searchNotes || !(await isForOpenGraph(graph, dependencies))) return;
 
   try {
-    await bridge.completeNoteSearch(id, { refs: await searchNotes({ query, locality, graph, purpose, project }) });
+    const refs = await searchNotes({ ...search, graph });
+    await bridge.completeNoteSearch(id, { refs, ...(search.lexical ? { lexical: true as const } : {}) });
   } catch (error) {
     const message = error instanceof Error ? error.message.slice(0, MAX_ERROR_TEXT_CHARS) : 'The note search failed.';
     await bridge.completeNoteSearch(id, { error: message }).catch(() => undefined);

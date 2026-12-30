@@ -1,3 +1,4 @@
+import { GOAL_PASSES } from '../../../../core/src/contracts/chat-commands.ts';
 import { GOALS_PAGE } from '../../../../core/src/contracts/goals.ts';
 import { CHAT_OPTIONS_TEXT } from '../chat-options-dialog-constants.ts';
 import type { RagSource } from '../../contracts/plugin-contracts';
@@ -37,6 +38,7 @@ export const COMPOSER_CLASS = {
   actions: 'lsai-actions',
   moreButton: 'lsai-round lsai-plus',
   gap: 'lsai-gap',
+  send: 'lsai-send',
   stop: 'lsai-stop',
   cancelling: 'lsai-cancelling',
   choices: 'lsai-under',
@@ -65,7 +67,6 @@ export const MESSAGE_CLASS = {
   fresh: 'lsai-new',
   answer: 'lsai-msg lsai-assistant lsai-answer',
   body: 'lsai-body',
-  streamingBody: 'lsai-body lsai-plain',
   /** Text that is not rendered as Markdown yet. */
   plain: 'lsai-plain',
   replyFooter: 'lsai-reply-foot',
@@ -76,10 +77,11 @@ export const MESSAGE_CLASS = {
   sources: 'lsai-rag-sources lsai-collapsed',
   sourcesTitle: 'lsai-rag-sources-title',
   source: 'lsai-rag-source',
+  sourcePicture: 'lsai-source-picture',
 } as const;
 
 export const RUN_CLASS = {
-  root: 'lsai-msg lsai-assistant lsai-run lsai-streaming lsai-new',
+  root: 'lsai-msg lsai-assistant lsai-run lsai-streaming',
   streaming: 'lsai-streaming',
   card: 'lsai-run',
   open: 'lsai-run-open',
@@ -90,7 +92,9 @@ export const RUN_CLASS = {
   state: 'lsai-run-state',
   summary: 'lsai-run-summary',
   count: 'lsai-run-count',
+  settings: 'lsai-run-settings',
   trace: 'lsai-run-trace',
+  preview: 'lsai-run-preview',
   slot: 'lsai-slot',
   status: 'lsai-live',
 } as const;
@@ -122,16 +126,14 @@ export const STEPS_CLASS = {
   icon: 'lsai-step-icon',
   verb: 'lsai-step-verb',
   text: 'lsai-step-text',
-} as const;
-
-export const THINKING_CLASS = {
-  root: 'lsai-thinking',
-  head: 'lsai-thinking-head',
-  body: 'lsai-thinking-body',
-  row: 'lsai-thinking-row',
-  dot: 'lsai-thinking-dot',
-  label: 'lsai-thinking-text',
-  said: 'lsai-thinking-said',
+  toggle: 'lsai-step-toggle',
+  /** The steps between two thoughts. */
+  group: 'lsai-step-group',
+  groupFolded: 'lsai-step-group-folded',
+  groupHead: 'lsai-step-group-head',
+  groupBody: 'lsai-step-group-body',
+  thought: 'lsai-thought',
+  thoughtToggle: 'lsai-thought-toggle',
 } as const;
 
 export const TIMEOUT_WARNING_CLASS = {
@@ -196,6 +198,14 @@ export const BANNER_TEXT = {
 } as const;
 
 export const COMPOSER_TEXT = {
+  planMode: {
+    label: 'Plan mode  /plan',
+    title: 'Read notes and propose a plan. Stops before making changes. Web and the search agent are off.',
+  },
+  goalMode: {
+    label: 'Goal  /goal',
+    title: `Work until finished or blocked. Codex allows up to ${GOAL_PASSES} runs. Change Claude Code goal mode in Settings. Extra runs use tokens.`,
+  },
   placeholder: {
     browserLocal: { idle: 'Message local Plugin engine…', busy: 'Local model is responding…' },
     bridge: { idle: 'Message Logseq AI…', busy: 'Add a task to the queue…' },
@@ -206,13 +216,11 @@ export const COMPOSER_TEXT = {
   },
   more: 'Chat actions',
   preview: 'Preview context',
+  send: 'Send message',
   stop: 'Stop the reply',
   cancelling: 'Cancelling…',
   cancellingLabel: 'Cancelling reply',
   goalsFailed: (message: string) => `Could not open your goals: ${message}`,
-  reviewMemory: 'Find things to remember',
-  reviewMemoryTitle:
-    'Use the selected model to review your messages. Each proposed memory needs approval. Uses model quota.',
   saveChat: 'Save chat to a page',
   saveChatTitle: 'Puts this chat in your notes, one block per message. A card asks first.',
 } as const;
@@ -257,14 +265,10 @@ export const RUN_TEXT = {
   inspect: 'Inspect turn context',
   usageTitle: 'Input / output, cache read / write',
   stepsTitle: 'Show or hide the steps',
+  showMore: 'Show more',
+  showLess: 'Show less',
   thinking: 'Thinking',
   thinkingLocally: 'Thinking locally',
-  thinkingActivity: 'Thinking activity',
-  reasoning: (pass: number, isLocal: boolean) => {
-    if (pass === 1) return isLocal ? 'Reasoning locally' : 'Reasoning';
-
-    return `${isLocal ? 'Local reasoning' : 'Reasoning'} pass ${pass}`;
-  },
   starting: 'Starting',
   startingTask: 'Starting task',
   localModelPreparing: 'Local model is preparing a response',
@@ -309,7 +313,14 @@ export const TIMEOUT_WARNING_TEXT = {
   continued: 'This API reply will continue without a time limit. You can still press Stop at any time.',
 } as const;
 
-export const CHAT_ICON_SIZE_PX = { fast: 12, replyAction: 13, step: 13, contextRing: 13, chevron: 14 } as const;
+export const CHAT_ICON_SIZE_PX = {
+  fast: 12,
+  replyAction: 13,
+  step: 13,
+  contextRing: 13,
+  runSettings: 13,
+  chevron: 14,
+} as const;
 
 export const COMPOSER_SIZE = { fallbackLineHeightPx: 22, maxLines: 6, verticalPaddingPx: 4 } as const;
 

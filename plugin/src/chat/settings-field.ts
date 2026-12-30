@@ -8,7 +8,14 @@ import { CHAT_OPTIONS_CLASS, CHAT_OPTIONS_ROLE } from './chat-options-dialog-con
 
 export type ChoiceOptions = { label: string; hint: string; shown: string; value: string; rows: () => MenuRow[] };
 type FieldOptions = { label: string; hint: string; control: HTMLElement };
-type ToggleOptions = { label: string; hint: string; isOn: boolean; signal: AbortSignal; onToggle: () => void };
+type ToggleOptions = {
+  label: string;
+  hint: string;
+  isOn: boolean;
+  disabled?: boolean;
+  signal: AbortSignal;
+  onToggle: () => void;
+};
 
 export function settingsField(doc: Document, { label, hint, control }: FieldOptions): HTMLElement {
   const text = createElement(doc, 'div', {
@@ -98,6 +105,7 @@ export function settingsToggle(doc: Document, options: ToggleOptions): HTMLEleme
     },
     children: [knob],
   });
+  button.disabled = options.disabled ?? false;
   button.addEventListener('click', onToggle, { signal });
   return settingsField(doc, { label, hint, control: button });
 }

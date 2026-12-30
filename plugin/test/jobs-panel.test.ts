@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { JobList, JobRun, ScheduledJob } from '../../core/src/contracts/scheduled-jobs.ts';
 import type { TaskJobList } from '../../core/src/contracts/task-jobs.ts';
+import type { ProviderInfo } from '../src/contracts/plugin-contracts.ts';
 import { JobNotes } from '../src/app/job-notes.ts';
 import { draftOf, fitEffort, fitPlace, newDraft, settingsOf } from '../src/chat/jobs-dialog/job-draft.ts';
+import { ConditionTools } from '../src/chat/jobs-dialog/condition-section.ts';
 import { JOB_TEMPLATES } from '../src/chat/jobs-dialog/job-templates-constants.ts';
+import { defaultCloudModel } from '../src/chat/jobs-dialog/model-fields.ts';
 import { startMessage } from '../src/chat/jobs-dialog/start-section.ts';
 import { momentText } from '../src/chat/jobs-dialog/time-text.ts';
 import { jobNews } from '../src/panel/panel-shell/jobs-button.ts';
@@ -20,6 +23,10 @@ test('every idea is a job that can be saved once a model is chosen', () => {
   for (const { label, draft } of JOB_TEMPLATES) {
     const settings = settingsOf({ ...newDraft(NOW), ...draft, model });
     assert.equal(settings.name, draft.name, label);
+    if (settings.start.on === 'change') {
+      assert.equal(settings.start.rule.on, 'code', label);
+      assert.ok(settings.start.rule.about, label);
+    }
     assert.equal(startMessage({ ...newDraft(NOW), ...draft }, NOW).tone, 'good', label);
     assert.equal(settings.web, false, 'web search is only ever turned on by the user');
   }
@@ -29,21 +36,33 @@ test('a saved job comes back into the form as it was, whatever starts it', () =>
   const base = {
     ...newDraft(NOW),
     name: 'Job',
+    checkEverySeconds: 1,
     instructions: 'Do it.',
     model,
     sourceFrom: 'page',
     sourcePage: 'Garden',
-  };
+  } as const;
   const starts = [
     { startOn: 'once', date: '2026-12-31', time: '23:15' },
     { startOn: 'repeat', unit: 'hours', hours: 5 },
     { startOn: 'repeat', unit: 'weeks', weeks: 2, days: [1, 0], time: '06:45' },
     { startOn: 'repeat', unit: 'months', monthDay: 31, time: '10:00' },
-    { startOn: 'change', rule: { on: 'status', status: 'Done', tag: 'Client' } },
+    {
+      startOn: 'change',
+      rule: { on: 'status', status: 'Done', tag: 'Client' },
+      waitMinutes: 7,
+      onlyAfterChanges: true,
+    },
+    { startOn: 'change', rule: { on: 'tag', tag: 'Client' } },
+    { startOn: 'change', rule: { on: 'journal' } },
+    { startOn: 'change', rule: { on: 'assigned', to: 'Sam' } },
+    { startOn: 'change', rule: { on: 'page', page: 'Garden' }, waitMinutes: 15 },
+    { startOn: 'change', rule: { on: 'code', per: 'page', code: 'page.blocks.length > 3', about: 'A long page.' } },
+    { startOn: 'change', rule: { on: 'code', per: 'note', code: 'note.isPage', about: '' }, waitMinutes: 8 },
   ] as const;
 
   for (const start of starts) {
-    const settings = settingsOf({ ...base, ...start } as never);
+    const settings = settingsOf({ ...base, ...start });
     const job: ScheduledJob = { ...settings, id: NOTE, createdAt: 0, state: 'on', nextRunAt: null, runs: [] };
     assert.deepEqual(settingsOf(draftOf(job, NOW)), settings);
   }
@@ -56,12 +75,78 @@ test('what does not fit any more is corrected, not kept silently', () => {
   assert.equal(fitEffort('low', { id: 'm', label: 'M', efforts: ['auto', 'low'] }), 'low');
 });
 
-test('an incomplete or past start is a problem before saving', () => {
+test('new jobs start with one blank custom rule', () => {
   const draft = newDraft(NOW);
+  assert.equal(draft.startOn, 'change');
+  assert.deepEqual(draft.rule, { on: 'code', per: 'note', code: '', about: '' });
+  assert.equal(startMessage(draft, NOW).text, '');
+});
+
+test('a late generation or preview cannot overwrite edits to the rule', async () => {
+  const original = { on: 'code', per: 'page', code: 'page.isToday', about: 'Today.' } as const;
+  const draft = { ...newDraft(NOW), rule: original, words: 'only on Fridays' };
+  const requests: unknown[] = [];
+  const tools = new ConditionTools({
+    draft,
+    signal: new AbortController().signal,
+    page: { uuid: NOTE, title: 'Garden', kind: 'page' },
+    writer: () => ({ choice: model, name: 'Opus' }),
+    render: () => {},
+    port: {
+      readTrigger: async (words, choice, current) => {
+        requests.push({ words, choice, current });
+        return { rule: { ...original, code: 'false' } };
+      },
+      tryCondition: async () => ({ checked: 1, count: 1, examples: [] }),
+    },
+  });
+  const writing = tools.write();
+  tools.reset();
+  draft.words = 'only on Tuesdays';
+  await writing;
+  assert.deepEqual(requests, [{ words: 'only on Fridays', choice: model, current: original }]);
+  assert.equal(draft.rule, original);
+  assert.equal(draft.words, 'only on Tuesdays');
+  draft.words = '';
+  const preview = tools.try();
+  tools.reset();
+  await preview;
+  assert.equal(tools.message, null);
+  assert.equal(tools.isBusy, false);
+});
+
+test('words that no condition was generated from are not dropped silently', () => {
+  const rule = { on: 'code', per: 'note', code: 'note.status === "Done"', about: '' } as const;
+  const draft = { ...newDraft(NOW), name: 'Job', instructions: 'Do it.', model, startOn: 'change', rule } as const;
+  assert.equal(settingsOf(draft).start.on, 'change');
+  const withWords = { ...draft, words: 'only on Mondays' };
+  assert.throws(() => settingsOf(withWords), /Generate or update/);
+  assert.deepEqual(startMessage(withWords, NOW), startMessage(draft, NOW));
+  assert.throws(() => settingsOf({ ...draft, rule: { ...rule, code: '' } }), /Describe when to run/);
+  assert.equal(settingsOf({ ...withWords, startOn: 'repeat' }).start.on, 'repeat', 'they belong to the condition only');
+});
+
+test('a condition is written by the default model if that is a cloud model, else by another cloud model', () => {
+  const provider = (id: string, locality: 'cloud' | 'local', name: string): ProviderInfo => ({
+    ...{ id, label: id, locality, models: [{ id: name, label: name, efforts: ['auto'] }] },
+  });
+  const [claude, codex] = [provider('claude', 'cloud', 'opus'), provider('codex', 'cloud', 'default')];
+  const ollama = provider('ollama', 'local', 'gemma4:12b');
+  const all = [ollama, codex, claude];
+  const local = { provider: 'ollama', model: 'gemma4:12b' };
+  assert.equal(defaultCloudModel(all, { provider: 'codex', model: 'default' })?.provider, 'codex');
+  assert.equal(defaultCloudModel(all, local)?.provider, 'claude');
+  assert.equal(defaultCloudModel([ollama, codex], local)?.provider, 'codex');
+  assert.equal(defaultCloudModel([ollama], local), null);
+});
+
+test('an incomplete or past start is a problem before saving', () => {
+  const draft = { ...newDraft(NOW), startOn: 'repeat' } as const;
   assert.equal(startMessage({ ...draft, time: '' }, NOW).tone, 'bad');
   assert.equal(startMessage({ ...draft, days: [] }, NOW).tone, 'bad');
   assert.equal(startMessage({ ...draft, startOn: 'once', date: '2020-01-01' }, NOW).tone, 'bad');
-  assert.equal(startMessage({ ...draft, startOn: 'change' }, NOW).tone, 'bad', 'no tag yet');
+  const rule = { on: 'code', per: 'note', code: 'unknown', about: '' } as const;
+  assert.equal(startMessage({ ...draft, startOn: 'change', rule }, NOW).tone, 'bad');
   assert.match(startMessage(draft, NOW).text, /^Every weekday at 08:00\. Next: tomorrow at 08:00, then /);
 });
 

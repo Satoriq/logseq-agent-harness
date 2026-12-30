@@ -7,10 +7,10 @@ import type {
   RepeatRule,
   ScheduledJob,
 } from '../../../../core/src/contracts/scheduled-jobs.ts';
-import { parseJobSettings } from '../../../../core/src/jobs/job-settings.ts';
-import type { TriggerRule } from '../../../../core/src/jobs/trigger-rule.ts';
+import { JobSettingsError, parseJobSettings } from '../../../../core/src/jobs/job-settings.ts';
+import type { CodeRule, ConditionScope, TriggerRule } from '../../../../core/src/jobs/trigger-rule.ts';
 import type { ModelInfo } from '../../contracts/plugin-contracts.ts';
-import { ASK_FOR_ALL, WORK_DAYS } from './jobs-dialog-constants.ts';
+import { ASK_FOR_ALL, JOB_FORM_TEXT, WORK_DAYS } from './jobs-dialog-constants.ts';
 
 /** What the form of a job holds while it is filled in. Every way to start keeps its values when another is chosen. */
 export type JobDraft = Pick<
@@ -26,6 +26,7 @@ export type JobDraft = Pick<
   | 'runsMissed'
   | 'onlyAfterChanges'
   | 'maxPerDay'
+  | 'checkEverySeconds'
 > & {
   startOn: JobStart['on'];
   /** Local date and time as the browser's own boxes write them. */
@@ -36,9 +37,8 @@ export type JobDraft = Pick<
   weeks: number;
   days: readonly number[];
   monthDay: number;
-  /** Can still miss a name, such as the tag. */
+  /** Fixed rules and explicit waits from saved jobs survive unrelated edits. */
   rule: TriggerRule;
-  /** Minutes to wait after the change. 0 leaves it to the Bridge. */
   waitMinutes: number;
   /** The user's own sentence for the rule. */
   words: string;
@@ -47,8 +47,10 @@ export type JobDraft = Pick<
   sourcePage: string;
 };
 
+export const EMPTY_RULE: CodeRule = { on: 'code', per: 'note', code: '', about: '' };
+
 const MORNING = '08:00';
-const DEFAULT_RUNS_PER_DAY = 10;
+export const DEFAULT_RUNS_PER_DAY = 10;
 const CLOCK_DIGITS = 2;
 
 function twoDigits(value: number): string {
@@ -66,9 +68,9 @@ function tomorrow(now: number): string {
 
 export function newDraft(now: number): JobDraft {
   return {
-    ...{ name: '', instructions: '', startOn: 'repeat', date: tomorrow(now), time: MORNING },
+    ...{ name: '', instructions: '', startOn: 'change', date: tomorrow(now), time: MORNING },
     ...{ unit: 'weeks', hours: 2, weeks: 1, days: WORK_DAYS, monthDay: 1 },
-    ...{ rule: { on: 'tag', tag: '' }, words: '', waitMinutes: 0, model: null, effort: 'auto' },
+    ...{ rule: EMPTY_RULE, words: '', waitMinutes: 0, model: null, effort: 'auto' },
     ...{ sourceFrom: 'nothing', sourcePage: '', project: null, permission: 'read', web: false, place: 'task' },
     allow: ASK_FOR_ALL,
     ...{ runsMissed: true, onlyAfterChanges: false, maxPerDay: DEFAULT_RUNS_PER_DAY },
@@ -97,11 +99,22 @@ export function draftOf(job: ScheduledJob, now: number): JobDraft {
   const { runsMissed, onlyAfterChanges, maxPerDay, model } = job;
   return {
     ...newDraft(now),
+    checkEverySeconds: job.checkEverySeconds,
     ...{ name, instructions, effort, project, permission, allow, web, place },
     ...{ runsMissed, onlyAfterChanges, maxPerDay, model },
     ...{ sourceFrom: source.from, sourcePage: source.from === 'page' ? source.title : '' },
     ...startParts(start),
   };
+}
+
+/** Words that no condition was generated from yet. The job would start without what they say. */
+export function hasUnusedWords(draft: JobDraft): boolean {
+  return draft.startOn === 'change' && draft.words.trim() !== '';
+}
+
+/** A condition of the user's own that is not written yet. */
+export function lacksCode({ startOn, rule }: Pick<JobDraft, 'startOn' | 'rule'>): boolean {
+  return startOn === 'change' && rule.on === 'code' && rule.code.trim() === '';
 }
 
 function repeatOf({ unit, hours, weeks, days, monthDay, time }: JobDraft): RepeatRule {
@@ -111,14 +124,12 @@ function repeatOf({ unit, hours, weeks, days, monthDay, time }: JobDraft): Repea
   return { unit, every: weeks, days: [...days], time };
 }
 
-/** A condition names its own wait, with the clock. */
-function changeStartOf({ rule, waitMinutes }: JobDraft): JobStart {
-  const hasWait = waitMinutes !== 0 && rule.on !== 'code';
-  return { on: 'change', rule, ...(hasWait ? { waitMinutes } : {}) };
-}
-
 export function startOf(draft: JobDraft): JobStart {
-  if (draft.startOn === 'change') return changeStartOf(draft);
+  if (draft.startOn === 'change') {
+    const { rule, waitMinutes } = draft;
+    return { on: 'change', rule, ...(waitMinutes ? { waitMinutes } : {}) };
+  }
+
   if (draft.startOn === 'repeat') return { on: 'repeat', repeat: repeatOf(draft) };
 
   return { on: 'once', at: new Date(`${draft.date}T${draft.time}`).getTime() };
@@ -126,12 +137,23 @@ export function startOf(draft: JobDraft): JobStart {
 
 /** The same check as in the Bridge. Throws JobSettingsError, whose message says what to correct. */
 export function settingsOf(draft: JobDraft): JobSettings {
+  if (hasUnusedWords(draft)) throw new JobSettingsError(JOB_FORM_TEXT.wordsUnused);
+  if (lacksCode(draft)) throw new JobSettingsError(JOB_FORM_TEXT.codeMissing);
+
   const { sourceFrom, sourcePage } = draft;
   return parseJobSettings({
     ...draft,
     start: startOf(draft),
     source: sourceFrom === 'page' ? { from: sourceFrom, title: sourcePage } : { from: sourceFrom },
   });
+}
+
+/** The context that the Bridge attaches to a run, including jobs saved with fixed rules. */
+export function ruleScope({ startOn, rule }: JobDraft): ConditionScope | null {
+  if (startOn !== 'change') return null;
+  if (rule.on === 'code') return rule.per;
+
+  return rule.on === 'journal' || rule.on === 'page' ? 'page' : 'note';
 }
 
 /** An answer can only go under the note that started a job if a note did. */

@@ -3,13 +3,12 @@ import { test } from 'node:test';
 import type { Effort, ModelInfo, ProviderInfo } from '../src/contracts/plugin-contracts.ts';
 import { MODEL_CONTROLS_TEXT } from '../src/chat/model-controls/model-controls-constants.ts';
 import {
-  approvalSummary,
   engineLabel,
   hasFastMode,
   initialChoice,
   offeredEffort,
   reviewMode,
-  webSearchButton,
+  webSearchState,
 } from '../src/chat/model-controls/model-controls-view.ts';
 
 const TEXT = MODEL_CONTROLS_TEXT;
@@ -72,19 +71,12 @@ test('any automation beyond new blocks never reads as a review mode', () => {
   }
 });
 
-test('the approval summary follows the chat first, and names automation that is global', () => {
-  assert.equal(approvalSummary(none, all).label, TEXT.permission.review);
-  assert.equal(approvalSummary(all, none).label, TEXT.permission.all);
-  assert.equal(approvalSummary(undefined, all).label, TEXT.permission.inherited(TEXT.permission.all));
-  assert.equal(approvalSummary(undefined, none).label, TEXT.permission.review);
-});
-
 test('web search is on only when the model can search and the chat wants it', () => {
-  assert.equal(webSearchButton(claude, true).isOn, true);
-  assert.equal(webSearchButton(claude, false).isOn, false);
-  const unavailable = webSearchButton(ollama, true);
+  assert.equal(webSearchState(claude, true).isOn, true);
+  assert.equal(webSearchState(claude, false).isOn, false);
+  const unavailable = webSearchState(ollama, true);
   assert.equal(unavailable.isOn, false);
-  assert.equal(unavailable.isAvailable, false);
+  assert.ok(!unavailable.isAvailable);
   assert.equal(unavailable.title, TEXT.web.unavailable('Ollama'));
 });
 

@@ -8,12 +8,11 @@ import type { BridgeProbe } from '../../app/logseq-bridge-client';
 import type { PluginEngineChatClient } from '../../app/plugin-engine-chat-client';
 import type { ModelChoice } from '../../shared/popup-menu';
 import type { DictationPort } from '../dictation-button/types';
-import type { KrakenSettingsPort } from '../kraken-settings-dialog/types.ts';
 import type { McpServersPort } from '../mcp-picker/types.ts';
 import type { ProjectsPort } from '../project-picker/types.ts';
 import type { SkillsPort } from '../skill-picker/types.ts';
 import type { PinnedAnswer } from '../../../../core/src/contracts/pinned-answers.ts';
-import type { NoteSearchPurpose } from '../../../../core/src/contracts/bridge-events.ts';
+import type { PanelRequestDeps } from '../panel-requests/index.ts';
 
 export type ViewServices = {
   doc: Document;
@@ -43,21 +42,13 @@ export type ViewServices = {
    * Searches the panel's note index when a Bridge model calls search_knowledge.
    * Block refs only: the Bridge re-reads them through the model's privacy view.
    */
-  searchNotes?: (request: {
-    query: string;
-    locality: 'local' | 'cloud';
-    graph: string;
-    purpose?: NoteSearchPurpose;
-    project?: string | undefined;
-  }) => Promise<{ uuid: string; ordinal: number }[]>;
+  searchNotes?: PanelRequestDeps['searchNotes'];
   /** A question is being typed: loads what its note search needs, so sending it doesn't wait for that. */
   prepareSearch?: () => void;
   /** True when this Logseq window shows the graph the Bridge reads (another window may answer). */
   showsGraph?: (bridgeGraph: string) => Promise<boolean>;
   /** Speech to text on this Mac (the voice model the settings pick); absent hides the mic. */
   dictation?: DictationPort;
-  /** Kraken's settings; without them its right click opens the plugin's settings page. */
-  krakenSettings?: KrakenSettingsPort;
   /** The user's skills in this graph; absent hides them in the + menu. */
   skills?: SkillsPort;
   /** The Bridge's MCP servers; absent hides them in the + menu. */
@@ -90,6 +81,8 @@ export type ViewCallbacks = {
   onUsage: (usage: Usage) => void;
   /** A shared preference changed here (context picker), so the other views follow. */
   onPrefs: () => void;
+  /** What replies show was changed in a card's gear menu. */
+  onActivityPrefs: () => void;
   onBridgeRestart: () => void;
   /** The system prompt, on the Global prompt page. */
   openRules: () => void;

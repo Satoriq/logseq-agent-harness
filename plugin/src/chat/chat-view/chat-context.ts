@@ -46,16 +46,13 @@ function conversationModel(
 /** The notes a chat in `tab` sends along. The choices are shared by every chat. */
 export function createContextChips(
   dependencies: Pick<ViewServices, 'doc' | 'editor' | 'engine' | 'prefs' | 'bridge' | 'projects'> &
-    Pick<ViewCallbacks, 'onPrefs'> & {
-      project: () => string | null;
-    },
+    Pick<ViewCallbacks, 'onPrefs'>,
   controls: ModelControls,
   tab: Tab,
 ): ContextChips {
-  const { doc, editor, engine, prefs, onPrefs, project } = dependencies;
+  const { doc, editor, engine, prefs, onPrefs } = dependencies;
   return new ContextChips({
     doc,
-    project,
     listProjects: dependencies.projects?.list,
     preferences: () => ({ ...DEFAULT_CONTEXT, ...prefs.get().context }),
     savePreferences: (context) => {

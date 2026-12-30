@@ -45,6 +45,7 @@ class PinnedAnswersDialog {
     const { title, close: closeTitle } = PINNED_TEXT;
     this.#options = options;
     this.#modal = new ModalDialog({
+      size: 'wide',
       ...{ document: doc, host, label: title, title, closeTitle, instanceKey: PINNED_KEY },
       onClose: () => clearTimeout(this.#timer),
     });

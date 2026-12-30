@@ -7,7 +7,7 @@
   background:
     radial-gradient(440px 180px at 90% -22%, color-mix(in srgb, var(--lsai-dot) 12%, transparent), transparent 72%),
     color-mix(in srgb, var(--lsai-bg2) 88%, transparent);
-  border: 1px solid var(--lsai-border);
+  border: var(--lsai-line);
   border-radius: var(--lsai-radius-18);
   box-shadow: var(--lsai-lift);
 }
@@ -38,8 +38,8 @@
   font: inherit;
   font-size: 12.5px;
   background: color-mix(in srgb, var(--lsai-bg3) 78%, transparent);
-  border: 1px solid var(--lsai-border);
-  border-radius: var(--lsai-radius-8);
+  border: var(--lsai-line);
+  border-radius: var(--lsai-radius-control);
   cursor: pointer;
   transition:
     background-color 0.14s var(--lsai-ease),
@@ -67,7 +67,7 @@
   text-decoration: underline dotted;
   text-underline-offset: 3px;
   background: var(--lsai-bg3);
-  border: 1px solid var(--lsai-border);
+  border: var(--lsai-line);
   border-radius: var(--lsai-radius-8) 0 0 var(--lsai-radius-8);
   cursor: pointer;
 }

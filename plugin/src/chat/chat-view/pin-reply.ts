@@ -1,3 +1,4 @@
+import { PAUSED_FEATURES } from '../../../../core/src/contracts/paused-features.ts';
 import { errorMessage } from '../../../../core/src/shared/errors.ts';
 import { CHAT_VIEW_TEXT } from './chat-view-constants.ts';
 import type { ViewCallbacks, ViewServices } from './types.ts';
@@ -7,13 +8,13 @@ export type PinReply = (replyId: string) => Promise<boolean>;
 
 type PinnedChat = { chatId: () => string | null; tell: (message: string) => void };
 
-/** Nothing for the browser-local engine: the Bridge watches pinned answers. */
+/** Nothing while the feature is paused, or for the browser-local engine: the Bridge watches pinned answers. */
 export function pinReply(
   { engine, bridge }: Pick<ViewServices, 'engine' | 'bridge'>,
   { onPins }: Pick<ViewCallbacks, 'onPins'>,
   { chatId, tell }: PinnedChat,
 ): PinReply | undefined {
-  if (engine === 'plugin' || !bridge) return undefined;
+  if (PAUSED_FEATURES.pinnedAnswers || engine === 'plugin' || !bridge) return undefined;
 
   return async (replyId) => {
     const chat = chatId();

@@ -1,35 +1,53 @@
-/* Context popover: the chat's own context and Compress (Claude). Full width under the two sources. */
+/* Keep manual compaction beside usage and the automatic threshold on its own row. */
 #lsai-panel .lsai-context-conversation {
-  margin-top: var(--lsai-space-8);
-  padding: var(--lsai-space-10) var(--lsai-space-2) var(--lsai-space-4);
-  border-top: 1px solid var(--lsai-border);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: var(--lsai-space-4) var(--lsai-space-12);
+  padding: 0 var(--lsai-space-2) var(--lsai-space-4);
 }
 #lsai-panel .lsai-context-usage {
-  color: var(--lsai-fg);
+  grid-column: 1 / -1;
+  color: var(--lsai-fg2);
   font-size: var(--lsai-font-12);
-  line-height: 1.4;
   font-variant-numeric: tabular-nums;
 }
-#lsai-panel .lsai-context-compress {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--lsai-space-6) var(--lsai-space-10);
-}
 #lsai-panel .lsai-context-compress-button {
-  flex: 0 0 auto;
-  white-space: nowrap;
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lsai-space-3);
+  padding: var(--lsai-space-4) var(--lsai-space-6);
+  margin: -4px -6px -4px 0;
+  font: inherit;
+  font-size: var(--lsai-font-12);
+  font-weight: 500;
+  color: var(--lsai-fg2);
+  background: transparent;
+  border: none;
+  border-radius: var(--lsai-radius-7);
+  cursor: pointer;
+}
+#lsai-panel .lsai-context-compress-button:is(:hover, :focus-visible) {
+  color: var(--lsai-fg);
+  background: var(--lsai-bg3);
+}
+#lsai-panel .lsai-context-conversation .lsai-context-field > .lsai-field-pick {
+  width: 124px;
+  box-sizing: border-box;
 }
 #lsai-panel .lsai-context-compress-button:disabled {
   cursor: wait;
   opacity: 0.7;
 }
-#lsai-panel .lsai-context-compress .lsai-context-toggle-hint {
-  flex: 1 1 200px;
-  white-space: normal;
-  line-height: 1.35;
+#lsai-panel .lsai-context-compress,
+#lsai-panel .lsai-context-conversation .lsai-context-field {
+  grid-column: 1 / -1;
+  margin-top: var(--lsai-space-4);
 }
-#lsai-panel .lsai-context-compress .lsai-context-toggle-hint.lsai-bad {
+#lsai-panel .lsai-context-compress .lsai-bad {
   color: var(--lsai-bad);
 }
 
@@ -41,53 +59,84 @@ html[data-theme='dark'] #lsai-panel .lsai-empty-title {
   -webkit-text-fill-color: currentColor !important;
 }
 
+/* The sections below the two sources are full width and look alike. */
 #lsai-panel .lsai-search-scope {
-  border-top: 1px solid var(--lsai-border);
-  margin-top: var(--lsai-space-8);
-  padding: var(--lsai-space-8) var(--lsai-space-2);
-  font-size: var(--lsai-font-12);
-  color: var(--lsai-fg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--lsai-space-8);
+  padding: var(--lsai-space-10) var(--lsai-space-2) var(--lsai-space-4);
+  margin-top: var(--lsai-space-10);
+  border-top: var(--lsai-line);
 }
-#lsai-panel .lsai-search-scope summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-#lsai-panel .lsai-search-scope label {
+/* Sources and Projects share the first row; the date field and its two days share the second. */
+#lsai-panel .lsai-search-scope-fields {
   display: grid;
-  grid-template-columns: 1fr minmax(0, 2fr);
-  align-items: center;
-  gap: var(--lsai-space-6);
-  margin-top: var(--lsai-space-6);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--lsai-space-10);
+  align-items: start;
 }
-#lsai-panel .lsai-search-scope :is(select, input, button) {
-  background: var(--lsai-bg);
-  color: inherit;
-  font: inherit;
+#lsai-panel .lsai-search-scope-fields > .lsai-context-field {
+  grid-template-columns: minmax(0, 1fr);
+  grid-column: span 2;
+}
+#lsai-panel .lsai-search-scope-fields > .lsai-context-field:nth-child(-n + 2) {
+  grid-column: span 3;
+}
+#lsai-panel .lsai-search-scope-fields > .lsai-context-field > .lsai-field-pick {
+  box-sizing: border-box;
+  justify-self: stretch;
+  width: 100%;
+}
+#lsai-panel .lsai-search-scope-foot {
+  display: flex;
+  gap: var(--lsai-space-10);
+  align-items: center;
+}
+#lsai-panel .lsai-search-scope-foot .lsai-context-toggle-hint {
+  flex: 1 1 auto;
+}
+#lsai-panel .lsai-context-field {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--lsai-space-4) var(--lsai-space-10);
+  align-items: center;
   min-width: 0;
-  padding: var(--lsai-space-4);
-  border: 1px solid var(--lsai-border);
-  border-radius: var(--lsai-space-4);
 }
-#lsai-panel .lsai-search-scope select:disabled {
-  opacity: 0.5;
-}
-#lsai-panel .lsai-context-conversation > label {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 3px 8px;
+#lsai-panel .lsai-context-field > .lsai-field-pick {
+  justify-self: end;
+  min-width: 0;
+  max-width: 100%;
+  height: var(--lsai-control-compact);
   font-size: var(--lsai-font-12);
 }
-#lsai-panel .lsai-context-conversation > label .lsai-context-toggle-hint {
+#lsai-panel .lsai-context-field > .lsai-context-toggle-hint {
   grid-column: 1 / -1;
-  white-space: normal;
-  overflow: visible;
 }
-#lsai-panel .lsai-context-conversation select {
-  font: inherit;
-  color: inherit;
-  background: var(--lsai-bg);
-  border: 1px solid var(--lsai-border);
-  border-radius: 5px;
-  padding: 4px;
+/* A block, not a flex box: only then does the calendar icon go to the right edge. */
+#lsai-panel .lsai-search-scope .lsai-search-scope-date {
+  display: block;
+  padding: 0 var(--lsai-space-8) 0 var(--lsai-space-10);
+  color-scheme: light;
+}
+#lsai-panel .lsai-search-scope-date::-webkit-calendar-picker-indicator {
+  width: 13px;
+  padding: 0;
+  margin: 0;
+}
+html[data-theme='dark'] #lsai-panel .lsai-search-scope .lsai-search-scope-date {
+  color-scheme: dark;
+}
+@container lsai-panel (max-width: 440px) {
+  /* The date field gets its own row, its name beside it, so both days stay readable under it. */
+  #lsai-panel .lsai-search-scope-fields > .lsai-context-field {
+    grid-column: span 3;
+  }
+  #lsai-panel .lsai-search-scope-fields > .lsai-context-field:nth-child(3) {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-column: 1 / -1;
+  }
+  #lsai-panel .lsai-search-scope-fields > .lsai-context-field:nth-child(3) > .lsai-field-pick {
+    justify-self: end;
+    width: auto;
+  }
 }

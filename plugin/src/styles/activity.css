@@ -216,7 +216,7 @@
   padding: var(--lsai-space-2) var(--lsai-space-6);
   color: var(--lsai-fg2);
   background: var(--lsai-bg3);
-  border: 1px solid var(--lsai-border);
+  border: var(--lsai-line);
   border-radius: var(--lsai-radius-6);
   font: inherit;
   font-size: var(--lsai-font-11);

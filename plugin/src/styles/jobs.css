@@ -15,13 +15,10 @@
   line-height: 15px;
   text-align: center;
   background: var(--lsai-mark);
-  border-radius: var(--lsai-radius-8);
+  border-radius: var(--lsai-radius-control);
 }
 #lsai-panel .lsai-jobs-count[hidden] {
   display: none;
-}
-#lsai-panel .lsai-jobs {
-  max-width: 520px;
 }
 #lsai-panel .lsai-jobs-list {
   display: grid;
@@ -32,10 +29,10 @@
 }
 #lsai-panel .lsai-job {
   display: grid;
-  gap: var(--lsai-space-5);
-  padding: var(--lsai-space-10) var(--lsai-space-12);
-  border: 1px solid var(--lsai-border);
-  border-radius: var(--lsai-radius-8);
+  gap: var(--lsai-label-gap);
+  padding: var(--lsai-card-inset);
+  border: var(--lsai-line);
+  border-radius: var(--lsai-radius-card);
 }
 #lsai-panel .lsai-job-head {
   display: flex;
@@ -54,8 +51,13 @@
 #lsai-panel .lsai-job-buttons {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--lsai-space-6);
+  gap: var(--lsai-action-gap);
   margin-top: var(--lsai-space-4);
+}
+@container lsai-overlay (width < 500px) {
+  #lsai-panel .lsai-job-buttons {
+    gap: var(--lsai-label-gap);
+  }
 }
 #lsai-panel .lsai-job-buttons .lsai-hint {
   flex: 1 1 100%;
@@ -75,17 +77,60 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+#lsai-panel .lsai-job-run .lsai-linkbtn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+#lsai-panel .lsai-jobs-loading {
+  display: flex;
+  align-items: center;
+  gap: var(--lsai-space-8);
+}
+#lsai-panel .lsai-jobs-loading::before {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  content: '';
+  border: 2px solid var(--lsai-border);
+  border-top-color: var(--lsai-mark);
+  border-radius: 50%;
+  animation: lsai-cancel-spin 0.8s linear infinite;
+}
+#lsai-panel .lsai-job-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lsai-space-10);
+}
+#lsai-panel .lsai-job-title-row .lsai-btn2 {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lsai-space-6);
+}
+#lsai-panel .lsai-job-title-row .lsai-btn2[aria-expanded='true'] {
+  background: var(--lsai-bg3);
+}
+#lsai-panel .lsai-job-rules {
+  display: grid;
+  gap: var(--lsai-space-10);
+  padding: var(--lsai-card-inset);
+  background: var(--lsai-bg2);
+  border-radius: var(--lsai-radius-card);
+}
+#lsai-panel .lsai-job-rules .lsai-field-pick {
+  background: var(--lsai-bg);
+}
 #lsai-panel .lsai-job-idea {
   display: grid;
   gap: var(--lsai-space-2);
-  padding: var(--lsai-space-8) var(--lsai-space-12);
+  padding: var(--lsai-card-inset);
   color: var(--lsai-fg);
   font: inherit;
   text-align: left;
   cursor: pointer;
   background: transparent;
-  border: 1px solid var(--lsai-border);
-  border-radius: var(--lsai-radius-8);
+  border: var(--lsai-line);
+  border-radius: var(--lsai-radius-card);
 }
 #lsai-panel .lsai-job-idea:hover,
 #lsai-panel .lsai-job-idea:focus-visible {
@@ -93,15 +138,140 @@
 }
 #lsai-panel .lsai-job-section {
   display: grid;
-  gap: var(--lsai-space-10);
-  padding-top: var(--lsai-space-10);
-  border-top: 1px solid var(--lsai-border);
+  gap: var(--lsai-section-gap);
+  grid-template-columns: minmax(0, 1fr);
+  padding-top: var(--lsai-space-16);
+  margin-top: var(--lsai-space-4);
+  border-top: var(--lsai-line);
 }
-#lsai-panel .lsai-job-section-title {
+#lsai-panel .lsai-job-section-title,
+#lsai-panel .lsai-job-form-title {
   margin: 0;
-  color: var(--lsai-fg2);
+  color: var(--lsai-fg);
+  font-size: var(--lsai-font-15);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+/* Under a heading of its section, the name of a field is the quieter one. */
+#lsai-panel .lsai-jobs .lsai-setting-title {
+  font-weight: 500;
+}
+#lsai-panel .lsai-jobs .lsai-field-text .lsai-hint,
+#lsai-panel .lsai-jobs .lsai-field-stack > .lsai-hint {
+  margin-top: var(--lsai-space-2);
   font-size: var(--lsai-font-12);
+  line-height: 1.45;
+}
+
+/* One right-hand column for every kind of control. */
+#lsai-panel .lsai-jobs .lsai-field-pick,
+#lsai-panel .lsai-jobs .lsai-job-limit,
+#lsai-panel .lsai-jobs .lsai-job-short {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  width: 190px;
+  max-width: 50%;
+}
+#lsai-panel .lsai-job-limit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lsai-space-4) var(--lsai-space-10);
+  font-size: var(--lsai-font-13);
+}
+#lsai-panel :is(.lsai-job-limit label, .lsai-check) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lsai-label-gap);
+  min-height: var(--lsai-control-height);
+  cursor: pointer;
+}
+#lsai-panel :is(.lsai-job-limit, .lsai-check) input[type='checkbox'] {
+  appearance: auto;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
+@media (forced-colors: none) {
+  #lsai-panel :is(.lsai-job-limit, .lsai-check) input[type='checkbox'] {
+    appearance: none;
+    display: grid;
+    place-items: center;
+    background: var(--lsai-bg2);
+    border: 1px solid var(--lsai-dot);
+    border-radius: var(--lsai-radius-4);
+    box-shadow: none;
+  }
+  #lsai-panel :is(.lsai-job-limit label, .lsai-check):hover input,
+  #lsai-panel :is(.lsai-job-limit, .lsai-check) input:checked {
+    border-color: var(--lsai-mark);
+  }
+  #lsai-panel :is(.lsai-job-limit, .lsai-check) input:checked {
+    background: var(--lsai-mark);
+  }
+  #lsai-panel :is(.lsai-job-limit, .lsai-check) input:checked::after {
+    content: '';
+    width: 6px;
+    height: 10px;
+    border: solid var(--lsai-on-accent);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+}
+#lsai-panel .lsai-job-limit .lsai-input {
+  flex: 1 0 68px;
+  width: 68px;
+  min-width: 0;
+}
+#lsai-panel .lsai-job-limit .lsai-input:disabled {
+  opacity: 0.45;
+}
+#lsai-panel .lsai-job-limit .lsai-input,
+#lsai-panel .lsai-jobs .lsai-job-short {
+  height: var(--lsai-control-height);
+  min-height: 0;
+  padding-block: 0;
+  font-size: var(--lsai-font-13);
+}
+#lsai-panel .lsai-job-generate {
+  justify-self: stretch;
+  height: 36px;
+  color: var(--lsai-on-accent);
+  font: inherit;
+  font-size: var(--lsai-font-13);
   font-weight: 650;
+  cursor: pointer;
+  background: var(--lsai-link);
+  border: 1px solid transparent;
+  border-radius: var(--lsai-radius-control);
+}
+#lsai-panel .lsai-job-generate:hover,
+#lsai-panel .lsai-job-generate:focus-visible {
+  background: color-mix(in srgb, var(--lsai-link) 88%, var(--lsai-fg));
+  animation: none;
+}
+#lsai-panel .lsai-job-generate:disabled {
+  color: var(--lsai-fg2);
+  cursor: default;
+  background: var(--lsai-bg2);
+  border-color: var(--lsai-border);
+  animation: none;
+}
+
+#lsai-panel .lsai-job-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lsai-space-6) var(--lsai-space-12);
+}
+#lsai-panel .lsai-job-actions .lsai-btn2 {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 #lsai-panel .lsai-job-inline {
   display: grid;
@@ -126,8 +296,8 @@
   font-size: var(--lsai-font-12);
   cursor: pointer;
   background: var(--lsai-bg2);
-  border: 1px solid var(--lsai-border);
-  border-radius: var(--lsai-radius-8);
+  border: var(--lsai-line);
+  border-radius: var(--lsai-radius-control);
 }
 #lsai-panel .lsai-job-day[aria-pressed='true'] {
   color: var(--lsai-on-accent);
@@ -137,14 +307,14 @@
 #lsai-panel .lsai-job-day:focus-visible {
   border-color: var(--lsai-fg);
 }
-#lsai-panel .lsai-job-short {
-  flex: 0 0 auto;
-  width: 140px;
-}
 #lsai-panel .lsai-job-start-line {
   padding: var(--lsai-space-8) var(--lsai-space-10);
+  font-size: var(--lsai-font-12);
   background: var(--lsai-bg2);
-  border-radius: var(--lsai-radius-8);
+  border-radius: var(--lsai-radius-control);
+}
+#lsai-panel .lsai-job-start-line[hidden] {
+  display: none;
 }
 #lsai-panel .lsai-modal-body .lsai-job-code {
   width: 100%;

@@ -32,6 +32,7 @@ class ForgetDialog {
     const { title } = FORGET_TEXT;
     this.#options = options;
     this.#modal = new ModalDialog({
+      size: 'compact',
       ...{ document: options.doc, host: options.host, label: title, title },
       closeTitle: FORGET_TEXT.close,
       instanceKey: FORGET_KEY,

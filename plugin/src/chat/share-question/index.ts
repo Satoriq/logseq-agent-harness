@@ -22,6 +22,7 @@ export type ShareAnswer = (share: boolean) => Promise<void>;
 export class ShareQuestion extends Component {
   readonly #options: ShareQuestionOptions;
   #isOpen = false;
+  #closing?: Animation;
 
   constructor(options: ShareQuestionOptions) {
     super(createElement(options.doc, 'div', { className: SHARE_CLASS.root, hidden: true }));
@@ -34,6 +35,7 @@ export class ShareQuestion extends Component {
 
   /** Asks whether `name`, the model just picked, may see the earlier messages `state` counts. */
   ask(name: string, state: ShareState, answer: ShareAnswer): void {
+    this.#closing?.cancel();
     const { doc } = this.#options;
     const text = createElement(doc, 'div', { className: SHARE_CLASS.text, text: SHARE_TEXT.question(name, state) });
 
@@ -42,6 +44,18 @@ export class ShareQuestion extends Component {
 
       try {
         await answer(share);
+        if (!this.root.contains(text)) return;
+        if (this.root.offsetHeight && doc.defaultView?.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+          this.#closing = this.root.animate(
+            [
+              { height: this.root.offsetHeight + 'px', opacity: 1, overflow: 'clip' },
+              { height: '0px', paddingBlock: '0px', marginBlock: '0px', opacity: 0, overflow: 'clip' },
+            ],
+            { duration: 180, easing: 'ease-out' },
+          );
+          await this.#closing.finished.catch(() => {});
+          if (!this.root.contains(text)) return;
+        }
         this.close();
         this.#options.onAnswered();
       } catch (error) {
@@ -71,6 +85,8 @@ export class ShareQuestion extends Component {
   }
 
   close(): void {
+    this.#closing?.cancel();
+    this.#closing = undefined;
     setChildren(this.root, []);
     this.#setOpen(false);
   }

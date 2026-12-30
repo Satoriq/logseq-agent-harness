@@ -21,6 +21,9 @@
 #lsai-panel .lsai-assistant > .lsai-error::after {
   display: none;
 }
+#lsai-panel .lsai-answer[hidden] {
+  display: none;
+}
 #lsai-panel .lsai-answer {
   padding: var(--lsai-space-2) var(--lsai-space-2) 0;
 }
@@ -42,7 +45,7 @@
   gap: 0;
   overflow: hidden;
   background: var(--lsai-bg2);
-  border: 1px solid var(--lsai-border);
+  border: var(--lsai-line);
   border-radius: var(--lsai-radius-15);
   box-shadow: var(--lsai-shadow-card);
   transition:
@@ -159,67 +162,6 @@
 }
 #lsai-panel .lsai-run-head:disabled > svg {
   visibility: hidden;
-}
-#lsai-panel .lsai-thinking {
-  max-height: 112px;
-  margin-top: var(--lsai-space-8);
-  padding: var(--lsai-space-7) var(--lsai-space-9);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  background: color-mix(in srgb, var(--lsai-bg3) 64%, transparent);
-  border: 1px solid color-mix(in srgb, var(--lsai-border) 78%, transparent);
-  border-radius: var(--lsai-radius-9);
-}
-#lsai-panel .lsai-thinking-head {
-  position: sticky;
-  top: -7px;
-  z-index: var(--lsai-z-raised);
-  padding: var(--lsai-space-1) 0 var(--lsai-space-5);
-  color: var(--lsai-fg2);
-  font-size: var(--lsai-font-11);
-  font-weight: 680;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  background: color-mix(in srgb, var(--lsai-bg3) 94%, transparent);
-}
-#lsai-panel .lsai-thinking-body {
-  display: grid;
-  gap: var(--lsai-space-4);
-}
-#lsai-panel .lsai-thinking-row {
-  display: flex;
-  align-items: center;
-  min-height: 20px;
-  gap: var(--lsai-space-7);
-  color: var(--lsai-fg2);
-  font-size: 12.5px;
-  line-height: 1.35;
-}
-#lsai-panel .lsai-thinking-dot {
-  width: 5px;
-  height: 5px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: var(--lsai-mark);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lsai-mark) 12%, transparent);
-}
-#lsai-panel .lsai-run-working .lsai-thinking-row:last-child .lsai-thinking-dot {
-  animation: lsai-step-pulse 1.45s ease-in-out infinite;
-}
-#lsai-panel .lsai-thinking-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-#lsai-panel .lsai-thinking-said {
-  margin: -2px 0 var(--lsai-space-2) var(--lsai-space-12);
-  color: var(--lsai-fg2);
-  font-size: var(--lsai-font-12);
-  line-height: 1.45;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  opacity: 0.9;
 }
 #lsai-panel .lsai-run .lsai-slot {
   margin: 0 var(--lsai-space-12) var(--lsai-space-10);

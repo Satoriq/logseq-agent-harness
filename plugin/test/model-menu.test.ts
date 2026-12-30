@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { modelRows } from '../src/shared/popup-menu/index.ts';
+import { effortRows, modelRows } from '../src/shared/popup-menu/index.ts';
+import { ULTRACODE_HELP_URL } from '../src/shared/popup-menu/popup-menu-constants.ts';
 import type { ProviderInfo } from '../src/contracts/plugin-contracts.ts';
 
 const local = (models: ProviderInfo['models']): ProviderInfo => ({
@@ -57,4 +59,18 @@ test('the picker hides Codex 5 and Claude 4 by ID or display name and skips empt
     modelRows([provider('claude', [['claude-sonnet-4-6']])], { current: null, choose: () => undefined }),
     [],
   );
+});
+
+test('only Ultracode has a line under its name, which calls it experimental, and a link to the README', () => {
+  const model = { id: 'opus', label: 'Opus', efforts: ['xhigh' as const, 'ultracode' as const] };
+  const details = effortRows(model, 'xhigh', () => undefined).flatMap((row) =>
+    row.kind === 'item' ? [[row.label, row.detail, row.help?.url]] : [],
+  );
+  assert.deepEqual(details, [
+    ['Extra high', undefined, undefined],
+    ['Ultracode', 'Experimental integration', ULTRACODE_HELP_URL],
+  ]);
+  const readme = readFileSync(new URL('../../README.md', import.meta.url), 'utf8');
+  assert.equal(new URL(ULTRACODE_HELP_URL).hash, '#ultracode-experimental');
+  assert.match(readme, /^## Ultracode \(experimental\)$/m);
 });

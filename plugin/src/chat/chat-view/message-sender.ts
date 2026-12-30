@@ -1,3 +1,5 @@
+import { chatCommand, supportsChatCommands } from '../../../../core/src/contracts/chat-commands.ts';
+import { isOlderVersion } from '../../../../core/src/contracts/bridge-version.ts';
 import { MEMORY_REVIEW_COMMAND } from '../../../../core/src/contracts/chat-records.ts';
 import type { ChatMeta } from '../../contracts/plugin-contracts.ts';
 import type { BridgeClient } from '../../transport/bridge-client/index.ts';
@@ -34,19 +36,6 @@ export class MessageSender {
     this.#options = options;
   }
 
-  async reviewMemory(): Promise<void> {
-    const { bridge, controls, feed, isBusy, setBusy, stream, chatId } = this.#options;
-    if (!bridge || !controls.modelId || isBusy() || !chatId()) return;
-
-    setBusy(true);
-
-    try {
-      await stream.duringSend(() => this.#deliver(bridge, { text: MEMORY_REVIEW_COMMAND, attachments: [] }, 'review'));
-    } catch (error) {
-      setBusy(false);
-      feed.transcript.addError(CHAT_VIEW_TEXT.sendFailed((error as Error).message));
-    }
-  }
   /** Shows what the message in the box would give the model, in a window over `root`. */
   async preview(root: HTMLElement): Promise<void> {
     const { bridge, composer, contextChips, controls, chatId, isBrowserLocal, isBusy } = this.#options;
@@ -84,6 +73,7 @@ export class MessageSender {
       const message = CHAT_VIEW_TEXT.sendFailed((error as Error).message);
       feed.alert(message, {
         source: 'send',
+        isError: true,
         error,
         inputCharacters: draft.text.length,
         attachments: draft.attachments.length,
@@ -129,20 +119,21 @@ export class MessageSender {
 
     return { items: contextChips.items(), restoreText: contextChips.takeText() };
   }
-  async #deliver(bridge: BridgeClient, draft: Draft, delivery: boolean | 'review'): Promise<void> {
-    const isQueued = delivery === true;
-    const review = delivery === 'review';
+  async #deliver(bridge: BridgeClient, draft: Draft, isQueued: boolean): Promise<void> {
+    const review = draft.text === MEMORY_REVIEW_COMMAND && draft.attachments.length === 0;
     const { composer, controls, feed, stream } = this.#options;
 
     if (this.#isSteering(draft)) {
       return this.#steer(bridge, draft, isQueued);
     }
 
+    await checkCommand(bridge, controls.providerId, draft.text);
+    controls.keepSearch();
     const message = sendInput({ ...draft, scope: review ? undefined : this.#options.contextChips.scope }, controls, []);
     const chatId = this.#options.chatId() ?? (await this.#createChat(bridge, draft));
     // Resolved at send time, so a page opened or closed after the popover was shown is accurate.
     // The browser engine's tools make their own policy-checked reads, so it gets no implicit context.
-    if (review) Object.assign(message, { retrieved: [], kraken: false, planner: undefined });
+    if (review) Object.assign(message, { retrieved: [], continueMode: undefined, planner: undefined });
 
     const { items: pendingItems, restoreText } = this.#takeContext(review);
     const contextItems = await pendingItems;
@@ -158,7 +149,7 @@ export class MessageSender {
       transcript.scrollToEnd();
     }
 
-    if (!review) composer.clear();
+    composer.clear();
 
     controls.saveChoicesToTab();
     message.context = { items: contextItems };
@@ -167,7 +158,6 @@ export class MessageSender {
       rollback?.();
       throw error;
     });
-    if (!review) controls.clearOneTimeChoices();
 
     if (started.queued) {
       feed.queue.add(queuedTurn(started.turnId, message), started.queuePosition);
@@ -187,5 +177,17 @@ export class MessageSender {
     feed.transcript.clear();
     stream.follow(bridge, chat.id, 0);
     return chat.id;
+  }
+}
+
+async function checkCommand(bridge: BridgeClient, provider: string, text: string) {
+  if (chatCommand(text)) {
+    if (!supportsChatCommands(provider)) throw new Error('Choose Codex or Claude for this command.');
+
+    const { version } = await bridge.health();
+
+    if (!version || isOlderVersion(version, '0.28.194')) {
+      throw new Error('Update and restart the Bridge to use /plan and /goal.');
+    }
   }
 }

@@ -1,5 +1,5 @@
 import { scopedQuestion, type SearchScope } from '../../../../core/src/tools/search-scope.ts';
-import { omitKeys, omitUndefined } from '../../../../core/src/shared/objects.ts';
+import { omitUndefined } from '../../../../core/src/shared/objects.ts';
 import { isSkillOnlyText } from '../../../../core/src/contracts/skills.ts';
 import type { ChatAttachment, ContextItem, QueuedTurn } from '../../contracts/plugin-contracts.ts';
 import type { SendInput } from '../../transport/bridge-client/index.ts';
@@ -24,21 +24,19 @@ export function newChatTitle({ text, attachments }: Draft): string {
   return title.slice(0, MAX_CHAT_TITLE_CHARS);
 }
 
-/** Searching outside the project means nothing in a chat that has none. */
-function scopeOf({ scope, project }: Draft & { scope?: SearchScope | undefined }): SearchScope | undefined {
-  return scope?.everywhere && !project ? omitKeys(scope, ['everywhere']) : scope;
-}
-
 export function sendInput(
   draft: Draft & { scope?: SearchScope | undefined },
   controls: ModelControls,
   items: ContextItem[],
 ): SendInput {
-  const { providerId, modelId, effortLevel, chatOptions, searchesWeb, sendsKraken, plansFirst } = controls;
-  // Resolve inheritance only for this request so a tab never stores a snapshot of the defaults.
-  const options = optionsForProvider({ ...chatOptions, auto: chatOptions.auto ?? controls.globalAuto }, providerId);
+  const { providerId, modelId, effortLevel, chatOptions, searchesWeb, search } = controls;
+  // Always the plugin settings of this moment. Chats saved before 0.30.239 may still hold rules of their own.
+  const options = {
+    ...optionsForProvider({ ...chatOptions, auto: controls.globalAuto }, providerId),
+    ...(search ? { search } : {}),
+  };
   return {
-    text: scopedQuestion(draft.text, scopeOf(draft)),
+    text: scopedQuestion(draft.text, draft.scope),
     ...(draft.attachments.length > 0 ? { attachments: [...draft.attachments] } : {}),
     provider: providerId,
     model: modelId,
@@ -48,11 +46,10 @@ export function sendInput(
     // "Use the skill I picked" is no question to search the notes for.
     ...(isSkillOnlyText(draft.text) ? { retrieved: [] } : {}),
     ...(searchesWeb ? { web: true } : {}),
-    ...(sendsKraken ? { kraken: true } : {}),
     ...omitUndefined({
+      continueMode: controls.continueMode,
       project: draft.project,
-      planner: plansFirst ? modelId : undefined,
-      options: options ?? undefined,
+      options: Object.keys(options).length > 0 ? options : undefined,
     }),
   };
 }

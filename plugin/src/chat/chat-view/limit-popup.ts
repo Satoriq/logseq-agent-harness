@@ -60,7 +60,11 @@ export function showLimitPopup(
     return;
   }
 
-  if (kind === 'ordinary' && !options.force) return;
+  if (kind === 'ordinary' && !options.force) {
+    if (options.context.isError) recordWarning(message, options.context);
+
+    return;
+  }
 
   recordWarning(message, options.context);
   if (kind === 'transcript' || isMutedNotice(doc, message)) return;

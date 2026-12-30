@@ -1,13 +1,13 @@
-import { isUuid } from '../../../../core/src/shared/guards.ts';
+import type { ImagePreferences } from '../../shared/markdown-renderer/types.ts';
 import type { EditorPort, ProviderInfo, RagSource } from '../../contracts/plugin-contracts.ts';
 import { createButton } from '../../shared/dom/buttons.ts';
 import { copyText } from '../../shared/dom/clipboard.ts';
-import { createElement, DOM_ATTRIBUTE, setAttributes, setChildren, updateElement } from '../../shared/dom/element.ts';
+import { createElement, DOM_ATTRIBUTE, setChildren } from '../../shared/dom/element.ts';
 import { icon } from '../../shared/icon-library/index.ts';
-import { CitedBlocks, openCitedBlock } from '../../shared/markdown-renderer/cited-blocks.ts';
-import type { CitedBlock } from '../../shared/markdown-renderer/cited-blocks.ts';
-import { renderMarkdown } from '../../shared/markdown-renderer/index.ts';
-import { CHAT_ICON_SIZE_PX, CHAT_VIEW_CLASS, MESSAGE_CLASS, MESSAGE_TEXT } from './chat-view-constants.ts';
+import { CitedBlocks } from '../../shared/markdown-renderer/cited-blocks.ts';
+import { MarkdownStream, renderMarkdown } from '../../shared/markdown-renderer/index.ts';
+import { AnswerSources } from './answer-sources.ts';
+import { CHAT_ICON_SIZE_PX, MESSAGE_CLASS, MESSAGE_TEXT } from './chat-view-constants.ts';
 
 const CLI_PROVIDER_ID = /^(?:claude|codex)$/iu;
 const COPIED_ICON_MS = 1_200;
@@ -49,12 +49,18 @@ export class AnswerView {
   readonly #editor: EditorPort;
   readonly #body: HTMLElement;
   readonly #foot: HTMLElement;
-  #cited: readonly CitedBlock[] = [];
+  readonly #sources: AnswerSources;
+  #stream?: MarkdownStream | undefined;
+  #cited = new CitedBlocks();
 
-  constructor(doc: Document, editor: EditorPort) {
+  readonly #imagePreferences: (() => ImagePreferences) | undefined;
+
+  constructor(doc: Document, editor: EditorPort, imagePreferences?: () => ImagePreferences) {
+    this.#imagePreferences = imagePreferences;
     this.#doc = doc;
     this.#editor = editor;
     this.#body = createElement(doc, 'div', { className: MESSAGE_CLASS.body });
+    this.#sources = new AnswerSources(doc, editor);
     this.#foot = createElement(doc, 'div', { className: MESSAGE_CLASS.replyFooter });
     this.root = createElement(doc, 'section', {
       className: MESSAGE_CLASS.answer,
@@ -63,17 +69,29 @@ export class AnswerView {
     });
   }
 
-  /** Plain text while streaming; Markdown at the end. An answer without text is not shown. */
-  showPlain(text: string): void {
-    updateElement(this.#body, { className: MESSAGE_CLASS.streamingBody, text });
-    updateElement(this.root, { hidden: text === '' });
+  appendMarkdown(delta: string, sources: readonly RagSource[]): void {
+    if (!delta) return;
+
+    this.root.hidden = false;
+    this.#stream ??= new MarkdownStream();
+    this.#stream.append(this.#body, { doc: this.#doc, editor: this.#editor, sources }, delta);
   }
 
   showMarkdown(text: string, sources?: readonly RagSource[]): void {
-    updateElement(this.#body, { className: MESSAGE_CLASS.body });
-    const cited = new CitedBlocks();
-    setChildren(this.#body, [renderMarkdown({ doc: this.#doc, editor: this.#editor, sources, cited }, text)]);
-    this.#cited = cited.list;
+    this.#stream = undefined;
+    this.#cited = new CitedBlocks();
+    setChildren(this.#body, [
+      renderMarkdown(
+        {
+          doc: this.#doc,
+          editor: this.#editor,
+          sources,
+          cited: this.#cited,
+          imagePreferences: this.#imagePreferences?.(),
+        },
+        text,
+      ),
+    ]);
   }
 
   showFooter({ details, text, isFast = false, sources = [], onBranch, onPin }: ReplyFooter): void {
@@ -86,7 +104,7 @@ export class AnswerView {
       }),
       text !== '' && onPin !== undefined && this.#pinButton(onPin),
       text !== '' && this.#copyButton(text),
-      this.#sourceList(sources),
+      this.#sources.createList(this.#cited, sources),
     ]);
   }
 
@@ -141,69 +159,5 @@ export class AnswerView {
       onClick: () => void branch(),
     });
     return button;
-  }
-
-  /** The cited notes with their numbers, then what was found but not cited. */
-  #sourceList(rawSources: readonly RagSource[]): HTMLElement | null {
-    // Source labels come from the bridge, but validate ids at the UI boundary before navigation.
-    const found = rawSources.filter((source) => isUuid(source.uuid) && typeof source.label === 'string');
-    const citedUuids = new Set(this.#cited.map(({ uuid }) => uuid));
-    const others = found.filter((source) => !citedUuids.has(source.uuid.toLowerCase()));
-    const count = this.#cited.length + others.length;
-    if (count === 0) return null;
-
-    const heading = createButton(this.#doc, {
-      className: MESSAGE_CLASS.sourcesTitle,
-      title: MESSAGE_TEXT.sourcesTitle,
-      content: [
-        this.#doc.createTextNode(MESSAGE_TEXT.sourceCount(count)),
-        icon(this.#doc, 'chevron', CHAT_ICON_SIZE_PX.chevron),
-      ],
-      onClick: () => {
-        const isCollapsed = list.classList.toggle(CHAT_VIEW_CLASS.collapsed);
-        setAttributes(heading, { [DOM_ATTRIBUTE.ariaExpanded]: String(!isCollapsed) });
-      },
-    });
-    setAttributes(heading, { [DOM_ATTRIBUTE.ariaExpanded]: 'false' });
-    const list = createElement(this.#doc, 'div', {
-      className: MESSAGE_CLASS.sources,
-      attributes: { [DOM_ATTRIBUTE.ariaLabel]: MESSAGE_TEXT.sources },
-      children: [
-        heading,
-        ...this.#cited.map((cited) => this.#citedButton(cited, found)),
-        ...others.map((source) => this.#sourceButton(source)),
-      ],
-    });
-    return list;
-  }
-
-  /** Shows what is known at once, and the note's own words as soon as Logseq has looked them up. */
-  #citedButton({ number, uuid }: CitedBlock, found: readonly RagSource[]): HTMLButtonElement {
-    const known = found.find((source) => source.uuid.toLowerCase() === uuid);
-    const button = createButton(this.#doc, {
-      className: MESSAGE_CLASS.source,
-      label: MESSAGE_TEXT.citedSource(number, known ? MESSAGE_TEXT.source(known) : MESSAGE_TEXT.unknownCitation),
-      onClick: () => void openCitedBlock(this.#editor, uuid),
-    });
-
-    const showLabel = async (): Promise<void> => {
-      if (!this.#editor.citedBlock) return;
-
-      const label = (await this.#editor.citedBlock(uuid))?.label ?? MESSAGE_TEXT.missingCitation;
-      updateElement(button, { text: MESSAGE_TEXT.citedSource(number, label), title: label });
-    };
-
-    // Without an answer from Logseq, the first label stays.
-    void showLabel().catch(() => undefined);
-    return button;
-  }
-
-  #sourceButton(source: RagSource): HTMLButtonElement {
-    return createButton(this.#doc, {
-      className: MESSAGE_CLASS.source,
-      label: MESSAGE_TEXT.source(source),
-      title: MESSAGE_TEXT.openSource(source),
-      onClick: () => this.#editor.openBlock(source.uuid.toLowerCase()),
-    });
   }
 }

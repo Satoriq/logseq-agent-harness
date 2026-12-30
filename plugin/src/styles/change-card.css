@@ -1,6 +1,6 @@
 /* A pending change has its own visual weight. Resolved cards remain readable receipts. */
 #lsai-panel .lsai-changes {
-  gap: var(--lsai-space-7);
+  gap: var(--lsai-action-gap);
 }
 #lsai-panel .lsai-changes-top {
   display: flex;
@@ -19,8 +19,8 @@
 #lsai-panel .lsai-card {
   overflow: hidden;
   background: color-mix(in srgb, var(--lsai-bg2) 92%, transparent);
-  border: 1px solid var(--lsai-border);
-  border-radius: var(--lsai-radius-12);
+  border: var(--lsai-line);
+  border-radius: var(--lsai-radius-card);
   box-shadow: var(--lsai-shadow-card);
 }
 #lsai-panel .lsai-card:not(.lsai-done):not(.lsai-card-auto) {
@@ -41,6 +41,13 @@
 #lsai-panel .lsai-card-title {
   font-size: var(--lsai-font-13);
 }
+#lsai-panel .lsai-card.lsai-page-child {
+  margin-inline-start: 1.5em;
+}
+#lsai-panel .lsai-card-title.lsai-page-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 #lsai-panel .lsai-card-state {
   font-weight: 600;
 }
@@ -49,7 +56,7 @@
   padding: var(--lsai-space-10);
   background: color-mix(in srgb, var(--lsai-bg2) 74%, transparent);
   border: 0;
-  border-top: 1px solid color-mix(in srgb, var(--lsai-border) 80%, transparent);
+  border-top: var(--lsai-line);
   border-radius: 0;
 }
 #lsai-panel .lsai-card-pre,
@@ -57,38 +64,37 @@
 #lsai-panel .lsai-pre {
   background: var(--lsai-code);
   border-color: color-mix(in srgb, var(--lsai-border) 86%, transparent);
-  border-radius: var(--lsai-radius-9);
+  border-radius: var(--lsai-radius-control);
 }
 #lsai-panel .lsai-warnings {
-  padding: var(--lsai-space-7) var(--lsai-space-9);
+  padding: var(--lsai-space-8) var(--lsai-space-10);
   background: color-mix(in srgb, var(--lsai-warn-bg) 76%, transparent);
   border: 1px solid color-mix(in srgb, var(--lsai-warn) 30%, var(--lsai-border));
-  border-radius: var(--lsai-radius-8);
+  border-radius: var(--lsai-radius-control);
 }
 #lsai-panel .lsai-card-actions {
-  gap: var(--lsai-space-7);
+  gap: var(--lsai-action-gap);
   padding-top: var(--lsai-space-2);
 }
-#lsai-panel .lsai-note {
-  min-height: 32px;
-  border-bottom: 1px solid var(--lsai-border);
+#lsai-panel .lsai-card-actions:has(> .lsai-undo) {
+  padding: 0;
 }
-#lsai-panel .lsai-apply,
-#lsai-panel .lsai-primary,
-#lsai-panel .lsai-reject,
-#lsai-panel .lsai-apply-all {
-  min-height: 32px;
-  padding: 0 var(--lsai-space-11);
-  border-radius: var(--lsai-radius-8);
+#lsai-panel .lsai-undo {
+  flex: 0 0 auto;
+  min-height: 26px;
+  padding: 0 var(--lsai-space-8);
+  font: inherit;
+  font-size: var(--lsai-font-12);
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--lsai-fg);
+  background: transparent;
+  border: var(--lsai-line);
+  border-radius: var(--lsai-radius-6);
+  cursor: pointer;
 }
-#lsai-panel .lsai-apply,
-#lsai-panel .lsai-primary {
-  background: var(--lsai-mark);
-  border-color: transparent;
-  color: var(--lsai-on-accent);
-  font-weight: 650;
-}
-#lsai-panel .lsai-reject,
-#lsai-panel .lsai-apply-all {
-  background: color-mix(in srgb, var(--lsai-bg3) 75%, transparent);
+#lsai-panel .lsai-undo:enabled:hover,
+#lsai-panel .lsai-undo:focus-visible {
+  background: var(--lsai-bg3);
+  border-color: var(--lsai-fg2);
 }

@@ -1,9 +1,7 @@
 #lsai-panel .lsai-foot {
   flex: 0 0 auto;
-  padding: var(--lsai-space-6) var(--lsai-space-12) var(--lsai-space-10);
   display: flex;
   flex-direction: column;
-  gap: var(--lsai-space-6);
 }
 #lsai-panel .lsai-queue {
   display: flex;
@@ -12,8 +10,11 @@
   padding: var(--lsai-space-7) var(--lsai-space-10);
   color: var(--lsai-fg2);
   background: var(--lsai-bg2);
-  border: 1px solid var(--lsai-border);
+  border: var(--lsai-line);
   border-radius: var(--lsai-radius-11);
+}
+#lsai-panel .lsai-queue[hidden] {
+  display: none;
 }
 #lsai-panel .lsai-queue-head {
   padding: 0 var(--lsai-space-3) var(--lsai-space-3);
@@ -45,17 +46,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--lsai-space-2);
-  padding: var(--lsai-space-10) var(--lsai-space-10) var(--lsai-space-8) var(--lsai-space-14);
   z-index: var(--lsai-z-raised);
-  background: var(--lsai-box);
-  border: 1px solid var(--lsai-border);
-  border-radius: var(--lsai-radius-16);
-  box-shadow: var(--lsai-lift);
-  transition: border-color 0.15s;
-}
-#lsai-panel .lsai-composer:focus-within {
-  border-color: var(--lsai-mark);
 }
 #lsai-panel .lsai-pinned {
   font: inherit;
@@ -63,28 +54,13 @@
   color: var(--lsai-fg);
   background: var(--lsai-bg3);
   border: none;
-  border-radius: var(--lsai-radius-8);
+  border-radius: var(--lsai-radius-control);
   padding: var(--lsai-space-2) var(--lsai-space-8);
   cursor: pointer;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-/* The Instructions editor shares .lsai-input; the composer's has no box of its own. */
-#lsai-panel .lsai-input {
-  width: 100%;
-  resize: none;
-  font: inherit;
-  color: var(--lsai-fg);
-  background: var(--lsai-bg2);
-  border: 1px solid var(--lsai-border);
-  border-radius: var(--lsai-radius-10);
-  padding: var(--lsai-space-8) var(--lsai-space-10);
-  outline: none;
-}
-#lsai-panel .lsai-input:focus {
-  border-color: var(--lsai-fg2);
 }
 #lsai-panel .lsai-composer .lsai-input {
   display: block;
@@ -101,27 +77,8 @@
   border-radius: 0;
   box-shadow: none;
 }
-#lsai-panel .lsai-input::placeholder {
-  color: var(--lsai-fg2);
-}
-#lsai-panel .lsai-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--lsai-space-6);
-}
-#lsai-panel .lsai-composer .lsai-actions {
-  margin-left: -6px;
-}
-#lsai-panel .lsai-gap {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-#lsai-panel .lsai-hint {
-  flex: 1 1 auto;
-  font-size: var(--lsai-font-11);
-  color: var(--lsai-fg2);
-}
 #lsai-panel .lsai-round,
+#lsai-panel .lsai-send,
 #lsai-panel .lsai-stop {
   flex: 0 0 auto;
   display: inline-flex;
@@ -141,11 +98,16 @@
 #lsai-panel .lsai-round:hover {
   background: var(--lsai-bg3);
 }
+#lsai-panel .lsai-send[hidden],
 #lsai-panel .lsai-stop[hidden],
-#lsai-panel .lsai-web[hidden],
 #lsai-panel .lsai-round[hidden] {
   display: none;
 }
+#lsai-panel .lsai-send:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#lsai-panel .lsai-send,
 #lsai-panel .lsai-stop {
   background: var(--lsai-fg);
   color: var(--lsai-bg);

@@ -1,4 +1,4 @@
-import { MAX_SKILLS_PER_MESSAGE, SKILLS_PAGE } from '../../../../core/src/contracts/skills.ts';
+import { SKILLS_PAGE } from '../../../../core/src/contracts/skills.ts';
 
 export const SKILL_CLASS = {
   /** On a sent message: the skills it used. */
@@ -19,7 +19,6 @@ export const SKILL_TEXT = {
   noMatch: 'No skill matches.',
   edit: 'Edit skills…',
   editTitle: `Opens the page “${SKILLS_PAGE}”`,
-  limit: `You can use up to ${MAX_SKILLS_PER_MESSAGE} skills in one message.`,
   listFailed: 'Could not read your skills.',
   picked: (name: string) => `✦ ${name.slice(0, SKILL_NAME_MAX)}  ×`,
   pickedTitle: 'A skill for the next message (click to remove)',

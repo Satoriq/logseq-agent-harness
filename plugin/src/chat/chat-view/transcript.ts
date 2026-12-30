@@ -1,8 +1,10 @@
+import type { ImagePreferences } from '../../shared/markdown-renderer/types.ts';
 import type { SkillRef } from '../../../../core/src/contracts/skills.ts';
 import type { ChatAttachment, EditorPort, StoredMessage } from '../../contracts/plugin-contracts.ts';
 import { createButton } from '../../shared/dom/buttons.ts';
 import { classNames } from '../../shared/dom/class-names.ts';
 import { setChildren, createElement, DOM_ATTRIBUTE, updateElement } from '../../shared/dom/element.ts';
+import { createReportLink } from '../error-report-dialog/index.ts';
 import { messageAttachments } from '../attachment-tray/index.ts';
 import { usedSkills } from '../skill-picker/index.ts';
 import { formatElapsedTime } from '../chat-view-utils.ts';
@@ -39,6 +41,7 @@ export type UserMessage = {
 export type TranscriptOptions = {
   doc: Document;
   editor: EditorPort;
+  imagePreferences?: () => ImagePreferences;
   modelLabel: (provider: string | undefined, model: string | undefined) => string;
   /** A suggestion of the empty chat was picked. */
   onSuggestion: (prompt: string) => void;
@@ -87,6 +90,11 @@ export class Transcript {
     });
     updateElement(this.jump, { hidden: true });
     this.log.addEventListener('scroll', () => this.#paintJump(), { signal: this.#listeners.signal });
+    // A picture has no height until it is loaded. Its event does not bubble, so it is caught on the way down.
+    this.log.addEventListener('load', (event) => this.#onPictureLoad(event), {
+      capture: true,
+      signal: this.#listeners.signal,
+    });
   }
 
   get isBlank(): boolean {
@@ -99,10 +107,21 @@ export class Transcript {
   }
 
   get isNearBottom(): boolean {
-    return this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight < SCROLL_END_TOLERANCE_PX.log;
+    return this.#distanceToEnd < SCROLL_END_TOLERANCE_PX.log;
+  }
+
+  get #distanceToEnd(): number {
+    return this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight;
+  }
+
+  /** Stays at the end if the view was there before the picture took its room. */
+  #onPictureLoad({ target }: Event): void {
+    const { clientHeight = 0 } = target as Partial<HTMLElement>;
+    this.settleScroll(this.#distanceToEnd - clientHeight < SCROLL_END_TOLERANCE_PX.log);
   }
 
   clear(): void {
+    this.#keptScrollTop = null;
     setChildren(this.log, []);
   }
 
@@ -123,12 +142,15 @@ export class Transcript {
 
   /** Moving a view in the DOM resets its scroll position. One at the bottom stays there, even in a smaller pane. */
   keepScroll(isVisible: boolean): void {
-    const position = this.isNearBottom ? this.log.scrollHeight : this.log.scrollTop;
-    this.#keptScrollTop = isVisible ? position : null;
+    if (!isVisible) return;
+
+    this.#keptScrollTop = this.isNearBottom ? Infinity : this.log.scrollTop;
   }
 
   restoreScroll(): void {
-    if (this.#keptScrollTop !== null) this.log.scrollTop = this.#keptScrollTop;
+    if (this.#keptScrollTop === null || !this.log.clientHeight) return;
+
+    this.log.scrollTop = this.#keptScrollTop === Infinity ? this.log.scrollHeight : this.#keptScrollTop;
 
     this.#keptScrollTop = null;
   }
@@ -144,16 +166,22 @@ export class Transcript {
     return notice;
   }
 
-  addError(text: string): void {
-    this.log.append(this.createError(text));
+  addError(text: string, at?: number): void {
+    this.log.append(this.createError(text, at));
   }
 
   createNotice(text: string): HTMLElement {
     return createElement(this.#options.doc, 'div', { className: CHAT_VIEW_CLASS.notice, text });
   }
 
-  createError(text: string): HTMLElement {
-    return createElement(this.#options.doc, 'div', { className: CHAT_VIEW_CLASS.error, text });
+  /** `at` is when it happened, for an error drawn again later. */
+  createError(text: string, at = Date.now()): HTMLElement {
+    const { doc, editor } = this.#options;
+    return createElement(doc, 'div', {
+      className: CHAT_VIEW_CLASS.error,
+      text,
+      children: [createReportLink({ doc, openLink: editor.openExternal, at })],
+    });
   }
 
   /** A compact request card. Long requests can be opened without pinning the whole transcript. */
@@ -189,7 +217,7 @@ export class Transcript {
     }
 
     const { provider, model, stopReason, fast } = message.meta ?? {};
-    const answer = new AnswerView(this.#options.doc, this.#options.editor);
+    const answer = new AnswerView(this.#options.doc, this.#options.editor, this.#options.imagePreferences);
     const sources = previous?.meta?.ragSources;
     answer.showMarkdown(text, sources);
     answer.showFooter({

@@ -30,6 +30,7 @@ export class SkillPicker extends Component {
   #picked: readonly SkillRef[] = [];
   #known: KnownSkills;
   #isOpen = false;
+  #isReading = false;
 
   constructor(options: SkillPickerOptions) {
     super(createElement(options.doc, 'div', { className: CONTEXT_CHIPS_CLASS.chips }));
@@ -56,6 +57,17 @@ export class SkillPicker extends Component {
       ),
     );
     onChange();
+  }
+
+  /** Reads the list before the menu opens, so that it is drawn at its full height. */
+  async preload(): Promise<void> {
+    if (this.#known !== undefined || this.#isReading) return;
+
+    this.#isReading = true;
+    const known = await this.#options.port?.list().catch(() => undefined);
+    this.#isReading = false;
+    // The menu can have read a newer list meanwhile.
+    this.#known ??= known;
   }
 
   /** The skills' part of the + menu, which `anchor` opened. */

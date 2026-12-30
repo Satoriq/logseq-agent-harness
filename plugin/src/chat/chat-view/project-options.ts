@@ -1,3 +1,4 @@
+import { bridgeServiceOf } from './chat-dialogs.ts';
 import type { Tab } from '../../workspace/tab-layout/index.ts';
 import type { ChosenModel } from '../investigations-dialog/index.ts';
 import type { ComposerOptions } from './composer.ts';
@@ -20,5 +21,16 @@ export function bridgeModel(
 
 export function projectOptions({ tab, controls, services, callbacks }: ProjectSource): ComposerOptions['project'] {
   const { onChange, onOtherProject } = callbacks;
-  return { port: services.projects, tab, onChange, onOtherProject, model: () => bridgeModel(controls, services) };
+  return {
+    prompts: services.editor.openGoals ? bridgeServiceOf(services) : null,
+    meetingModels: () => ({
+      providers: services.providers().filter(({ id }) => services.routeForProvider?.(id) !== 'plugin'),
+      defaults: services.prefs.get(),
+    }),
+    port: services.projects,
+    tab,
+    onChange,
+    onOtherProject,
+    model: () => bridgeModel(controls, services),
+  };
 }

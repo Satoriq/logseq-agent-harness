@@ -1,4 +1,9 @@
-import type { McpServersReply, McpServerStatus, McpSignIn } from '../../../../core/src/contracts/mcp-servers.ts';
+import type {
+  McpServersReply,
+  McpServerStatus,
+  McpSignIn,
+  NewMcpServer,
+} from '../../../../core/src/contracts/mcp-servers.ts';
 import { errorMessage } from '../../../../core/src/shared/errors.ts';
 import { createButton } from '../../shared/dom/buttons.ts';
 import { setChildren } from '../../shared/dom/element.ts';
@@ -8,6 +13,8 @@ import { ModalDialog } from '../../shared/modal-dialog/index.ts';
 import { wait } from '../../shared/wait.ts';
 import { MCP_DIALOG_CLASS, MCP_DIALOG_KEY, MCP_DIALOG_TEXT, SIGN_IN_POLL_MS } from './mcp-picker-constants.ts';
 import { McpServerForm } from './mcp-server-form.ts';
+import { findInputProblem } from './server-input-check.ts';
+import type { InputProblem } from './server-input-check.ts';
 import type { McpServersPort } from './types.ts';
 
 export type McpServerDialogOptions = {
@@ -53,9 +60,10 @@ class McpServerDialog {
     this.#form.focus();
   }
 
-  #button(label: string, title: string, onClick: () => void): HTMLButtonElement {
+  #button(label: string, onClick: () => void, look: { title?: string; className?: string } = {}): HTMLButtonElement {
+    const { title = '', className = MCP_DIALOG_CLASS.primaryButton } = look;
     return createButton(this.#options.doc, {
-      ...{ className: MCP_DIALOG_CLASS.primaryButton, label, title, onClick },
+      ...{ className, label, title, onClick },
       ...{ signal: this.#modal.lifecycleSignal, disabled: this.#isWorking },
     });
   }
@@ -65,19 +73,19 @@ class McpServerDialog {
 
     const { doc, server } = this.#options;
     const status = message && createStatusLine(doc, message.text, message.tone);
-    setChildren(
-      this.#modal.body,
-      server ? [status] : [createStatusLine(doc, MCP_DIALOG_TEXT.about), this.#form.root, status],
-    );
-    setChildren(this.#modal.actions, [
-      this.#button(MCP_DIALOG_TEXT.connect, MCP_DIALOG_TEXT.connectTitle, () => void this.#connect()),
-    ]);
+    setChildren(this.#modal.body, server ? [status] : [createStatusLine(doc, MCP_DIALOG_TEXT.about), this.#form.root]);
+    setChildren(this.#modal.notice, [!server && status]);
+    setChildren(this.#modal.actions, [this.#connectButton()]);
+  }
+
+  #connectButton(): HTMLButtonElement {
+    return this.#button(MCP_DIALOG_TEXT.connect, () => void this.#connect(), { title: MCP_DIALOG_TEXT.connectTitle });
   }
 
   async #connect(): Promise<void> {
     if (this.#isWorking) return;
 
-    const { port, server } = this.#options;
+    const { server } = this.#options;
     const added = this.#form.server;
 
     if (!server && !added) {
@@ -85,6 +93,44 @@ class McpServerDialog {
       return;
     }
 
+    const problem = added && findInputProblem(added);
+    if (problem) this.#showProblem(problem, added);
+    else await this.#send(added);
+  }
+
+  /** Nothing was sent yet: the user puts it right, or goes on where the check may be wrong. */
+  #showProblem({ text, fixed, canIgnore }: InputProblem, typed: NewMcpServer): void {
+    this.#showForm({ text, tone: 'bad' });
+    if (!fixed && canIgnore !== true) return;
+
+    const { ignore, fix } = MCP_DIALOG_TEXT;
+    setChildren(this.#modal.actions, [
+      canIgnore === true &&
+        this.#button(ignore, () => this.#ignore(typed), { className: MCP_DIALOG_CLASS.otherButton }),
+      fixed ? this.#button(fix, () => this.#fix(typed, fixed)) : this.#connectButton(),
+    ]);
+  }
+
+  /** Text that changed after the warning is checked like new. */
+  #isStill(typed: NewMcpServer): boolean {
+    return JSON.stringify(this.#form.server) === JSON.stringify(typed);
+  }
+
+  #ignore(typed: NewMcpServer): void {
+    void (this.#isStill(typed) ? this.#send(typed) : this.#connect());
+  }
+
+  #fix(typed: NewMcpServer, fixed: NewMcpServer): void {
+    if (this.#isStill(typed)) this.#form.fill(fixed);
+
+    void this.#connect();
+  }
+
+  /** Without a server to add, this signs in again at the one the window is for. */
+  async #send(added: NewMcpServer | null): Promise<void> {
+    if (this.#isWorking) return;
+
+    const { port, server } = this.#options;
     this.#isWorking = true;
     this.#showForm({ text: MCP_DIALOG_TEXT.connecting, tone: 'neutral' });
 
@@ -112,12 +158,13 @@ class McpServerDialog {
   #showSignIn(signIn: McpSignIn, isOpened: boolean): void {
     const { doc, port } = this.#options;
     const { host } = new URL(signIn.url);
+    setChildren(this.#modal.notice, []);
     setChildren(this.#modal.body, [
       createStatusLine(doc, MCP_DIALOG_TEXT.signIn(host)),
       isOpened && createStatusLine(doc, MCP_DIALOG_TEXT.waiting),
     ]);
     const label = isOpened ? MCP_DIALOG_TEXT.openAgain : MCP_DIALOG_TEXT.openPage(host);
-    const button = this.#button(label, '', () => {
+    const button = this.#button(label, () => {
       port.openLink(signIn.url);
       if (isOpened) return;
 

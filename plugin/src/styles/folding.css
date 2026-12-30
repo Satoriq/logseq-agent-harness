@@ -1,0 +1,102 @@
+/* Sections that open and close under a head line. A closing part stays in the layout until its height reaches zero. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (interpolate-size: allow-keywords) and (transition-behavior: allow-discrete) {
+    /* A section with a set height would squeeze its rows. They keep their size and are cut off instead. */
+    #lsai-panel
+      :is(.lsai-steps-body, .lsai-step-group-body, .lsai-card-body, .lsai-changes-body, .lsai-run-trace, .lsai-slot)
+      > * {
+      flex-shrink: 0;
+    }
+    #lsai-panel
+      :is(
+        .lsai-steps-body,
+        .lsai-step-group-body,
+        .lsai-card-body,
+        .lsai-changes-body,
+        .lsai-run-trace,
+        .lsai-slot,
+        .lsai-changes-body > .lsai-card
+      ) {
+      /* An opening part is cut off until its last frame, a closing one from its first. */
+      --lsai-fold: 260ms cubic-bezier(0.4, 0, 0.2, 1);
+      --lsai-fold-clip: step-end;
+      interpolate-size: allow-keywords;
+      /* Without this a flex item stays as tall as its rows, then vanishes at once. */
+      min-height: 0;
+      transition:
+        height var(--lsai-fold),
+        padding-block var(--lsai-fold),
+        margin-block var(--lsai-fold),
+        border-block-width var(--lsai-fold),
+        opacity 220ms ease,
+        background-color 180ms ease,
+        border-color 180ms ease,
+        overflow 260ms var(--lsai-fold-clip) allow-discrete,
+        display 260ms allow-discrete;
+    }
+    #lsai-panel .lsai-run:not(.lsai-run-open) .lsai-run-trace,
+    #lsai-panel .lsai-run:not(.lsai-run-open, .lsai-streaming) > .lsai-slot:not(:has(.lsai-card:not(.lsai-done))),
+    #lsai-panel .lsai-steps.lsai-collapsed .lsai-steps-body,
+    #lsai-panel [data-thinking='true'] .lsai-step-group-folded > .lsai-step-group-body,
+    #lsai-panel .lsai-card.lsai-collapsed .lsai-card-body,
+    #lsai-panel .lsai-changes.lsai-collapsed .lsai-changes-body,
+    #lsai-panel .lsai-changes-body > .lsai-card[hidden],
+    #lsai-panel .lsai-changes:not(.lsai-changes-all) > .lsai-changes-body > .lsai-card.lsai-older {
+      --lsai-fold-clip: step-start;
+      height: 0;
+      margin-block: 0;
+      padding-block: 0;
+      border-block-width: 0;
+      overflow: clip;
+      opacity: 0;
+      pointer-events: none;
+    }
+    /* The gap beside a part goes with it, or the rest would jump when the part leaves the layout. */
+    #lsai-panel .lsai-changes.lsai-collapsed .lsai-changes-body {
+      margin-block-start: calc(-1 * var(--lsai-action-gap));
+    }
+    #lsai-panel .lsai-changes-body > .lsai-card[hidden],
+    #lsai-panel .lsai-changes:not(.lsai-changes-all) > .lsai-changes-body > .lsai-card.lsai-older {
+      margin-block-end: calc(-1 * var(--lsai-space-6));
+    }
+    @starting-style {
+      #lsai-panel :is(.lsai-run-trace, .lsai-steps-body, .lsai-step-group-body, .lsai-card-body, .lsai-changes-body) {
+        opacity: 0;
+      }
+      #lsai-panel
+        [data-lsai-opening='section']
+        > :is(
+          .lsai-run-trace,
+          .lsai-slot,
+          .lsai-steps-body,
+          .lsai-step-group-body,
+          .lsai-card-body,
+          .lsai-changes-body
+        ),
+      #lsai-panel .lsai-changes[data-lsai-opening='rows'] > .lsai-changes-body > .lsai-card {
+        height: 0;
+        margin-block: 0;
+        padding-block: 0;
+        border-block-width: 0;
+        overflow: clip;
+        opacity: 0;
+      }
+      #lsai-panel .lsai-changes[data-lsai-opening='section'] > .lsai-changes-body {
+        margin-block-start: calc(-1 * var(--lsai-action-gap));
+      }
+      #lsai-panel .lsai-changes[data-lsai-opening='rows'] > .lsai-changes-body > .lsai-card {
+        margin-block-end: calc(-1 * var(--lsai-space-6));
+      }
+    }
+    /* Restored reviews are already closed when history appears. */
+    #lsai-panel [data-replaying] .lsai-run * {
+      transition: none;
+    }
+  }
+  #lsai-panel .lsai-ban-item {
+    transition:
+      background-color 180ms ease,
+      border-color 180ms ease,
+      opacity 180ms ease;
+  }
+}

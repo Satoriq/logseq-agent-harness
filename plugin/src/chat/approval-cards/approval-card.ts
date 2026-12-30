@@ -1,3 +1,4 @@
+import { animateOpening } from '../../shared/dom/animate-opening.ts';
 import { createButton } from '../../shared/dom/buttons.ts';
 import { classNames } from '../../shared/dom/class-names.ts';
 import { setChildren, updateElement, createElement } from '../../shared/dom/element.ts';
@@ -26,7 +27,7 @@ import {
   type ApprovalKind,
 } from './approval-card-view.ts';
 import type { ApprovalGroup, GroupedCard } from './approval-group.ts';
-import type { PendingApproval } from './types';
+import type { ApprovalResolution, PendingApproval } from './types';
 
 /**
  * One proposed change, question or banned-words review, and the answers it offers. It owns its
@@ -41,7 +42,6 @@ export class ApprovalCard implements GroupedCard {
   readonly bannedList: HTMLElement | null;
   readonly #doc: Document;
   readonly #top: HTMLElement;
-  readonly #head: HTMLButtonElement;
   readonly #state: HTMLElement;
   readonly #status: HTMLElement;
   readonly #actions: HTMLElement;
@@ -50,6 +50,7 @@ export class ApprovalCard implements GroupedCard {
   #outcome: ApprovalOutcome | null = null;
   #pending: PendingApproval['state'];
   #countdown: ReturnType<typeof setInterval> | undefined;
+  #resize?: Animation;
   #isDismissible = false;
   #undo: HTMLButtonElement | null = null;
 
@@ -71,8 +72,7 @@ export class ApprovalCard implements GroupedCard {
       className: APPROVAL_CLASS.state,
       text: isAuto ? APPROVAL_TEXT.applying : APPROVAL_TEXT.waiting,
     });
-    this.#head = this.#headButton();
-    this.#top = createElement(doc, 'div', { className: APPROVAL_CLASS.top, children: [this.#head] });
+    this.#top = createElement(doc, 'div', { className: APPROVAL_CLASS.top, children: [this.#headButton()] });
     this.#status = createElement(doc, 'div', { className: APPROVAL_CLASS.status });
     this.#actions = createElement(doc, 'div', { className: APPROVAL_CLASS.actions });
     const preview = cardPreview(doc, view);
@@ -141,8 +141,10 @@ export class ApprovalCard implements GroupedCard {
     const buttons = this.#answerButtons();
     for (const button of buttons) button.disabled = true;
     const previous = this.#pending;
+    const height = this.#beforeResize();
     this.#pending = 'applying';
     updateElement(this.#state, { text: stateText });
+    this.#afterResize(height);
 
     return (message) => {
       updateElement(this.#status, { text: APPROVAL_TEXT.sendFailed(message) });
@@ -154,18 +156,45 @@ export class ApprovalCard implements GroupedCard {
   /** The change started; Abort stays only for a batch, which can stop between items. */
   showApplying(): void {
     this.stop();
+    const height = this.#beforeResize();
     this.#pending = 'applying';
     updateElement(this.#state, { text: applyingState(this.kind) });
     if (!isBatch(this.view)) setChildren(this.#actions, []);
+    this.#afterResize(height);
+  }
+
+  #beforeResize(): number {
+    const height = this.#doc.defaultView?.matchMedia('(prefers-reduced-motion: no-preference)').matches
+      ? this.root.offsetHeight
+      : 0;
+    // An outcome can arrive while the Apply buttons are still folding.
+    this.#resize?.cancel();
+    return height;
+  }
+
+  #afterResize(height: number): void {
+    if (!height || height === this.root.offsetHeight) return;
+    this.#resize = this.root.animate(
+      [
+        { height: height + 'px', overflow: 'clip' },
+        { height: this.root.offsetHeight + 'px', overflow: 'clip' },
+      ],
+      { duration: 180, easing: 'ease-out' },
+    );
   }
 
   showProgress(done: number, total: number): void {
     updateElement(this.#state, { text: APPROVAL_TEXT.progress(done, total) });
   }
 
-  /** Shows the outcome and folds the card a moment later; `dismiss` lets a host remove it at once. */
-  showOutcome(outcome: ApprovalOutcome, detail: string, dismiss: HTMLButtonElement | null): void {
+  /** Only a live answer needs time to read the outcome before the card folds. */
+  showOutcome(
+    { outcome, detail }: ApprovalResolution,
+    dismiss: HTMLButtonElement | null,
+    foldImmediately: boolean,
+  ): void {
     this.stop();
+    const oldHeight = foldImmediately ? 0 : this.#beforeResize();
     if (this.#outcome) this.root.classList.remove(outcomeClass(this.#outcome));
 
     this.#outcome = outcome;
@@ -181,28 +210,21 @@ export class ApprovalCard implements GroupedCard {
     }
 
     this.root.classList.add(outcomeClass(outcome), APPROVAL_CLASS.done);
-    setTimeout(() => this.root.classList.add(APPROVAL_CLASS.collapsed), COLLAPSE_MS);
+    this.#afterResize(oldHeight);
+    if (foldImmediately) this.root.classList.add(APPROVAL_CLASS.collapsed);
+    else setTimeout(() => this.root.classList.add(APPROVAL_CLASS.collapsed), COLLAPSE_MS);
   }
 
   /** Something went wrong after the card finished: opens it, as the message is in its body. */
   showProblem(message: string): void {
     updateElement(this.#status, { text: message });
-    this.reveal();
+    this.root.classList.remove(APPROVAL_CLASS.collapsed);
   }
 
   /** The Apply (or Yes) button while it can still be pressed. */
   waitingApplyButton(): HTMLButtonElement | null {
     const button = this.#applyButton;
     return button && !button.disabled && this.#actions.contains(button) ? button : null;
-  }
-
-  /** Opens the card and puts the keyboard on its head line, without scrolling anything. */
-  reveal(): void {
-    this.root.classList.remove(APPROVAL_CLASS.collapsed);
-  }
-
-  focusHead(): void {
-    this.#head.focus({ preventScroll: true });
   }
 
   #headButton(): HTMLButtonElement {
@@ -214,12 +236,13 @@ export class ApprovalCard implements GroupedCard {
         this.#doc.createTextNode(rest),
       ],
     });
+    if (this.view.tool === 'create_page') title.classList.add(APPROVAL_CLASS.pageTitle);
     return createButton(this.#doc, {
       className: APPROVAL_CLASS.head,
       title: APPROVAL_TEXT.cardToggleTitle,
       content: [title, this.#state, icon(this.#doc, 'chevron', CARD_ICON_SIZE)],
       stopsPropagation: true,
-      onClick: () => this.root.classList.toggle(APPROVAL_CLASS.collapsed),
+      onClick: () => animateOpening(this.root, 'section', () => this.root.classList.toggle(APPROVAL_CLASS.collapsed)),
     });
   }
 

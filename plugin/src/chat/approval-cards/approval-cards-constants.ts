@@ -1,4 +1,6 @@
+import { UNREAD_TITLE } from '../../../../core/src/approvals/content-review-constants.ts';
 import type { ApprovalOutcome } from '../../../../core/src/contracts/approval.ts';
+import { plural } from '../../../../core/src/shared/text-format.ts';
 
 /** How long a finished card or group stays open before it folds to one line. */
 export const COLLAPSE_MS = 1000;
@@ -10,11 +12,15 @@ export const OUTLINE_INDENT = { spaces: 2, pixels: 14 } as const;
 export const APPROVAL_CLASS = {
   group: 'lsai-changes',
   groupOpen: 'lsai-open',
+  /** Every card has a row. It stays while the group closes, so that all rows leave together. */
+  groupShowsAll: 'lsai-changes-all',
   groupTop: 'lsai-changes-top',
   groupHead: 'lsai-changes-head',
-  undoAll: 'lsai-reject lsai-undo-all',
+  undoAll: 'lsai-undo lsai-undo-all',
   groupBody: 'lsai-changes-body',
   collapsed: 'lsai-collapsed',
+  pageChild: 'lsai-page-child',
+  pageTitle: 'lsai-page-title',
   older: 'lsai-older',
   card: 'lsai-card',
   cardAuto: 'lsai-card-auto',
@@ -38,7 +44,7 @@ export const APPROVAL_CLASS = {
   warnings: 'lsai-warnings',
   status: 'lsai-card-status',
   actions: 'lsai-card-actions',
-  note: 'lsai-note',
+  undo: 'lsai-undo',
   reject: 'lsai-reject',
   apply: 'lsai-apply',
   applyAll: 'lsai-apply-all',
@@ -64,19 +70,22 @@ const button = (label: string, title: string) => ({ label, title }) as const;
 export const APPROVAL_TEXT = {
   question: { decline: button('No', 'Decline this request'), accept: button('Yes', 'Accept this request') },
   request: { decline: button('Decline', 'Decline this request'), accept: button('Approve', 'Accept this request') },
-  applyAllTitle: 'Apply this and every other change in this answer without asking',
+  applyAllTitle: 'Apply this and future eligible changes in this answer only, including changes without links',
   groupToggleTitle: 'Show or hide these changes',
   cardToggleTitle: 'Show or hide details',
   dismissTitle: 'Dismiss this finished change',
   showQuestion: 'Show the question',
-  notePlaceholder: 'Note if you reject',
   waiting: 'waiting for you',
   applying: 'applying…',
   waitingForAnswer: 'waiting for the answer…',
   applyingIn: (seconds: number) => `applying in ${seconds}s`,
   progress: (done: number, total: number) => `${done}/${total}`,
   warning: (warning: string) => `⚠ ${warning}`,
-  matches: (matches: readonly string[]) => `Matches: ${matches.join(', ')}`,
+  matches: (matches: readonly string[], title: string) => {
+    if (title === UNREAD_TITLE) return 'No text to check for banned words';
+
+    return `Matches the banned ${plural(matches.length, 'word')} “${matches.join('”, “')}”`;
+  },
   sendFailed: (message: string) => `Could not send your answer: ${message}`,
   failed: (detail: string) => `Failed: ${detail}`,
   done: (detail: string) => `Done: ${detail}`,
@@ -85,6 +94,7 @@ export const APPROVAL_TEXT = {
   memoryUpdated: (memory: string) => `Updated memory: ${memory}`,
   abortedWith: (state: string, detail: string) => `${state} (${detail})`,
   group: {
+    createPages: (count: number) => `Create pages (${count})`,
     changes: (count: number) => `${count} changes`,
     applied: (count: number) => ` · ${count} applied`,
     notApplied: (count: number) => ` · ${count} not applied`,
@@ -102,9 +112,23 @@ export const APPROVAL_TEXT = {
     yes: button('Yes', 'Send the question to the cloud model'),
     keepHere: button("Don't send", 'Nothing goes to this server'),
     sendOut: button('Send', 'Send this text to the server and use its tool'),
+    sendOutForChat: button(
+      'Allow for this chat',
+      'Send this, and let this chat use any tool of this server without asking. A call with a banned word still asks',
+    ),
     reject: button('Reject', 'Do not make this change'),
     applyAll: 'Apply all',
+    allowLinks: button(
+      'Always allow links in this chat',
+      'Apply this and future link-only block additions in this chat on this graph. Other warnings still ask.',
+    ),
     apply: 'Apply',
+    allow: 'Allow',
+    allowForChat: button(
+      'Allow for this chat',
+      'Make this change, and do not show this warning again in this chat. Changes still follow your approval settings',
+    ),
+    denyChange: button('Deny', 'Do not make this change'),
     delete: 'Delete',
     applyTitle: (shortcut: string) => `Make this change in your graph (${shortcut})`,
     deny: button('Deny', 'Keep this block from the model'),

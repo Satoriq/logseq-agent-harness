@@ -1,6 +1,6 @@
 import type { JobRun } from '../../../../core/src/contracts/scheduled-jobs.ts';
 import { createButton } from '../../shared/dom/buttons.ts';
-import { createElement } from '../../shared/dom/element.ts';
+import { createElement, DOM_ATTRIBUTE, setAttributes } from '../../shared/dom/element.ts';
 import { createStatusLine } from '../../shared/dom/status-line.ts';
 import type { StatusTone } from '../../shared/dom/status-line.ts';
 import { JOB_ITEM_TEXT, JOBS_CLASS, RUN_LABEL } from './jobs-dialog-constants.ts';
@@ -33,6 +33,14 @@ function toneOf({ state }: JobRun): StatusTone {
   if (state === 'failed') return 'bad';
 
   return state === 'waiting' ? 'good' : 'neutral';
+}
+
+/** Says that a list is on its way. */
+export function loadingLine(doc: Document, text: string): HTMLElement {
+  const line = createStatusLine(doc, text);
+  line.classList.add(JOBS_CLASS.loading);
+  setAttributes(line, { [DOM_ATTRIBUTE.role]: 'status' });
+  return line;
 }
 
 export function itemHead(doc: Document, name: string, state: string): HTMLElement {

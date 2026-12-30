@@ -57,7 +57,7 @@ const RULE = { on: 'code', per: 'note', about: 'When it is done.', code: CODE } 
 test('a condition is part of a rule only when its code works', () => {
   assert.deepEqual(parseTriggerRule(RULE), RULE);
   assert.equal(describeTrigger(RULE), 'When it is done.');
-  assert.equal(describeTrigger({ ...RULE, about: '' }), 'When your condition holds for a note.');
+  assert.equal(describeTrigger({ ...RULE, about: '' }), 'Custom rule for each changed block.');
   for (const code of ['', 'process.exit()', 'note.text.constructor', '(() => fetch("x"))()', 'note.tag', 'note =>']) {
     assert.equal(parseTriggerRule({ ...RULE, code }), null, code);
   }

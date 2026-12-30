@@ -1,14 +1,14 @@
 /* Pinned answers: the sentences that need a look, with what happened to their sources. */
 #lsai-panel .lsai-pins {
   display: grid;
-  gap: var(--lsai-space-12);
+  gap: var(--lsai-section-gap);
 }
 #lsai-panel .lsai-pin-item {
   display: grid;
-  gap: var(--lsai-space-5);
-  padding: var(--lsai-space-10) var(--lsai-space-12);
-  border: 1px solid var(--lsai-border);
-  border-radius: var(--lsai-radius-8);
+  gap: var(--lsai-label-gap);
+  padding: var(--lsai-card-inset);
+  border: var(--lsai-line);
+  border-radius: var(--lsai-radius-card);
 }
 #lsai-panel .lsai-pin-question,
 #lsai-panel .lsai-pin-sentence {
@@ -35,6 +35,6 @@
 #lsai-panel .lsai-pin-buttons {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--lsai-space-5);
-  margin-top: var(--lsai-space-5);
+  gap: var(--lsai-action-gap);
+  margin-top: var(--lsai-space-4);
 }

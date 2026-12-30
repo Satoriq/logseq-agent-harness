@@ -1,3 +1,4 @@
+import type { PromptPort } from '../mode-prompt.ts';
 import type { ProjectSummary } from '../../../../core/src/contracts/projects.ts';
 import type { JobList } from '../../../../core/src/contracts/scheduled-jobs.ts';
 import type { TaskJobList } from '../../../../core/src/contracts/task-jobs.ts';
@@ -12,6 +13,7 @@ export type JobsPort = Omit<JobClient, 'notesChanged'>;
 export type OpenForm = { id: string | null; draft: JobDraft };
 
 export type JobsDialogOptions = {
+  prompts?: PromptPort | null;
   doc: Document;
   host: HTMLElement;
   /** Null while the panel has no Bridge. */

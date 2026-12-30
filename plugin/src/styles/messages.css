@@ -47,21 +47,21 @@
   max-height: 50vh;
   overflow: auto;
   overflow-wrap: anywhere;
-  padding: 14px;
+  padding: var(--lsai-card-inset);
   background: var(--ls-primary-background-color, Canvas);
   color: var(--ls-primary-text-color, CanvasText);
-  border: 1px solid currentColor;
+  border: 1px solid var(--ls-border-color, GrayText);
   border-left: 4px solid #cc8630;
-  border-radius: 10px;
+  border-radius: var(--lsai-radius-card);
   box-shadow: 0 8px 26px #0002;
   display: grid;
-  gap: 8px;
+  gap: var(--lsai-space-8);
   pointer-events: auto;
 }
 .lsai-limit-popup .lsai-limit-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 16px;
+  gap: var(--lsai-space-8) var(--lsai-space-16);
 }
 .lsai-limit-popup .lsai-limit-dismiss:last-child {
   margin-left: auto;

@@ -196,7 +196,8 @@ export function codexSummary(codex: CodexState): RuntimeStatus {
   const detail = status.picked
     ? ENGINE_CONTROL_TEXT.codexPicked(status.path)
     : ENGINE_CONTROL_TEXT.codexPickedAutomatically(status.path);
-  return { status: CODEX_LOGIN_TEXT[status.login ?? 'unknown'], detail };
+  const label = CODEX_LOGIN_TEXT[status.login ?? 'unknown'];
+  return { status: status.login === 'chatgpt' && status.plan ? `${label} · ${status.plan}` : label, detail };
 }
 
 /** True or false once it is known whether Codex can be used, for the dot next to its name. */

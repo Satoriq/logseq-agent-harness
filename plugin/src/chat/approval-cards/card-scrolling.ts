@@ -14,20 +14,3 @@ export function scrollParent(element: HTMLElement): HTMLElement | null {
 
   return null;
 }
-
-/**
- * Centers `element` in the list that scrolls it. Not scrollIntoView: that scrolls every ancestor too,
- * Logseq's own layout included, which shifts the app up and leaves an empty strip at the bottom.
- */
-export function scrollIntoList(element: HTMLElement): void {
-  const scroller = scrollParent(element);
-  if (!scroller) return;
-
-  const reducedMotion =
-    element.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
-  const scrollerBounds = scroller.getBoundingClientRect();
-  const bounds = element.getBoundingClientRect();
-  const top =
-    scroller.scrollTop + (bounds.top - scrollerBounds.top) - Math.max(0, (scrollerBounds.height - bounds.height) / 2);
-  scroller.scrollTo({ top: Math.max(0, top), behavior: reducedMotion ? 'auto' : 'smooth' });
-}

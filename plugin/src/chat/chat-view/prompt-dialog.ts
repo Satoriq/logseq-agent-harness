@@ -28,6 +28,7 @@ export async function showPrompt(root: HTMLElement, load: () => Promise<PromptVi
   const doc = root.ownerDocument;
   const title = usage ? 'Turn context' : COMPOSER_TEXT.preview;
   const dialog = new ModalDialog({
+    size: 'wide',
     document: doc,
     host,
     label: title,
@@ -43,7 +44,7 @@ export async function showPrompt(root: HTMLElement, load: () => Promise<PromptVi
 
   try {
     const view = await load();
-    if (!dialog.root.isConnected) return;
+    if (dialog.isClosed || !dialog.root.isConnected) return;
 
     const { rows, details, total } = sectionBreakdown(doc, view);
     setChildren(dialog.body, [

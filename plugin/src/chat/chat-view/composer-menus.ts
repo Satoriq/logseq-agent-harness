@@ -1,3 +1,7 @@
+import { PROMPT_TEXT } from '../mode-prompt-constants.ts';
+import type { Composer } from './composer.ts';
+import { supportsChatCommands, withCommand, type ChatCommand } from '../../../../core/src/contracts/chat-commands.ts';
+import { PAUSED_FEATURES } from '../../../../core/src/contracts/paused-features.ts';
 import { errorMessage } from '../../../../core/src/shared/errors.ts';
 import type { EditorPort } from '../../contracts/plugin-contracts.ts';
 import type { MenuRow } from '../../shared/popup-menu/index.ts';
@@ -10,9 +14,11 @@ export type ChatMenuActions = {
   isPreviewDisabled: boolean;
   /** There is no chat yet, or a reply is running. */
   isChatDisabled: boolean;
+  continueRows?: MenuRow[];
+  editGoal?: () => void;
+  command?: (command: ChatCommand) => void;
   preview: () => void;
   saveChat: () => void;
-  reviewMemory: () => void;
 };
 
 /** The + menu's actions. A browser-local chat has only the preview. */
@@ -26,7 +32,26 @@ export function chatMenuRows(actions: ChatMenuActions): MenuRow[] {
   };
   if (actions.isBrowserLocal) return [preview];
 
+  const commands: MenuRow[] = actions.command
+    ? [
+        {
+          kind: 'item',
+          name: 'plan',
+          ...COMPOSER_TEXT.planMode,
+          pick: () => actions.command?.('plan'),
+        },
+        {
+          kind: 'item',
+          name: 'list',
+          ...COMPOSER_TEXT.goalMode,
+          ...(actions.editGoal ? { edit: { title: PROMPT_TEXT.goalTitle, pick: actions.editGoal } } : {}),
+          pick: () => actions.command?.('goal'),
+        },
+      ]
+    : [];
   return [
+    ...(actions.continueRows ?? []),
+    ...commands,
     preview,
     {
       kind: 'item',
@@ -35,14 +60,6 @@ export function chatMenuRows(actions: ChatMenuActions): MenuRow[] {
       title: COMPOSER_TEXT.saveChatTitle,
       disabled: actions.isChatDisabled,
       pick: actions.saveChat,
-    },
-    {
-      kind: 'item',
-      name: 'page',
-      label: COMPOSER_TEXT.reviewMemory,
-      title: COMPOSER_TEXT.reviewMemoryTitle,
-      disabled: actions.isChatDisabled,
-      pick: actions.reviewMemory,
     },
   ];
 }
@@ -83,9 +100,11 @@ export function settingsMenuRows(
 
   return [
     ...own,
-    menuItem('pinned', 'pin', () => dialogs.openPinnedAnswers(ask)),
+    ...(PAUSED_FEATURES.pinnedAnswers ? [] : [menuItem('pinned', 'pin', () => dialogs.openPinnedAnswers(ask))]),
     // The Logseq AI app may not start writing to the graph. It can't open the goals page either.
-    ...(openGoals ? [menuItem('summaries', 'list', () => dialogs.openJournalSummaries())] : []),
+    ...(openGoals && !PAUSED_FEATURES.journalSummaries
+      ? [menuItem('summaries', 'list', () => dialogs.openJournalSummaries())]
+      : []),
     menuItem('plugin', 'settings', () => editor.openPluginSettings()),
     menuItem('rules', 'pencil', openRules),
   ];
@@ -93,4 +112,15 @@ export function settingsMenuRows(
 
 function menuItem(value: keyof typeof SETTINGS_ROW_TEXT, name: IconName, pick: () => void): MenuRow {
   return { kind: 'item', ...SETTINGS_ROW_TEXT[value], value, name, pick };
+}
+
+export function commandActions(provider: string, composer: Composer) {
+  if (!supportsChatCommands(provider)) return {};
+
+  return {
+    command: (command: ChatCommand) => {
+      composer.setText(withCommand(command, composer.draft.text));
+      composer.focus();
+    },
+  };
 }

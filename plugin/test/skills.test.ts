@@ -16,7 +16,7 @@ import { filterSkills } from '../src/chat/skill-picker/filter-skills.ts';
 import { withSkillWords } from '../src/chat/skill-picker/index.ts';
 import type { BridgeEvent } from '../src/contracts/plugin-contracts.ts';
 import { ContentReview } from '../src/engine/content-review/index.ts';
-import { needsRag } from '../src/engine/native-huggingface-chat/rag-passages.ts';
+import { needsRag } from '../src/engine/automatic-note-search.ts';
 import { nativeSkills } from '../src/engine/native-read-only-runtime/followed-notes.ts';
 import type { PluginEngineNativeReadOnlyRuntime } from '../src/engine/native-read-only-runtime/index.ts';
 import type { SdkGraphPort } from '../src/engine/sdk-graph/index.ts';
@@ -137,7 +137,7 @@ test('only a top-level block of the skills page can be used, and too much text i
   for (const id of [4, 99]) await assert.rejects(skills.read([uuid(id)]), SkillError);
 
   blocks.push(block(7, haiku, 'x'.repeat(MAX_SKILL_CHARACTERS)));
-  await assert.rejects(skills.read([uuid(3)]), /The limit is 16,000, so nothing was sent/);
+  await assert.rejects(skills.read([uuid(3)]), /The limit is 100,000, so nothing was sent/);
   blocks.pop();
 });
 
@@ -208,17 +208,17 @@ test('a browser-local chat refuses a missing skill before a turn starts, and nam
   assert.match(small.messages('error')[0] ?? '', /The skill does not fit into this browser-local model/);
 });
 
-test('bundled research skills work alongside custom skills without treating their IDs as read blocks', async () => {
-  const { RESEARCH_SKILLS } = await import('../../core/src/skills/research-skills.ts');
+test('bundled skills work alongside custom skills without treating their IDs as read blocks', async () => {
+  const { BUNDLED_SKILLS } = await import('../../core/src/skills/bundled-skills.ts');
   const { skills } = skillsOf();
-  assert.equal(new Set(RESEARCH_SKILLS.map((skill) => skill.uuid)).size, 6);
-  for (const skill of RESEARCH_SKILLS) {
+  assert.equal(new Set(BUNDLED_SKILLS.map((skill) => skill.uuid)).size, 7);
+  for (const skill of BUNDLED_SKILLS) {
     const picked = await skills.read([skill.uuid, uuid(2)]);
     assert.deepEqual(
       picked.skills.map((item) => item.name),
       [skill.name, 'Weekly review'],
     );
-    assert.ok(picked.text.includes('[N1]'));
+    assert.doesNotMatch(picked.text, /\[\[|\(\(/, 'brackets would become a link on the page');
     assert.doesNotMatch(picked.text, /Never show this/);
     assert.deepEqual(picked.sentUuids, [uuid(2), uuid(4), uuid(5)]);
   }

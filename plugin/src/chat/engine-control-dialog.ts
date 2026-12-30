@@ -80,6 +80,7 @@ class EngineControlDialog {
     this.#document = options.doc;
     this.#runtimes = options.bridge ? CHECKING_BRIDGE_RUNTIMES : UNCONFIGURED_BRIDGE_RUNTIMES;
     this.#modal = new ModalDialog({
+      size: 'wide',
       document: options.doc,
       host: options.host,
       label: ENGINE_CONTROL_TEXT.dialogLabel,
@@ -126,6 +127,8 @@ class EngineControlDialog {
       ...this.#runtimeRows().map((row) => this.#createRuntimeRow(row)),
       this.#createClaudeSection(),
       this.#createCodexSection(),
+    ]);
+    setChildren(this.#modal.notice, [
       this.#notice && createStatusLine(this.#document, this.#notice.text, this.#notice.tone),
     ]);
     setChildren(this.#modal.actions, [

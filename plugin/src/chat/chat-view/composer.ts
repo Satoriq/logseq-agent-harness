@@ -61,6 +61,7 @@ export class Composer {
   readonly project: ProjectPicker;
   readonly #options: ComposerOptions;
   readonly #input: HTMLTextAreaElement;
+  readonly #send: HTMLButtonElement;
   readonly #stop: HTMLButtonElement;
   /** Files staged in this composer. They are sent only when Send is pressed. */
   readonly #attachments: AttachmentTray;
@@ -91,6 +92,13 @@ export class Composer {
     this.#input = this.#createInput();
     this.#dictation =
       dictation && new DictationButton({ doc, ...dictation, onText: (text) => this.#insertDictation(text) });
+    this.#send = createButton(doc, {
+      className: COMPOSER_CLASS.send,
+      title: COMPOSER_TEXT.send,
+      icon: icon(doc, 'up', 14),
+      onClick: options.onSend,
+      signal: this.#listeners.signal,
+    });
     this.#stop = createButton(doc, {
       className: COMPOSER_CLASS.stop,
       title: COMPOSER_TEXT.stop,
@@ -114,8 +122,15 @@ export class Composer {
     });
     this.#attachments.acceptPastedImages(this.#input);
     this.#attachments.acceptDrops(dropZone, this.root);
+    // The pointer comes here before it reaches the + button, so its menu has its lists when it opens.
+    this.root.addEventListener('pointerenter', () => this.#preloadMenu(), { signal: this.#listeners.signal });
+    this.root.addEventListener('focusin', () => this.#preloadMenu(), { signal: this.#listeners.signal });
     this.setBusy(false);
     this.setCancelling(false);
+  }
+
+  #preloadMenu(): void {
+    for (const part of [this.#skills, this.#mcp, this.project]) void part.preload();
   }
 
   get draft(): Draft {
@@ -231,14 +246,20 @@ export class Composer {
     const { isBrowserLocal } = this.#options;
     // Sending while one reply runs adds a FIFO request; Stop still affects only the active one.
     updateElement(this.#stop, { hidden: !isBusy });
+    this.#send.hidden = isBrowserLocal && isBusy;
     this.#input.disabled = isBrowserLocal && isBusy;
     this.#input.placeholder =
       COMPOSER_TEXT.placeholder[isBrowserLocal ? 'browserLocal' : 'bridge'][isBusy ? 'busy' : 'idle'];
     this.refresh();
   }
 
-  toggleMicrophone(): void {
-    this.#dictation?.root.click();
+  get isDictating(): boolean {
+    return this.#dictation?.isActive === true;
+  }
+
+  /** Resolves when the mic is on, or when it is off and the text is in the box. */
+  async toggleMicrophone(): Promise<void> {
+    await this.#dictation?.toggle();
   }
 
   setCancelling(isCancelling: boolean): void {
@@ -251,8 +272,8 @@ export class Composer {
     });
   }
 
-  /** After the draft changed, or what holds it. Enter sends; there is no send button. */
   refresh(): void {
+    this.#send.disabled = !this.isReady;
     this.#resizeInput();
   }
 
@@ -296,7 +317,7 @@ export class Composer {
     return createElement(this.#options.doc, 'span', { className: COMPOSER_CLASS.gap });
   }
 
-  /** One row under the prompt: attach, web, Kraken and the planner, the chat's choices, then fast, dictation and stop. */
+  /** One row under the prompt: attach, search, the chat's choices, then fast, dictation, stop and send. */
   #createActions(): HTMLElement {
     const { doc, controls } = this.#options;
     const more = createButton(doc, {
@@ -311,13 +332,12 @@ export class Composer {
       className: COMPOSER_CLASS.actions,
       children: [
         more,
-        controls.web,
-        controls.kraken,
-        controls.plan,
+        controls.searchSettings,
         this.#createChoices(),
         controls.fast,
         this.#dictation?.root,
         this.#stop,
+        this.#send,
       ],
     });
   }

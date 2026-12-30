@@ -1,11 +1,10 @@
-import { omitKeys } from '../../../../core/src/shared/objects.ts';
-import type { ChatOptions } from '../../contracts/plugin-contracts.ts';
 import { PANEL_ROOT_SELECTOR } from '../../shared/dom/panel-root-constants.ts';
+import type { SearchModes } from '../../settings/search-modes/index.ts';
 import type { BridgeClient } from '../../transport/bridge-client/index.ts';
-import { openChatConfig, openChatInstructions } from '../chat-options-dialog.ts';
+import { openChatInstructions } from '../chat-options-dialog.ts';
 import { VOICE_INPUT_GUIDE_URL } from '../dictation-button/dictation-button-constants.ts';
 import { openEngineControlDialog } from '../engine-control-dialog.ts';
-import { openKrakenSettingsDialog } from '../kraken-settings-dialog/index.ts';
+import { openSearchSettingsDialog } from '../search-settings-dialog/index.ts';
 import { openJournalSummariesDialog } from '../journal-summaries-dialog/index.ts';
 import { openPinnedAnswersDialog } from '../pinned-answers-dialog/index.ts';
 import type { ModelControls } from '../model-controls/index.ts';
@@ -18,9 +17,9 @@ type BridgeServices = Pick<ViewServices, 'bridge' | 'bridgeService' | 'engine'>;
 type DialogDependencies = BridgeServices &
   Pick<
     ViewServices,
-    'doc' | 'editor' | 'prefs' | 'providers' | 'pluginEngine' | 'bridgeControls' | 'krakenSettings'
+    'doc' | 'editor' | 'prefs' | 'providers' | 'pluginEngine' | 'bridgeControls' | 'routeForProvider'
   > & {
-    callbacks: Pick<ViewCallbacks, 'onBridgeRestart' | 'onPins' | 'onSummaries'>;
+    callbacks: Pick<ViewCallbacks, 'onBridgeRestart' | 'onPins' | 'onPrefs' | 'onSummaries'>;
   };
 
 const ENGINE_LABEL_PREFIX = /^Engine: /u;
@@ -76,33 +75,34 @@ export class ChatDialogs {
     });
   }
 
-  openChatSettings(): void {
+  openSearchSettings(): void {
     const host = this.#host;
     const controls = this.#controls;
-    if (!host || !controls.choice) return;
+    const { search } = controls;
+    if (!host || !search) return;
 
-    // Where the chat's own boxes start from: what it follows now.
-    const globalAuto = controls.globalAuto;
-    openChatConfig({
-      doc: this.#dependencies.doc,
-      host,
-      claude: controls.providerId === 'claude',
-      models: controls.provider?.models ?? [],
-      model: controls.modelId,
-      value: controls.chatOptions,
-      globalAuto,
-      apply: (chatOptions) => controls.setChatOptions(chatOptions),
-      makeDefault: (chatOptions) => this.#makeDefault(chatOptions),
+    const { doc, editor, prefs, callbacks } = this.#dependencies;
+    // The Logseq AI app shows the modes that Logseq shared, so only Logseq can change them.
+    const isInLogseq = editor.openGoals !== undefined;
+
+    const saveModes = (searchModes: SearchModes): void => {
+      prefs.set({ searchModes });
+      callbacks.onPrefs();
+    };
+
+    openSearchSettingsDialog({
+      providers: this.#dependencies
+        .providers()
+        .filter(({ id }) => this.#dependencies.routeForProvider?.(id) !== 'plugin'),
+      ...{ doc, host },
+      modes: () => controls.searchModes,
+      web: () => controls.webSearch,
+      setWeb: (web) => controls.setChatOptions({ ...controls.chatOptions, web }),
+      saveModes: isInLogseq ? saveModes : null,
+      search: () => controls.search ?? search,
+      setSearch: (changed) => controls.setSearch(changed),
+      prompts: bridgeServiceOf(this.#dependencies),
     });
-  }
-
-  openKrakenSettings(): void {
-    const host = this.#host;
-    const { doc, editor, krakenSettings } = this.#dependencies;
-    if (!host) return;
-
-    if (krakenSettings) openKrakenSettingsDialog({ doc, host, port: krakenSettings });
-    else editor.openPluginSettings();
   }
 
   openEngineControls(): void {
@@ -145,14 +145,5 @@ export class ChatDialogs {
       model: bridgeModel(this.#controls, this.#dependencies),
       onChange: (state) => callbacks.onSummaries?.(state),
     });
-  }
-
-  #makeDefault(chatOptions: ChatOptions): void {
-    const { prefs } = this.#dependencies;
-    this.#controls.setChatOptions(chatOptions);
-    // Web search and fast mode aren't in that window, and this chat's own boxes are its own.
-    const defaults = omitKeys(chatOptions, ['web', 'fast', 'auto', 'instructions']);
-    const { web } = prefs.get().options ?? {};
-    prefs.set({ options: { ...defaults, ...(web !== undefined ? { web } : {}) } });
   }
 }

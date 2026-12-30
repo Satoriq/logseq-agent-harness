@@ -1,3 +1,4 @@
+import { PROMPT_TEXT } from '../mode-prompt-constants.ts';
 import type { JobAction, ScheduledJob } from '../../../../core/src/contracts/scheduled-jobs.ts';
 import { describeStart } from '../../../../core/src/jobs/job-settings.ts';
 import type { OpenPage } from '../../contracts/plugin-contracts.ts';
@@ -16,6 +17,7 @@ export type JobItemOptions = RunLineOptions & {
   isAsking: boolean;
   act: (action: JobAction) => void;
   edit: () => void;
+  editPrompt: () => void;
   copy: () => void;
   /** Asks first; `remove` is the answer. */
   ask: (isAsking: boolean) => void;
@@ -72,6 +74,7 @@ function actionButtons(job: ScheduledJob, options: JobItemOptions): HTMLElement 
       job.state === 'paused' &&
         textButton(options, { label: JOB_ITEM_TEXT.resume, title: JOB_ITEM_TEXT.resumeTitle }, () => act('resume')),
       textButton(options, { label: JOB_ITEM_TEXT.edit, title: JOB_ITEM_TEXT.editTitle }, edit),
+      textButton(options, { label: PROMPT_TEXT.edit, title: PROMPT_TEXT.job }, options.editPrompt),
       moreButton(job, options),
     ],
   });

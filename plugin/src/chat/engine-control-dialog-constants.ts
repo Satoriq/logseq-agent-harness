@@ -24,7 +24,7 @@ export const ENGINE_CONTROL_CLASS = {
 } as const;
 
 export const CODEX_LOGIN_TEXT = {
-  chatgpt: 'Signed in · ChatGPT',
+  chatgpt: 'Signed in',
   'api-key': 'Signed in · API key',
   'signed-out': 'Signed out',
   unknown: 'Sign-in unknown',

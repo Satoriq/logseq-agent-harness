@@ -11,6 +11,11 @@ export function setActivityOpen(root: HTMLElement, head: HTMLElement, open: bool
   setAttributes(head, { [DOM_ATTRIBUTE.ariaExpanded]: String(open) });
 }
 
+/** The fold settings changed while the panel stays where it is. */
+export function refreshActivityDefault(panel: HTMLElement, settings: ActivityDefaults): void {
+  applyActivityDefault(panel, panel.dataset.activityMode === 'floating', settings);
+}
+
 /** Keep individual choices until the mode or its default changes. */
 export function applyActivityDefault(panel: HTMLElement, floating: boolean, settings: ActivityDefaults): void {
   const collapsed = floating ? settings.collapseFloatingActivity !== false : settings.collapseFullActivity === true;

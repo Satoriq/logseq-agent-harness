@@ -30,6 +30,7 @@ type RunPorts = {
 export function runEventHandlers({ run, isLocalModel }: RunPorts): EventHandlers {
   return {
     [BRIDGE_EVENT.ragContext]: (event) => run(event).noteSources(event.data),
+    [BRIDGE_EVENT.textPreview]: (event) => run(event).previewText(event.data.text),
     [BRIDGE_EVENT.textDelta]: (event) => run(event).addText(event.data.text),
     [BRIDGE_EVENT.status]: (event) => {
       const live = run(event);
@@ -38,7 +39,7 @@ export function runEventHandlers({ run, isLocalModel }: RunPorts): EventHandlers
     },
     [BRIDGE_EVENT.thinkingDelta]: (event) => {
       const live = run(event);
-      const isShown = live.thinking.add(event.data.text, isLocalModel());
+      const isShown = live.thinking.add(event.data.text);
       if (isShown && !live.hasText) live.setWord(isLocalModel() ? RUN_TEXT.thinkingLocally : RUN_TEXT.thinking);
     },
     [BRIDGE_EVENT.toolStart]: (event) => run(event).startStep(event.data),

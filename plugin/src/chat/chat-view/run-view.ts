@@ -1,9 +1,12 @@
+import type { ImagePreferences } from '../../shared/markdown-renderer/types.ts';
+import { isStoppedTurn } from './chat-status.ts';
 import { PANEL_ROOT_ID } from '../../shared/dom/panel-root-constants.ts';
 import { setActivityOpen } from './activity-disclosure.ts';
 import type { BRIDGE_EVENT, BridgeEventPayloads } from '../../../../core/src/contracts/bridge-events.ts';
 import { MS_PER_SECOND } from '../../../../core/src/shared/units.ts';
 import type { ApiTimeoutWarning, EditorPort, TurnTrace } from '../../contracts/plugin-contracts.ts';
 import type { ContextUse } from '../../shared/context-ring/index.ts';
+import { animateOpening } from '../../shared/dom/animate-opening.ts';
 import { createButton } from '../../shared/dom/buttons.ts';
 import { createElement, DOM_ATTRIBUTE, updateElement } from '../../shared/dom/element.ts';
 import { icon } from '../../shared/icon-library/index.ts';
@@ -11,15 +14,9 @@ import { formatElapsedTime } from '../chat-view-utils.ts';
 import { traceUsage } from '../../../../core/src/observability/turn-traces.ts';
 import { turnUsage, activityUsage, usageLabel } from '../turn-inspector/trace-labels.ts';
 import { latestContext, TurnInspector } from '../turn-inspector/index.ts';
+import { MarkdownStream } from '../../shared/markdown-renderer/index.ts';
 import { AnswerView } from './answer-view.ts';
-import {
-  CHAT_ICON_SIZE_PX,
-  MESSAGE_CLASS,
-  RUN_CLASS,
-  RUN_PHASE_CLASS,
-  RUN_PHASE_LABEL,
-  RUN_TEXT,
-} from './chat-view-constants.ts';
+import { CHAT_ICON_SIZE_PX, RUN_CLASS, RUN_PHASE_CLASS, RUN_PHASE_LABEL, RUN_TEXT } from './chat-view-constants.ts';
 import { pinAction } from './pin-reply.ts';
 import type { PinReply } from './pin-reply.ts';
 import { RunContext } from './run-context.ts';
@@ -28,8 +25,6 @@ import { RunThinking } from './run-thinking.ts';
 import { TimeoutWarning } from './timeout-warning.ts';
 import type { ContinueWithoutTimeout } from './timeout-warning.ts';
 
-const STOPPED_TURN_REASON = /stop|cancel|abort|timeout/i;
-
 type RunPhase = keyof typeof RUN_PHASE_CLASS;
 type TurnEnd = BridgeEventPayloads[typeof BRIDGE_EVENT.turnEnd];
 type RagContext = BridgeEventPayloads[typeof BRIDGE_EVENT.ragContext];
@@ -37,10 +32,16 @@ type RagContext = BridgeEventPayloads[typeof BRIDGE_EVENT.ragContext];
 export type RunViewOptions = {
   doc: Document;
   editor: EditorPort;
+  imagePreferences?: () => ImagePreferences;
   turnId: string | undefined;
   /** How the reply is made, for the line under it. */
   label: string;
   isDetailed: () => boolean;
+  autoFoldActivity: () => boolean;
+  showsThinking: () => boolean;
+  showsActions: () => boolean;
+  /** The gear that sets what the card shows. */
+  settingsButton: HTMLButtonElement;
   /** A change card is waiting for you. */
   hasWaitingCard: () => boolean;
   /** The context popover is about to open. */
@@ -55,7 +56,7 @@ export type RunViewOptions = {
 function finishedPhase(reason: string): RunPhase {
   if (reason === 'end') return 'completed';
 
-  return STOPPED_TURN_REASON.test(reason) ? 'stopped' : 'failed';
+  return isStoppedTurn(reason) ? 'stopped' : 'failed';
 }
 
 /**
@@ -77,6 +78,8 @@ export class RunView {
   readonly #summary: HTMLElement;
   /** The detail below the run header. It folds, never the answer itself. */
   readonly #trace: HTMLElement;
+  readonly #preview: HTMLElement;
+  #previewStream = new MarkdownStream();
   readonly #status: HTMLElement;
   readonly #timer: ReturnType<typeof setInterval>;
   readonly #listeners = new AbortController();
@@ -87,6 +90,7 @@ export class RunView {
   #phase: RunPhase = 'working';
   /** What's happening, or null to say it from the phase. */
   #word: string | null = RUN_TEXT.starting;
+  #isAction = false;
   #startedAt = Date.now();
   #text = '';
   /** Cloud-safe source labels that the bridge actually supplied to this answer. */
@@ -97,20 +101,21 @@ export class RunView {
     this.#options = options;
     this.#turnId = options.turnId;
     this.#label = options.label;
-    this.answer = new AnswerView(doc, options.editor);
-    this.answer.showPlain('');
-    this.steps = new RunSteps(
-      doc,
-      options.isDetailed,
-      options.inspect
-        ? (usage) => {
-            if (this.#turnId) options.inspect?.(this.root, this.#turnId, usage);
-          }
-        : undefined,
-    );
-    this.thinking = new RunThinking(doc, () => {
-      this.steps.fold();
-      this.#revealTrace();
+    this.answer = new AnswerView(doc, options.editor, options.imagePreferences);
+    this.answer.root.hidden = true;
+    this.steps = new RunSteps(doc, {
+      isDetailed: options.isDetailed,
+      showsThinking: options.showsThinking,
+      showsActions: options.showsActions,
+      inspect:
+        options.inspect &&
+        ((usage) => {
+          if (this.#turnId) options.inspect?.(this.root, this.#turnId, usage);
+        }),
+    });
+    this.thinking = new RunThinking(doc, (thought) => {
+      this.steps.addThought(thought);
+      this.#revealThinking();
     });
     this.context = new RunContext(doc, () => options.onContextOpen(this));
     this.#state = createElement(doc, 'span', { className: RUN_CLASS.state, text: RUN_TEXT.working });
@@ -118,8 +123,10 @@ export class RunView {
     this.#head = this.#createHead();
     this.#trace = createElement(doc, 'div', {
       className: RUN_CLASS.trace,
-      children: [this.steps.root, this.thinking.root],
+      children: [this.steps.root],
     });
+    this.#preview = createElement(doc, 'div', { className: RUN_CLASS.preview });
+    this.#preview.hidden = true;
     this.slot = createElement(doc, 'div', { className: RUN_CLASS.slot });
     this.#status = createElement(doc, 'div', {
       className: RUN_CLASS.status,
@@ -156,16 +163,35 @@ export class RunView {
     this.#setPhase('working');
   }
 
-  setWord(word: string | null): void {
+  setWord(word: string | null, isAction = false): void {
+    this.#isAction = isAction;
     this.#word = word;
     this.paintStatus();
+  }
+
+  /** A Claude pass can still turn into a tool update. Keep it inside the card until classified. */
+  previewText(text: string): void {
+    if (!text) {
+      this.#previewStream = new MarkdownStream();
+      this.#preview.replaceChildren();
+      this.#preview.hidden = true;
+      if (!this.root.classList.contains(RUN_CLASS.hasTrace) && !this.slot.childElementCount) this.#head.disabled = true;
+      return;
+    }
+    if (this.#preview.hidden) {
+      if (this.#options.showsThinking()) this.#head.disabled = false;
+      this.setWord(RUN_TEXT.writingResponse);
+    }
+    this.#preview.hidden = false;
+    const { doc, editor } = this.#options;
+    this.#previewStream.append(this.#preview, { doc, editor, sources: this.#sources }, text);
   }
 
   addText(text: string): void {
     this.steps.fold();
     this.thinking.endPass();
     this.#text += text;
-    this.answer.showPlain(this.#text);
+    this.answer.appendMarkdown(text, this.#sources);
     this.setWord(null);
   }
 
@@ -180,7 +206,7 @@ export class RunView {
   startStep(step: Parameters<RunSteps['start']>[0]): void {
     this.thinking.endPass();
     this.#revealTrace();
-    this.setWord(this.steps.start(step));
+    this.setWord(this.steps.start(step), true);
   }
 
   /** A notice or an error belongs to this run: it goes above the status line. */
@@ -238,6 +264,9 @@ export class RunView {
     this.#end(finishedPhase(stopReason));
     this.#showUsage(usage, stopReason);
     this.steps.settle(this.#elapsedMs());
+    if (stopReason === 'end' && this.#options.autoFoldActivity() && !this.#options.hasWaitingCard()) {
+      setActivityOpen(this.root, this.#head, false);
+    }
     this.answer.showFooter({
       details: [this.#label, formatElapsedTime(this.#elapsedMs()), stopReason === 'end' ? '' : stopReason],
       text: this.#text,
@@ -276,7 +305,11 @@ export class RunView {
     this.#listeners.abort();
   }
 
-  refreshSteps(): void {
+  /** What the card shows was changed in its settings. */
+  refreshActivity(): void {
+    if (this.thinking.hasThoughts) this.#revealThinking();
+
+    if (this.#isAction) this.paintStatus();
     this.steps.update(this.#phase === 'completed' ? this.#elapsedMs() : undefined);
   }
 
@@ -284,9 +317,11 @@ export class RunView {
     const isRunning = this.#phase === 'working' || this.#phase === 'review';
     if (isRunning) this.#setPhase(this.#options.hasWaitingCard() ? 'review' : 'working');
 
+    const phase = RUN_PHASE_LABEL[this.#phase];
     const activity = this.#activityText();
+    const detail = activity === phase ? '' : activity;
     // Seconds ticking up is how you can tell a slow model from a stuck one.
-    const summary = isRunning ? `${activity} · ${formatElapsedTime(this.#elapsedMs())}` : activity;
+    const summary = isRunning ? [detail, formatElapsedTime(this.#elapsedMs())].filter(Boolean).join(' · ') : detail;
     updateElement(this.#summary, { text: summary });
     // The header is the terminal receipt. A second status line below it only
     // duplicates "Completed · Response ready" and used to expose an old
@@ -294,7 +329,7 @@ export class RunView {
     updateElement(this.#status, { hidden: !isRunning });
     // This is a polite live region. Do not churn a timer into it every second: screen readers
     // should hear state changes, not an ever-growing queue of elapsed-time announcements.
-    const announcement = `${RUN_PHASE_LABEL[this.#phase]}: ${activity}`;
+    const announcement = detail ? `${phase}: ${detail}` : phase;
     if (isRunning && this.#status.textContent !== announcement) updateElement(this.#status, { text: announcement });
   }
 
@@ -310,6 +345,7 @@ export class RunView {
       case 'stopped':
         return RUN_TEXT.taskStopped;
       case 'working':
+        if (this.#isAction && !this.#options.showsActions()) return RUN_TEXT.working;
         return this.#word ?? (this.hasText ? RUN_TEXT.writingResponse : RUN_TEXT.working);
     }
   }
@@ -341,6 +377,11 @@ export class RunView {
     this.#head.disabled = false;
   }
 
+  /** Hidden thinking must not open an empty detail area. */
+  #revealThinking(): void {
+    if (this.#options.showsThinking()) this.#revealTrace();
+  }
+
   #createHead(): HTMLButtonElement {
     const { doc } = this.#options;
     const head = createButton(doc, {
@@ -362,33 +403,22 @@ export class RunView {
   }
 
   #toggle(): void {
-    this.steps.markTouched();
     const isOpen = !this.root.classList.contains(RUN_CLASS.open);
-    setActivityOpen(this.root, this.#head, isOpen);
-    // Opening the outer activity card is an explicit request to inspect it, so summary mode
-    // must not leave a second, apparently empty, actions expander behind.
-    if (isOpen) this.steps.expand();
+    animateOpening(this.root, 'section', () => setActivityOpen(this.root, this.#head, isOpen));
   }
 
   #createRoot(): HTMLElement {
     const { doc } = this.#options;
     const header = createElement(doc, 'header', {
       className: RUN_CLASS.header,
-      children: [this.#head, this.context.button],
+      children: [this.#head, this.#options.settingsButton, this.context.button],
     });
     const root = createElement(doc, 'section', {
       className: RUN_CLASS.root,
       attributes: { [DOM_ATTRIBUTE.ariaLabel]: RUN_TEXT.activity },
-      children: [header, this.#trace, this.slot, this.#status],
+      children: [header, this.#trace, this.#preview, this.slot, this.#status],
     });
     setActivityOpen(root, this.#head, doc.getElementById(PANEL_ROOT_ID)?.dataset.activityCollapsed !== 'true');
-    root.addEventListener(
-      'animationend',
-      (event) => {
-        if (event.target === root) root.classList.remove(MESSAGE_CLASS.fresh);
-      },
-      { signal: this.#listeners.signal },
-    );
     return root;
   }
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { staysDismissed } from '../src/panel/panel-shell/usage-warning.ts';
 import { usageText } from '../src/shared/usage-summary/index.ts';
 
 const now = new Date(2026, 10, 5, 1, 0);
@@ -31,4 +32,14 @@ test('reaching the limit says so', () => {
 test('with nothing to report it stays quiet, and no raw status ever shows', () => {
   assert.equal(usageText({ status: 'allowed' }, now), null);
   assert.doesNotMatch(String(usageText({ status: 'allowed_warning' }, now)), /allowed_warning/);
+});
+
+test('dismissal lasts five percentage points or until crossing 95%, within one limit period', () => {
+  const usage = (used: number) => ({ status: 'allowed_warning', window: 'seven_day', used, resetsAt: 123 });
+  assert.ok(staysDismissed(usage(0.86), usage(0.90)));
+  assert.ok(!staysDismissed(usage(0.86), usage(0.91)));
+  assert.ok(!staysDismissed(usage(0.93), usage(0.95)));
+  assert.ok(staysDismissed(usage(0.95), usage(0.99)));
+  assert.ok(!staysDismissed(usage(0.95), { ...usage(0.95), resetsAt: 456 }));
+  assert.ok(!staysDismissed(usage(0.95), { ...usage(0.95), status: 'rejected' }));
 });

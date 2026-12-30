@@ -60,7 +60,7 @@ export function formatTimeoutDuration(milliseconds: unknown, fallbackMinutes: nu
   return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
 }
 
-/** What travels with a message. Only Claude understands its provider-specific fallback settings. */
+/** What travels with a message. Only Claude has a fast mode, and only Claude and Codex compact a chat. */
 export function optionsForProvider(chatOptions: ChatOptions, provider: string): Omit<ChatOptions, 'web'> | null {
   const options = omitKeys(chatOptions, ['web']);
   if (provider === 'claude') return options;

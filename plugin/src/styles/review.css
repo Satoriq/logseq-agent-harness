@@ -2,7 +2,7 @@
 #lsai-panel .lsai-card {
   background: var(--lsai-bg2);
   border-color: var(--lsai-border);
-  border-radius: var(--lsai-radius-10);
+  border-radius: var(--lsai-radius-card);
   box-shadow: none;
 }
 #lsai-panel .lsai-card:not(.lsai-done):not(.lsai-card-auto) {
@@ -17,23 +17,6 @@
 #lsai-panel .lsai-pre {
   background: var(--lsai-code);
   border-color: var(--lsai-border);
-}
-#lsai-panel .lsai-apply,
-#lsai-panel .lsai-primary {
-  background: var(--lsai-mark);
-  border-color: var(--lsai-mark);
-  color: var(--lsai-on-accent);
-  box-shadow: none;
-}
-#lsai-panel .lsai-reject,
-#lsai-panel .lsai-apply-all {
-  background: var(--lsai-bg3);
-  border-color: var(--lsai-border);
-}
-#lsai-panel .lsai-review-item,
-#lsai-panel .lsai-review-dock {
-  background: var(--lsai-review-bg);
-  box-shadow: none;
 }
 
 /* The empty state is a prompt, not a decorative dashboard card. Keep it at the
@@ -59,14 +42,14 @@
   color: var(--lsai-fg2);
 }
 #lsai-panel .lsai-empty-actions {
-  gap: var(--lsai-space-7);
+  gap: var(--lsai-action-gap);
   margin-top: var(--lsai-space-20);
 }
 #lsai-panel .lsai-empty-action {
   min-height: 34px;
   background: var(--lsai-bg2);
   border-color: var(--lsai-border);
-  border-radius: var(--lsai-radius-8);
+  border-radius: var(--lsai-radius-control);
   box-shadow: none;
 }
 #lsai-panel .lsai-empty-action:hover {

@@ -7,7 +7,7 @@
   padding: var(--lsai-space-8) var(--lsai-space-9);
   background: var(--lsai-code);
   border: 1px solid color-mix(in srgb, var(--lsai-border) 82%, transparent);
-  border-radius: var(--lsai-radius-8);
+  border-radius: var(--lsai-radius-control);
 }
 #lsai-panel .lsai-turn-inspector-head {
   display: flex;

@@ -45,12 +45,13 @@ function skillForm(doc: Document): SkillForm {
 export function openSkillDialog({ doc, host, add, onAdded }: SkillDialogOptions): void {
   const { title, close: closeTitle, about, add: label, addTitle } = SKILL_DIALOG_TEXT;
   const modal = new ModalDialog({
+    size: 'wide',
     ...{ document: doc, host, label: title, title, closeTitle },
     instanceKey: SKILL_DIALOG_KEY,
   });
   const form = skillForm(doc);
-  const status = createElement(doc, 'div');
-  const say = (text: string, tone: 'neutral' | 'bad'): void => setChildren(status, [createStatusLine(doc, text, tone)]);
+  const say = (text: string, tone: 'neutral' | 'bad'): void =>
+    setChildren(modal.notice, [createStatusLine(doc, text, tone)]);
 
   const save = async (): Promise<void> => {
     const skill = form.read();
@@ -80,7 +81,7 @@ export function openSkillDialog({ doc, host, add, onAdded }: SkillDialogOptions)
     signal: modal.lifecycleSignal,
     onClick: () => void save(),
   });
-  setChildren(modal.body, [createStatusLine(doc, about), form.root, status]);
+  setChildren(modal.body, [createStatusLine(doc, about), form.root]);
   setChildren(modal.actions, [button]);
   modal.open();
   form.focus();

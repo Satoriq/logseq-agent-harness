@@ -25,8 +25,8 @@
   padding: var(--lsai-space-3) var(--lsai-space-5) var(--lsai-space-3) var(--lsai-space-4);
   color: var(--lsai-fg);
   background: color-mix(in srgb, var(--lsai-bg3) 88%, transparent);
-  border: 1px solid var(--lsai-border);
-  border-radius: var(--lsai-radius-8);
+  border: var(--lsai-line);
+  border-radius: var(--lsai-radius-control);
   white-space: normal;
 }
 #lsai-panel .lsai-attachment-image {
@@ -104,6 +104,6 @@
   font-weight: 650;
   text-align: center;
   background: color-mix(in srgb, var(--lsai-box) 88%, var(--lsai-mark));
-  border-radius: var(--lsai-radius-12);
+  border-radius: var(--lsai-radius-card);
   pointer-events: none;
 }

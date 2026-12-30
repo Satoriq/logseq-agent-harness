@@ -52,7 +52,7 @@ export const DICTATION_TEXT = {
   listening: (seconds: number) => `Listening ${formatDictationElapsed(seconds)} · click the mic to stop`,
   transcribing: 'Transcribing on this computer…',
   notInstalled:
-    'The voice model picked under Voice input in the plugin settings is not installed. Tick it under Browser-local models → Voice input on this computer, or pick an installed one.',
+    'The voice model the mic uses is not installed. In the plugin settings, under Voice input, tick it or choose an installed one.',
   microphoneRefused: ({ access }: SoundSettings) =>
     `Logseq may not use the microphone. Allow it in ${access}, then try again.`,
   noMicrophone: 'No microphone was found.',

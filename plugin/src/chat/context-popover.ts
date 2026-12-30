@@ -1,13 +1,14 @@
-import { CHAT_OPTIONS_COMPACT, CHAT_OPTIONS_TEXT } from './chat-options-dialog-constants.ts';
-import { DEFAULT_COMPACT_SIZE } from '../../../core/src/contracts/chat-records.ts';
-import type { ChatOptions } from '../contracts/plugin-contracts.ts';
-import { searchScopePicker, type ScopePicker } from './search-scope-picker.ts';
 import { classNames } from '../shared/dom/class-names.ts';
 import { Component } from '../shared/dom/component.ts';
 import { anchoredOverlayPosition } from '../shared/dom/anchored-overlay.ts';
 import { setChildren, createElement, DOM_ATTRIBUTE, isNode, setAttributes } from '../shared/dom/element.ts';
 import { icon } from '../shared/icon-library/index';
+import { closeMenu } from '../shared/popup-menu/index.ts';
+import { POPUP_MENU_CLASS } from '../shared/popup-menu/popup-menu-constants.ts';
 import type { ContextPreferences, OpenPage, SidebarPage } from '../contracts/plugin-contracts';
+import { ContextConversation } from './context-conversation.ts';
+import type { ConversationContext } from './context-conversation.ts';
+import { contextSection, contextText } from './context-fields.ts';
 import {
   CONTEXT_POPOVER_CLASS,
   CONTEXT_POPOVER_KEY,
@@ -15,8 +16,8 @@ import {
   CONTEXT_POPOVER_ROLE,
   CONTEXT_POPOVER_TEXT,
 } from './context-popover-constants.ts';
-import { PERCENT } from '../../../core/src/shared/units.ts';
-import { formatThousands } from '../../../core/src/shared/text-format.ts';
+import { SearchScopePicker } from './search-scope-picker.ts';
+import type { ScopePicker } from './search-scope-picker.ts';
 
 export type CurrentContextPage = OpenPage | null;
 
@@ -34,21 +35,7 @@ export type ContextPopoverOptions = {
   conversation?: ConversationContext;
 };
 
-export type CompressResult = { preTokens?: number; postTokens?: number };
-
-export type ConversationContext = {
-  threshold?: { value: ChatOptions['compact']; change: (value: ChatOptions['compact']) => void };
-  modelLabel: string;
-  /** The latest reply's context use, or null before one reports it. */
-  used: { used: number; window: number } | null;
-  /** Only for a model that keeps a session it can compress (Claude). Rejects with the reason. */
-  compress?: () => Promise<CompressResult>;
-};
-
-type CompressState = { phase: 'idle' | 'working' | 'done' | 'failed'; message?: string };
 type ToggleOptions = { label: string; detail: string; on: boolean; onToggle: () => void };
-
-const tokens = (count: number): string => count.toLocaleString('en-US');
 
 function createContextPopoverRoot(document: Document): HTMLElement {
   return createElement(document, 'section', {
@@ -61,35 +48,32 @@ function createContextPopoverRoot(document: Document): HTMLElement {
   });
 }
 
-function compressFailureMessage(error: unknown): string {
-  return error instanceof Error && error.message ? error.message : CONTEXT_POPOVER_TEXT.compressFailed;
-}
-
 /** A purpose-built source picker with lifecycle-owned listeners and asynchronous right-sidebar discovery. */
 class ContextPopover extends Component {
   readonly #options: ContextPopoverOptions;
   readonly #document: Document;
   readonly #host: HTMLElement;
   readonly #anchor: HTMLButtonElement;
-  readonly #scope?: HTMLElement;
+  /** These keep their own state, so they are made once. */
+  readonly #conversation: HTMLElement | null;
+  readonly #scope: HTMLElement | null;
+  #sources?: HTMLElement;
   #preferences: ContextPreferences;
   #rightPages: SidebarPage[] | null = null;
   #closed = false;
-  #compressState: CompressState = { phase: 'idle' };
 
   constructor(options: ContextPopoverOptions) {
     super(createContextPopoverRoot(options.document));
     this.#options = options;
     this.#document = options.document;
 
-    if (options.scopePicker) {
-      this.#scope = searchScopePicker(this.#document, options.scopePicker, this.signal);
-      this.#scope.addEventListener('toggle', () => this.#position(), { signal: this.signal });
-    }
-
     this.#host = options.host;
     this.#anchor = options.anchor;
     this.#preferences = { ...options.preferences };
+    const { document: doc, scopePicker, conversation } = options;
+    const place = { doc, signal: this.signal, onLayout: () => this.#position() };
+    this.#conversation = conversation ? new ContextConversation({ conversation, ...place }).root : null;
+    this.#scope = scopePicker ? new SearchScopePicker({ ...scopePicker, ...place }).root : null;
   }
 
   mount(): void {
@@ -105,6 +89,7 @@ class ContextPopover extends Component {
     if (this.#closed) return;
 
     this.#closed = true;
+    closeMenu();
     this.destroy();
     this.root.remove();
     this.#anchor.classList.remove(CONTEXT_POPOVER_CLASS.anchorOpen);
@@ -133,12 +118,13 @@ class ContextPopover extends Component {
 
   #handleOutsidePointer(event: PointerEvent): void {
     const target = event.target;
-    if (!isNode(target)) return;
+    if (!isNode(target) || this.#openMenu()?.contains(target)) return;
     if (!this.root.contains(target) && !this.#anchor.contains(target)) this.close();
   }
 
   #handleKeydown(event: KeyboardEvent): void {
-    if (event.key !== CONTEXT_POPOVER_KEY.close) return;
+    // Escape closes an open list of choices first.
+    if (event.key !== CONTEXT_POPOVER_KEY.close || this.#openMenu()) return;
 
     event.preventDefault();
     event.stopPropagation();
@@ -146,15 +132,9 @@ class ContextPopover extends Component {
     this.#anchor.focus();
   }
 
-  #text(className: string, value: string): HTMLDivElement {
-    return createElement(this.#document, 'div', { className, text: value });
-  }
-
-  #createSection(className: string, title: string): HTMLElement {
-    return createElement(this.#document, 'section', {
-      className,
-      children: [this.#text(CONTEXT_POPOVER_CLASS.sectionTitle, title)],
-    });
+  /** A list of choices opens on the panel, beside this window. */
+  #openMenu(): Element | null {
+    return this.#host.querySelector(`.${POPUP_MENU_CLASS.root}`);
   }
 
   #createToggle(options: ToggleOptions): HTMLButtonElement {
@@ -181,53 +161,53 @@ class ContextPopover extends Component {
     return button;
   }
 
-  #createSource(name: string, value: string): HTMLElement {
+  #createSource(value: string): HTMLElement {
     return createElement(this.#document, 'div', {
       className: CONTEXT_POPOVER_CLASS.source,
+      title: value,
       children: [
         icon(this.#document, 'page', CONTEXT_POPOVER_LAYOUT.sourceIconSize),
-        this.#text(CONTEXT_POPOVER_CLASS.sourceName, name),
-        this.#text(CONTEXT_POPOVER_CLASS.sourceValue, value),
+        contextText(this.#document, CONTEXT_POPOVER_CLASS.sourceValue, value),
       ],
     });
   }
 
   #render(): void {
-    const conversation = this.#conversationSection();
-    setChildren(this.root, [
-      this.#createHeading(),
-      this.#sourceSections(),
-      ...(this.#scope ? [this.#scope] : []),
-      conversation,
-    ]);
+    const sources = this.#sourceSections();
+    if (this.#sources) this.#sources.replaceWith(sources);
+    else setChildren(this.root, [this.#createHeading(), this.#conversation, sources, this.#scope]);
+    this.#sources = sources;
+
     this.#position();
   }
 
   #createHeading(): HTMLElement {
     return createElement(this.#document, 'header', {
       className: CONTEXT_POPOVER_CLASS.heading,
-      children: [
-        this.#text(CONTEXT_POPOVER_CLASS.title, CONTEXT_POPOVER_TEXT.title),
-        this.#text(CONTEXT_POPOVER_CLASS.copy, CONTEXT_POPOVER_TEXT.description),
-      ],
+      children: [contextText(this.#document, CONTEXT_POPOVER_CLASS.title, CONTEXT_POPOVER_TEXT.title)],
     });
   }
 
   #sourceSections(): HTMLElement {
     return createElement(this.#document, 'div', {
       className: CONTEXT_POPOVER_CLASS.sections,
-      children: [this.#leftSection(), this.#rightSection()],
+      children: [
+        this.#leftSection(),
+        this.#rightSection(),
+        contextText(this.#document, CONTEXT_POPOVER_CLASS.copy, CONTEXT_POPOVER_TEXT.description),
+      ],
     });
   }
 
   #leftSection(): HTMLElement {
-    const left = this.#createSection(CONTEXT_POPOVER_CLASS.section, CONTEXT_POPOVER_TEXT.leftSection);
+    const left = contextSection(this.#document, CONTEXT_POPOVER_CLASS.section, CONTEXT_POPOVER_TEXT.leftSection);
     const current = this.#options.currentPage;
     const title = current?.title ?? '';
     left.append(
       this.#createSource(
-        current?.kind === 'block' ? CONTEXT_POPOVER_TEXT.zoomedBlock : CONTEXT_POPOVER_TEXT.openPage,
-        title === '' ? CONTEXT_POPOVER_TEXT.noPageOpen : title,
+        current?.kind === 'block'
+          ? `${CONTEXT_POPOVER_TEXT.zoomedBlock} · ${title}`
+          : title || CONTEXT_POPOVER_TEXT.noPageOpen,
       ),
       this.#createPreferenceToggle('leftMetadata', {
         label: CONTEXT_POPOVER_TEXT.addMetadata,
@@ -242,18 +222,19 @@ class ContextPopover extends Component {
   }
 
   #rightSection(): HTMLElement {
-    const right = this.#createSection(
+    const right = contextSection(
+      this.#document,
       classNames(CONTEXT_POPOVER_CLASS.section, { [CONTEXT_POPOVER_CLASS.rightSection]: true }),
       CONTEXT_POPOVER_TEXT.rightSection,
     );
     right.append(
-      this.#createSource(CONTEXT_POPOVER_TEXT.openPages, this.#rightPageSummary()),
+      this.#createSource(this.#rightPageSummary()),
       this.#createPreferenceToggle('rightMetadata', {
-        label: CONTEXT_POPOVER_TEXT.addMetadata,
-        detail: CONTEXT_POPOVER_TEXT.metadataHint,
+        label: CONTEXT_POPOVER_TEXT.rightMetadata,
+        detail: CONTEXT_POPOVER_TEXT.rightMetadataHint,
       }),
       this.#createPreferenceToggle('rightText', {
-        label: CONTEXT_POPOVER_TEXT.fullPagesText,
+        label: CONTEXT_POPOVER_TEXT.rightText,
         detail: CONTEXT_POPOVER_TEXT.textHint,
       }),
       this.#createPreferenceToggle('rightCollapsed', {
@@ -287,114 +268,9 @@ class ContextPopover extends Component {
       .join(CONTEXT_POPOVER_TEXT.sourceSeparator);
   }
 
-  /** How full this chat's context is, and Compress when the model can do it. */
-  #conversationSection(): HTMLElement | null {
-    const conversation = this.#options.conversation;
-    if (!conversation) return null;
-
-    const section = this.#createSection(
-      classNames(CONTEXT_POPOVER_CLASS.section, { [CONTEXT_POPOVER_CLASS.conversationSection]: true }),
-      CONTEXT_POPOVER_TEXT.conversationSection,
-    );
-    const used = conversation.used;
-    section.append(
-      this.#text(
-        CONTEXT_POPOVER_CLASS.usage,
-        used
-          ? CONTEXT_POPOVER_TEXT.contextUsage(
-              tokens(used.used),
-              tokens(used.window),
-              Math.round((used.used / used.window) * PERCENT),
-            )
-          : CONTEXT_POPOVER_TEXT.noReportedContext,
-      ),
-    );
-    const threshold = conversation.threshold;
-
-    if (threshold) this.#appendThreshold(section, threshold);
-
-    const compress = conversation.compress;
-    if (!compress) return section;
-
-    const button = createElement(this.#document, 'button', {
-      className: CONTEXT_POPOVER_CLASS.compressionButton,
-      text: this.#compressState.phase === 'working' ? CONTEXT_POPOVER_TEXT.compressing : CONTEXT_POPOVER_TEXT.compress,
-      title: CONTEXT_POPOVER_TEXT.compressTitle(conversation.modelLabel),
-      attributes: { [DOM_ATTRIBUTE.type]: 'button' },
-    });
-    button.disabled = this.#compressState.phase === 'working';
-    button.addEventListener('click', () => this.#startCompression(compress), { signal: this.signal });
-    const note = this.#compressState.message
-      ? this.#text(
-          classNames(CONTEXT_POPOVER_CLASS.toggleHint, {
-            [CONTEXT_POPOVER_CLASS.failure]: this.#compressState.phase === 'failed',
-          }),
-          this.#compressState.message,
-        )
-      : this.#text(CONTEXT_POPOVER_CLASS.toggleHint, CONTEXT_POPOVER_TEXT.compressNote(conversation.modelLabel));
-    section.append(
-      createElement(this.#document, 'div', {
-        className: CONTEXT_POPOVER_CLASS.compression,
-        children: [button, note],
-      }),
-    );
-    return section;
-  }
-
-  #appendThreshold(section: HTMLElement, threshold: NonNullable<ConversationContext['threshold']>): void {
-    const select = createElement(this.#document, 'select', {
-      attributes: { [DOM_ATTRIBUTE.ariaLabel]: CHAT_OPTIONS_TEXT.compactAt },
-      children: CHAT_OPTIONS_COMPACT.map(({ value, label }) =>
-        createElement(this.#document, 'option', { text: label, attributes: { value } }),
-      ),
-    });
-    select.value = threshold.value ?? DEFAULT_COMPACT_SIZE;
-    select.addEventListener(
-      'change',
-      () => {
-        const option = CHAT_OPTIONS_COMPACT.find(({ value }) => value === select.value);
-        threshold.change(option?.value);
-      },
-      { signal: this.signal },
-    );
-    section.append(
-      createElement(this.#document, 'label', {
-        children: [
-          createElement(this.#document, 'strong', { text: CHAT_OPTIONS_TEXT.compactAt }),
-          select,
-          this.#text(CONTEXT_POPOVER_CLASS.toggleHint, CHAT_OPTIONS_TEXT.compactAtHint),
-        ],
-      }),
-    );
-  }
-
-  #startCompression(compress: () => Promise<CompressResult>): void {
-    if (this.#compressState.phase === 'working') return;
-
-    this.#compressState = { phase: 'working' };
-    this.#render();
-    void compress()
-      .then((result) => {
-        this.#compressState = {
-          phase: 'done',
-          message:
-            result.preTokens !== undefined && result.postTokens !== undefined
-              ? CONTEXT_POPOVER_TEXT.compressedAbout(
-                  formatThousands(result.preTokens),
-                  formatThousands(result.postTokens),
-                )
-              : CONTEXT_POPOVER_TEXT.compressed,
-        };
-      })
-      .catch((error: unknown) => {
-        this.#compressState = { phase: 'failed', message: compressFailureMessage(error) };
-      })
-      .finally(() => {
-        if (!this.#closed) this.#render();
-      });
-  }
-
   #position(): void {
+    if (!this.root.isConnected) return;
+
     const hostBounds = this.#host.getBoundingClientRect();
     const anchorBounds = this.#anchor.getBoundingClientRect();
     const { top, left } = anchoredOverlayPosition({

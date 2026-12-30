@@ -45,17 +45,6 @@ export function reviewMode(auto: AutoApprove): { label: string; value: ReviewMod
   return { label, value: 'custom' };
 }
 
-/** Name the source of inherited automation in the settings menu. */
-export function approvalSummary(
-  chatAuto: AutoApprove | undefined,
-  globalAuto: AutoApprove,
-): { label: string; value: ReviewMode } {
-  const mode = reviewMode(chatAuto ?? globalAuto);
-  if (chatAuto || mode.value === 'review') return mode;
-
-  return { ...mode, label: TEXT.permission.inherited(mode.label) };
-}
-
 export function engineLabel(isBrowserLocal: boolean, providerId: string): string {
   if (isBrowserLocal) return TEXT.engine.browserLocal;
   if (providerId === 'ollama') return TEXT.engine.ollama;
@@ -63,20 +52,12 @@ export function engineLabel(isBrowserLocal: boolean, providerId: string): string
   return CLI_PROVIDER.test(providerId) ? TEXT.engine.cli : TEXT.engine.bridge;
 }
 
-export type WebSearchButton = { isAvailable: boolean; isOn: boolean; title: string; label: string };
+export type WebSearchState = { isAvailable: true; isOn: boolean } | { isAvailable: false; isOn: false; title: string };
 
-/** The button stays visible, and says why, for a model that cannot search the web. */
-export function webSearchButton(provider: ProviderInfo | undefined, isWanted: boolean): WebSearchButton {
-  const name = provider?.label ?? TEXT.unknownModel;
-  const { web } = TEXT;
+export function webSearchState(provider: ProviderInfo | undefined, isWanted: boolean): WebSearchState {
+  if (provider?.webSearch) return { isAvailable: true, isOn: isWanted };
 
-  if (provider?.webSearch !== true) {
-    return { isAvailable: false, isOn: false, title: web.unavailable(name), label: web.labelUnavailable(name) };
-  }
-
-  return isWanted
-    ? { isAvailable: true, isOn: true, title: web.on(name), label: web.labelOn }
-    : { isAvailable: true, isOn: false, title: web.off(name), label: web.labelOff };
+  return { isAvailable: false, isOn: false, title: TEXT.web.unavailable(provider?.label ?? TEXT.unknownModel) };
 }
 
 /** The one model with a fast mode, as in bridge/src/providers/claude-cli-provider.ts. */

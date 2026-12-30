@@ -1,5 +1,10 @@
 import { isLimitAction, UNDONE_DETAIL } from '../../../../core/src/contracts/approval.ts';
-import type { ApprovalOutcome, ApprovalPreviewBody, ApprovalView } from '../../../../core/src/contracts/approval.ts';
+import type {
+  ApprovalOutcome,
+  ApprovalPreviewBody,
+  ApprovalUserDecision,
+  ApprovalView,
+} from '../../../../core/src/contracts/approval.ts';
 import { MCP_TOOL } from '../../../../core/src/contracts/mcp-servers.ts';
 import { APPROVAL_TEXT, OUTLINE_INDENT } from './approval-cards-constants.ts';
 import type { PendingApproval } from './types';
@@ -10,15 +15,16 @@ const OUTLINE_LIST_ITEM = /^(\s*)-\s+(.*)$/;
 export type ApprovalKind = PendingApproval['kind'];
 
 /** What a card's buttons can answer. */
-export type CardDecision = 'apply' | 'reject' | 'apply-all' | 'abort';
+export type CardDecision = ApprovalUserDecision;
 
 const CONSULT_TOOL = 'consult_cloud';
 const DELETE_TOOLS: ReadonlySet<string> = new Set(['remove_blocks', 'remove_pages']);
 /** Abort can stop these between items; any other change runs in one step. */
 const BATCH_TOOLS: ReadonlySet<string> = new Set(['remove_pages']);
 
-/** "Apply all" sends like Apply, so the table only needs the three answers. */
-const SENDING_STATE: Record<ApprovalKind, Record<Exclude<CardDecision, 'apply-all'>, string>> = {
+/** "Apply all" and "Allow for this chat" send like Apply, so the table only needs the three answers. */
+type SendingDecision = Exclude<CardDecision, 'apply-all' | 'apply-chat'>;
+const SENDING_STATE: Record<ApprovalKind, Record<SendingDecision, string>> = {
   limit: { apply: 'continuing…', reject: 'stopping…', abort: 'stopping…' },
   change: { apply: 'applying…', reject: 'rejecting…', abort: 'aborting…' },
   consult: { apply: 'sending…', reject: 'rejecting…', abort: 'aborting…' },
@@ -47,14 +53,14 @@ export function approvalKind(view: ApprovalView): ApprovalKind {
   return view.body.kind === 'banned' ? 'banned' : 'change';
 }
 
-/** A safe snapshot for a review tray or badge; decisions always stay on the original card. */
+export function needsReview(card: PendingApproval): boolean {
+  return card.reviewable && card.state === 'waiting';
+}
+
+/** Only the state needed by the chat and tab status. */
 export function pendingApproval(view: ApprovalView, state: PendingApproval['state']): PendingApproval {
   return {
     id: view.id,
-    title: view.title,
-    target: view.target,
-    tool: view.tool,
-    warnings: [...view.warnings],
     reviewable: view.auto !== true,
     kind: approvalKind(view),
     state,
@@ -97,7 +103,7 @@ export function isBatch(view: ApprovalView): boolean {
 }
 
 export function sendingState(kind: ApprovalKind, decision: CardDecision): string {
-  return SENDING_STATE[kind][decision === 'apply-all' ? 'apply' : decision];
+  return SENDING_STATE[kind][decision === 'apply-all' || decision === 'apply-chat' ? 'apply' : decision];
 }
 
 export function applyingState(kind: ApprovalKind): string {
@@ -105,7 +111,8 @@ export function applyingState(kind: ApprovalKind): string {
 }
 
 /** The card's head line. A memory saved without asking says what was saved, as it stays folded. */
-export function headTitle({ undoable, title, body }: ApprovalView): string {
+export function headTitle({ tool, undoable, title, body }: ApprovalView): string {
+  if (tool === 'create_page' && body.kind === 'text' && body.text) return `Create “${body.text}”`;
   if (undoable !== true) return title;
   if (body.kind === 'text') return APPROVAL_TEXT.remembered(body.text);
 

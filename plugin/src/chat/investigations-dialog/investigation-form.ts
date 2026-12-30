@@ -45,6 +45,7 @@ export class InvestigationForm {
       className: INVESTIGATIONS_CLASS.input,
       attributes: {
         maxlength: MAX_INVESTIGATION_WORDS_CHARACTERS,
+        placeholder: INVESTIGATIONS_TEXT.wordsPlaceholder,
         [DOM_ATTRIBUTE.ariaLabel]: INVESTIGATIONS_TEXT.words,
       },
     });
@@ -54,6 +55,7 @@ export class InvestigationForm {
     this.root = createElement(doc, 'div', {
       className: INVESTIGATIONS_CLASS.form,
       children: [
+        this.#examples(),
         this.#field(INVESTIGATIONS_TEXT.question, this.#question),
         this.#field(INVESTIGATIONS_TEXT.words, this.#words),
         this.#choices,
@@ -65,7 +67,7 @@ export class InvestigationForm {
   /** Null while something that it needs is missing. */
   get draft(): InvestigationDraft | null {
     const [question, words] = [this.#question.value.trim(), this.#words.value.trim()];
-    if (question === '' || (this.#scope === 'graph' && words === '')) return null;
+    if (question === '') return null;
 
     return { question, words, scope: this.#scope, ...(this.#limit > 0 ? { maxNotes: this.#limit } : {}) };
   }
@@ -73,6 +75,18 @@ export class InvestigationForm {
   clear(): void {
     this.#question.value = '';
     this.#words.value = '';
+  }
+
+  #examples(): HTMLElement {
+    const { doc } = this.#options;
+    const items = INVESTIGATIONS_TEXT.questions.map((text) => createElement(doc, 'li', { text }));
+    return createElement(doc, 'details', {
+      className: INVESTIGATIONS_CLASS.examples,
+      children: [
+        createElement(doc, 'summary', { text: INVESTIGATIONS_TEXT.examples }),
+        createElement(doc, 'ul', { children: items }),
+      ],
+    });
   }
 
   #field(label: string, control: HTMLElement): HTMLElement {
@@ -85,7 +99,6 @@ export class InvestigationForm {
 
   #renderChoices(): void {
     const { doc } = this.#options;
-    this.#words.placeholder = INVESTIGATIONS_TEXT.wordsPlaceholder[this.#scope];
     setChildren(this.#choices, [
       settingsChoice(doc, {
         ...{ label: INVESTIGATIONS_TEXT.scope, hint: INVESTIGATIONS_TEXT.scopeHint },

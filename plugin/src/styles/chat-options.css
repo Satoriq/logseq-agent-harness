@@ -2,20 +2,24 @@
 #lsai-panel .lsai-field {
   display: flex;
   align-items: center;
-  gap: var(--lsai-space-12);
+  gap: var(--lsai-section-gap);
 }
 #lsai-panel .lsai-field-text {
   flex: 1 1 auto;
   min-width: 0;
 }
+#lsai-panel .lsai-field-text > .lsai-hint {
+  margin-top: var(--lsai-space-2);
+}
 #lsai-panel .lsai-field-stack {
   flex-direction: column;
   align-items: stretch;
-  gap: var(--lsai-space-6);
+  gap: var(--lsai-label-gap);
 }
 #lsai-panel .lsai-dialog-form {
   display: grid;
-  gap: var(--lsai-space-10);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--lsai-section-gap);
 }
 #lsai-panel .lsai-dialog-form summary {
   cursor: pointer;
@@ -24,7 +28,8 @@
 }
 #lsai-panel .lsai-dialog-form details[open] {
   display: grid;
-  gap: var(--lsai-space-10);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--lsai-section-gap);
 }
 #lsai-panel .lsai-field-pick {
   display: inline-flex;
@@ -32,16 +37,16 @@
   justify-content: space-between;
   gap: var(--lsai-space-8);
   flex: 0 0 auto;
-  min-width: 130px;
+  min-width: min(130px, 50%);
   max-width: 60%;
-  height: 32px;
+  height: var(--lsai-control-height);
   padding: 0 var(--lsai-space-8) 0 var(--lsai-space-10);
   font: inherit;
   font-size: var(--lsai-font-13);
   color: var(--lsai-fg);
   background: var(--lsai-bg2);
-  border: 1px solid var(--lsai-border);
-  border-radius: var(--lsai-radius-9);
+  border: var(--lsai-line);
+  border-radius: var(--lsai-radius-control);
   cursor: pointer;
 }
 #lsai-panel .lsai-field-pick span {
@@ -56,14 +61,6 @@
 }
 #lsai-panel .lsai-field-pick:disabled {
   opacity: 0.6;
-}
-#lsai-panel .lsai-modal-actions {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  margin-top: var(--lsai-space-14);
-}
-#lsai-panel .lsai-modal-actions .lsai-btn2 {
-  white-space: nowrap;
 }
 #lsai-panel .lsai-modal-body .lsai-chat-instructions {
   width: 100%;
@@ -81,6 +78,13 @@
   outline: none !important;
   box-shadow: none;
 }
+#lsai-panel
+  button:focus-visible:not(.lsai-primary, .lsai-apply, .lsai-pop-item, .lsai-switch-btn, .lsai-settings-button) {
+  background-color: var(--lsai-bg3);
+}
+#lsai-panel .lsai-switch-btn:focus-visible .lsai-switch {
+  box-shadow: 0 0 0 3px var(--lsai-bg3);
+}
 #lsai-panel .lsai-round:focus-visible,
 #lsai-panel .lsai-pill:focus-visible,
 #lsai-panel .lsai-icon:focus-visible,
@@ -88,7 +92,7 @@
   background: var(--lsai-bg3);
 }
 #lsai-panel .lsai-field-pick:focus-visible {
-  border-color: var(--lsai-fg2);
+  border-color: color-mix(in srgb, var(--lsai-fg2) 35%, var(--lsai-border));
 }
 #lsai-panel .lsai-apply:focus-visible,
 #lsai-panel .lsai-primary:focus-visible {
@@ -98,4 +102,24 @@
 #lsai-panel .lsai-btn2:focus-visible,
 #lsai-panel .lsai-apply-all:focus-visible {
   background: var(--lsai-bg3);
+}
+
+/* Known services in the window that adds an MCP server. */
+#lsai-panel .lsai-mcp-services {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lsai-label-gap);
+}
+
+/* Keep switches beside the label. Stack controls that need a readable value. */
+@container lsai-overlay (width < 380px) {
+  #lsai-panel .lsai-field:has(> :is(.lsai-field-pick, .lsai-field-number, .lsai-job-limit, .lsai-job-short)) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--lsai-label-gap);
+  }
+  #lsai-panel .lsai-modal .lsai-field > :is(.lsai-field-pick, .lsai-field-number, .lsai-job-limit, .lsai-job-short) {
+    width: 100%;
+    max-width: 100%;
+  }
 }

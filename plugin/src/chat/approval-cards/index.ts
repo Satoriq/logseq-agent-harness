@@ -1,6 +1,6 @@
 import { BRIDGE_EVENT, isApprovalEvent } from '../../../../core/src/contracts/bridge-events.ts';
 import { LIMIT_ACTION, UNDONE_DETAIL } from '../../../../core/src/contracts/approval.ts';
-import type { ApprovalBannedReviewItem, ApprovalOutcome } from '../../../../core/src/contracts/approval.ts';
+import type { ApprovalBannedReviewItem } from '../../../../core/src/contracts/approval.ts';
 import { createButton } from '../../shared/dom/buttons.ts';
 import { createElement, DOM_ATTRIBUTE, setAttributes } from '../../shared/dom/element.ts';
 import { shortcutLabel } from '../../shared/dom/system.ts';
@@ -12,8 +12,7 @@ import { preformatted } from './approval-card-preview.ts';
 import { applyLabel, canUndo, sendingState, type CardDecision } from './approval-card-view.ts';
 import { APPROVAL_CLASS, APPROVAL_TEXT, CARD_ICON_SIZE } from './approval-cards-constants.ts';
 import { ApprovalGroup } from './approval-group.ts';
-import { scrollIntoList } from './card-scrolling.ts';
-import type { ChangeCardsOptions, PendingApproval } from './types';
+import type { ApprovalResolution, ChangeCardsOptions, PendingApproval } from './types';
 
 export type { ChangeCardsOptions, PendingApproval } from './types';
 export { COLLAPSE_MS } from './approval-cards-constants.ts';
@@ -30,7 +29,7 @@ type BannedChoices = { isSingle: boolean; accepted: Map<string, boolean>; onChoi
  * - Auto (autoApply, or after "Apply all"): progress ("Applying in 2s…", "7/25") and Abort.
  * - Memory saved without asking: one line, "Remembered: …", with Undo. It stays out of groups, so it is always seen.
  * - An applied change that Logseq can take back exactly gets Undo on its line; two or more also get "Undo all".
- * - A finished card collapses to one line after 1 s; click the line to open or close it.
+ * - A finished card folds after 1 s when live and starts folded in a saved chat.
  * - Two or more cards in one answer sit in a group (see approval-group.ts).
  */
 export class ChangeCards {
@@ -52,7 +51,7 @@ export class ChangeCards {
     this.#dismissFinished = options.dismissFinished === true;
   }
 
-  /** A snapshot rather than card DOM, so mirrors cannot accidentally approve a change. */
+  /** Unresolved card states for the tab and the running answer. */
   pending(): readonly PendingApproval[] {
     return [...this.#cards.values()].flatMap((card) => card.pendingSnapshot() ?? []);
   }
@@ -70,7 +69,7 @@ export class ChangeCards {
   }
 
   /** Handles approval.* events. Returns true if the event was one of ours. */
-  onEvent(event: BridgeEvent, container: () => HTMLElement): boolean {
+  onEvent(event: BridgeEvent, container: () => HTMLElement, source: 'live' | 'history' = 'live'): boolean {
     if (!isApprovalEvent(event)) return false;
 
     switch (event.type) {
@@ -84,10 +83,10 @@ export class ChangeCards {
         this.#cards.get(event.data.id)?.showProgress(event.data.done, event.data.total);
         break;
       case BRIDGE_EVENT.approvalResolved:
-        this.#onResolved(event.data);
+        this.#onResolved(event.data, source === 'history');
         break;
       case BRIDGE_EVENT.approvalUndoable:
-        this.#offerUndo(event.data.id);
+        this.#offerUndo(event.data.id, source === 'history');
         break;
     }
 
@@ -106,17 +105,6 @@ export class ChangeCards {
     }
 
     return false;
-  }
-
-  /** Opens, scrolls to, and focuses the source card for an item shown in a review tray. */
-  focusCard(id: string): boolean {
-    const card = this.#cards.get(id);
-    if (!card) return false;
-
-    card.reveal();
-    scrollIntoList(card.root);
-    card.focusHead();
-    return true;
   }
 
   /** Takes a finished card off the screen. */
@@ -207,13 +195,20 @@ export class ChangeCards {
     const { action } = APPROVAL_TEXT;
     card.addActions([
       this.#answerButton(APPROVAL_CLASS.reject, action.keepHere, () => this.#submitAnswer(card, 'reject')),
+      card.view.offersChat
+        ? this.#answerButton(APPROVAL_CLASS.applyAll, action.sendOutForChat, () =>
+            this.#submitAnswer(card, 'apply-chat'),
+          )
+        : null,
       this.#answerButton(APPROVAL_CLASS.apply, action.sendOut, () => this.#submitAnswer(card, 'apply')),
     ]);
   }
 
   #addChangeAnswers(card: ApprovalCard): void {
-    if (card.view.tool.startsWith('claude_')) {
-      const answers = card.view.tool === 'claude_AskUserQuestion' ? APPROVAL_TEXT.question : APPROVAL_TEXT.request;
+    const { view } = card;
+
+    if (view.tool.startsWith('claude_')) {
+      const answers = view.tool === 'claude_AskUserQuestion' ? APPROVAL_TEXT.question : APPROVAL_TEXT.request;
       card.addActions([
         this.#answerButton(APPROVAL_CLASS.reject, answers.decline, () => this.#submitAnswer(card, 'reject')),
         this.#answerButton(APPROVAL_CLASS.apply, answers.accept, () => this.#submitAnswer(card, 'apply')),
@@ -222,24 +217,38 @@ export class ChangeCards {
     }
 
     const { action } = APPROVAL_TEXT;
-    const note = createElement(this.#doc, 'input', {
-      className: APPROVAL_CLASS.note,
-      attributes: { [DOM_ATTRIBUTE.type]: 'text', [DOM_ATTRIBUTE.placeholder]: APPROVAL_TEXT.notePlaceholder },
-    });
-    const reject = this.#answerButton(APPROVAL_CLASS.reject, action.reject, () =>
-      this.#submitAnswer(card, 'reject', { note: note.value.trim() }),
+    const reject = this.#answerButton(APPROVAL_CLASS.reject, view.offersChat ? action.denyChange : action.reject, () =>
+      this.#submitAnswer(card, 'reject'),
     );
-    const applyAll = card.view.alwaysAsk
-      ? null
-      : this.#answerButton(APPROVAL_CLASS.applyAll, { label: action.applyAll, title: this.#applyAllTitle }, () =>
-          this.#submitAnswer(card, 'apply-all'),
-        );
     const apply = this.#answerButton(
       APPROVAL_CLASS.apply,
-      { label: applyLabel(card.view.tool), title: action.applyTitle(shortcutLabel(this.#doc, 'Enter')) },
+      {
+        label: view.offersChat ? action.allow : applyLabel(view.tool),
+        title: action.applyTitle(shortcutLabel(this.#doc, 'Enter')),
+      },
       () => this.#submitAnswer(card, 'apply'),
     );
-    card.addActions([note, reject, applyAll, apply], apply);
+    const links = view.offersLinks
+      ? this.#answerButton(APPROVAL_CLASS.applyAll, action.allowLinks, () => this.#submitAnswer(card, 'apply-chat'))
+      : null;
+    card.addActions([reject, links, this.#widerAnswer(card), apply], apply);
+  }
+
+  /** The answer that covers more than this change: "Allow for this chat", "Apply all" or none. */
+  #widerAnswer(card: ApprovalCard): HTMLButtonElement | null {
+    const { action } = APPROVAL_TEXT;
+
+    if (card.view.offersChat) {
+      return this.#answerButton(APPROVAL_CLASS.applyAll, action.allowForChat, () =>
+        this.#submitAnswer(card, 'apply-chat'),
+      );
+    }
+
+    if (card.view.alwaysAsk) return null;
+
+    return this.#answerButton(APPROVAL_CLASS.applyAll, { label: action.applyAll, title: this.#applyAllTitle }, () =>
+      this.#submitAnswer(card, 'apply-all'),
+    );
   }
 
   /**
@@ -313,7 +322,7 @@ export class ChangeCards {
       preformatted(this.#doc, item.text, APPROVAL_CLASS.banText),
       createElement(this.#doc, 'div', {
         className: APPROVAL_CLASS.banMatches,
-        text: APPROVAL_TEXT.matches(item.matches),
+        text: APPROVAL_TEXT.matches(item.matches, card.view.title),
       }),
       choiceRow,
     );
@@ -329,27 +338,24 @@ export class ChangeCards {
     this.#notifyPending();
 
     try {
-      await this.#bridge()?.decide(card.view.id, decision, {
-        note: answer.note === '' ? undefined : answer.note,
-        accepted: answer.accepted,
-      });
+      await this.#bridge()?.decide(card.view.id, decision, answer);
     } catch (error) {
       undo((error as Error).message);
       this.#notifyPending();
     }
   }
 
-  #offerUndo(id: string): void {
+  #offerUndo(id: string, foldImmediately: boolean): void {
     const card = this.#cards.get(id);
     if (!card || card.isUndoable || card.outcome !== 'applied') return;
 
     card.moveActionsToTop();
     this.#addUndo(card);
-    card.group.refreshSummary();
+    card.group.refreshSummary(foldImmediately);
   }
 
   #addUndo(card: ApprovalCard): void {
-    const undo = this.#answerButton(APPROVAL_CLASS.reject, APPROVAL_TEXT.action.undo, () => {
+    const undo = this.#answerButton(APPROVAL_CLASS.undo, APPROVAL_TEXT.action.undo, () => {
       undo.disabled = true;
       void this.#undo(card).finally(() => {
         undo.disabled = false;
@@ -388,7 +394,7 @@ export class ChangeCards {
     this.#notifyPending();
   }
 
-  #onResolved(result: { id: string; outcome: ApprovalOutcome; detail: string }): void {
+  #onResolved(result: ApprovalResolution, foldImmediately = false): void {
     const card = this.#cards.get(result.id);
     if (!card) return;
 
@@ -401,10 +407,10 @@ export class ChangeCards {
           onClick: () => this.removeFinished(card.view.id),
         })
       : null;
-    card.showOutcome(result.outcome, result.detail, dismiss);
+    card.showOutcome(result, dismiss, foldImmediately);
     if (canUndo(card.view, result.outcome)) this.#addUndo(card);
 
-    card.group.refreshSummary();
+    card.group.refreshSummary(foldImmediately);
     this.#notifyPending();
   }
 }

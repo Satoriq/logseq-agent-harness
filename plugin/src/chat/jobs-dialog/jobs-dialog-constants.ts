@@ -4,11 +4,11 @@ import type {
   ConditionTrial,
   JobPlace,
   JobRunState,
-  JobSource,
   JobStart,
+  JobSource,
 } from '../../../../core/src/contracts/scheduled-jobs.ts';
 import type { ToolAutoApprove } from '../../../../core/src/contracts/tool.ts';
-import type { ConditionScope, TriggerRule } from '../../../../core/src/jobs/trigger-rule.ts';
+import type { ConditionScope } from '../../../../core/src/jobs/trigger-rule.ts';
 import { plural, truncate } from '../../../../core/src/shared/text-format.ts';
 
 export const JOBS_CLASS = {
@@ -22,15 +22,22 @@ export const JOBS_CLASS = {
   runs: 'lsai-job-runs',
   run: 'lsai-job-run',
   runText: 'lsai-job-run-text',
+  loading: 'lsai-jobs-loading',
+  formTitle: 'lsai-job-form-title',
+  generateButton: 'lsai-job-generate',
+  titleRow: 'lsai-job-title-row',
+  rules: 'lsai-job-rules',
   idea: 'lsai-job-idea',
   form: 'lsai-dialog-form',
   section: 'lsai-job-section',
   sectionTitle: 'lsai-job-section-title',
   inline: 'lsai-job-inline',
+  ruleActions: 'lsai-job-actions',
   code: 'lsai-input lsai-job-code',
   days: 'lsai-job-days',
   day: 'lsai-job-day',
   startLine: 'lsai-job-start-line',
+  dailyLimit: 'lsai-job-limit',
   shortInput: 'lsai-input lsai-job-short',
   linkButton: 'lsai-linkbtn',
   primaryButton: 'lsai-primary',
@@ -38,6 +45,7 @@ export const JOBS_CLASS = {
 } as const;
 
 export const JOBS_KEY = 'jobs';
+export const SETTINGS_ICON_PX = 14;
 export const INSTRUCTION_ROWS = 5;
 export const WORDS_ROWS = 2;
 export const CODE_ROWS = 4;
@@ -49,7 +57,7 @@ export const JOBS_LOCALE = 'en-GB';
 export const JOBS_TEXT = {
   title: 'Jobs',
   close: 'Close',
-  about: `Work the AI does by itself: at a time, again and again, or when a note changes. Each job is a task on the page “${JOBS_PAGE}”. Close that task to pause the job, or change its Scheduled date to move the next run.`,
+  about: `Describe when a job should run after an edit, or pick a schedule. Each job has a task on “${JOBS_PAGE}”. Close the task to pause the job or change its Scheduled date to move the next run.`,
   onlyOpen: 'Jobs run only while Logseq is open, one at a time.',
   noBridge: 'Jobs run in the Bridge, which is not connected. Turn it on in Engine, then open this again.',
   loading: 'Reading your jobs…',
@@ -115,13 +123,31 @@ export const JOB_ITEM_TEXT = {
 export const TASK_TEXT = {
   title: (tag: string) => `Your tasks with #${tag}`,
   about: (tag: string) =>
-    `Add #${tag} to any task and it appears here. Set it to Doing and the AI starts on it in a new chat, with your default model and the permissions of @ai. Its subtasks are part of the job and need no tag.`,
-  noModel: 'Your default model cannot do these tasks. Choose a Bridge model as the default in Settings.',
+    `Add #${tag} to any task and it appears here. Set it to Doing and the AI starts on it in a new chat. Its subtasks are part of the job and need no tag.`,
+  loading: 'Looking for your tasks…',
+  failed: 'Your tasks could not be read.',
+  none: 'You have no open tasks with this tag.',
+  noModel: 'The model for these tasks is not ready. Choose a Bridge model for them in their settings.',
+  settings: 'Settings',
+  settingsTitle: 'What the AI may do in these tasks, and with which model',
   queued: 'Waits for its turn',
   runTitle: 'Sets the task to Doing, and the AI starts on it',
   stopTitle: 'Stops the AI and sets the task back to Todo',
   open: 'Open task',
   openTitle: 'Shows the task in Logseq',
+} as const;
+
+/** For all tasks with the tag. A job from the Jobs window has settings of its own. */
+export const TASK_RULES_TEXT = {
+  about: 'These settings count for all your tasks with this tag in this graph, from the next run on.',
+  webHint: 'A web page can try to mislead a model that nobody is watching.',
+  noWebHint: 'The model of these tasks cannot search the web.',
+  webWithChanges:
+    'These tasks may search the web and change notes without asking. A web page could trick the AI into a wrong change. Set the changes to Ask, or turn web search off.',
+  sameModel: 'Same as new chats',
+  results: 'Write results under the task',
+  resultsHint: 'Each run adds its answer with the date. Off: the answer stays only in the chat of the run.',
+  maxPerDay: 'Most runs of one task a day',
 } as const;
 
 export const RUN_LABEL: Readonly<Record<JobRunState, string>> = {
@@ -142,11 +168,13 @@ export const TIME_TEXT = {
 } as const;
 
 export const JOB_FORM_TEXT = {
+  check: 'Check every',
+  checkHint: 'Checks whether the job is due. It may start up to one interval late. Checking uses no AI tokens.',
   newTitle: 'New job',
   editTitle: 'Change job',
   template: 'Start from an idea',
   templateHint: 'It fills in the form. Change what you like.',
-  noTemplate: 'Empty job',
+  noTemplate: 'Choose an idea',
   unfinished: 'This is the job you did not save last time.',
   what: 'What to do',
   name: 'Name',
@@ -165,36 +193,35 @@ export const JOB_FORM_TEXT = {
   days: 'Days',
   monthDay: 'Day of the month',
   monthDayHint: 'A shorter month uses its last day.',
-  words: 'In your own words',
-  wordsPlaceholder: 'For example: when a page with #Project has more than 5 open tasks',
-  changeWordsPlaceholder: 'For example: only on weekdays, and not in drafts',
-  readWords: 'Write the condition',
-  readWordsTitle: 'The model of this job writes it as code. You can read, try and change it before you save.',
-  changeWords: 'Change the condition',
-  changeWordsTitle: 'The model changes the code below as you say. The rest of it stays.',
-  code: 'Condition',
-  codeHint:
-    'You can change this code. It sees only the changed note and its page, and answers yes or no. It cannot change, send or open anything.',
+  words: 'Describe when to run',
+  wordsPlaceholder: 'When a task with #Client is marked Done',
+  changeWords: 'Refine the rule',
+  changeWordsPlaceholder: 'Only on weekdays, and skip tasks tagged #Draft',
+  readWords: 'Generate rule',
+  updateRule: 'Update rule',
+  writerHint: (writer: string) =>
+    `${writer} receives only your description and the current rule, if any. No notes are sent.`,
+  wordsUnused: 'Generate or update the rule before saving, or clear the description.',
+  code: 'Rule code',
+  writeCode: 'Write code myself',
+  editCode: 'View or edit code',
+  hideCode: 'Hide code',
+  replaceRule: 'Replace with a custom rule',
+  codeHint: 'The Bridge checks this expression locally. It can only return true or false.',
   codePlaceholder: 'has(note.tags, "Client") && note.status === "Done"',
-  per: 'Asked about',
+  per: 'Run for',
+  summary: (per: ConditionScope, text: string) => `${per === 'page' ? 'Per page' : 'Per block'} · ${text}`,
   tryCode: (page: string) => `Try it on “${page}”`,
-  tryCodeTitle: 'Asks the condition about this page now. The job does not start.',
-  tryNoPage: 'Open a page in Logseq to try it',
-  trying: 'Trying it…',
-  reading: 'Writing the condition…',
-  readFailed: 'The model did not answer.',
-  needsModel: 'Choose a model below first.',
-  rule: 'Starts when',
-  tag: 'Tag',
-  taskTag: 'Only tasks with the tag',
-  taskTagPlaceholder: 'Any task',
-  status: 'Status',
-  page: 'Page',
-  assignee: 'Assigned to',
-  wait: 'Wait, in minutes',
-  waitEachChange: 'Counts from your last change. With 0 it starts after about a minute of quiet.',
-  waitOnce: 'With 0 it starts at once.',
-  ruleMissing: 'Say what to watch for.',
+  tryCodeTitle: 'Test the rule on this page without starting the job',
+  tryNoPage: 'Open a page in Logseq to test this rule',
+  trying: 'Testing the rule…',
+  reading: 'Generating the rule…',
+  readFailed: 'Could not generate the rule.',
+  trialFailed: 'Could not test the rule.',
+  needsModel: 'Choose a model below to generate a rule, or write the code yourself.',
+  codeMissing: 'Describe when to run and select “Generate rule”, or write the code yourself.',
+  startUnsaid: '',
+  savedRule: 'Saved rule',
   startMissing: 'This time is not complete.',
   nextTimes: (times: readonly string[]) => `Next: ${times.join(', then ')}.`,
   noTimes: 'This time has passed.',
@@ -206,6 +233,11 @@ export const JOB_FORM_TEXT = {
   effort: 'Effort',
   effortHint: 'More effort takes longer and uses more of your plan.',
   source: 'Reads first',
+  extra: 'Additional context',
+  extraHint: (scope: ConditionScope) =>
+    `The matching ${scope === 'page' ? 'page' : 'block'} is included. The job can also search other notes.`,
+  noExtra: 'None',
+  onPage: 'On the matching page',
   sourceHint: 'It can still search your other notes.',
   sourcePage: 'Page to read first',
   project: 'Project',
@@ -219,12 +251,13 @@ export const JOB_FORM_TEXT = {
   webHint: 'Keep it off unless the job needs it. A web page can try to mislead a model that nobody is watching.',
   webWithChanges:
     'This job may search the web and change notes without asking. A web page could trick it into a wrong change. Set the changes to Ask, or turn web search off.',
-  more: 'More settings',
+  limits: 'Limits',
   runsMissed: 'Catch up',
   runsMissedHint: 'When Logseq was closed at the time, run once it is open again.',
   onlyAfterChanges: 'Only if something is new',
   onlyAfterChangesHint: 'Skips the run when no note changed since the last one.',
   maxPerDay: 'Most runs a day',
+  unlimited: 'Unlimited',
   maxPerDayHint: 'Protects your plan if something starts the job too often.',
   cancel: 'Cancel',
   cancelTitle: 'Back to your jobs without saving',
@@ -236,9 +269,9 @@ export const JOB_FORM_TEXT = {
 } as const;
 
 export const START_CHOICE: Readonly<Record<JobStart['on'], string>> = {
+  change: 'Custom rule',
+  repeat: 'On a schedule',
   once: 'Once',
-  repeat: 'Again and again',
-  change: 'When a note changes',
 };
 
 export const UNIT_CHOICE: Readonly<Record<RepeatRule['unit'], string>> = {
@@ -247,26 +280,22 @@ export const UNIT_CHOICE: Readonly<Record<RepeatRule['unit'], string>> = {
   months: 'Once a month',
 };
 
-export const RULE_CHOICE: Readonly<Record<TriggerRule['on'], string>> = {
-  tag: 'A note gets a tag',
-  status: 'A task gets a status',
-  page: 'A page changes',
-  journal: 'You start today’s journal',
-  assigned: 'A task is assigned',
-  code: 'Your own condition is true',
+export const SCOPE_CHOICE: Readonly<Record<ConditionScope, string>> = {
+  note: 'Each changed block',
+  page: 'The whole page',
 };
 
-export const SCOPE_CHOICE: Readonly<Record<ConditionScope, string>> = {
-  note: 'Each note you change',
-  page: 'Each page you write on',
+export const SCOPE_HINT: Readonly<Record<ConditionScope, string>> = {
+  note: 'Each block can trigger its own run.',
+  page: 'Edits on the same page share one trigger.',
 };
 
 export function trialText({ checked, count, examples }: ConditionTrial, per: ConditionScope): string {
-  if (per === 'page') return count > 0 ? 'Yes, it holds for this page now.' : 'No, it does not hold for this page now.';
-  if (count === 0) return `It holds for none of the ${checked} ${plural(checked, 'note')} on this page.`;
+  if (per === 'page') return count > 0 ? 'This page matches.' : 'This page does not match.';
+  if (count === 0) return `No matches among ${checked} ${plural(checked, 'block')} on this page.`;
 
   const named = examples.map((example) => `“${truncate(example, TRIAL_EXAMPLE_CHARS)}”`).join(', ');
-  return `It holds for ${count} of ${checked} ${plural(checked, 'note')} on this page: ${named}${count > examples.length ? ' and others' : ''}.`;
+  return `${count} of ${checked} ${plural(checked, 'block')} ${count === 1 ? 'matches' : 'match'}. ${named}${count > examples.length ? ' and others' : ''}.`;
 }
 
 export const ASK_FOR_ALL = { writes: false, edits: false, deletes: false } as const satisfies ToolAutoApprove;
@@ -282,7 +311,7 @@ export const ALLOW_CHOICE = { ask: 'Ask me', allow: 'Allow' } as const;
 
 export const PLACE_CHOICE: Readonly<Record<JobPlace, string>> = {
   task: 'Under the job’s task',
-  note: 'Under the note that started it',
+  note: 'Under the matching block',
   journal: 'In today’s journal',
   chat: 'Only in a chat',
 };
@@ -292,8 +321,6 @@ export const SOURCE_CHOICE: Readonly<Record<JobSource['from'], string>> = {
   journal: 'Today’s journal',
   page: 'A page',
 };
-
-export const TASK_STATUSES = ['Backlog', 'Todo', 'Doing', 'In Review', 'Done', 'Canceled'] as const;
 
 /** Days count from Sunday, which is 0. */
 export const WORK_DAYS = [1, 2, 3, 4, 5] as const;

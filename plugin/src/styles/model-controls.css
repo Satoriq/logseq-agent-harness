@@ -50,12 +50,8 @@
 #lsai-panel .lsai-ctx.lsai-on .lsai-ring-track {
   stroke: color-mix(in srgb, currentColor 60%, transparent);
 }
-#lsai-panel .lsai-engine > svg:first-child,
 #lsai-panel .lsai-pick-short {
   display: none;
-}
-#lsai-panel .lsai-web {
-  color: var(--lsai-link);
 }
 #lsai-panel .lsai-fast {
   color: var(--lsai-fg2);

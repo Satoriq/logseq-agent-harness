@@ -8,7 +8,8 @@ import { contextFraction, contextRing, paintContextRing } from '../../shared/con
 import type { ContextUse } from '../../shared/context-ring/index';
 import type { ContextItem, ContextPreferences, SidebarPage } from '../../contracts/plugin-contracts';
 import { openContextPopover } from '../context-popover';
-import type { CompressResult, ConversationContext, CurrentContextPage } from '../context-popover';
+import type { CompressResult, ConversationContext } from '../context-conversation.ts';
+import type { CurrentContextPage } from '../context-popover';
 
 export type { CurrentContextPage } from '../context-popover';
 import { fullNumber } from '../turn-inspector/trace-labels.ts';
@@ -38,8 +39,6 @@ export type ContextChipsOptions = {
   savePreferences: (preferences: ContextPreferences) => void;
   currentPage?: () => Promise<CurrentContextPage>;
   rightSidebarPages: () => Promise<SidebarPage[]>;
-  /** The project the next message belongs to, or null. */
-  project?: () => string | null;
   listProjects?: ProjectsPort['list'] | undefined;
   /** Absent for an engine whose model keeps no conversation context. */
   conversation?: () => ConversationModel;
@@ -210,7 +209,6 @@ export class ContextChips extends Component {
       scopePicker: {
         scope: this.scope,
         listProjects: this.#options.listProjects,
-        project: this.#options.project?.() ?? null,
         change: (scope) => {
           this.scope = scope;
         },
@@ -234,20 +232,24 @@ export class ContextChips extends Component {
     if (!model) return undefined;
 
     const { compress } = model;
+    const owner = this;
     return {
       ...(model.threshold ? { threshold: model.threshold } : {}),
       modelLabel: model.modelLabel,
-      used: this.#used,
+      get used() {
+        return owner.#used;
+      },
       ...(compress
         ? {
             compress: async () => {
               const result = await compress();
 
               // Shrink the ring now; the popover owns the button, so repaint it in place.
-              if (this.#used && result.postTokens !== undefined) {
-                this.#used = { used: result.postTokens, window: this.#used.window };
-                if (this.#ring) paintContextRing(this.#ring, this.#used);
-              }
+              this.#used =
+                this.#used && result.postTokens !== undefined
+                  ? { used: result.postTokens, window: this.#used.window }
+                  : null;
+              if (this.#ring) paintContextRing(this.#ring, this.#used);
 
               return result;
             },

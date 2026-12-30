@@ -1,22 +1,22 @@
 /* One unified prompt surface: text, actions, and context live together. */
 #lsai-panel .lsai-foot {
-  padding: var(--lsai-space-9) var(--lsai-space-16) var(--lsai-space-13);
-  gap: var(--lsai-space-7);
+  padding: var(--lsai-space-8);
+  gap: var(--lsai-action-gap);
   background: var(--lsai-bg);
 }
 #lsai-panel .lsai-composer {
   gap: var(--lsai-space-4);
-  padding: var(--lsai-space-11) var(--lsai-space-12) var(--lsai-space-8);
+  padding: var(--lsai-space-10) calc(var(--lsai-card-inset) * 0.9) calc(var(--lsai-space-8) * 1.2);
   background: var(--lsai-box);
-  border: 1px solid var(--lsai-border);
+  border: var(--lsai-line);
   border-radius: var(--lsai-radius-16);
   box-shadow: var(--lsai-lift);
   transition: none;
 }
 #lsai-panel .lsai-composer:focus-within {
   background: var(--lsai-box);
-  border-color: var(--lsai-fg2);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--lsai-fg2) 11%, transparent);
+  border-color: color-mix(in srgb, var(--lsai-fg2) 35%, var(--lsai-border));
+  box-shadow: var(--lsai-lift);
 }
 #lsai-panel .lsai-composer .lsai-input {
   min-height: 3.25em;
@@ -31,6 +31,8 @@
 }
 #lsai-panel .lsai-composer .lsai-actions {
   container: composer-actions / inline-size;
+  position: relative;
+  top: 3px;
   min-height: 34px;
   gap: var(--lsai-space-4);
   margin-left: 0;
@@ -61,7 +63,7 @@
 }
 #lsai-panel .lsai-pinned {
   background: var(--lsai-bg3);
-  border: 1px solid var(--lsai-border);
+  border: var(--lsai-line);
   border-radius: var(--lsai-radius-7);
 }
 #lsai-panel .lsai-round {
@@ -71,21 +73,29 @@
   color: var(--lsai-fg);
   background: var(--lsai-bg3);
 }
+#lsai-panel .lsai-send,
 #lsai-panel .lsai-stop {
   width: 34px;
   height: 34px;
   border-radius: 50%;
   box-shadow: none;
 }
+/* Keep the full hit target around the smaller send circle. */
+#lsai-panel .lsai-send {
+  border: 4px solid transparent;
+  background: color-mix(in srgb, var(--lsai-fg) 12%, transparent) padding-box;
+  color: var(--lsai-fg);
+}
+#lsai-panel .lsai-send:enabled:is(:hover, :focus-visible) {
+  background-color: color-mix(in srgb, var(--lsai-fg) 22%, transparent);
+}
 #lsai-panel .lsai-stop {
   background: var(--lsai-bad);
   color: var(--lsai-on-stop);
 }
-#lsai-panel .lsai-web,
 #lsai-panel .lsai-fast {
   color: var(--lsai-fg2);
 }
-#lsai-panel .lsai-web.lsai-on,
 #lsai-panel .lsai-fast.lsai-on {
   color: var(--lsai-fg);
   background: var(--lsai-bg3);
@@ -100,10 +110,14 @@
   color: var(--lsai-fg);
   background: var(--lsai-bg3);
 }
-/* Signal automatic changes even when the settings menu is closed. */
-#lsai-panel .lsai-open-settings[data-approval]:not([data-approval='review']) {
-  color: var(--lsai-link);
-  background: color-mix(in srgb, var(--lsai-mark) 12%, var(--lsai-bg3));
+#lsai-panel .lsai-open-settings.lsai-open {
+  background: var(--lsai-bg3);
+  color: var(--lsai-fg);
+}
+#lsai-panel .lsai-open-settings:focus-visible:not(:hover, .lsai-open) {
+  background: transparent;
+  outline: 2px solid var(--lsai-link);
+  outline-offset: -2px;
 }
 
 #lsai-panel .lsai-run-completed .lsai-run-state {
@@ -115,20 +129,18 @@
 
 @container lsai-panel (max-width: 639px) {
   #lsai-panel .lsai-log {
-    padding: var(--lsai-space-18) var(--lsai-space-12) var(--lsai-space-22);
-    gap: var(--lsai-space-19);
+    padding: var(--lsai-space-16) var(--lsai-gutter) var(--lsai-space-20);
+    gap: var(--lsai-space-20);
   }
   #lsai-panel .lsai-user {
     max-width: 94%;
   }
-  #lsai-panel .lsai-foot {
-    padding: var(--lsai-space-8) var(--lsai-space-10) var(--lsai-space-10);
-  }
+
   #lsai-panel .lsai-composer {
     border-radius: var(--lsai-radius-14);
   }
   #lsai-panel .lsai-empty {
-    padding: var(--lsai-space-20) var(--lsai-space-8);
+    padding: var(--lsai-space-20) 0;
   }
   #lsai-panel .lsai-empty-actions {
     flex-direction: column;
@@ -155,38 +167,26 @@
   }
 }
 
-@container lsai-panel (min-width: 960px) {
-  /* A review rail is contextual. Give the transcript its full width when it has nothing to say. */
-  #lsai-panel .lsai-run-rail:has(.lsai-review-tray[hidden]) {
-    display: none !important;
-  }
-  #lsai-panel .lsai-workspace:has(.lsai-review-tray[hidden]) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  #lsai-panel .lsai-view:has(.lsai-review-tray[hidden]) .lsai-foot {
-    margin-right: 0;
-  }
-  #lsai-panel .lsai-workspace:has(.lsai-review-tray[hidden]) .lsai-jump {
-    right: clamp(16px, 3.1cqi, 34px);
-  }
+#lsai-panel .lsai-view :is(.lsai-user, .lsai-body, .lsai-composer .lsai-input) {
+  font-size: var(--lsai-user-size, 14px);
 }
 
-/* Size the prompt against its own pane, including split chats: the floating chat, the pop-out window and the
-   Logseq AI app. */
+/* Each window has its own reading size. Both use the floating font family. */
+#lsai-panel.lsai-floating {
+  --lsai-reading-size: var(--lsai-floating-size, 13px);
+}
+#lsai-panel.lsai-popout {
+  --lsai-reading-size: var(--lsai-app-size, 14px);
+}
+#lsai-panel:is(.lsai-floating, .lsai-popout) {
+  font-size: var(--lsai-reading-size);
+}
 #lsai-panel:is(.lsai-floating, .lsai-popout) .lsai-view {
   container: floating-chat / size;
 }
 #lsai-panel:is(.lsai-floating, .lsai-popout) .lsai-view :is(.lsai-user, .lsai-body, .lsai-composer .lsai-input) {
-  font-size: clamp(13px, min(3.2cqw, 2.6cqh), 15px);
-  line-height: 1.45;
-}
-#lsai-panel:is(.lsai-floating, .lsai-popout) .lsai-composer .lsai-input {
-  field-sizing: content;
-  height: auto !important;
-  min-height: clamp(26px, 6cqh, 48px);
-  max-height: min(9em, 24cqh);
-  overflow-y: auto !important;
-  padding: 3px 2px;
+  font-family: var(--lsai-floating-font, inherit);
+  font-size: var(--lsai-reading-size);
 }
 /* Collapse one choice at a time, measured inside the composer even in a split or next to a review. */
 @container composer-actions (width < 870px) {
@@ -210,15 +210,17 @@
     border-radius: 50%;
   }
 }
-@container composer-actions (width < 680px) {
+@container composer-actions (width >= 540px) {
+  #lsai-panel .lsai-engine > svg:first-child {
+    display: none;
+  }
+}
+@container composer-actions (width < 540px) {
   #lsai-panel .lsai-engine {
-    justify-content: center;
     width: 28px;
     height: 28px;
     padding: 0;
-  }
-  #lsai-panel .lsai-engine > svg:first-child {
-    display: block;
+    justify-content: center;
   }
   #lsai-panel .lsai-engine > :not(:first-child) {
     display: none;
@@ -232,7 +234,7 @@
     display: inline;
   }
   #lsai-panel .lsai-under :is(.lsai-model, .lsai-effort) {
-    padding-inline: 4px;
+    padding-inline: var(--lsai-space-4);
   }
 }
 @container composer-actions (width < 390px) {
@@ -240,18 +242,24 @@
     display: none;
   }
 }
-@container floating-chat (max-width: 580px) or (max-height: 480px) {
+/* Leave space for the transcript when the window is short. */
+@container floating-chat (max-height: 400px) {
+  #lsai-panel .lsai-composer .lsai-input {
+    min-height: 26px;
+    max-height: max(26px, 24cqh);
+    overflow-y: auto !important;
+  }
   #lsai-panel .lsai-log {
-    padding: 12px;
-    gap: 12px;
+    padding: var(--lsai-space-12) var(--lsai-space-8);
+    gap: var(--lsai-section-gap);
   }
   #lsai-panel .lsai-foot {
-    padding: 4px 8px 8px;
-    gap: 2px;
+    padding: var(--lsai-space-4) var(--lsai-space-8) var(--lsai-space-4);
+    gap: var(--lsai-space-2);
   }
   #lsai-panel .lsai-composer {
-    padding: 6px 9px 4px;
-    gap: 2px;
+    padding: var(--lsai-space-6) calc(var(--lsai-space-8) * 0.9) calc(var(--lsai-space-4) * 1.2);
+    gap: var(--lsai-space-2);
   }
   #lsai-panel .lsai-composer .lsai-actions {
     min-height: 28px;
@@ -264,7 +272,7 @@
 /* Leave room for the model and gear when both the microphone and Stop are present. */
 @container (max-width: 500px) {
   #lsai-panel .lsai-composer .lsai-actions {
-    gap: 2px;
+    gap: var(--lsai-space-2);
   }
 }
 @container composer-actions (width < 460px) {
@@ -273,8 +281,8 @@
     height: 28px;
   }
   #lsai-panel .lsai-under :is(.lsai-model, .lsai-effort) {
-    padding-inline: 2px;
-    gap: 2px;
+    padding-inline: var(--lsai-space-2);
+    gap: var(--lsai-space-2);
   }
 }
 @container (max-width: 380px) {
@@ -293,6 +301,7 @@
     width: 22px;
     height: 22px;
   }
+  #lsai-panel .lsai-send,
   #lsai-panel .lsai-stop {
     width: 28px;
     height: 28px;
@@ -304,6 +313,19 @@
     display: none;
   }
   #lsai-panel .lsai-effort {
-    margin-left: 2px;
+    margin-left: var(--lsai-space-2);
+  }
+}
+/* Keep model names readable when the microphone, Stop and Send share a narrow panel. */
+@container lsai-panel (max-width: 500px) {
+  #lsai-panel .lsai-composer .lsai-actions:has(.lsai-dictate):has(.lsai-stop:not([hidden])) {
+    flex-wrap: wrap;
+  }
+  #lsai-panel .lsai-actions:has(.lsai-dictate):has(.lsai-stop:not([hidden])) .lsai-under {
+    flex-basis: 100%;
+    order: -1;
+  }
+  #lsai-panel .lsai-actions:has(.lsai-dictate) .lsai-stop {
+    margin-left: auto;
   }
 }
