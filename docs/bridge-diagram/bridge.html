@@ -1,0 +1,866 @@
+<!doctype html>
+<!--
+  Source of bridge.png, the diagram of the Bridge in the README. Same colors, numbers and signs as the
+  diagram of the whole app. Render it again after a change (from the repo root):
+    node docs/bridge-diagram/render.mjs
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>How the Bridge works</title>
+    <style>
+      /* Purple leaves your computer, teal comes in, and amber protects notes. Places are for a width of 2400. */
+      :root {
+        color-scheme: light;
+        --ink: #0b1f4b;
+        --soft: #4a5a80;
+        --amber: #ffd45c;
+        --online: #1769e0;
+        --out: #7a35d8;
+        --in: #0b7f86;
+        --sky: #cfe1ff;
+        --leaf: #dbf0e2;
+        --leaf-soft: #eef8f1;
+        --leaf-mid: #c5e4d0;
+        --leaf-deep: #a9d5b9;
+        --here: #1b7a45;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        background: #fff;
+        color: var(--ink);
+        font:
+          22px/1.28 'Helvetica Neue',
+          Helvetica,
+          Arial,
+          sans-serif;
+      }
+      code {
+        color: var(--soft);
+        font:
+          16px/1.3 'JetBrains Mono',
+          Menlo,
+          monospace;
+        letter-spacing: -0.4px;
+      }
+      h1 {
+        font-size: 66px;
+        letter-spacing: -1.5px;
+        line-height: 1.1;
+      }
+      h2 {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        font-size: 32px;
+        line-height: 1.12;
+      }
+      h3 {
+        font-size: 25px;
+        line-height: 1.2;
+      }
+      h2 > b {
+        display: grid;
+        flex: none;
+        place-items: center;
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        background: var(--ink);
+        color: #fff;
+        font-size: 28px;
+      }
+      #scroll {
+        overflow-x: auto;
+      }
+      #page {
+        width: 2400px;
+      }
+      article {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 4px;
+        padding: 12px 18px;
+        border-radius: 14px;
+        background: #fff;
+      }
+      .guarded {
+        background: var(--amber);
+      }
+      .model {
+        background: var(--ink);
+        color: #fff;
+      }
+      .bridge-outline {
+        border: 6px solid var(--ink);
+        border-radius: 28px;
+        background: var(--leaf-soft);
+      }
+      .bridge-name {
+        font-size: 46px;
+        letter-spacing: -0.5px;
+      }
+      .bridge-tab {
+        padding: 8px 24px 10px;
+        border-radius: 20px 20px 0 0;
+        background: var(--ink);
+        color: #fff;
+        font-size: 40px;
+      }
+
+      /* The main picture */
+      #diagram {
+        position: relative;
+        height: 2230px;
+      }
+      #diagram > * {
+        position: absolute;
+      }
+      #diagram > svg {
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      #title {
+        top: 46px;
+        left: 60px;
+      }
+      #title p {
+        margin-top: 10px;
+        font-size: 26px;
+      }
+      .legend {
+        display: grid;
+        top: 44px;
+        right: 60px;
+        grid-template-columns: auto auto;
+        gap: 12px 44px;
+        list-style: none;
+      }
+      .legend li {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .legend svg,
+      .legend span {
+        width: 58px;
+        height: 28px;
+        border-radius: 8px;
+      }
+      .legend .bridge-outline {
+        border-width: 4px;
+      }
+      .zone {
+        left: 0;
+        width: 100%;
+      }
+      .zone-name {
+        font-size: 54px;
+      }
+      .cargo {
+        top: 514px;
+        font-size: 19.5px;
+        line-height: 1.25;
+      }
+      .cargo b {
+        display: block;
+        font-size: 26px;
+      }
+      .out {
+        color: var(--out);
+      }
+      .in {
+        color: var(--in);
+      }
+      .online {
+        top: 218px;
+        height: 232px;
+        padding: 22px;
+      }
+      .online h3,
+      .program h3 {
+        font-size: 28px;
+      }
+      .server {
+        border: 4px solid var(--online);
+      }
+      .program {
+        top: 810px;
+        height: 180px;
+      }
+      .place,
+      .room {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 18px 16px 16px;
+        border-radius: 20px;
+        background: var(--leaf-mid);
+      }
+      .place {
+        background: var(--leaf-deep);
+      }
+      .place > article,
+      .room > article {
+        flex: 1;
+      }
+      .place > h2,
+      .room > h2 {
+        min-height: 50px;
+        padding: 0 4px 2px;
+      }
+      code {
+        font-family: Menlo, monospace;
+        font-size: 0.86em;
+      }
+      #guard {
+        display: grid;
+        grid-template-columns: auto 1.1fr 1fr 60px;
+        gap: 28px;
+        align-items: center;
+        padding: 0 32px 0 24px;
+        border-radius: 18px;
+        background: var(--amber);
+        font-size: 22px;
+      }
+      #guard h2 {
+        font-size: 36px;
+      }
+      .pair {
+        display: grid;
+        flex: 1;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      #tools > article {
+        position: absolute;
+        top: 72px;
+        bottom: 16px;
+      }
+
+      /* How a model gets notes */
+      #example {
+        margin: 44px 60px 0;
+        padding: 40px 38px 44px;
+        border-radius: 28px;
+        background: var(--leaf);
+      }
+      #example > h2 {
+        font-size: 46px;
+      }
+      #example > p {
+        margin-top: 8px;
+        font-size: 25px;
+      }
+      .story {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 22px 56px;
+        margin-top: 24px;
+      }
+      .story article {
+        position: relative;
+        justify-content: flex-start;
+        padding: 18px 22px;
+      }
+      .story p {
+        font-size: 24px;
+      }
+      .story small {
+        color: var(--soft);
+        font-size: 20px;
+      }
+      .note {
+        border-left: 12px solid var(--here);
+      }
+      .note.hidden {
+        border-left-color: #e0a100;
+      }
+      mark {
+        padding: 1px 7px;
+        border-radius: 6px;
+        background: var(--amber);
+        color: inherit;
+        font-weight: 700;
+      }
+      .ways {
+        display: grid;
+        grid-template-columns: 290px 370px 310px 340px 270px 1fr;
+        grid-template-rows: auto repeat(4, minmax(156px, auto));
+        gap: 20px 56px;
+        margin-top: 34px;
+      }
+      .ways > * {
+        position: relative;
+        z-index: 1;
+      }
+      .ways > .bridge-outline {
+        z-index: 0;
+        grid-row: 1 / 6;
+        grid-column: 3 / 6;
+        margin: 0 -16px -20px;
+      }
+      .ways > header {
+        grid-row: 1;
+        align-self: end;
+        padding-bottom: 4px;
+        font-size: 24px;
+        font-weight: 700;
+      }
+      .ways > header.in-bridge {
+        grid-column: 3 / 6;
+        padding: 20px 0 2px 4px;
+      }
+      .story .next::after,
+      .ways article::after,
+      .ways .guarded::before {
+        position: absolute;
+        top: calc(50% - 14px);
+        right: var(--arrow-place, -44px);
+        width: 32px;
+        height: 28px;
+        background: var(--arrow, var(--ink));
+        clip-path: polygon(0 36%, 38% 36%, 38% 0, 100% 50%, 38% 100%, 38% 64%, 0 64%);
+        content: '';
+      }
+      .ways .guarded::before {
+        right: auto;
+        left: -44px;
+        background: var(--ink);
+      }
+      .ways .enters {
+        --arrow-place: -36px;
+      }
+      .ways .leaves {
+        --arrow-place: -52px;
+      }
+      .ways .ends::after,
+      .ways #search::after {
+        content: none;
+      }
+      .ways .comes-in {
+        --arrow: var(--in);
+      }
+      .ways .goes-out {
+        --arrow: var(--out);
+      }
+      .ways .answer {
+        background: var(--sky);
+      }
+      .ways .answer.local {
+        background: var(--leaf-deep);
+      }
+      #search {
+        grid-row: 2 / 6;
+        grid-column: 4;
+        gap: 14px;
+      }
+      footer {
+        padding: 26px 60px 34px;
+        color: var(--soft);
+        font-size: 19px;
+        text-align: right;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="scroll" tabindex="0" role="region" aria-label="Diagram of the Bridge">
+      <div id="page">
+        <main id="diagram">
+          <div class="zone" style="top: 190px; height: 300px; background: var(--sky)"></div>
+          <div class="zone" style="top: 690px; height: 1540px; background: var(--leaf)"></div>
+          <header id="title">
+            <h1>How the Bridge works</h1>
+            <p>The Bridge is a local program between Logseq and AI models. Follow the numbers.</p>
+          </header>
+          <ul class="legend">
+            <li><svg data-key="out"></svg>goes out to the internet</li>
+            <li><span class="bridge-outline"></span>the Bridge</li>
+            <li><svg data-key="in"></svg>comes in from the internet</li>
+            <li><span class="guarded"></span>protects your notes</li>
+            <li><svg data-key="path"></svg>stays on your computer</li>
+            <li><span class="model"></span>an AI model</li>
+          </ul>
+
+          <h2 class="zone-name" style="top: 226px; left: 60px; color: var(--online)">Internet</h2>
+          <p style="top: 298px; left: 60px; width: 540px; font-size: 24px">
+            Your data gets here only along a purple arrow.
+          </p>
+          <article class="online model" style="left: 928px; width: 270px">
+            <h3>API models</h3>
+            <p>Gemini, Grok and others, with your own key.</p>
+          </article>
+          <article class="online model" style="left: 1226px; width: 420px">
+            <h3>Claude, ChatGPT servers</h3>
+            <p>They answer your chats in Logseq, with your sign&#8209;in.</p>
+          </article>
+          <article class="online model" style="left: 1674px; width: 330px">
+            <h3>Claude, ChatGPT servers</h3>
+            <p>They answer your chats inside these two apps.</p>
+          </article>
+          <article class="online server" style="left: 2032px; width: 308px">
+            <h3>Other servers</h3>
+            <p>Services you connect over MCP, so a chat can use their tools.</p>
+          </article>
+
+          <p style="top: 520px; left: 60px; width: 780px; font-size: 24px">
+            <b class="out">Purple goes out, teal comes in.</b><br />“Allowed notes” are the notes that passed the
+            privacy guard.
+          </p>
+          <p class="cargo out" style="left: 974px; width: 136px"><b>Out</b>your message, allowed notes</p>
+          <p class="cargo in" style="left: 1136px; width: 128px"><b>In</b>the answer, or a tool call</p>
+          <p class="cargo out" style="left: 1296px; width: 160px"><b>Out</b>your message, allowed notes</p>
+          <p class="cargo in" style="left: 1496px; width: 160px"><b>In</b>the answer, or a tool call</p>
+          <p class="cargo out" style="left: 1730px; width: 136px"><b>Out</b>your message, allowed notes</p>
+          <p class="cargo in" style="left: 1906px; width: 122px"><b>In</b>the answer, or a tool call</p>
+          <p class="cargo out" style="left: 2106px; width: 130px"><b>Out</b>a request, with the text you allowed</p>
+          <p class="cargo in" style="left: 2266px; width: 100px"><b>In</b>its result</p>
+
+          <h2 class="zone-name" style="top: 716px; left: 60px; color: var(--here)">Your computer</h2>
+          <h2 style="top: 826px; left: 60px; width: 500px"><b>4</b>The model answers</h2>
+          <p style="top: 886px; left: 60px; width: 500px">
+            It can be online or on your computer. It gets your notes only from the Bridge.
+          </p>
+          <article class="program model" style="left: 640px; width: 260px">
+            <h3>Ollama</h3>
+            <p>This model runs here. It sends nothing out.</p>
+          </article>
+          <p style="top: 822px; left: 976px; width: 134px; text-align: center">
+            No program. The Bridge calls these itself.
+          </p>
+          <article class="program" style="left: 1226px; width: 420px">
+            <h3>Claude Code, Codex (CLI)</h3>
+            <p>The Bridge starts them for your chat in Logseq.</p>
+          </article>
+          <article class="program" style="left: 1674px; width: 330px">
+            <h3>Claude Desktop, ChatGPT (App)</h3>
+            <p>You ask there, not in Logseq.</p>
+          </article>
+
+          <section class="place" style="top: 1090px; left: 60px; width: 250px; height: 620px">
+            <h2><b>1</b>You ask</h2>
+            <article>
+              <h3>AI panel</h3>
+              <p>The chat in Logseq.</p>
+            </article>
+            <article>
+              <h3>Logseq AI app</h3>
+              <p>The same chat in its own window.</p>
+            </article>
+            <article>
+              <h3>@ai in a note</h3>
+              <p>A request in your notes.</p>
+            </article>
+            <article>
+              <h3>Jobs</h3>
+              <p>Work that starts by itself.</p>
+            </article>
+          </section>
+          <section class="place" style="top: 1738px; left: 60px; width: 250px; height: 204px">
+            <article>
+              <h3>You get the answer</h3>
+              <p>In the place where you asked, for all four.</p>
+            </article>
+          </section>
+
+          <h2 class="bridge-tab" style="top: 1030px; left: 360px">The Bridge</h2>
+          <div
+            class="bridge-outline"
+            style="top: 1090px; left: 360px; width: 1980px; height: 852px; border-top-left-radius: 0"
+          ></div>
+          <section id="guard" style="top: 1508px; left: 820px; width: 1024px; height: 124px">
+            <h2><b>7</b>Privacy guard</h2>
+            <p>Takes out notes this model may not see, like ones with #private.</p>
+            <p>Takes out text with your banned words, unless you allow it on a card.</p>
+          </section>
+          <article class="guarded" style="top: 1112px; left: 2032px; width: 286px; height: 114px">
+            <h3>Approval card</h3>
+            <p>You press Send or not (if not allowed for this chat).</p>
+          </article>
+
+          <section class="room" style="top: 1112px; left: 382px; width: 228px; height: 330px">
+            <h2 style="font-size: 29px"><b>2</b>Door check</h2>
+            <article>
+              <p>Only this computer can connect. Websites and programs without the key are refused.</p>
+            </article>
+          </section>
+          <section class="room" style="top: 1112px; left: 660px; width: 786px; height: 330px">
+            <h2><b>3</b>Chat manager</h2>
+            <div class="pair">
+              <article>
+                <p>
+                  <b>Builds the prompt:</b> system prompt, your instructions, memory, open pages’ metadata, attached
+                  files.
+                </p>
+              </article>
+              <article>
+                <p><b>Orchestrates messages</b> between chats and their providers.</p>
+              </article>
+              <article>
+                <p><b>Runs the tools</b> that Ollama and API models call.</p>
+              </article>
+              <article>
+                <p><b>Does chores,</b> like saving chats to your page “AI chats memory”.</p>
+              </article>
+            </div>
+          </section>
+          <section class="room" style="top: 1112px; left: 1474px; width: 530px; height: 330px">
+            <h2>MCP server</h2>
+            <article>
+              <p>
+                <b>Claude Code, Codex (CLI), Claude Desktop and ChatGPT (App)</b> call tools here, without the chat
+                manager.
+              </p>
+            </article>
+            <article>
+              <p>
+                These are the Bridge’s own tools, not the Logseq CLI itself, so the Bridge’s limits and filters apply.
+              </p>
+            </article>
+          </section>
+          <section class="room" id="tools" style="top: 1700px; left: 660px; width: 1658px; height: 220px">
+            <h2><b>5</b>Tools</h2>
+            <article style="left: 16px; width: 590px">
+              <h3>Read tools</h3>
+              <p>Read a page, search by meaning (RAG) and by words, follow links.</p>
+            </article>
+            <article style="left: 634px; width: 310px">
+              <h3>Write tools</h3>
+              <p>Prepare a change: add, edit, move or delete.</p>
+            </article>
+            <article class="guarded" style="left: 992px; width: 352px">
+              <h3>Approval card</h3>
+              <p>You apply or reject the change (if not auto-allowed).</p>
+            </article>
+            <article style="left: 1372px; width: 270px">
+              <h3>Outside MCP tools</h3>
+              <p>From the other servers you connect.</p>
+            </article>
+          </section>
+
+          <section
+            class="place"
+            style="
+              top: 2022px;
+              left: 60px;
+              width: 2280px;
+              height: 168px;
+              flex-direction: row;
+              align-items: center;
+              gap: 40px;
+            "
+          >
+            <h2 style="width: 250px"><b>6</b>Your graph</h2>
+            <div style="width: 300px"></div>
+            <article style="height: 100%">
+              <h3>Your notes</h3>
+              <p>Pages, journals and tasks in Logseq.</p>
+            </article>
+            <article style="height: 100%">
+              <h3>Logseq CLI</h3>
+              <p>The Bridge reads and writes your notes through this Logseq program, or the local server behind it.</p>
+            </article>
+          </section>
+        </main>
+
+        <section id="example">
+          <h2>How a model gets your notes</h2>
+          <p>One question, asked with four kinds of models.</p>
+          <div class="story">
+            <article class="next" style="background: var(--leaf-deep)">
+              <h3>1. You ask</h3>
+              <p>“What do my notes say about my salary?”</p>
+            </article>
+            <article class="next model">
+              <h3>2. The model calls a tool</h3>
+              <p>It can’t open your notes, so it calls the Bridge’s search tools with the word “salary”.</p>
+            </article>
+            <article>
+              <h3>3. The Bridge searches</h3>
+              <p>It finds these three notes, and checks each one before the model gets it.</p>
+            </article>
+            <article class="note">
+              <h3>Note 1</h3>
+              <p>Salary review is on 14&nbsp;March.</p>
+              <small>An ordinary note. Every model may read it.</small>
+            </article>
+            <article class="note hidden">
+              <h3>Note 2</h3>
+              <p>Ask for a 10% raise. <mark>#private</mark></p>
+              <small>Only a model on your computer may read it.</small>
+            </article>
+            <article class="note hidden">
+              <h3>Note 3</h3>
+              <p>My salary goes to <mark>IBAN</mark> UA12 3456.</p>
+              <small>“IBAN” is a banned word, and you press Deny on the approval card.</small>
+            </article>
+          </div>
+
+          <div class="ways">
+            <div class="bridge-outline"></div>
+            <header style="grid-column: 1">The model</header>
+            <header style="grid-column: 2">How it calls the tool</header>
+            <header class="in-bridge"><h2 class="bridge-name">The Bridge</h2></header>
+            <header style="grid-column: 6">What the model gets</header>
+
+            <article class="model comes-in" style="grid-area: 2 / 1">
+              <h3>Claude Code, Codex (CLI)</h3>
+              <p>In your Logseq chat</p>
+            </article>
+            <article class="enters" style="grid-area: 2 / 2">
+              <p><b>Calls the tool itself,</b> over MCP.</p>
+            </article>
+            <article style="grid-area: 2 / 3">
+              <h3>MCP server</h3>
+              <p>Checks its key and runs the tool.</p>
+            </article>
+            <article class="guarded leaves goes-out" style="grid-area: 2 / 5">
+              <h3>Privacy guard</h3>
+              <p>Lets note 1 through. Takes out 2 and 3.</p>
+            </article>
+            <article class="answer ends" style="grid-area: 2 / 6">
+              <h3>Gets note 1</h3>
+              <p>“Salary review is on 14&nbsp;March.”</p>
+            </article>
+
+            <article class="model comes-in" style="grid-area: 3 / 1">
+              <h3>Claude Desktop, ChatGPT (App)</h3>
+              <p>In that app</p>
+            </article>
+            <article class="enters" style="grid-area: 3 / 2">
+              <p><b>Calls the tool itself,</b> over MCP, from that app.</p>
+            </article>
+            <article style="grid-area: 3 / 3">
+              <h3>MCP server</h3>
+              <p>Checks this app’s own key and runs the tool.</p>
+            </article>
+            <article class="guarded leaves goes-out" style="grid-area: 3 / 5">
+              <h3>Privacy guard</h3>
+              <p>Lets note 1 through. Takes out 2 and 3.</p>
+            </article>
+            <article class="answer ends" style="grid-area: 3 / 6">
+              <h3>Gets note 1</h3>
+              <p>“Salary review is on 14&nbsp;March.”</p>
+            </article>
+
+            <article class="model comes-in" style="grid-area: 4 / 1">
+              <h3>API models</h3>
+              <p>In your Logseq chat</p>
+            </article>
+            <article class="enters comes-in" style="grid-area: 4 / 2">
+              <p>
+                <b>Puts the call in its reply:</b><br /><code>search_blocks</code><br /><code>{"query": "salary"}</code>
+              </p>
+            </article>
+            <article style="grid-area: 4 / 3">
+              <h3>Chat manager</h3>
+              <p>Reads the tool’s name and input from the reply, and runs the tool.</p>
+            </article>
+            <article class="guarded leaves goes-out" style="grid-area: 4 / 5">
+              <h3>Privacy guard</h3>
+              <p>Lets note 1 through. Takes out 2 and 3.</p>
+            </article>
+            <article class="answer ends" style="grid-area: 4 / 6">
+              <h3>Gets note 1</h3>
+              <p>“Salary review is on 14&nbsp;March.”</p>
+            </article>
+
+            <article class="model" style="grid-area: 5 / 1">
+              <h3>Ollama</h3>
+              <p>In your Logseq chat, on your computer</p>
+            </article>
+            <article class="enters" style="grid-area: 5 / 2">
+              <p><b>Puts the call in its reply,</b> in the same form.</p>
+            </article>
+            <article style="grid-area: 5 / 3">
+              <h3>Chat manager</h3>
+              <p>Reads the reply and runs the tool, in the same way.</p>
+            </article>
+            <article class="guarded leaves" style="grid-area: 5 / 5">
+              <h3>Privacy guard</h3>
+              <p>Lets 1 and 2 through. Takes out 3.</p>
+            </article>
+            <article class="answer local ends" style="grid-area: 5 / 6">
+              <h3>Gets notes 1 and 2</h3>
+              <p>“Salary review is on 14&nbsp;March.”<br />“Ask for a 10% raise.”</p>
+            </article>
+
+            <article id="search">
+              <h3>Read tools</h3>
+              <p>The same for every model. Two of them search:</p>
+              <p><b>By words,</b> <code>search_blocks</code>: notes 1 and 3 have the word “salary”.</p>
+              <p>
+                <b>By meaning (RAG),</b> <code>search_knowledge</code>: note 2 says “raise”, which is close to “salary”.
+              </p>
+              <p>All three go to the privacy guard first, not to the model.</p>
+              <p>Other tools read a page or follow links.</p>
+            </article>
+          </div>
+        </section>
+        <footer>Drawn from Bridge 0.28.206, December 2026.</footer>
+      </div>
+    </div>
+
+    <script>
+      {
+        const COLORS = { path: '#0b1f4b', out: '#7a35d8', in: '#0b7f86', center: '#d81159' };
+        const PAGE_WIDTH = 2400;
+        const SMALLEST_ZOOM = 0.5;
+        const diagram = document.getElementById('diagram');
+
+        /* Arrows, from [x, y] to [x, y] */
+        const arrow = ([x1, y1], [x2, y2], { color = 'path', both = false, width = 6 } = {}) => {
+          const head = width * 3;
+          const length = Math.hypot(x2 - x1, y2 - y1);
+          const [ux, uy] = [(x2 - x1) / length, (y2 - y1) / length];
+          const tip = (x, y, way) => {
+            const [bx, by] = [x - ux * head * way, y - uy * head * way];
+            const half = width * 1.75;
+            return `<path d="M${x} ${y}L${bx - uy * half} ${by + ux * half}L${bx + uy * half} ${by - ux * half}Z" fill="${COLORS[color]}"/>`;
+          };
+          const cut = head * 0.8;
+          const start = both ? [x1 + ux * cut, y1 + uy * cut] : [x1, y1];
+          return (
+            `<path d="M${start}L${x2 - ux * cut} ${y2 - uy * cut}" stroke="${COLORS[color]}" stroke-width="${width}"/>` +
+            tip(x2, y2, 1) +
+            (both ? tip(x1, y1, -1) : '')
+          );
+        };
+        const label = (x, y, words, color = 'path', size = 20) =>
+          `<text x="${x}" y="${y}" fill="${COLORS[color]}" font-size="${size}" font-weight="700" text-anchor="middle">${words}</text>`;
+        const at = (x, y, scale, body) => `<g transform="translate(${x} ${y}) scale(${scale})">${body}</g>`;
+
+        /* The small characters, the same as in the diagram of the whole app */
+        const OUTLINE = '#12263a';
+        const shape = (d, fill, width = 6) =>
+          `<path d="${d}" fill="${fill}" stroke="${OUTLINE}" stroke-width="${width}" stroke-linejoin="round"/>`;
+        const flat = (d, fill) => `<path d="${d}" fill="${fill}"/>`;
+        const line = (d, color, width) =>
+          `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`;
+        const dot = (x, y, r, fill, extra = '') => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" ${extra}/>`;
+        const rim = `stroke="${OUTLINE}" stroke-width="5"`;
+        const owl = [
+          shape('M-52 78C-66 0 -56 -66 0 -68C56 -66 66 0 52 78Z', '#a06b43'),
+          flat('M-30 74C-36 20 -28 0 0 0C28 0 36 20 30 74Z', '#f0d9b5'),
+          shape('M-50 -44L-56 -76L-24 -62Z', '#a06b43'),
+          shape('M50 -44L56 -76L24 -62Z', '#a06b43'),
+          dot(-21, -28, 21, '#fff', rim),
+          dot(21, -28, 21, '#fff', rim),
+          dot(-19, -26, 10, OUTLINE),
+          dot(19, -26, 10, OUTLINE),
+          dot(-15, -30, 4, '#fff'),
+          dot(23, -30, 4, '#fff'),
+          shape('M-7 -14L7 -14L0 0Z', '#ffb02e', 4),
+          shape('M-46 -56Q0 -76 46 -56L40 -92Q0 -110 -40 -92Z', '#2f5fd0'),
+          shape('M-46 -56Q0 -76 46 -56Q0 -44 -46 -56Z', '#1c3f94', 5),
+          dot(0, -84, 9, '#ffc531'),
+        ].join('');
+        const llama = [
+          line('M-66 110L-66 190M-30 116L-30 190M34 116L34 190M66 108L66 190', OUTLINE, 32),
+          line('M-66 110L-66 186M-30 116L-30 186M34 116L34 186M66 108L66 186', '#f7ead3', 19),
+          shape(
+            'M-104 74C-120 10 -76 -10 -40 -4C-10 0 16 0 34 -10L36 -118C34 -150 56 -166 82 -164C112 -160 132 -144 134 -118C136 -98 112 -92 98 -92L100 70C98 122 60 134 0 132C-60 132 -94 120 -104 74Z',
+            '#fff6e4',
+            7,
+          ),
+          shape('M46 -156C36 -186 44 -206 54 -214C66 -204 70 -182 68 -164Z', '#fff6e4'),
+          shape('M80 -166C80 -192 92 -208 104 -212C110 -198 106 -178 98 -160Z', '#fff6e4'),
+          dot(86, -130, 9, OUTLINE),
+          line('M116 -106Q122 -100 130 -106', OUTLINE, 5),
+          dot(98, -108, 9, '#ff9db0'),
+          shape('M30 -40L104 -40L102 -14L32 -14Z', '#e8502f'),
+          shape('M-66 -8Q-24 8 14 -4L12 54Q-28 66 -66 50Z', '#2f9fd6'),
+          line('M-62 14Q-26 28 12 16M-62 34Q-26 48 12 36', '#ffc531', 7),
+        ].join('');
+        const out = { color: 'out', width: 9 };
+        const comesIn = { color: 'in', width: 9 };
+        const CARD = { top: 1086, bottom: 1230 };
+        const GUARD = { top: 1504, bottom: 1636 };
+        const ROOMS = { top: 1086, bottom: 1446 };
+        const up = (x, from, to, style) => arrow([x, Math.max(from, to)], [x, Math.min(from, to)], style);
+        const down = (x, from, to, style) => arrow([x, Math.min(from, to)], [x, Math.max(from, to)], style);
+        /** Between a room of the Bridge and the model above it. */
+        const outside = (direction, x, top, style) => direction(x, top, ROOMS.top, style);
+        const beside = (x, y, words) =>
+          `<text x="${x + 13}" y="${y}" fill="${COLORS.path}" font-size="19" font-weight="700">${words}</text>`;
+        const PROGRAMS = { top: 806, bottom: 994 };
+        const ONLINE = 454;
+        /** One arrow both ways between a model's program and a room of the Bridge, with what goes each way. */
+        const exchange = (x, first, then) =>
+          arrow([x, PROGRAMS.bottom], [x, ROOMS.top], { both: true }) +
+          beside(x + 6, 1034, first) +
+          beside(x + 6, 1061, then);
+        const TOOLS_TOP = 1696;
+        const drawing = [
+          // You ask, the door check, the chat manager, and the answer back to all four places
+          arrow([314, 1277], [378, 1277]),
+          arrow([614, 1277], [656, 1277], { width: 5 }),
+          line('M656 1390H635V1840H334', COLORS.path, 6),
+          arrow([400, 1840], [314, 1840]),
+          label(490, 1822, 'the answer', 'path', 21),
+          // Chats go through the chat manager, and tool calls of programs and apps go to the MCP server
+          ...[726, 1290].map((x) => exchange(x, '↑ message', '↓ answer')),
+          ...[1510, 1782].map((x) => exchange(x, '↓ tool call', '↑ notes')),
+          // Across the internet
+          outside(up, 956, ONLINE, out),
+          outside(down, 1120, ONLINE, comesIn),
+          ...[1276, 1710].map((x) => up(x, PROGRAMS.top, ONLINE, out)),
+          ...[1476, 1888].map((x) => down(x, ONLINE, PROGRAMS.top, comesIn)),
+          up(2086, CARD.top, ONLINE, out) + up(2086, TOOLS_TOP, CARD.bottom, out),
+          down(2248, ONLINE, CARD.top, comesIn) + down(2248, CARD.bottom, TOOLS_TOP, comesIn),
+          // Both rooms use the same tools. Requests go straight down, and results come back through the guard
+          ...[712, 1880].map((x) => down(x, ROOMS.bottom, TOOLS_TOP) + beside(x, 1578, 'tool call')),
+          ...[1180, 1660].map(
+            (x) =>
+              up(x, GUARD.bottom, TOOLS_TOP) +
+              beside(x, 1674, 'found notes') +
+              up(x, ROOMS.bottom, GUARD.top) +
+              beside(x, 1484, 'allowed notes'),
+          ),
+          arrow([1608, 1838], [1648, 1838], { width: 5 }),
+          // The graph
+          up(960, 2018, 1908) + beside(960, 1992, 'reads'),
+          down(1828, 1908, 2018) + beside(1828, 1992, 'writes'),
+          at(1794, 1578, 0.5, owl),
+          at(856, 762, 0.25, llama),
+        ];
+        const GRAPH_CORNER = [350, 2042];
+        const PAGE_DOTS = [
+          [24, 40, 13],
+          [92, 16, 10],
+          [150, 64, 20],
+          [60, 104, 11],
+          [220, 22, 12],
+          [246, 92, 15],
+          [178, 116, 10],
+        ];
+        const LINKS = ['01', '12', '02', '23', '24', '25', '26', '45', '56'];
+        const CENTER = 2;
+        const spot = (index) => [GRAPH_CORNER[0] + PAGE_DOTS[index][0], GRAPH_CORNER[1] + PAGE_DOTS[index][1]];
+        for (const [from, to] of LINKS) drawing.push(line(`M${spot(from)}L${spot(to)}`, COLORS.path, 5));
+        PAGE_DOTS.forEach(([, , size], index) =>
+          drawing.push(dot(...spot(index), size, index === CENTER ? COLORS.center : COLORS.path)),
+        );
+        diagram.insertAdjacentHTML('beforeend', `<svg aria-hidden="true">${drawing.join('')}</svg>`);
+        for (const key of document.querySelectorAll('[data-key]')) {
+          key.innerHTML = arrow([0, 14], [58, 14], { color: key.dataset.key, width: 7 });
+        }
+
+        /* On a screen the picture shrinks to the window, but stays readable and scrolls when that is too small */
+        const fit = () => {
+          const zoom = document.documentElement.clientWidth / PAGE_WIDTH;
+          document.getElementById('page').style.zoom = Math.min(1, Math.max(SMALLEST_ZOOM, zoom));
+        };
+        addEventListener('resize', fit);
+        fit();
+      }
+    </script>
+  </body>
+</html>
