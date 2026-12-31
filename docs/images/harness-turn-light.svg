@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 904 1014" width="904" height="1014" role="img" aria-label="One message in eleven steps. You ask in Logseq. The Bridge checks the request, builds the context and starts Claude Code or Codex. The agent loop calls graph tools through an MCP server. The privacy guard filters every note, and each change waits on an approval card before the Logseq CLI writes it. The answer is saved and shown with links to the source blocks.">
+<title>One message through the harness</title>
+<rect x="-12" y="-12" width="904" height="1014" rx="12" fill="#ffffff" stroke="none" stroke-width="1.5"/>
+<rect x="0" y="0" width="190" height="942" rx="12" fill="#ffffff" stroke="#c3cbd2" stroke-width="1"/>
+<text x="18" y="23" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#55606a">Logseq</text>
+<rect x="250" y="0" width="380" height="942" rx="12" fill="#f2f4f6" stroke="#c3cbd2" stroke-width="1"/>
+<text x="268" y="23" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#55606a">logseq-agents-harness (the Bridge)</text>
+<rect x="690" y="0" width="190" height="942" rx="12" fill="#ffffff" stroke="#c3cbd2" stroke-width="1"/>
+<text x="708" y="23" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="start" fill="#55606a">Claude Code or Codex</text>
+<rect x="262" y="40" width="356" height="72" rx="8" fill="#ffffff" stroke="#101418" stroke-width="1.5"/>
+<text x="276" y="63" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" fill="#101418">2  Check the request</text>
+<text x="276" y="83" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">address, origin and token</text>
+<text x="276" y="101" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11.5" font-weight="400" text-anchor="start" fill="#55606a">http/bridge-http-server/</text>
+<rect x="262" y="142" width="356" height="72" rx="8" fill="#ffffff" stroke="#101418" stroke-width="1.5"/>
+<text x="276" y="165" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" fill="#101418">3  Build the context</text>
+<text x="276" y="185" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">prompt, goals, memory, project, skills, open page</text>
+<text x="276" y="203" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11.5" font-weight="400" text-anchor="start" fill="#55606a">turn-prompts.ts, turn-context.ts</text>
+<rect x="262" y="244" width="356" height="72" rx="8" fill="#ffffff" stroke="#101418" stroke-width="1.5"/>
+<text x="276" y="267" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" fill="#101418">4  Start the agent</text>
+<text x="276" y="287" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">our prompt, the allowed tools, a one-turn token</text>
+<text x="276" y="305" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11.5" font-weight="400" text-anchor="start" fill="#55606a">claude-arguments.ts, codex-process.ts</text>
+<rect x="262" y="346" width="356" height="72" rx="8" fill="#ffffff" stroke="#101418" stroke-width="1.5"/>
+<text x="276" y="369" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" fill="#101418">6  MCP server</text>
+<text x="276" y="389" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">checks the token, offers only the allowed tools</text>
+<text x="276" y="407" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11.5" font-weight="400" text-anchor="start" fill="#55606a">mcp/mcp-endpoint/</text>
+<rect x="262" y="448" width="356" height="72" rx="8" fill="#ffffff" stroke="#101418" stroke-width="1.5"/>
+<text x="276" y="471" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" fill="#101418">7  Graph tools</text>
+<text x="276" y="491" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">check the arguments, run one tool, log it</text>
+<text x="276" y="509" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11.5" font-weight="400" text-anchor="start" fill="#55606a">core/src/tools/tool-runner.ts</text>
+<rect x="262" y="550" width="356" height="72" rx="8" fill="#ffd84a" stroke="#ffd84a" stroke-width="1.5"/>
+<text x="276" y="573" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" fill="#101418">8  Privacy guard</text>
+<text x="276" y="593" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">hides notes, stops at banned words</text>
+<text x="276" y="611" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11.5" font-weight="400" text-anchor="start" fill="#101418">core/src/policy/</text>
+<rect x="262" y="652" width="236" height="72" rx="8" fill="#ffd84a" stroke="#ffd84a" stroke-width="1.5"/>
+<text x="276" y="675" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" fill="#101418">9  Approval card</text>
+<text x="276" y="695" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">changes wait, by default</text>
+<text x="276" y="713" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11.5" font-weight="400" text-anchor="start" fill="#101418">approval-flow.ts</text>
+<rect x="262" y="754" width="356" height="72" rx="8" fill="#ffffff" stroke="#101418" stroke-width="1.5"/>
+<text x="276" y="777" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" fill="#101418">10  Logseq CLI</text>
+<text x="276" y="797" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">reads the graph, writes what you approved</text>
+<text x="276" y="815" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11.5" font-weight="400" text-anchor="start" fill="#55606a">tools/logseq-cli/</text>
+<rect x="262" y="856" width="356" height="72" rx="8" fill="#ffffff" stroke="#101418" stroke-width="1.5"/>
+<text x="276" y="879" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" fill="#101418">11  Save and show</text>
+<text x="276" y="899" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">stores the reply, sends it to the panel</text>
+<text x="276" y="917" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="11.5" font-weight="400" text-anchor="start" fill="#55606a">chats/turn-runner/</text>
+<rect x="12" y="40" width="166" height="72" rx="8" fill="#ffffff" stroke="#101418" stroke-width="1.5"/>
+<text x="26" y="63" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" fill="#101418">1  You ask</text>
+<text x="26" y="83" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">in a chat, with @ai</text>
+<text x="26" y="101" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">or with a job</text>
+<rect x="12" y="652" width="166" height="72" rx="8" fill="#ffffff" stroke="#101418" stroke-width="1.5"/>
+<text x="26" y="675" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" fill="#101418">You decide</text>
+<text x="26" y="695" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">Apply or Reject</text>
+<rect x="12" y="754" width="166" height="72" rx="8" fill="#ffffff" stroke="#101418" stroke-width="1.5"/>
+<text x="26" y="777" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" fill="#101418">Your graph</text>
+<text x="26" y="797" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">the Logseq database</text>
+<rect x="12" y="856" width="166" height="72" rx="8" fill="#ffffff" stroke="#101418" stroke-width="1.5"/>
+<text x="26" y="879" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" fill="#101418">You read it</text>
+<text x="26" y="899" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">with links to</text>
+<text x="26" y="917" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">the source blocks</text>
+<rect x="702" y="244" width="166" height="378" rx="8" fill="#ffffff" stroke="#101418" stroke-width="1.5"/>
+<text x="716" y="267" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" fill="#101418">5  The agent loop</text>
+<text x="716" y="287" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">The model picks the</text>
+<text x="716" y="305" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">next step:</text>
+<text x="716" y="323" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418"></text>
+<text x="716" y="341" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">• call a graph tool</text>
+<text x="716" y="359" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">• search the web, if on</text>
+<text x="716" y="377" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">• ask logseq-assistant</text>
+<text x="716" y="395" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">• answer</text>
+<text x="716" y="413" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418"></text>
+<text x="716" y="431" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">It repeats until it</text>
+<text x="716" y="449" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">can answer.</text>
+<text x="716" y="467" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418"></text>
+<text x="716" y="485" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">Shell tools blocked.</text>
+<polyline points="178,76 256,76" fill="none" stroke="#1d5fd0" stroke-width="2" stroke-linejoin="round"/><polygon points="262,76 254,80.2 254,71.8" fill="#1d5fd0"/>
+<text x="220" y="67" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="middle" fill="#1d5fd0" stroke="#ffffff" stroke-width="5" paint-order="stroke" stroke-linejoin="round">sends</text>
+<polyline points="330,112 330,136" fill="none" stroke="#1d5fd0" stroke-width="2" stroke-linejoin="round"/><polygon points="330,142 334.2,134 325.8,134" fill="#1d5fd0"/>
+<polyline points="330,214 330,238" fill="none" stroke="#1d5fd0" stroke-width="2" stroke-linejoin="round"/><polygon points="330,244 334.2,236 325.8,236" fill="#1d5fd0"/>
+<polyline points="618,280 696,280" fill="none" stroke="#c2410c" stroke-width="2" stroke-linejoin="round"/><polygon points="702,280 694,284.2 694,275.8" fill="#c2410c"/>
+<text x="660" y="271" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="middle" fill="#c2410c" stroke="#ffffff" stroke-width="5" paint-order="stroke" stroke-linejoin="round">prompt</text>
+<polyline points="702,382 624,382" fill="none" stroke="#1d5fd0" stroke-width="2" stroke-linejoin="round"/><polygon points="618,382 626,377.8 626,386.2" fill="#1d5fd0"/>
+<text x="660" y="373" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="middle" fill="#1d5fd0" stroke="#ffffff" stroke-width="5" paint-order="stroke" stroke-linejoin="round">tool call</text>
+<polyline points="330,418 330,442" fill="none" stroke="#1d5fd0" stroke-width="2" stroke-linejoin="round"/><polygon points="330,448 334.2,440 325.8,440" fill="#1d5fd0"/>
+<polyline points="330,520 330,544" fill="none" stroke="#1d5fd0" stroke-width="2" stroke-linejoin="round"/><polygon points="330,550 334.2,542 325.8,542" fill="#1d5fd0"/>
+<polyline points="618,586 696,586" fill="none" stroke="#c2410c" stroke-width="2" stroke-linejoin="round"/><polygon points="702,586 694,590.2 694,581.8" fill="#c2410c"/>
+<rect x="628" y="559" width="64" height="19" rx="4" fill="#ffd84a" stroke="none" stroke-width="1.5"/>
+<text x="660" y="572.8" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="600" text-anchor="middle" fill="#101418">filtered</text>
+<text x="660" y="605" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="middle" fill="#c2410c" stroke="#ffffff" stroke-width="5" paint-order="stroke" stroke-linejoin="round">notes</text>
+<polyline points="330,622 330,646" fill="none" stroke="#1d5fd0" stroke-width="2" stroke-linejoin="round"/><polygon points="330,652 334.2,644 325.8,644" fill="#1d5fd0"/>
+<text x="339" y="642" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="start" fill="#1d5fd0" stroke="#f2f4f6" stroke-width="5" paint-order="stroke" stroke-linejoin="round">change</text>
+<polyline points="330,724 330,748" fill="none" stroke="#1d5fd0" stroke-width="2" stroke-linejoin="round"/><polygon points="330,754 334.2,746 325.8,746" fill="#1d5fd0"/>
+<text x="339" y="744" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="start" fill="#1d5fd0" stroke="#f2f4f6" stroke-width="5" paint-order="stroke" stroke-linejoin="round">after Apply</text>
+<polyline points="262,680 184,680" fill="none" stroke="#1d5fd0" stroke-width="2" stroke-linejoin="round"/><polygon points="178,680 186,675.8 186,684.2" fill="#1d5fd0"/>
+<text x="220" y="671" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="middle" fill="#1d5fd0" stroke="#ffffff" stroke-width="5" paint-order="stroke" stroke-linejoin="round">card</text>
+<polyline points="178,698 256,698" fill="none" stroke="#1d5fd0" stroke-width="2" stroke-linejoin="round"/><polygon points="262,698 254,702.2 254,693.8" fill="#1d5fd0"/>
+<text x="220" y="716" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="middle" fill="#1d5fd0" stroke="#ffffff" stroke-width="5" paint-order="stroke" stroke-linejoin="round">Apply</text>
+<polyline points="540,622 540,748" fill="none" stroke="#1d5fd0" stroke-width="2" stroke-linejoin="round"/><polygon points="540,754 544.2,746 535.8,746" fill="#1d5fd0"/>
+<text x="531" y="692" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="end" fill="#1d5fd0" stroke="#f2f4f6" stroke-width="5" paint-order="stroke" stroke-linejoin="round">read</text>
+<polyline points="566,754 566,628" fill="none" stroke="#c2410c" stroke-width="2" stroke-linejoin="round"/><polygon points="566,622 561.8,630 570.2,630" fill="#c2410c"/>
+<text x="575" y="692" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="start" fill="#c2410c" stroke="#f2f4f6" stroke-width="5" paint-order="stroke" stroke-linejoin="round">notes</text>
+<polyline points="262,782 184,782" fill="none" stroke="#1d5fd0" stroke-width="2" stroke-linejoin="round"/><polygon points="178,782 186,777.8 186,786.2" fill="#1d5fd0"/>
+<polyline points="178,800 256,800" fill="none" stroke="#c2410c" stroke-width="2" stroke-linejoin="round"/><polygon points="262,800 254,804.2 254,795.8" fill="#c2410c"/>
+<polyline points="785,622 785,892 624,892" fill="none" stroke="#c2410c" stroke-width="2" stroke-linejoin="round"/><polygon points="618,892 626,887.8 626,896.2" fill="#c2410c"/>
+<text x="794" y="790" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="start" fill="#c2410c" stroke="#ffffff" stroke-width="5" paint-order="stroke" stroke-linejoin="round">answer</text>
+<polyline points="262,892 184,892" fill="none" stroke="#c2410c" stroke-width="2" stroke-linejoin="round"/><polygon points="178,892 186,887.8 186,896.2" fill="#c2410c"/>
+<polyline points="0,966 18,966" fill="none" stroke="#1d5fd0" stroke-width="2" stroke-linejoin="round"/><polygon points="24,966 16,970.2 16,961.8" fill="#1d5fd0"/>
+<text x="32" y="970.5" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">A request on its way to your notes</text>
+<polyline points="290,966 308,966" fill="none" stroke="#c2410c" stroke-width="2" stroke-linejoin="round"/><polygon points="314,966 306,970.2 306,961.8" fill="#c2410c"/>
+<text x="322" y="970.5" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">Notes and answers on their way back</text>
+<rect x="592" y="958" width="24" height="16" rx="4" fill="#ffd84a" stroke="none" stroke-width="1.5"/>
+<text x="624" y="970.5" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">A check that the model can’t skip</text>
+</svg>

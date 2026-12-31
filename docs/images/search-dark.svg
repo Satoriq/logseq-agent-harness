@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 904 652" width="904" height="652" role="img" aria-label="Bridge chat checks the conversation first. If it has enough context, it answers directly. When notes are needed, search_knowledge searches the local index by meaning and search_blocks searches the graph by words. The Bridge checks privacy and the model compares both results before continuing." font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title>How note search works</title>
+<rect x="-12" y="-12" width="904" height="652" rx="12" fill="#101418"/>
+<rect x="0.5" y="0.5" width="879" height="148" rx="12" fill="#1a2127" stroke="#46515b"/>
+<text x="18" y="23.5" font-size="14" font-weight="700" text-anchor="start" fill="#a3aeb7">1. Build the local index once and refresh it after edits</text>
+<rect x="18" y="36" width="152" height="98" rx="8" fill="#101418" stroke="#f1f4f6" stroke-width="1.5"/>
+<text x="29" y="60" font-size="15" font-weight="700" text-anchor="start" fill="#f1f4f6">Your graph</text>
+<text x="29" y="80" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">each block with its</text>
+<text x="29" y="97" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">page, tags and the</text>
+<text x="29" y="114" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">lines under it</text>
+<rect x="191" y="36" width="152" height="98" rx="8" fill="#ffd84a" stroke="#ffd84a" stroke-width="2.5"/>
+<text x="202" y="60" font-size="15" font-weight="700" text-anchor="start" fill="#101418">Privacy guard</text>
+<text x="202" y="80" font-size="13" font-weight="400" text-anchor="start" fill="#101418">drops notes that no</text>
+<text x="202" y="97" font-size="13" font-weight="400" text-anchor="start" fill="#101418">model may see, and</text>
+<text x="202" y="114" font-size="13" font-weight="400" text-anchor="start" fill="#101418">banned words</text>
+<rect x="364" y="36" width="152" height="98" rx="8" fill="#101418" stroke="#f1f4f6" stroke-width="1.5"/>
+<text x="375" y="60" font-size="15" font-weight="700" text-anchor="start" fill="#f1f4f6">Cut</text>
+<text x="375" y="80" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">a long note becomes</text>
+<text x="375" y="97" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">several pieces</text>
+<rect x="537" y="36" width="152" height="98" rx="8" fill="#101418" stroke="#f1f4f6" stroke-width="1.5"/>
+<text x="548" y="60" font-size="15" font-weight="700" text-anchor="start" fill="#f1f4f6">Embed</text>
+<text x="548" y="80" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">EmbeddingGemma 2</text>
+<text x="548" y="97" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">turns each piece</text>
+<text x="548" y="114" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">into a vector</text>
+<rect x="710" y="36" width="152" height="98" rx="8" fill="#101418" stroke="#f1f4f6" stroke-width="1.5"/>
+<text x="721" y="60" font-size="15" font-weight="700" text-anchor="start" fill="#f1f4f6">Index</text>
+<text x="721" y="80" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">vectors, block ids,</text>
+<text x="721" y="97" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">no note text</text>
+<polyline points="170,85.0 185.5,85.0" fill="none" stroke="#ff9f68" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="191,85.0 182.75,89.13 182.75,80.87" fill="#ff9f68"/>
+<polyline points="343,85.0 358.5,85.0" fill="none" stroke="#ff9f68" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="364,85.0 355.75,89.13 355.75,80.87" fill="#ff9f68"/>
+<polyline points="516,85.0 531.5,85.0" fill="none" stroke="#ff9f68" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="537,85.0 528.75,89.13 528.75,80.87" fill="#ff9f68"/>
+<polyline points="689,85.0 704.5,85.0" fill="none" stroke="#f1f4f6" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="710,85.0 701.75,89.13 701.75,80.87" fill="#f1f4f6"/>
+<defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="4" markerHeight="4" orient="auto"><path fill="#89b4ff" d="M0 0L8 4L0 8Z"/></marker></defs>
+<rect x="0.5" y="166" width="879" height="445" rx="10" fill="#1a2127" stroke="#46515b"/>
+<text x="18" y="194" font-size="15" fill="#a3aeb7" font-weight="700">2. In Bridge chat, search only when the request needs notes</text>
+<rect x="18" y="216" width="225" height="94" rx="10" fill="#101418" stroke="#f1f4f6"/>
+<text x="32" y="241" font-size="15" fill="#f1f4f6" font-weight="700">Your message</text>
+<text x="32" y="263" font-size="13" fill="#f1f4f6" font-weight="400">The model checks the chat</text>
+<text x="32" y="281" font-size="13" fill="#f1f4f6" font-weight="400">and the context you supplied.</text>
+<rect x="308" y="216" width="248" height="94" rx="10" fill="#101418" stroke="#f1f4f6"/>
+<text x="322" y="241" font-size="15" fill="#f1f4f6" font-weight="700">Need more from the graph?</text>
+<text x="322" y="263" font-size="13" fill="#f1f4f6" font-weight="400">An explicit request to search</text>
+<text x="322" y="281" font-size="13" fill="#f1f4f6" font-weight="400">also counts as yes.</text>
+<rect x="620" y="216" width="242" height="94" rx="10" fill="#101418" stroke="#f1f4f6"/>
+<text x="634" y="241" font-size="15" fill="#f1f4f6" font-weight="700">Answer or act directly</text>
+<text x="634" y="263" font-size="13" fill="#f1f4f6" font-weight="400">Use the context already available.</text>
+<text x="634" y="281" font-size="13" fill="#f1f4f6" font-weight="400">Skip both searches.</text>
+<path d="M243 263H308" fill="none" stroke="#89b4ff" stroke-width="2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<path d="M556 263H620" fill="none" stroke="#89b4ff" stroke-width="2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<text x="578" y="254" font-size="14" fill="#89b4ff" font-weight="700">No</text>
+<path d="M432 310V348H156V378" fill="none" stroke="#89b4ff" stroke-width="2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<path d="M432 348H707V378" fill="none" stroke="#89b4ff" stroke-width="2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<text x="448" y="338" font-size="14" fill="#89b4ff" font-weight="700">Yes · call both tools first</text>
+<rect x="18" y="378" width="276" height="94" rx="10" fill="#101418" stroke="#f1f4f6"/>
+<text x="32" y="403" font-size="15" fill="#f1f4f6" font-weight="700">search_knowledge</text>
+<text x="32" y="425" font-size="13" fill="#f1f4f6" font-weight="400">Find related ideas by comparing</text>
+<text x="32" y="443" font-size="13" fill="#f1f4f6" font-weight="400">the query with indexed vectors.</text>
+<rect x="569" y="378" width="293" height="94" rx="10" fill="#101418" stroke="#f1f4f6"/>
+<text x="583" y="403" font-size="15" fill="#f1f4f6" font-weight="700">search_blocks</text>
+<text x="583" y="425" font-size="13" fill="#f1f4f6" font-weight="400">Find words, names, dates and codes</text>
+<text x="583" y="443" font-size="13" fill="#f1f4f6" font-weight="400">in the graph, even without an index.</text>
+<rect x="343" y="378" width="177" height="94" rx="10" fill="#ffd84a" stroke="#101418"/>
+<text x="357" y="403" font-size="15" fill="#101418" font-weight="700">Privacy guard</text>
+<text x="357" y="425" font-size="13" fill="#101418" font-weight="400">Check live notes for</text>
+<text x="357" y="443" font-size="13" fill="#101418" font-weight="400">this model and scope.</text>
+<path d="M294 425H343" fill="none" stroke="#89b4ff" stroke-width="2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<path d="M569 425H520" fill="none" stroke="#89b4ff" stroke-width="2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<path d="M432 472V503" fill="none" stroke="#89b4ff" stroke-width="2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="18" y="503" width="844" height="88" rx="10" fill="#101418" stroke="#f1f4f6"/>
+<text x="32" y="528" font-size="15" fill="#f1f4f6" font-weight="700">Compare both results before continuing</text>
+<text x="32" y="550" font-size="13" fill="#f1f4f6" font-weight="400">Count overlapping matches once. Follow links or check details if needed, then cite the supporting blocks.</text>
+<text x="32" y="568" font-size="13" fill="#f1f4f6" font-weight="400">If one search is unavailable, use the other and explain any gaps that affect the answer.</text>
+</svg>

@@ -1,0 +1,1011 @@
+<!doctype html>
+<!--
+  Source of architecture.png, the diagram of the whole app in the README.
+  Boxes and words come first, then the arrows and mascots. Places and colors are in architecture.css.
+  Render it again after a change (from the repo root, with plugin/node_modules installed):
+    node docs/architecture/render.mjs
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Logseq AI: the whole app in one diagram</title>
+    <link rel="stylesheet" href="architecture.css" />
+  </head>
+  <body>
+    <main id="diagram">
+      <header>
+        <h1>Logseq AI: the whole app in one diagram</h1>
+        <p>Blue is the internet and green is your computer. Follow the numbers from left to right.</p>
+      </header>
+
+      <ul class="legend">
+        <li><span class="key arrow-key crosses"></span>crosses to or from the internet</li>
+        <li><span class="key guard-key"></span>protects your notes</li>
+        <li><span class="key arrow-key"></span>stays on your computer</li>
+        <li><span class="key optional-key"></span>only if you turn it on</li>
+        <li><span class="key arrow-key asks"></span>the model asks for more</li>
+        <li>
+          <span class="key letter-key"><i>A</i></span
+          >explained below
+        </li>
+      </ul>
+
+      <!-- Everything online -->
+      <div class="zone" id="internet">
+        <header>
+          <h2>Internet</h2>
+          <p>Your data gets here only through a blue arrow.</p>
+        </header>
+        <section class="outside" id="downloads">
+          <h3>Downloads</h3>
+          <p>AI models from Hugging Face and the app’s Electron files from GitHub.</p>
+        </section>
+        <section class="outside" id="online-models">
+          <h3>Online models</h3>
+          <div class="trio">
+            <article>
+              <h3>Claude</h3>
+              <p>Runs at Anthropic. Claude Code connects to it with your sign-in.</p>
+              <code>claude-cli-provider</code>
+            </article>
+            <article>
+              <h3>ChatGPT</h3>
+              <p>Runs at OpenAI. Codex connects to it with your sign-in.</p>
+              <code>codex-cli-provider</code>
+            </article>
+            <article>
+              <h3>API models</h3>
+              <p>Claude, GPT, Gemini, Grok and others, with your own key.</p>
+              <code>api-provider</code>
+            </article>
+          </div>
+        </section>
+        <section class="outside" id="web">
+          <h3>Web search</h3>
+          <p>Only when the globe is on. It gets search words and page addresses.</p>
+        </section>
+        <section class="outside" id="mcp-out">
+          <h3>Servers you connect</h3>
+          <p>Tools of other services that chats can use through MCP.</p>
+          <code>bridge/src/mcp/<br />server-connections</code>
+        </section>
+        <section class="outside" id="mcp-in">
+          <h3>Apps that connect in</h3>
+          <p>
+            Claude Desktop, Codex and Claude Code are on your computer, but their models are online. In Settings you can
+            allow some changes without a card.
+          </p>
+          <code>bridge/src/mcp/mcp-endpoint</code>
+        </section>
+      </div>
+
+      <!-- What crosses the edge of the computer -->
+      <p class="crossing" id="downloads-cross"><b>Comes in</b>Files only. No notes go out.</p>
+      <p class="crossing" id="out-cross">
+        <b>Goes out</b>Your message as you typed it, the chat, and the notes and files that passed the rules.
+      </p>
+      <p class="crossing" id="back-cross"><b>Comes back</b>The answer, or a request for more notes.</p>
+      <p class="crossing" id="server-cross"><b>Goes out</b>Only what you allowed below.</p>
+      <p class="crossing" id="app-cross"><b>Goes out</b>Only notes that passed the privacy rules below.</p>
+
+      <!-- Everything on the computer, with the main path -->
+      <div class="zone" id="computer">
+        <header>
+          <h2>Your computer</h2>
+          <p>Everything in the green area runs here.</p>
+        </header>
+
+        <!-- Both bars lie across both arrows: servers on the left, apps on the right -->
+        <section id="mcp-guards">
+          <article class="guarded">
+            <h3>Approval card</h3>
+            <p>Asks for each call, or once per chat.</p>
+            <p>When an app wants to change notes.</p>
+          </article>
+          <article class="guarded">
+            <h3>Privacy rules</h3>
+            <p>The model knows only allowed notes.</p>
+            <p>The app gets only allowed notes.</p>
+          </article>
+        </section>
+
+        <section class="place" id="ask">
+          <h2><b>1</b>You ask</h2>
+          <article>
+            <h3>AI panel</h3>
+            <p>The chat inside Logseq, where you ask, choose a model and approve changes.</p>
+            <code>plugin/src/panel, chat</code>
+          </article>
+          <article>
+            <h3>Voice</h3>
+            <p>A speech model on your computer turns what you say into text.</p>
+            <code>plugin/src/engine/speech</code>
+          </article>
+          <article>
+            <h3>Logseq AI app</h3>
+            <p>The same chat in its own window above every app, even when Logseq is closed.</p>
+            <code>helper/src</code>
+          </article>
+          <article>
+            <h3>@ai in a note</h3>
+            <p>Write @ai in a note, and the answer appears under it.</p>
+            <code>bridge/src/automation</code>
+          </article>
+          <article>
+            <h3>Jobs<i>C</i></h3>
+            <p>Work that starts by itself, at a time or when a note changes.</p>
+            <code>bridge/src/automation/jobs</code>
+          </article>
+        </section>
+
+        <p class="answer">The answer comes back as it is written, with numbers that open the notes.</p>
+
+        <div class="band" id="bridge">
+          <h2>The Bridge</h2>
+          <p>A local program between Logseq and the models.</p>
+        </div>
+
+        <section class="stage" id="check">
+          <h2><b>2</b>Check in</h2>
+          <article>
+            <h3>Door check</h3>
+            <p>Only apps on this computer that have the right token get in.</p>
+            <code>bridge/src/http</code>
+          </article>
+          <article>
+            <h3>Turn runner</h3>
+            <p>Each chat gets one reply at a time, and later messages wait in line.</p>
+            <code>bridge/src/chats/turn-runner</code>
+          </article>
+          <article>
+            <h3>Chat history</h3>
+            <p>Every message is saved on your computer.</p>
+            <code>bridge/src/chats/chat-store</code>
+          </article>
+        </section>
+
+        <section class="stage" id="gather">
+          <h2><b>3</b>Gather</h2>
+          <article>
+            <h3>Chat context</h3>
+            <p>The conversation goes first. Note search waits for a tool call.</p>
+            <code>bridge/src/chats</code>
+          </article>
+          <article>
+            <h3>Pages and files</h3>
+            <p>The page you have open and anything you attach.</p>
+            <code>bridge/src/chats, pdf</code>
+          </article>
+          <article>
+            <h3>Projects, skills, goals</h3>
+            <p>Your own rules and advice, written as Logseq pages.</p>
+            <code>bridge/src/projects</code>
+          </article>
+          <article>
+            <h3>Memory, instructions</h3>
+            <p>What it should remember about you and how it should answer.</p>
+            <code>bridge/src/memory, prompts</code>
+          </article>
+        </section>
+
+        <section class="guard" id="rules">
+          <b>4</b>
+          <h2>Privacy rules</h2>
+          <p>Private notes stop here, unless the model runs on your computer. Banned words wait for your OK.</p>
+          <code>core/src/<br />policy</code>
+        </section>
+
+        <section class="model" id="model">
+          <h2><b>5</b>The model answers</h2>
+          <h4>An AI helper can look first</h4>
+          <article class="optional" id="kraken">
+            <h3>Kraken<i>B</i></h3>
+            <p>The same model follows links and writes a report.</p>
+            <code>chats/kraken</code>
+          </article>
+          <h4>Then the model you picked</h4>
+          <article class="sky" id="online">
+            <h3>Online model</h3>
+            <p>Your question goes out through the blue arrow, and the answer comes back.</p>
+          </article>
+          <article class="leaf" id="ollama">
+            <h3>Ollama</h3>
+            <p>Runs open models right here, so your notes and answers stay on your computer.</p>
+            <code>ollama-provider</code>
+          </article>
+        </section>
+
+        <section class="guard" id="rules-again">
+          <h2>Privacy rules again</h2>
+          <p>New notes are checked too, before the model gets them.</p>
+        </section>
+
+        <section class="stage" id="tools">
+          <h2><b>6</b>Tools</h2>
+          <h4>Look something up</h4>
+          <article>
+            <h3>By meaning<i>A</i></h3>
+            <p>Finds related ideas in the local index.</p>
+            <code>search_knowledge</code>
+          </article>
+          <article>
+            <h3>By words</h3>
+            <p>Finds names, codes and exact words.</p>
+            <code>search_blocks</code>
+          </article>
+          <article>
+            <h3>By links</h3>
+            <p>Opens a page and follows what is linked to it.</p>
+            <code>get_page, get_backlinks</code>
+          </article>
+          <h4>Change something</h4>
+          <article id="write">
+            <h3>Write tools</h3>
+            <p>Add, edit, move or delete notes, tasks and pages.</p>
+            <code>bridge/src/tools/graph-write-tools</code>
+          </article>
+          <article class="guarded" id="card">
+            <h3>Approval card</h3>
+            <p>You see the change, then apply or reject it.</p>
+            <p class="fine">A few things skip it, like @ai answers and memories of your own words.</p>
+          </article>
+        </section>
+
+        <section class="place" id="graph">
+          <h2><b>7</b>Your graph</h2>
+          <div class="picture" id="graph-picture"></div>
+          <article>
+            <h3>Your notes</h3>
+            <p>Pages, journals, tasks and links in the Logseq database.</p>
+          </article>
+          <article>
+            <h3>The way in</h3>
+            <p>The Bridge uses Logseq’s own command-line tool and local server, with a fixed list of commands.</p>
+            <code>tools/logseq-cli</code>
+          </article>
+          <article>
+            <h3>AI pages</h3>
+            <p>Projects, skills, goals and memory are normal pages you can edit.</p>
+          </article>
+        </section>
+
+        <!-- The other engine -->
+        <section class="lane" id="local">
+          <header>
+            <h2>Or without the Bridge</h2>
+            <p>Pick a small model in the same menu. It runs inside Logseq, so nothing goes out.</p>
+            <code>plugin/src/engine</code>
+          </header>
+          <article>
+            <h3>Automatic matches<i>A</i></h3>
+            <p>Can add related notes before answering.</p>
+          </article>
+          <article class="guarded">
+            <h3>Same privacy rules</h3>
+            <p>The shared code in core/ filters them.</p>
+          </article>
+          <article class="dark">
+            <h3>Small model</h3>
+            <p>A Qwen model runs on your graphics chip.</p>
+          </article>
+          <article class="guarded">
+            <h3>Approval card</h3>
+            <p>Every change waits for you here too.</p>
+          </article>
+        </section>
+      </div>
+
+      <!-- What stays and what goes out -->
+      <section class="list" id="stays">
+        <h2>Stays on your computer</h2>
+        <dl>
+          <dt>Your whole graph</dt>
+          <dd>The app never uploads it. Online models get only the notes listed on the right.</dd>
+          <dt>Private notes</dt>
+          <dd>Only models on your computer can read #private notes. Notes set to None reach no model.</dd>
+          <dt>Note search</dt>
+          <dd>The vector database and its local RAG model work here.</dd>
+          <dt>Your voice</dt>
+          <dd>Speech becomes text here, and the recording is not sent.</dd>
+          <dt>Chats, settings, logs</dt>
+          <dd>They are saved as files on your computer.</dd>
+          <dt>Local answers</dt>
+          <dd>An online model sees them only after you agree.</dd>
+          <dt>API keys</dt>
+          <dd>They are in the system’s password store, and each one goes only to its own service.</dd>
+        </dl>
+        <p class="promise">
+          With Ollama or a small model, your questions, notes and answers stay here,<br />unless you approve a card that
+          sends something out.
+        </p>
+      </section>
+
+      <section class="list" id="leaves">
+        <h2>Goes to the internet, only when</h2>
+        <table>
+          <tr>
+            <th></th>
+            <th>What goes out</th>
+            <th>Who gets it</th>
+          </tr>
+          <tr>
+            <td>You ask an online model</td>
+            <td>
+              Your message as you typed it, the chat, your instructions, and the notes, files and memory that passed the
+              rules
+            </td>
+            <td>Anthropic, OpenAI or the API service you picked</td>
+          </tr>
+          <tr>
+            <td>That model looks for more</td>
+            <td>The notes it finds, after the privacy rules</td>
+            <td>The same service</td>
+          </tr>
+          <tr>
+            <td>Web search is on</td>
+            <td>Search words and page addresses that the model writes</td>
+            <td>The web, through Claude or Codex</td>
+          </tr>
+          <tr>
+            <td>An app you connected asks</td>
+            <td>Only notes and pages that passed the privacy rules for online models</td>
+            <td>The service behind that app</td>
+          </tr>
+          <tr>
+            <td>A chat uses your MCP server</td>
+            <td>Only what you allowed on a card, for one call or for the whole chat</td>
+            <td>That server</td>
+          </tr>
+          <tr>
+            <td>A local model needs help</td>
+            <td>One question, after you say yes on a card</td>
+            <td>The online model you chose for this</td>
+          </tr>
+          <tr>
+            <td>You add an API key</td>
+            <td>No notes, only a request for the list of models</td>
+            <td>That API service</td>
+          </tr>
+          <tr>
+            <td>You install a model or the app</td>
+            <td>No notes, only the request for the files</td>
+            <td>Hugging Face or GitHub</td>
+          </tr>
+        </table>
+        <p class="promise">
+          Jobs, @ai and background work follow this list too. The privacy rules help a lot, but they are not a
+          guarantee.<br />Claude Code and Codex are separate programs with their own connections to Anthropic and
+          OpenAI.
+        </p>
+      </section>
+
+      <!-- A: search -->
+      <section class="panel" id="search">
+        <h2>
+          <i>A</i>On-demand note search in Bridge chats<span class="pill here">Search runs on your computer</span>
+        </h2>
+        <p class="lead">
+          The model uses the chat first. When it needs notes, it asks for both meaning and word matches. Browser-local
+          models and @ai can still get automatic matches.
+        </p>
+        <div class="steps" id="prepare">
+          <header>
+            <h3><b>1</b>Create a vector database</h3>
+            <p>Made from your knowledge base. You start it in Settings.</p>
+            <code>plugin/src/engine/native-rag</code>
+          </header>
+          <article>
+            <h3>Read</h3>
+            <p>It reads the notes of your graph.</p>
+          </article>
+          <article class="guarded">
+            <h3>Privacy rules</h3>
+            <p>Hidden notes and text with banned words stay out. #private notes may go in, as this model is local.</p>
+          </article>
+          <article>
+            <h3>Cut</h3>
+            <p>Long notes are cut into pieces of about 1,000 characters.</p>
+          </article>
+          <article class="dark">
+            <h3>Local RAG model</h3>
+            <p>EmbeddingGemma 2 by default. It gives similar meanings similar numbers.</p>
+          </article>
+          <article>
+            <h3>Save</h3>
+            <p>The vector database keeps only the numbers and note ids, never the text.</p>
+          </article>
+          <article>
+            <h3>Keep up to date</h3>
+            <p>After 20 quiet seconds, changed notes are done again.</p>
+          </article>
+        </div>
+        <div class="steps" id="demand">
+          <header>
+            <h3><b>2</b>Check the context</h3>
+            <p>Search when you ask or when the chat lacks facts from your graph.</p>
+            <code>bridge/prompts</code>
+          </header>
+          <article>
+            <h3>Your message</h3>
+            <p>The model checks the conversation and attached context.</p>
+          </article>
+          <article class="dark">
+            <h3>Enough detail?</h3>
+            <p>If so, answer directly. Otherwise start both searches.</p>
+          </article>
+          <article>
+            <h3>Two tools together</h3>
+            <p>search_knowledge finds related ideas. search_blocks finds words, names and codes.</p>
+          </article>
+          <article class="guarded">
+            <h3>Privacy rules</h3>
+            <p>The Bridge checks live results for the chosen model and search scope.</p>
+          </article>
+          <article>
+            <h3>Compare results</h3>
+            <p>Wait for both tools. If one fails, use the other and flag important gaps.</p>
+          </article>
+          <article class="result">
+            <h3>Answer</h3>
+            <p>Follow links if needed. Cite the blocks that support each fact.</p>
+          </article>
+        </div>
+        <div class="steps" id="asked">
+          <header>
+            <h3><b>3</b>Inside a search</h3>
+            <p>The meaning search uses the index. Word search works without it.</p>
+            <code>search_knowledge</code>
+          </header>
+          <article>
+            <h3>Search query</h3>
+            <p>The model turns a follow-up into a standalone query.</p>
+          </article>
+          <article class="dark">
+            <h3>Local RAG model</h3>
+            <p>EmbeddingGemma 2 turns the query into a vector.</p>
+          </article>
+          <article>
+            <h3>Rank matches</h3>
+            <p>Compare vectors and boost rare words and exact titles.</p>
+          </article>
+          <article>
+            <h3>Select sources</h3>
+            <p>Favor distinct notes and return block IDs to the Bridge.</p>
+          </article>
+          <article class="guarded">
+            <h3>Privacy rules</h3>
+            <p>Read each block again and check what this model may see.</p>
+          </article>
+          <article class="result">
+            <h3>Tool result</h3>
+            <p>Return the allowed passages with source IDs for citations.</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- B: Kraken -->
+      <section class="panel dark" id="kraken-details">
+        <h2><i>B</i>Kraken: follow the links, then report<span class="pill both">Where your model runs</span></h2>
+        <div class="picture" id="kraken-picture"></div>
+        <ol>
+          <li><b>You turn it on</b>The octopus button sends Kraken first, for one message.</li>
+          <li><b>It searches</b>Up to 4 searches in different words find the starting pages.</li>
+          <li>
+            <b>It follows links</b>Up to the pages that link here and down to the pages it links to, as far as you set.
+          </li>
+          <li><b>It reports</b>The answering model gets this report, not all the pages.</li>
+        </ol>
+        <p class="aside">
+          Kraken is a second AI agent on the model of your chat. It can only read, and it uses the web only if you allow
+          it.
+        </p>
+      </section>
+
+      <!-- C: jobs -->
+      <section class="panel" id="jobs-details">
+        <h2><i>C</i>Jobs: work that starts by itself<span class="pill both">Where your model runs</span></h2>
+        <p class="lead">Jobs run one at a time, while Logseq is open.</p>
+        <div class="starts">
+          <article><h3>Once</h3></article>
+          <article><h3>Again and again</h3></article>
+          <article><h3>When a note changes</h3></article>
+          <article><h3>A #job task set to Doing</h3></article>
+        </div>
+        <article id="job-run">
+          <h3>Same path</h3>
+          <p>The job goes through steps 2 to 7, with the same privacy rules.</p>
+        </article>
+        <article id="job-result">
+          <h3>Result</h3>
+          <p>The answer goes to a chat, a note, the journal or the task of the job.</p>
+        </article>
+        <h3 class="row-title">Also works in the background</h3>
+        <div class="trio">
+          <article>
+            <h3>Investigations</h3>
+            <p>Reads many notes for one question and survives a restart.</p>
+            <code>bridge/src/investigations</code>
+          </article>
+          <article>
+            <h3>Pinned answers</h3>
+            <p>Tells you when newer notes may change an answer you pinned.</p>
+            <code>bridge/src/pinned-answers</code>
+          </article>
+          <article>
+            <h3>Journal summaries</h3>
+            <p>Sums up each finished week and month of your journal.</p>
+            <code>bridge/src/journal-summaries</code>
+          </article>
+        </div>
+      </section>
+
+      <!-- For developers -->
+      <section class="panel" id="code">
+        <h2>Where the code lives</h2>
+        <div class="folders">
+          <article>
+            <code>plugin/</code>
+            <p>Runs inside Logseq: the panel, the settings, the note index and the small models.</p>
+          </article>
+          <article>
+            <code>bridge/</code>
+            <p>The local program: chats, models, tools, jobs and MCP.</p>
+          </article>
+          <article>
+            <code>core/</code>
+            <p>The rules both engines share: privacy, approvals, tools and search.</p>
+          </article>
+          <article>
+            <code>helper/</code>
+            <p>The Logseq AI app, an Electron window around the same panel.</p>
+          </article>
+          <article>
+            <code>plugin/evals/</code>
+            <p>Tests with invented notes that score search, tools, privacy and answers.</p>
+          </article>
+          <article>
+            <code>data folder</code>
+            <p>Chats, settings and logs stay on your computer, API keys in its password store.</p>
+          </article>
+        </div>
+      </section>
+
+      <footer>Drawn from Bridge 0.28.181 and panel 0.30.231, December 2026.</footer>
+    </main>
+    <script>
+      /* The small characters of the diagram and the helpers that draw them. Every function returns SVG markup. */
+
+      const INK = '#12263a';
+      const GOLD = '#ffc531';
+      const OUTLINE = 6;
+
+      const at = (x, y, body, scale = 1) => `<g transform="translate(${x} ${y}) scale(${scale})">${body}</g>`;
+
+      const shape = (d, fill, width = OUTLINE) =>
+        `<path d="${d}" fill="${fill}" stroke="${INK}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round"/>`;
+      const flat = (d, fill, opacity = 1) => `<path d="${d}" fill="${fill}" opacity="${opacity}"/>`;
+      const line = (d, color = INK, width = OUTLINE, extra = '') =>
+        `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`;
+      const circle = (x, y, r, fill, width = OUTLINE) =>
+        `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="${INK}" stroke-width="${width}"/>`;
+      const dot = (x, y, r, fill, opacity = 1) =>
+        `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" opacity="${opacity}"/>`;
+      const box = (x, y, w, h, fill, r = 0, width = OUTLINE) =>
+        `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" stroke="${INK}" stroke-width="${width}"/>`;
+      const plain = (x, y, w, h, fill, r = 0, opacity = 1) =>
+        `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" opacity="${opacity}"/>`;
+
+      const eye = (x, y, r = 9) => dot(x, y, r, INK) + dot(x + r * 0.35, y - r * 0.38, r * 0.36, '#fff');
+
+      /** Two eyes, a smile and red cheeks, centered on 0,0. */
+      function face(gap = 26, size = 9, cheeks = '#ff9db0') {
+        return [
+          eye(-gap, 0, size),
+          eye(gap, 0, size),
+          line(`M${-gap * 0.36} ${size * 1.1}Q0 ${size * 2.5} ${gap * 0.36} ${size * 1.1}`, INK, size * 0.55),
+          dot(-gap * 1.62, size * 1.5, size * 0.95, cheeks, 0.8),
+          dot(gap * 1.62, size * 1.5, size * 0.95, cheeks, 0.8),
+        ].join('');
+      }
+
+      /** Points along a smooth curve through the given ones. */
+      function smooth(points, steps = 22) {
+        const all = [points[0], ...points, points.at(-1)];
+        const result = [];
+        for (let index = 1; index < all.length - 2; index += 1) {
+          for (let step = 0; step < steps; step += 1) {
+            result.push(curvePoint(all.slice(index - 1, index + 3), step / steps));
+          }
+        }
+        return [...result, points.at(-1)];
+      }
+
+      function curvePoint([a, b, c, d], t) {
+        return [0, 1].map(
+          (axis) =>
+            0.5 *
+            (2 * b[axis] +
+              (c[axis] - a[axis]) * t +
+              (2 * a[axis] - 5 * b[axis] + 4 * c[axis] - d[axis]) * t * t +
+              (3 * b[axis] - a[axis] - 3 * c[axis] + d[axis]) * t * t * t),
+        );
+      }
+
+      /** An arm that gets thinner to its tip, with suckers on one side (1 or -1). */
+      function tentacle(points, { from = 62, to = 17, fill = '#9463e0', cups = 1 } = {}) {
+        const middle = smooth(points);
+        const last = middle.length - 1;
+        const sides = middle.map((point, index) => {
+          const before = middle[Math.max(0, index - 1)];
+          const after = middle[Math.min(last, index + 1)];
+          const length = Math.hypot(after[0] - before[0], after[1] - before[1]) || 1;
+          const normal = [-(after[1] - before[1]) / length, (after[0] - before[0]) / length];
+          const half = (from + (to - from) * (index / last) ** 0.8) / 2;
+          return { point, normal, half };
+        });
+        const edge = (sign) =>
+          sides.map(({ point, normal, half }) => point.map((v, axis) => v + sign * normal[axis] * half));
+        const outline = [...edge(1), ...edge(-1).reverse()].map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`);
+        const tip = sides[last];
+        const suckers = sides
+          .filter((_, index) => index > 14 && index % 7 === 0 && index < last - 2)
+          .map(({ point, normal, half }) => {
+            const [x, y] = point.map((v, axis) => v + cups * normal[axis] * half * 0.42);
+            return dot(x, y, half * 0.34, '#ffc4e1') + dot(x, y, half * 0.15, '#c65f9b');
+          });
+        return {
+          outline:
+            `<path d="M${outline.join('L')}Z" fill="${INK}" stroke="${INK}" stroke-width="14" stroke-linejoin="round"/>` +
+            dot(tip.point[0], tip.point[1], tip.half + 7, INK),
+          body: `<path d="M${outline.join('L')}Z" fill="${fill}"/>${dot(tip.point[0], tip.point[1], tip.half, fill)}${suckers.join('')}`,
+        };
+      }
+
+      function krakenHead() {
+        const dome = 'M-168 128C-236 10 -214 -224 0 -224C214 -224 236 10 168 128C120 190 -120 190 -168 128Z';
+        return [
+          shape(dome, '#9463e0', 8),
+          flat('M-150 -40C-140 -140 -80 -190 -10 -196C-90 -168 -122 -100 -122 -20Z', '#b48cf2'),
+          dot(92, -128, 19, '#7c4bc9'),
+          dot(134, -82, 12, '#7c4bc9'),
+          dot(52, -166, 11, '#7c4bc9'),
+          dot(-66, 34, 46, '#fff'),
+          dot(66, 34, 46, '#fff'),
+          dot(-58, 40, 30, INK),
+          dot(74, 40, 30, INK),
+          dot(-48, 28, 11, '#fff'),
+          dot(84, 28, 11, '#fff'),
+          dot(-68, 52, 5, '#fff'),
+          dot(64, 52, 5, '#fff'),
+          line('M-22 98Q4 126 30 98', INK, 8),
+          dot(-126, 88, 21, '#ff8fc0', 0.85),
+          dot(128, 88, 21, '#ff8fc0', 0.85),
+        ].join('');
+      }
+
+      /** Kraken on the edge of a box: the edge is at y 0, and the arms hang over it. */
+      function krakenOnEdge() {
+        const arms = [
+          tentacle(
+            [
+              [-90, -70],
+              [-196, -36],
+              [-250, 22],
+              [-226, 70],
+              [-190, 48],
+            ],
+            { from: 58, cups: -1 },
+          ),
+          tentacle(
+            [
+              [-50, -30],
+              [-100, 10],
+              [-112, 62],
+              [-76, 72],
+            ],
+            { from: 52, cups: -1 },
+          ),
+          tentacle(
+            [
+              [50, -30],
+              [100, 10],
+              [112, 62],
+              [76, 72],
+            ],
+            { from: 52 },
+          ),
+          tentacle(
+            [
+              [100, -80],
+              [214, -78],
+              [272, -150],
+              [246, -214],
+              [206, -190],
+            ],
+            { from: 58, cups: -1 },
+          ),
+        ];
+        return (
+          arms.map(({ outline }) => outline).join('') +
+          arms.map(({ body }) => body).join('') +
+          at(0, -150, krakenHead())
+        );
+      }
+
+      function owlGuard() {
+        return [
+          shape('M-52 78C-66 0 -56 -66 0 -68C56 -66 66 0 52 78Z', '#a06b43'),
+          flat('M-30 74C-36 20 -28 0 0 0C28 0 36 20 30 74Z', '#f0d9b5'),
+          shape('M-50 -44L-56 -76L-24 -62Z', '#a06b43'),
+          shape('M50 -44L56 -76L24 -62Z', '#a06b43'),
+          circle(-21, -28, 21, '#fff', 5),
+          circle(21, -28, 21, '#fff', 5),
+          dot(-19, -26, 10, INK),
+          dot(19, -26, 10, INK),
+          dot(-15, -30, 4, '#fff'),
+          dot(23, -30, 4, '#fff'),
+          shape('M-7 -14L7 -14L0 0Z', '#ffb02e', 4),
+          shape('M-46 -56Q0 -76 46 -56L40 -92Q0 -110 -40 -92Z', '#2f5fd0'),
+          shape('M-46 -56Q0 -76 46 -56Q0 -44 -46 -56Z', '#1c3f94', 5),
+          dot(0, -84, 9, GOLD),
+        ].join('');
+      }
+
+      function suitcase() {
+        return [
+          line('M-52 122L-58 160L-80 162M50 122L58 160L82 162', INK, 13),
+          line('M-128 24Q-170 30 -166 -20M128 24Q172 20 176 -34', INK, 13),
+          line('M-44 -96L-44 -128Q-44 -142 -28 -142L28 -142Q44 -142 44 -128L44 -96', INK, 22),
+          line('M-44 -96L-44 -128Q-44 -142 -28 -142L28 -142Q44 -142 44 -128L44 -96', '#8a4b22', 10),
+          box(-130, -98, 260, 222, '#d98b45', 30, 8),
+          plain(-126, 50, 252, 20, '#b56a2c'),
+          plain(-92, -94, 26, 214, '#b56a2c'),
+          plain(66, -94, 26, 214, '#b56a2c'),
+          circle(0, -8, 74, '#fffdf7', 8),
+          ...[0, 90, 180, 270].map(
+            (angle) => `<g transform="translate(0 -8) rotate(${angle})">${line('M0 -62L0 -54', INK, 6)}</g>`,
+          ),
+          line('M0 -34L0 -56', '#e8502f', 7),
+          at(0, 0, face(25, 9)),
+          box(-15, 88, 30, 26, GOLD, 5, 5),
+        ].join('');
+      }
+
+      function llama() {
+        return [
+          line('M-66 110L-66 190M-30 116L-30 190M34 116L34 190M66 108L66 190', INK, 32),
+          line('M-66 110L-66 186M-30 116L-30 186M34 116L34 186M66 108L66 186', '#f7ead3', 19),
+          shape(
+            'M-104 74C-120 10 -76 -10 -40 -4C-10 0 16 0 34 -10L36 -118C34 -150 56 -166 82 -164C112 -160 132 -144 134 -118C136 -98 112 -92 98 -92L100 70C98 122 60 134 0 132C-60 132 -94 120 -104 74Z',
+            '#fff6e4',
+            7,
+          ),
+          shape('M46 -156C36 -186 44 -206 54 -214C66 -204 70 -182 68 -164Z', '#fff6e4'),
+          shape('M80 -166C80 -192 92 -208 104 -212C110 -198 106 -178 98 -160Z', '#fff6e4'),
+          eye(86, -130, 9),
+          line('M116 -106Q122 -100 130 -106', INK, 5),
+          dot(98, -108, 9, '#ff9db0', 0.9),
+          shape('M30 -40L104 -40L102 -14L32 -14Z', '#e8502f'),
+          shape('M-66 -8Q-24 8 14 -4L12 54Q-28 66 -66 50Z', '#2f9fd6'),
+          line('M-62 14Q-26 28 12 16M-62 34Q-26 48 12 36', GOLD, 7),
+          shape('M-102 40C-128 30 -134 56 -118 70C-112 76 -104 74 -100 70Z', '#fff6e4'),
+        ].join('');
+      }
+    </script>
+    <script>
+      /* Arrows and small pictures of the diagram. Boxes are measured on the page, so arrows follow them when they move. */
+
+      const PATH = '#0b1f4b';
+      const ASKS = '#d81159';
+      const ONLINE = '#1769e0';
+      const ON_DARK = '#ffffff';
+      const ARROW = { width: 9, head: 34, gap: 8 };
+      const CROSSING = { width: 18, head: 58, gap: 8 };
+
+      /** Heights of the arrows between the steps, from the top of the green zone. */
+      const LEVEL = { answer: 276, reads: 870, asks: 800, main: 970, gets: 1120 };
+
+      const diagram = document.querySelector('#diagram');
+      const drawing = [];
+
+      const floor = document.querySelector('#computer').offsetTop;
+      const level = Object.fromEntries(Object.entries(LEVEL).map(([name, height]) => [name, floor + height]));
+
+      const all = (selector) => [...document.querySelectorAll(selector)].map(placeOf);
+      const place = (selector) => placeOf(document.querySelector(selector));
+
+      function placeOf(element) {
+        const { left, top, right, bottom } = element.getBoundingClientRect();
+        return { left, top, right, bottom, x: (left + right) / 2, y: (top + bottom) / 2 };
+      }
+
+      function arrow([fromX, fromY], [toX, toY], { color = PATH, both = false, size = ARROW } = {}) {
+        const angle = (Math.atan2(toY - fromY, toX - fromX) * 180) / Math.PI;
+        const end = Math.hypot(toX - fromX, toY - fromY) - size.gap;
+        const start = size.gap;
+        const line = `M${start + (both ? size.head - 2 : 0)} 0H${end - size.head + 2}`;
+        const heads = [arrowHead(end, -size.head), both ? arrowHead(start, size.head) : ''].join('');
+        drawing.push(
+          `<g transform="translate(${fromX} ${fromY}) rotate(${angle})" fill="${color}">` +
+            `<path d="${line}" stroke="${color}" stroke-width="${size.width}"/>${heads}</g>`,
+        );
+      }
+
+      const arrowHead = (tip, back) =>
+        `<path d="M${tip} 0l${back} ${-Math.abs(back) * 0.56}v${Math.abs(back) * 1.12}z"/>`;
+
+      function label(x, y, words, color = PATH, { anchor = 'middle', size = 27 } = {}) {
+        drawing.push(
+          `<text x="${x}" y="${y}" fill="${color}" font-size="${size}" font-weight="700" text-anchor="${anchor}">${words}</text>`,
+        );
+      }
+
+      /** Arrows from each box to the next one, `down` from their top edge or through their middle. */
+      function chain(boxes, { down, color } = {}) {
+        boxes.slice(1).forEach((box, index) => {
+          const before = boxes[index];
+          const y = down === undefined ? before.y : before.top + down;
+          arrow([before.right, y], [box.left, y], { color });
+        });
+      }
+
+      function drawMainPath() {
+        const [ask, check, gather, rules, model] = ['#ask', '#check', '#gather', '#rules', '#model'].map(place);
+        [ask, check, gather, rules].forEach((from, index) => {
+          const to = [check, gather, rules, model][index];
+          arrow([from.right, level.main], [to.left, level.main]);
+        });
+        arrow([model.left, level.answer], [ask.right, level.answer]);
+      }
+
+      function drawToolPath() {
+        const [model, rules, tools, graph] = ['#model', '#rules-again', '#tools', '#graph'].map(place);
+        arrow([model.right, level.asks], [tools.left, level.asks], { color: ASKS });
+        arrow([tools.left, level.gets], [rules.right, level.gets]);
+        arrow([rules.left, level.gets], [model.right, level.gets]);
+        arrow([tools.right, level.reads], [graph.left, level.reads], { both: true });
+        label(rules.x, level.asks - 78, 'It asks for more', ASKS, { size: 36 });
+        label(rules.x, level.asks - 34, 'notes or a change', ASKS, { size: 36 });
+        label((model.right + rules.left) / 2, level.gets - 32, 'gets');
+        label((tools.right + graph.left) / 2, level.reads - 32, 'reads');
+
+        const [write, card] = ['#write', '#card'].map(place);
+        arrow([write.x, write.bottom], [write.x, card.top], { color: ASKS });
+        arrow([tools.right, card.y], [graph.left, card.y]);
+        label((tools.right + graph.left) / 2, card.y - 32, 'writes');
+      }
+
+      /** The only ways between your computer and the internet. */
+      function drawCrossings() {
+        const style = { color: ONLINE, size: CROSSING };
+        const [downloads, models, web, servers, apps] = [
+          '#downloads',
+          '#online-models',
+          '#web',
+          '#mcp-out',
+          '#mcp-in',
+        ].map(place);
+        const [computer, model, tools] = ['#computer', '#model', '#tools'].map(place);
+        const guards = place('#mcp-guards');
+        arrow([downloads.x, downloads.bottom], [downloads.x, computer.top], style);
+        arrow([model.left + 190, model.top], [model.left + 190, models.bottom], style);
+        arrow([model.right - 170, models.bottom], [model.right - 170, model.top], style);
+        arrow([tools.left + 150, tools.top], [tools.left + 150, guards.bottom], { ...style, both: true });
+        arrow([tools.left + 150, guards.top], [tools.left + 150, servers.bottom], { ...style, both: true });
+        arrow([tools.right - 45, tools.top], [tools.right - 45, guards.bottom], { ...style, both: true });
+        arrow([tools.right - 45, guards.top], [tools.right - 45, apps.bottom], { ...style, both: true });
+        arrow([models.right, web.y], [web.left, web.y], { color: ONLINE, both: true });
+      }
+
+      function drawLocalEngine() {
+        const [ask, lane, graph] = ['#ask', '#local', '#graph'].map(place);
+        const boxes = all('#local article');
+        arrow([ask.right, lane.y], [lane.left, lane.y], { both: true });
+        chain(boxes);
+        arrow([lane.right, lane.y], [graph.left, lane.y], { both: true });
+      }
+
+      function drawDetails() {
+        chain(all('#prepare article'));
+        chain(all('#demand article'));
+        chain(all('#asked article'));
+        const [run, result] = ['#job-run', '#job-result'].map(place);
+        all('.starts article').forEach((start) => arrow([start.right, start.y], [run.left, start.y]));
+        chain([run, result]);
+      }
+
+      /** Pages around Kraken: two levels that link to the starting pages, two levels they link to. */
+      function drawKrakenLinks() {
+        const { left, top } = place('#kraken-picture');
+        const center = [left + 590, top + 290];
+        const near = [-250, 0, 250];
+        const far = [-330, -170, 0, 170, 330];
+        const parents = [0, 0, 1, 2, 2];
+        for (const side of [-1, 1]) {
+          const nearY = center[1] + side * 158;
+          const farY = center[1] + side * 262;
+          near.forEach((x) => link(center, [center[0] + x, nearY], '#9463e0', 15));
+          far.forEach((x, index) =>
+            link([center[0] + near[parents[index]], nearY], [center[0] + x, farY], '#8fa3d4', 7),
+          );
+          near.forEach((x) => drawing.push(dot(center[0] + x, nearY, 23, '#fff')));
+          far.forEach((x) => drawing.push(dot(center[0] + x, farY, 17, '#cfd9ee')));
+        }
+        drawing.push(at(...center, krakenHead(), 0.45));
+        for (const [y, words] of [
+          [-262, '2 levels up'],
+          [-158, '1 level up'],
+          [0, 'Starting pages'],
+          [158, '1 level down'],
+          [262, '2 levels down'],
+        ]) {
+          label(left, center[1] + y + 10, words, ON_DARK, { anchor: 'start' });
+        }
+      }
+
+      function link([fromX, fromY], [toX, toY], color, width) {
+        const middle = (fromY + toY) / 2;
+        drawing.push(line(`M${fromX} ${fromY}C${fromX} ${middle} ${toX} ${middle} ${toX} ${toY}`, color, width));
+      }
+
+      function drawGraph() {
+        const { left, top } = place('#graph-picture');
+        const pages = [
+          [70, 90, 26],
+          [190, 40, 18],
+          [292, 100, 30],
+          [168, 160, 38],
+          [60, 250, 20],
+          [200, 288, 24],
+          [304, 232, 20],
+        ];
+        const links = [
+          [0, 1],
+          [1, 2],
+          [0, 3],
+          [2, 3],
+          [3, 4],
+          [3, 5],
+          [3, 6],
+          [5, 6],
+          [2, 6],
+        ];
+        const spot = (index) => [left + pages[index][0], top + pages[index][1]];
+        links.forEach(([from, to]) => drawing.push(line(`M${spot(from)}L${spot(to)}`, PATH, 7)));
+        pages.forEach(([, , size], index) => drawing.push(dot(...spot(index), size, index === 3 ? ASKS : PATH)));
+      }
+
+      /** A closed lock on both amber gates of the main path. */
+      function drawLocks() {
+        const lock =
+          `<path d="M-34 -34v-34a34 34 0 0 1 68 0v34" fill="none" stroke="${PATH}" stroke-width="17"/>` +
+          `<rect x="-60" y="-38" width="120" height="98" rx="16" fill="${PATH}"/>`;
+        const [rules, again] = ['#rules', '#rules-again'].map(place);
+        drawing.push(at(rules.x, rules.bottom - 330, lock), at(again.x, again.bottom - 110, lock));
+      }
+
+      function drawMascots() {
+        const [kraken, ollama, rules, run] = ['#kraken', '#ollama', '#rules', '#job-run'].map(place);
+        drawing.push(
+          at(kraken.right - 150, kraken.top, krakenOnEdge(), 0.4),
+          at(ollama.right - 80, ollama.top - 62, llama(), 0.34),
+          at(rules.x, rules.top - 54, owlGuard(), 0.74),
+          at(run.right - 110, run.top - 80, suitcase(), 0.5),
+        );
+      }
+
+      [
+        drawMainPath,
+        drawToolPath,
+        drawCrossings,
+        drawLocalEngine,
+        drawDetails,
+        drawKrakenLinks,
+        drawGraph,
+        drawLocks,
+        drawMascots,
+      ].forEach((draw) => draw());
+      diagram.insertAdjacentHTML('beforeend', `<svg>${drawing.join('')}</svg>`);
+    </script>
+  </body>
+</html>
