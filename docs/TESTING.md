@@ -187,6 +187,16 @@ Only exercise integrations, installs and paid calls available for the test. Reco
    npm --prefix plugin run test:ui -- -g picture
    ```
 
+#### Whole-sentence note pieces (plugin 0.1.308)
+
+1. Run `npm --prefix plugin run build`, reload the plugin in **Demo** and restart the Bridge. **Note search (RAG)** asks for
+   one rebuild. Rebuild the index, then reload the plugin: the request is gone.
+2. Add a block of four or five sentences, about 400 characters, without a full stop at its end. Name something in the last
+   sentence only. Wait half a minute and ask about it in a new chat: the whole block is found.
+3. Do the same with a block of several lines (**Shift+Enter**) without full stops.
+
+Automated: `node --test core/test/rag-body-parts.test.ts plugin/test/sentence-pieces.test.ts plugin/test/native-rag.test.ts`
+
 ### Privacy and change review
 
 1. Verify the graph hides `#private` from cloud models. Make `#Session` extend it, and create an

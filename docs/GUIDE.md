@@ -175,6 +175,10 @@ downloaded or indexed without that click, and it needs WebGPU but neither Ollama
 
 The index stores float16 vectors, visibility markers, hashes and block UUIDs in the plugin's storage for that graph.
 Rebuild an older index once to enable its vectors for cloud search. The rebuild reuses unchanged embeddings.
+
+**Piece size.** A block longer than one piece also gets a vector for every few sentences, so that a detail in it can be
+found. Sentences are added until a piece reaches the size, 200 characters by default, and the last one stays whole.
+A line break and the end of the block count as the end of a sentence.
 The plugin creates separate vectors when local and cloud models can read different text in the same block.
 A build saves checkpoints and resumes if interrupted. Edited pages are re-indexed when you stop typing.
 Search combines semantic matches with BM25F word matches. Browser-local chats warm up the index while you type. Bridge chats load it
