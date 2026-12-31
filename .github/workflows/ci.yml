@@ -1,6 +1,8 @@
 name: Verify plugin
 
 on:
+  # The release workflow runs all of this before it publishes.
+  workflow_call:
   pull_request:
   push:
     branches:
@@ -25,10 +27,10 @@ jobs:
             plugin/package-lock.json
       - run: npm ci --ignore-scripts
       - run: npm --prefix plugin ci --ignore-scripts
-      # Paused until the open lint, format and type errors are fixed. Turn back on before release.
-      # - run: npm run lint
-      # - run: npm run format:check
-      # - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm run test:core
       - run: npm --prefix bridge run test
 
   verify:

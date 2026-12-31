@@ -2,7 +2,7 @@
 // Each assertion describes the desired privacy behavior. No live graph, model,
 // credential store, local server or network is used.
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -12,18 +12,42 @@ import { AI_ACCESS, FakeLogseq } from '../bridge/test/fixtures/fake-graph.ts';
 import { fullGraph, GARDEN, JOURNAL, PRIVATE_TAG, SOIL } from '../bridge/test/fixtures/project-graph.ts';
 import { InvestigationRunner } from '../bridge/src/investigations/investigation-runner.ts';
 import { InvestigationStore } from '../bridge/src/investigations/investigation-store.ts';
-import { projectChatsTool } from '../bridge/src/memory/past-chats-tools.ts';
+import {
+  ownSavedChat,
+  pastChatTools,
+  projectChatsTool,
+  savedChatsByRoot,
+  savedChatOwners,
+} from '../bridge/src/memory/past-chats-tools.ts';
 import { ImportLedger } from '../bridge/src/tools/graph-write-tools/import-ledger.ts';
+import { panelErrorSummary, readPanelError } from '../core/src/contracts/panel-errors.ts';
 import { WORK_DEFAULTS } from '../core/src/contracts/work-limits.ts';
 import { openProjectTool } from '../core/src/projects/open-project.ts';
+import { FULL_BRIEF } from '../core/src/projects/project-brief.ts';
+import { readProject } from '../core/src/projects/project-page.ts';
+import { pagesWithoutChats } from '../core/src/tools/past-chat-access.ts';
+import { PluginEngineReadOnlyTools } from '../plugin/src/engine/read-only/index.ts';
+import { localSearchOptions } from '../plugin/src/app/browser-local/local-search-options.ts';
+import { GraphAssets } from '../bridge/src/graph/graph-assets/index.ts';
 import { GraphReader } from '../bridge/src/graph/graph-reader/index.ts';
-import { readTools } from '../bridge/src/tools/graph-read-tools.ts';
+import { ConnectedWindow } from '../bridge/src/configuration/connected-window/index.ts';
+import { requireConnectedWindow } from '../bridge/src/http/routes/window-routes.ts';
+import { GraphGuard, readTools } from '../bridge/src/tools/graph-read-tools.ts';
 import { graphWrites } from '../bridge/src/tools/graph-write-tools/index.ts';
 import { ToolRunner } from '../bridge/src/tools/tool-runner/index.ts';
+import { tunnelArguments, tunnelEnvironment } from '../bridge/src/mcp/chatgpt-tunnel/index.ts';
 import { Policy } from '../core/src/policy/privacy-policy.ts';
 import { policyLevelsFromPills, defaultPrivacyPills } from '../core/src/policy/privacy-levels.ts';
 import { ContentReview } from '../core/src/approvals/content-review.ts';
-import { GEMMA_PICTURES_PROFILE, NativeRag, pictureContent } from '../plugin/src/engine/native-rag.ts';
+import {
+  chatAnswerContent,
+  GEMMA_CHAT_ANSWERS_PROFILE,
+  GEMMA_PICTURES_PROFILE,
+  NativeRag,
+  noteContent,
+  pictureContent,
+} from '../plugin/src/engine/native-rag.ts';
+import { CHAT_PAGE, FULL_CHAT_HEADING, PAGES_WITHHELD_FROM_CHATS } from '../core/src/contracts/chat-memory.ts';
 import { NoteSources } from '../bridge/src/rag/note-sources.ts';
 import { renderAttachedContext } from '../bridge/src/chats/context-renderer.ts';
 import { AttachedContext } from '../bridge/src/application/bridge-runtime/attached-context.ts';
@@ -39,8 +63,14 @@ import { nativeProject, nativeSkills } from '../plugin/src/engine/native-read-on
 import { ChatMemory } from '../bridge/src/memory/chat-memory/index.ts';
 import { IDLE_MS } from '../bridge/src/memory/chat-memory/state.ts';
 import { claudeArgs } from '../bridge/src/providers/claude-cli-provider/index.ts';
-import { webPageActions, WebPageReview } from '../bridge/src/providers/claude-cli-provider/web-page-review.ts';
+import { appServerArgs, codexArgs } from '../bridge/src/providers/codex-cli-provider/codex-process.ts';
+import { CodexSubagents } from '../bridge/src/providers/codex-cli-provider/codex-subagent.ts';
+import { isSubagentTool } from '../bridge/src/providers/subagents.ts';
+import { reviewAgentMessage } from '../bridge/src/providers/claude-cli-provider/agent-message-review.ts';
+import { permissionActions } from '../bridge/src/providers/claude-cli-provider/permission-tool.ts';
+import { WebPageReview } from '../bridge/src/providers/claude-cli-provider/web-page-review.ts';
 import { answerWithKraken } from '../bridge/src/chats/kraken/index.ts';
+import { KRAKEN_SEARCH } from '../core/src/contracts/search-settings.ts';
 import { McpEndpoint } from '../bridge/src/mcp/mcp-endpoint/index.ts';
 import { McpServers } from '../bridge/src/mcp/server-connections/index.ts';
 import { mcpServerTools } from '../bridge/src/tools/mcp-server-tools/index.ts';
@@ -63,6 +93,7 @@ import { GOALS_PAGE } from '../core/src/contracts/goals.ts';
 import { readGoals } from '../core/src/goals/goals-page.ts';
 import { withNumberedSources } from '../core/src/graph/numbered-sources.ts';
 import { conditionProblem } from '../core/src/jobs/condition/index.ts';
+import { aiTagNames } from '../core/src/contracts/ai-tag.ts';
 import { triggerFromWords } from '../core/src/jobs/trigger-prompt.ts';
 import { modeAllows } from '../core/src/tools/tool-runner.ts';
 import { BackgroundQuestions } from '../bridge/src/providers/background-questions.ts';
@@ -77,6 +108,9 @@ const audit = { record: async () => {} };
 const ensureGraph = async () => {};
 const uuid = (id) => '00000000-0000-4000-8000-' + String(id).padStart(12, '0');
 const events = () => ({ append() {} });
+/** A connected app's connection to the test graph, which is open in every test that doesn't say otherwise. */
+const APP_CONNECTION = { server: 'logseq-AI-Sandbox', place: { graph, root: null } };
+const runOnlyIn = (_only, work) => work();
 
 function fixture() {
   const db = new FakeLogseq();
@@ -92,7 +126,8 @@ function fixture() {
 
 async function setup(t) {
   const dir = await mkdtemp(join(tmpdir(), 'lsai-audit-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  // An audit line can still be on its way when a test ends.
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
   const paths = dataPaths(dir);
   await ensureDataDirs(paths);
   const settings = new Settings({ graph, file: paths.settings, fallback: () => null });
@@ -119,6 +154,10 @@ async function setup(t) {
     return syncBridgePrivacy({
       graph: pluginGraph,
       bridge,
+      openGraph: async () => {
+        settings.graph = name;
+        privacy.useGraph(name);
+      },
       load: async () => snapshot,
       update: async (_, edit) => ({ ...snapshot, ...(await edit(snapshot)) }),
     });
@@ -155,6 +194,29 @@ for (const locality of ['cloud', 'local']) {
     }
   });
 }
+
+test('Tags • a tag below a hidden tag hides its notes and its own name from every read', async () => {
+  const f = fixture();
+  const ident = (name) => `user.class/${name}-x1`;
+  f.put(820, 'Session', { name: 'session', ident: ident('Session'), above: [195] });
+  f.put(821, 'First talk', { name: 'first talk', ident: ident('Talk'), above: [820] });
+  f.put(822, 'Rehearsal', { name: 'rehearsal', ident: ident('Rehearsal') });
+  f.put(823, 'She offered 5000', { page: 194, parent: 194, tags: [821] });
+  f.put(824, 'She offered tea', { page: 194, parent: 194, tags: [822] });
+  const read = async (locality) =>
+    [
+      await f.read('get_page', { title: 'AI Test' }, locality),
+      await f.read('search_blocks', { query: 'She offered' }, locality),
+      await f.read('get_block', { uuid: uuid(823) }, locality),
+      await f.read('list_tags', {}, locality),
+    ]
+      .map(({ text }) => text)
+      .join('\n');
+  const [cloud, local] = [await read('cloud'), await read('local')];
+  assert.doesNotMatch(cloud, /5000|First talk|Session/);
+  assert.match(cloud, /tea/);
+  assert.match(local, /5000/);
+});
 
 test('First sync • preserve an existing cloud allow list', async (t) => {
   const f = await setup(t);
@@ -297,7 +359,7 @@ test('Review • approval for a local tool read does not transfer to a cloud tur
 });
 
 test('Review • two connected apps need separate consent', async () => {
-  const mcp = new McpEndpoint({ runner: firstOnly().runner });
+  const mcp = new McpEndpoint({ runner: firstOnly().runner, termsAccepted: async () => true, runOnlyIn });
   const get = async (client) =>
     (
       await mcp.handle(
@@ -307,7 +369,7 @@ test('Review • two connected apps need separate consent', async () => {
           method: 'tools/call',
           params: { name: 'get_page', arguments: { title: 'AI Test' } },
         },
-        { client, locality: 'cloud' },
+        { client, locality: 'cloud', connection: APP_CONNECTION },
       )
     ).body.result.content[0].text;
   assert.match(await get('first'), /Apples are red/);
@@ -374,8 +436,9 @@ function endpoint(f) {
   return { captured, provider, review };
 }
 
-function turnsFor(f, providers, review) {
+function turnsFor(f, providers, review, currentGraph) {
   return new TurnRunner({
+    currentGraph,
     epoch: 'test',
     providers,
     store: f.store,
@@ -465,13 +528,15 @@ test('API • chat instructions and attached files are checked for banned words;
   assert.doesNotMatch(sent, /apples in the file|apples list|apples instruction/);
 });
 
+const AI_TAGS = aiTagNames('ai', []);
+
 function writeDeps(f) {
   return {
     ...f.deps,
     graph,
     writeGraphs: [graph],
     runDir: f.paths.run,
-    aiTag: 'ai',
+    aiTag: { names: async () => AI_TAGS, used: async () => {} },
     run: f.db.run,
     audit,
     memory: { title: 'AI Memory' },
@@ -491,9 +556,10 @@ async function askWorker(f, provider, review) {
     approvals: { uiAttach: () => () => {} },
     actions: graphWrites(writeDeps(f)).actions,
     writable: true,
-    aiTag: 'ai',
+    aiTagNames: async () => AI_TAGS,
     read: (id, locality) => f.read('get_block', { uuid: id, depth: 2 }, locality),
   });
+  worker.warm();
   await worker.changed([uuid(802)]);
   for (let i = 0; i < 500; i++) {
     const jobs = JSON.parse(await readFile(f.paths.jobs, 'utf8'));
@@ -501,6 +567,49 @@ async function askWorker(f, provider, review) {
     await delay(10);
   }
   assert.fail('The synthetic worker did not settle');
+}
+
+for (const id of ['codex', 'claude']) {
+  for (const [label, parent] of [
+    ['local only', 201],
+    ['hidden', 205],
+    ['visible', 212],
+  ]) {
+    test(`Worker • ${id} prewarms without notes and respects ${label} parents`, async (t) => {
+      const f = await setup(t);
+      const warm = [];
+      const questions = [];
+      const provider = {
+        id,
+        label: id,
+        locality: 'cloud',
+        models: async () => [{ id: 'stub', efforts: ['auto'] }],
+        prepareWorker: async (...args) => {
+          warm.push(args);
+        },
+        async runTurn(request) {
+          questions.push(request.messages.map((m) => m.parts));
+          request.emit({ type: 'text.delta', text: 'ok' });
+          return { stopReason: 'end' };
+        },
+      };
+      await f.settings.setBannedWords(['WITHHELD_WORD']);
+      f.put(802, '@ai VISIBLE_QUESTION\nWITHHELD_WORD\nSee [[Totally secret note]]', {
+        page: 194,
+        parent,
+        refs: [205],
+      });
+      f.put(803, 'CHILD_ONLY', { page: 194, parent: 802 });
+      const review = new ContentReview({ words: () => f.settings.bannedWords() });
+      await askWorker(f, provider, review);
+      assert.deepEqual(warm, [[{ model: 'stub', effort: 'auto' }]]);
+      if (parent !== 212) return assert.deepEqual(questions, []);
+      assert.equal(questions.length, 1);
+      const sent = JSON.stringify(questions);
+      assert.match(sent, /VISIBLE_QUESTION/);
+      assert.doesNotMatch(sent, /WITHHELD_WORD|CHILD_ONLY|Visible parent|Totally secret note|AI Test|@ai/i);
+    });
+  }
 }
 
 test('Worker • a banned term without approval stays out of the @ai request', async (t) => {
@@ -545,7 +654,7 @@ async function runJob(f, provider, { review, settings = {}, changed }) {
     ...f.deps,
     ...{ file: f.paths.scheduledJobs, store: f.store, turns, audit, writes, actions: graphWrites(writes).actions },
     ...{ approvals: { uiAttach: () => () => {} }, graph: () => graph, isLogseqOpen: () => true },
-    ...{ writable: true, aiTag: 'ai', now: () => now },
+    ...{ writable: true, aiTagNames: async () => AI_TAGS, now: () => now },
   });
   const [model] = await provider.models();
   await jobs.create({
@@ -631,21 +740,28 @@ test('Jobs • no model and no connected app has a tool that sets up jobs', () =
 
 const JOB_TAG = 850;
 
-/** The user tags a task and sets it to Doing. `add` puts what belongs to it into the graph first. */
-async function runTask(f, provider, { review, add }) {
+/** The user tags a task and sets it to Doing. `add` puts what belongs to it into the graph first.
+ * `chosen` is a provider that the user picked for tasks, in place of the default model's. */
+async function runTask(f, provider, { review, add, chosen }) {
   f.db.byId.set(JOB_TAG, { id: JOB_TAG, uuid: uuid(JOB_TAG), title: 'job', ident: 'user.class/job-1' });
   add();
-  const turns = turnsFor(f, [provider], review ?? new ContentReview({ words: async () => [] }));
+  const providers = chosen ? [provider, chosen] : [provider];
+  const turns = turnsFor(f, providers, review ?? new ContentReview({ words: async () => [] }));
+  if (chosen) {
+    const picked = { provider: chosen.id, model: (await chosen.models())[0].id, effort: 'auto' };
+    await f.settings.taskJobs.save({ ...(await f.settings.taskJobs.rules()), model: picked });
+  }
   const writes = { ...writeDeps(f), jobTasks: new Map() };
   const [model] = await provider.models();
   const tasks = new TaskJobs({
     ...f.deps,
     ...{ file: f.paths.taskJobs, store: f.store, turns, audit, writes, actions: graphWrites(writes).actions },
     ...{ approvals: { uiAttach: () => () => {} }, graph: () => graph, isLogseqOpen: () => true },
+    aiTagNames: async () => AI_TAGS,
     scheduled: { isWorking: async () => false, taskIds: async () => new Set() },
     settings: {
       defaultModel: async () => ({ provider: provider.id, model: model.id, effort: 'auto' }),
-      rules: async () => ({ allow: { writes: false, edits: false, deletes: false }, web: false }),
+      rules: () => f.settings.taskJobs.rules(),
       read: (task, locality) => f.read('get_block', { uuid: task, depth: 20, include_ids: true }, locality),
     },
   });
@@ -742,16 +858,31 @@ test('Job tasks • a banned word in the task itself is not sent without the use
   assert.doesNotMatch(await readFile(f.paths.taskJobs, 'utf8'), /oranges|prices/);
 });
 
-test('Job tasks • the answer of a local model stays local', async (t) => {
-  const f = await setup(t);
-  const local = {
+function localAnswering(text) {
+  return {
     ...{ id: 'local-test', label: 'Local', locality: 'local' },
     models: async () => [{ id: 'stub', efforts: ['auto'] }],
     async runTurn(request) {
-      request.emit({ type: 'text.delta', text: 'LOCAL_TASK_CANARY' });
+      request.emit({ type: 'text.delta', text });
       return { stopReason: 'end' };
     },
   };
+}
+
+test('Job tasks • a cloud model chosen for tasks gets no private task, although the default model is local', async (t) => {
+  const f = await setup(t);
+  const { captured, provider: chosen } = endpoint(f);
+  const run = await runTask(f, localAnswering('Done.'), {
+    chosen,
+    add: () => f.put(860, 'TASK_CANARY', { page: 197, parent: 197, status: 'Doing', tags: [JOB_TAG, PRIVATE_TAG] }),
+  });
+  assert.deepEqual([run.state, run.note], ['skipped', JOB_NOTE.hidden]);
+  assert.deepEqual(captured, []);
+});
+
+test('Job tasks • the answer of a local model stays local', async (t) => {
+  const f = await setup(t);
+  const local = localAnswering('LOCAL_TASK_CANARY');
   await runTask(f, local, {
     add: () => f.put(860, 'Sum it up', { page: 197, parent: 197, status: 'Doing', tags: [JOB_TAG] }),
   });
@@ -785,6 +916,12 @@ async function background(t, memoryProvider) {
   }
   return { ...f, memory, chat, append, tick };
 }
+
+const chatPageNode = (id, title) => ({
+  ...{ id, uuid: uuid(id), title, name: null, ident: null, pageId: null, parentId: null, order: String(id) },
+  ...{ journalDay: null, status: null, tags: [], refs: [], props: new Map(), properties: [] },
+  ...{ createdAt: null, updatedAt: null, createdFromProperty: null, parent: null },
+});
 
 function summarizer(locality = 'cloud', respond = () => 'Example topic') {
   const inputs = [];
@@ -867,7 +1004,10 @@ test('External MCP • generic graph reads preserve panel memory and transcript 
   await f.tick();
   assert.equal(f.memory.journal.state.entries[0].count, 1);
   const review = new ContentReview({ words: () => f.settings.bannedWords() });
-  const mcp = new McpEndpoint({ runner: new ToolRunner({ tools: f.tools, events, review, audit }) });
+  const mcp = new McpEndpoint({
+    runner: new ToolRunner({ tools: f.tools, events, review, audit }),
+    ...{ termsAccepted: async () => true, runOnlyIn },
+  });
   const read = async (title) =>
     (
       await mcp.handle(
@@ -877,7 +1017,7 @@ test('External MCP • generic graph reads preserve panel memory and transcript 
           method: 'tools/call',
           params: { name: 'get_page', arguments: { title } },
         },
-        { client: 'example', locality: 'cloud' },
+        { client: 'example', locality: 'cloud', connection: APP_CONNECTION },
       )
     ).body.result.content[0].text;
   assert.doesNotMatch(
@@ -886,11 +1026,490 @@ test('External MCP • generic graph reads preserve panel memory and transcript 
   );
 });
 
+const savedChatsOf = (memory) => ({
+  others: (chatId) => savedChatsByRoot(memory, chatId),
+  own: (chatId) => ownSavedChat(memory, chatId),
+  owners: () => savedChatOwners(memory),
+});
+
+/** Two projects on "AI Projects", and a saved chat that belongs to the first one. */
+async function chatOfProject(t) {
+  const model = summarizer('cloud', () => 'SUMMARY_CANARY about apples');
+  const f = await background(t, model);
+  f.put(820, 'AI Projects', { name: 'ai projects' });
+  f.put(821, 'Garden', { name: 'garden' });
+  f.put(822, 'Car', { name: 'car' });
+  f.put(823, `[[${uuid(821)}]]`, { page: 820, parent: 820, order: 'a0', refs: [821] });
+  f.put(824, `[[${uuid(822)}]]`, { page: 820, parent: 820, order: 'a1', refs: [822] });
+  await f.store.update(f.chat.id, { project: uuid(821) });
+  await f.append(model, 'TRANSCRIPT_CANARY');
+  await f.tick();
+  const [entry] = f.memory.journal.state.entries;
+  const savedChats = savedChatsOf(f.memory);
+  const projects = () => new ChatProjects({ graph: f.deps, audit, savedChats });
+  const notes = new NoteSources({ ...f.deps, savedChats });
+  const refs = [entry.root, entry.summary, ...entry.blocks].map((id) => ({ uuid: id, ordinal: 0 }));
+  /** What a search gives this reader when the panel answers with every block of the chat. */
+  const search = async (recipient) =>
+    (await notes.render(refs, { locality: 'cloud', chatId: 'next', ...recipient })).text;
+  const chatPage = [...f.db.byId.values()].find(({ title }) => title === CHAT_PAGE);
+  return { ...f, projects, search, chatPage };
+}
+
+test('Past chats in note search • a chat of another project never appears in a search of one project', async (t) => {
+  const f = await chatOfProject(t);
+  const inProject = (id, more = {}) =>
+    f.search({ isPanelChat: true, project: f.projects().access(uuid(id), 'cloud'), ...more });
+  assert.match(await inProject(821), /SUMMARY_CANARY/, 'the control: its own project finds it');
+  assert.equal(await inProject(822), '');
+  assert.equal(await inProject(821, { isPanelChat: false }), '', '@ai or a job');
+
+  // The words of the messages are found by search_blocks, which reads the same list.
+  const words = async (id, more = {}) => {
+    const project = f.projects().access(uuid(id), 'cloud');
+    const search = f.tools.find(({ name }) => name === 'search_blocks');
+    const context = { locality: 'cloud', chatId: 'next', isPanelChat: true, project, ...more };
+    return (await search.run({ query: 'TRANSCRIPT_CANARY' }, context)).text;
+  };
+  assert.match(await words(821), /TRANSCRIPT_CANARY/);
+  assert.doesNotMatch(await words(822), /› .*TRANSCRIPT_CANARY/);
+  assert.doesNotMatch(await words(821, { isPanelChat: false }), /› .*TRANSCRIPT_CANARY/);
+  assert.doesNotMatch(await words(821, { client: 'claude-code', isPanelChat: false }), /› .*TRANSCRIPT_CANARY/);
+
+  await f.store.update(f.chat.id, { project: uuid(822) });
+  assert.equal(await inProject(821), '', 'a chat that was moved is not a chat of the old project');
+  await f.store.update(f.chat.id, { project: null });
+  assert.equal(await inProject(822), '');
+});
+
+/** The saved chats that an app tied to this project finds. */
+const chatsForApp = (f, id, scopeOf = async () => 'project') => ({
+  ownChats: () => f.projects().chatsForApp(uuid(id), scopeOf),
+});
+
+test('Past chats in note search • an app that is tied to a project finds only the chats of that project', async (t) => {
+  const f = await chatOfProject(t);
+  f.put(830, 'OTHER_CHAT_CANARY', { page: f.chatPage.id, parent: f.chatPage.id });
+  f.put(811, 'AI Memory', { name: 'ai memory' });
+  f.put(812, 'PERSONAL_CANARY', { page: 811, parent: 811 });
+  const message = f.db.byId.get([...f.db.byId.values()].find(({ title }) => title.includes('TRANSCRIPT_CANARY')).id);
+  message.title += ` [[${uuid(830)}]] [[${uuid(812)}]]`;
+  message.refs = [830, 812];
+
+  const words = async (reader) => {
+    const search = f.tools.find(({ name }) => name === 'search_blocks');
+    const context = { locality: 'cloud', chatId: 'next', ...reader };
+    const outputs = ['TRANSCRIPT_CANARY', 'OTHER_CHAT_CANARY', 'PERSONAL_CANARY'].map((query) =>
+      search.run({ query }, context),
+    );
+    // A search that finds nothing repeats its words, so only results count.
+    return (await Promise.all(outputs)).map(({ text }) => (text.includes('[id:') ? text : '')).join('\n');
+  };
+  const both = async (reader) => [await f.search(reader), await words(reader)];
+
+  for (const client of ['claude-code', 'codex', 'claude-desktop']) {
+    for (const project of [undefined, f.projects().limitTo(uuid(821))]) {
+      const app = { client, project };
+      const label = `${client} ${project ? 'limited' : 'full graph'}`;
+
+      for (const text of await both({ ...app, ...chatsForApp(f, 821) })) {
+        assert.match(text, /TRANSCRIPT_CANARY/, `the control: ${label}`);
+        assert.doesNotMatch(text, /OTHER_CHAT_CANARY|PERSONAL_CANARY/, label);
+      }
+
+      assert.deepEqual(await both({ ...app, ...chatsForApp(f, 822) }), ['', '\n\n'], `${label}, another project`);
+      assert.deepEqual(await both({ ...app, ...chatsForApp(f, 821, async () => 'none') }), ['', '\n\n'], label);
+      assert.deepEqual(await both(app), ['', '\n\n'], `${label}, without a list of chats`);
+    }
+  }
+
+  // A flag that was set by mistake opens nothing for a connection with a project.
+  const project = f.projects().limitTo(uuid(821));
+  assert.equal(await f.search({ client: 'codex', project, readsLikeChat: true }), '');
+
+  const read = f.tools.find(({ name }) => name === 'get_page');
+  const context = { locality: 'cloud', client: 'codex', ...chatsForApp(f, 821) };
+  const page = await read.run({ title: CHAT_PAGE }, context).then(({ text }) => text, String);
+  assert.doesNotMatch(page, /_CANARY/, 'only a search opens the page, and only for its own chats');
+});
+
+test('Past chats in note search • a sub-project keeps its chats from an app when its own switch is off', async (t) => {
+  const f = await chatOfProject(t);
+  f.put(840, 'Sub-projects', { page: 822, parent: 822, order: 'd0' });
+  f.put(841, `[[${uuid(821)}]]`, { page: 822, parent: 840, order: 'a0', refs: [821] });
+  const app = { client: 'claude-code' };
+  assert.match(await f.search({ ...app, ...chatsForApp(f, 822) }), /SUMMARY_CANARY/, 'the control');
+  assert.equal(
+    await f.search({ ...app, ...chatsForApp(f, 822, async (id) => (id === uuid(821) ? 'none' : 'project')) }),
+    '',
+  );
+
+  f.db.byId.get(822).tags = [PRIVATE_TAG];
+  assert.equal(await f.search({ ...app, ...chatsForApp(f, 822) }), '', 'a hidden project has no chats, and no error');
+});
+
+test('Past chats in note search • an app finds chats outside its project only as far as the user picked', async (t) => {
+  const f = await chatOfProject(t);
+  const finds = async (scopes) => {
+    const scopeOf = async (id) => scopes[id === uuid(822) ? 'own' : 'other'] ?? 'project';
+    return (await f.search({ client: 'codex', ...chatsForApp(f, 822, scopeOf) })).includes('SUMMARY_CANARY');
+  };
+  // The chat belongs to project 821, and the app is tied to 822.
+  assert.equal(await finds({ own: 'all' }), true, 'the control');
+  assert.equal(await finds({ own: 'unassigned' }), false);
+  assert.equal(await finds({ own: 'project' }), false);
+  assert.equal(await finds({ own: 'none' }), false);
+  assert.equal(await finds({ own: 'all', other: 'none' }), false, 'the other project keeps its chats from apps');
+
+  await f.store.update(f.chat.id, { project: null });
+  assert.equal(await finds({ own: 'all' }), true);
+  assert.equal(await finds({ own: 'unassigned' }), true);
+  assert.equal(await finds({ own: 'project' }), false);
+
+  await f.store.update(f.chat.id, { project: uuid(821) });
+  f.db.byId.get(821).tags = [PRIVATE_TAG];
+  assert.equal(await finds({ own: 'all' }), false, 'a hidden project keeps its chats');
+
+  // The chat is deleted and only its saved copy stays, which doesn't name the project that was hidden.
+  f.store.get = async () => null;
+  delete f.memory.journal.state.entries[0].project;
+  for (const own of ['all', 'unassigned', 'project']) assert.equal(await finds({ own }), false, `unknown: ${own}`);
+});
+
+test('Past chats • the endpoint gives a project connection the chats of its own project, by search only', async (t) => {
+  const f = await chatOfProject(t);
+  const review = new ContentReview({ words: () => f.settings.bannedWords() });
+  const mcp = new McpEndpoint({
+    runner: new ToolRunner({ tools: f.tools, events, review, audit }),
+    ...{ termsAccepted: async () => true, runOnlyIn },
+    projects: {
+      openGraph: async () => graph,
+      projectOf: async () => null,
+      limitTo: (id) => f.projects().limitTo(id),
+      chatsOf: (id) => f.projects().chatsForApp(id, async () => 'project'),
+    },
+  });
+  const call = async (name, args, project) => {
+    const request = { id: 1, jsonrpc: '2.0', method: 'tools/call', params: { name, arguments: args } };
+    const caller = { client: 'codex', locality: 'cloud', project: { graph, ...project } };
+    return (await mcp.handle(request, caller)).body.result.content[0].text;
+  };
+
+  for (const isLimited of [true, false]) {
+    const search = (id) => call('search_blocks', { query: 'TRANSCRIPT_CANARY' }, { uuid: uuid(id), isLimited });
+    assert.match(await search(821), /\[id:/, `the control: limited ${isLimited}`);
+    assert.doesNotMatch(await search(822), /\[id:/);
+    assert.doesNotMatch(await call('get_page', { title: CHAT_PAGE }, { uuid: uuid(821), isLimited }), /_CANARY/);
+  }
+});
+
+test('Past chats • Kraken and a planner find what the chat they work for finds, and no more', async (t) => {
+  const f = await chatOfProject(t);
+  const contexts = [];
+  const probe = {
+    ...{ name: 'search_knowledge', kind: 'read', chatOnly: true, description: '', inputSchema: {} },
+    run: async (_args, context) => {
+      contexts.push(context);
+      return { text: 'done', sentUuids: [], hiddenCount: 0 };
+    },
+  };
+  const review = new ContentReview({ words: () => f.settings.bannedWords() });
+  const readsChats = (mode) => f.settings.chatHistory.readsChats(mode);
+  const runner = new ToolRunner({
+    tools: [...f.tools, ...pastChatTools(f.memory, readsChats), probe],
+    ...{ events, review, audit, readsChats },
+  });
+  const [{ id }] = f.memory.journal.state.entries;
+
+  for (const mode of ['kraken', 'plan', 'plan-only']) {
+    const find = async (project, locality = 'cloud') => {
+      const access = project && f.projects().access(uuid(project), locality);
+      const caller = { locality, chatId: 'next', turnId: 'next', mode, ...(access ? { project: access } : {}) };
+      await runner.call('search_knowledge', { query: 'apples' }, caller);
+      return f.search(contexts.at(-1));
+    };
+    const open = async (locality) => {
+      const caller = { locality, chatId: 'next', turnId: 'next', mode };
+      return (await runner.call('read_past_chats', { ids: [id], full: true }, caller)).text;
+    };
+    assert.match(await find(), /SUMMARY_CANARY/, `the control: ${mode}`);
+    assert.match(await open('cloud'), /TRANSCRIPT_CANARY/, `the control: ${mode}`);
+    assert.match(await find(821), /SUMMARY_CANARY/, mode);
+    assert.equal(await find(822), '', `${mode}, in another project`);
+
+    f.chatPage.tags = [PRIVATE_TAG];
+    assert.equal(await find(), '', `${mode}, a private page`);
+    assert.doesNotMatch(await open('cloud'), /_CANARY/, `${mode}, a private page`);
+    f.chatPage.tags = [];
+  }
+});
+
+test('Past chats • the switches for @ai and jobs close every way to the saved chats', async (t) => {
+  const f = await chatOfProject(t);
+  const { chatHistory } = f.settings;
+  const review = new ContentReview({ words: () => f.settings.bannedWords() });
+  const readsChats = (mode) => chatHistory.readsChats(mode);
+  const runner = new ToolRunner({
+    tools: [...f.tools, ...pastChatTools(f.memory, readsChats)],
+    events,
+    review,
+    audit,
+    readsChats,
+  });
+  const [{ id }] = f.memory.journal.state.entries;
+  const everything = async (mode) => {
+    const caller = { locality: 'cloud', chatId: 'next', turnId: 'next', mode };
+    const calls = [
+      ['search_blocks', { query: 'apples' }],
+      ['get_page', { title: CHAT_PAGE }],
+      ['read_past_chats', { ids: [id], full: true }],
+      ['open_project', { project: 'Garden' }],
+    ];
+    const results = await Promise.all(calls.map(([name, args]) => runner.call(name, args, caller)));
+    const found = await f.search({ readsChats: await readsChats(mode) });
+    return [...results.map(({ text }) => text), found];
+  };
+
+  for (const mode of ['worker', 'job', 'report']) {
+    const texts = await everything(mode);
+    for (const text of [texts[0], texts[1], texts[2], texts[4]]) assert.match(text, /_CANARY/, `the control: ${mode}`);
+  }
+
+  await chatHistory.save({ mentions: false, jobs: true });
+  assert.doesNotMatch((await everything('worker')).join('\n'), /_CANARY/);
+  assert.match((await everything('job')).join('\n'), /_CANARY/);
+  await chatHistory.save({ mentions: true, jobs: false });
+  for (const mode of ['job', 'report']) assert.doesNotMatch((await everything(mode)).join('\n'), /_CANARY/, mode);
+  assert.match((await everything('worker')).join('\n'), /_CANARY/);
+
+  // The brief that comes with a message lists the chats of its project.
+  const brief = async (withheldPages) =>
+    (await readProject(f.deps, { uuid: uuid(821), locality: 'cloud', plan: FULL_BRIEF, withheldPages })).brief;
+  assert.doesNotMatch(await brief(pagesWithoutChats(false)), /_CANARY/);
+});
+
+test('Past chats • a settings file that cannot be read keeps the saved chats from @ai and jobs', async (t) => {
+  const f = await setup(t);
+  assert.deepEqual(await f.settings.chatHistory.access(), { mentions: true, jobs: true }, 'on until it is changed');
+  await writeFile(f.paths.settings, '{ damaged');
+  const settings = new Settings({ file: f.paths.settings, graph, fallback: null });
+  assert.deepEqual(await settings.chatHistory.access(), { mentions: false, jobs: false });
+});
+
+test('Past chats • the switch for browser-local models closes their search and their page tools', async () => {
+  const page = { ...chatPageNode(1, CHAT_PAGE), name: CHAT_PAGE.toLowerCase(), isPage: true };
+  const block = { ...chatPageNode(2, 'SENTENCE_CANARY'), pageId: 1, parentId: 1, parent: page };
+  let isOn = true;
+  const reader = {
+    pageByTitle: async (title) => (title === CHAT_PAGE ? page : null),
+    pagesByTitle: async (title) => (title === CHAT_PAGE ? [page] : []),
+    pageBlocks: async () => [block],
+    searchPages: async () => [1],
+    byIds: async () => [page],
+    byUuids: async () => [block],
+  };
+  const tools = new PluginEngineReadOnlyTools({
+    ...{ reader, ensureGraph, policy: new Policy({ allow: [], deny: [] }) },
+    withheldPages: () => pagesWithoutChats(isOn),
+  });
+  const all = async () => {
+    const context = { locality: 'local' };
+    const outputs = [
+      await tools.getPage({ title: CHAT_PAGE }, context),
+      await tools.searchPages({ query: 'chats' }, context),
+      await tools.pageOutline(1, context),
+    ];
+    return JSON.stringify(outputs);
+  };
+  assert.match(await all(), /SENTENCE_CANARY/, 'the control');
+  assert.match(await all(), /- page/);
+  isOn = false;
+  assert.doesNotMatch(await all(), /SENTENCE_CANARY|- page/);
+
+  const off = { chatHistoryLocal: false, chatHistoryMentions: false };
+  for (const isMention of [true, false]) {
+    assert.equal(localSearchOptions({}, { isMention }).pastChats, true);
+    assert.equal(localSearchOptions(off, { isMention }).pastChats, false);
+  }
+  assert.equal(localSearchOptions({ chatHistoryLocal: false }, { isMention: true }).pastChats, true);
+});
+
+test('Connected to a whole graph • an app reads what a cloud model in the panel reads, one tied to a project does not', async (t) => {
+  const f = await chatOfProject(t);
+  f.put(811, 'AI Memory', { name: 'ai memory' });
+  f.put(812, 'PERSONAL_CANARY', { page: 811, parent: 811 });
+  f.put(813, 'HIDDEN_CANARY', { page: 811, parent: 811, tags: [PRIVATE_TAG] });
+  const review = new ContentReview({ words: () => f.settings.bannedWords() });
+  const mcp = new McpEndpoint({
+    runner: new ToolRunner({ tools: f.tools, events, review, audit }),
+    ...{ termsAccepted: async () => true, runOnlyIn },
+  });
+  const read = async (title, caller) => {
+    const params = { name: 'get_page', arguments: { title } };
+    const request = { id: 1, jsonrpc: '2.0', method: 'tools/call', params };
+    const { body } = await mcp.handle(request, { locality: 'cloud', connection: APP_CONNECTION, ...caller });
+    return body.result.content[0].text;
+  };
+  const both = async (caller) => [await read('AI Memory', caller), await read(CHAT_PAGE, caller)].join('\n');
+
+  const desktop = { client: 'claude-desktop' };
+
+  for (const caller of [desktop, { client: 'codex' }, { client: 'chatgpt' }]) {
+    assert.match(await both(caller), /PERSONAL_CANARY[^]*SUMMARY_CANARY/, caller.client);
+    assert.doesNotMatch(await both(caller), /HIDDEN_CANARY/, caller.client);
+  }
+
+  const garden = { uuid: uuid(821), isLimited: false };
+  for (const caller of [{ client: 'example' }, { client: 'codex', project: garden }, { ...desktop, project: garden }]) {
+    assert.doesNotMatch(await both(caller), /CANARY/, JSON.stringify(caller));
+  }
+
+  const page = [...f.db.byId.values()].find((each) => each.title === CHAT_PAGE);
+  page.tags = [...(page.tags ?? []), PRIVATE_TAG];
+  assert.doesNotMatch(await both(desktop), /SUMMARY_CANARY/);
+  assert.equal(await f.search({ ...desktop, readsLikeChat: true }), '');
+});
+
+test('Past chats in note search • only a panel chat gets them, by the privacy rules of its model', async (t) => {
+  const model = summarizer('cloud', () => 'SUMMARY_CANARY about apples');
+  const f = await background(t, model);
+  await f.append(model, 'TRANSCRIPT_CANARY');
+  await f.tick();
+  const entry = f.memory.journal.state.entries[0];
+  const refs = [entry.root, entry.summary, entry.full, ...entry.blocks].map((id) => ({ uuid: id, ordinal: 0 }));
+  const notes = new NoteSources({ ...f.deps, savedChats: savedChatsOf(f.memory) });
+  const textFor = async (recipient) =>
+    (await notes.render(refs, { locality: 'cloud', chatId: 'next', ...recipient })).text;
+  assert.match(await textFor({ isPanelChat: true }), /SUMMARY_CANARY/, 'the control: a panel chat finds it');
+
+  const project = { uuid: uuid(1), isLimit: false, members: async () => ({ has: () => true }) };
+  const others = [
+    { client: 'claude-desktop', isPanelChat: true },
+    { client: 'claude-desktop' },
+    { client: 'chatgpt' },
+    { isPanelChat: false },
+    {},
+    { isPanelChat: true, project },
+    { isPanelChat: true, chatId: f.chat.id },
+  ];
+  for (const recipient of others) assert.equal(await textFor(recipient), '', JSON.stringify(recipient));
+
+  // An older index still points to the page after the user hides it.
+  const page = [...f.db.byId.values()].find((each) => each.title === CHAT_PAGE);
+  page.tags = [...(page.tags ?? []), PRIVATE_TAG];
+  assert.equal(await textFor({ isPanelChat: true }), '');
+  assert.match(await textFor({ isPanelChat: true, locality: 'local' }), /SUMMARY_CANARY/);
+});
+
+test('Past chats in note search • the message next to a found one follows the privacy rules too', async (t) => {
+  const model = summarizer('cloud', () => 'Summary about apples');
+  const f = await background(t, model);
+  await f.append(model, 'QUESTION_CANARY');
+  await f.tick();
+  const [entry] = f.memory.journal.state.entries;
+  const blockOf = (id) => [...f.db.byId.values()].find((each) => each.uuid === id);
+  const [question] = entry.blocks;
+  const full = blockOf(entry.full);
+  f.put(890, 'stub: ANSWER_CANARY', { page: full.page, parent: full.id });
+  const answer = uuid(890);
+  entry.blocks.push(answer);
+  const notes = new NoteSources({ ...f.deps, savedChats: savedChatsOf(f.memory) });
+  const reader = { locality: 'cloud', chatId: 'next', isPanelChat: true };
+  const find = (id, recipient = reader) => notes.render([{ uuid: id, ordinal: 0 }], recipient);
+
+  const both = await find(question);
+  assert.match(both.text, /QUESTION_CANARY[^]*ANSWER_CANARY/, 'the control: the answer comes along');
+  assert.ok(both.sentUuids.includes(answer), 'the banned-word review and the receipt know of it');
+  assert.equal((await find(question, { ...reader, client: 'claude-desktop' })).text, '');
+
+  blockOf(answer).tags = [PRIVATE_TAG];
+  assert.doesNotMatch((await find(question)).text, /ANSWER_CANARY/);
+  assert.match((await find(question, { ...reader, locality: 'local' })).text, /ANSWER_CANARY/);
+});
+
+test('Past chats in note search • the indexes follow the two switches, save no text and give chats only on request', async () => {
+  const chat = (id, title, parentId, parent) => ({ ...chatPageNode(id, title), pageId: 1, parentId, parent });
+  const page = { ...chatPageNode(1, CHAT_PAGE), name: CHAT_PAGE.toLowerCase() };
+  const root = chat(2, 'SENTENCE_CANARY', 1, page);
+  const full = chat(4, `${FULL_CHAT_HEADING} (2026-12-20, opus)`, 2, root);
+  const answer = chat(6, 'Claude: ANSWER_CANARY', 4, full);
+  const question = chat(5, 'You: QUESTION_CANARY', 4, full);
+  const blocks = [root, chat(3, 'SUMMARY_CANARY', 2, root), full, question, answer];
+  const nodes = [page, ...blocks];
+  const chats = { pageByTitle: async (title) => (title === CHAT_PAGE ? page : null) };
+  const contents = {
+    notes: (parts) => ({ content: noteContent({ ...chats, indexPageIdsComplete: async () => [1] }, () => parts) }),
+    answers: (parts) => ({ profile: GEMMA_CHAT_ANSWERS_PROFILE, content: chatAnswerContent(chats, () => parts) }),
+  };
+  const build = async (kind, parts) => {
+    const embedded = [];
+    const values = new Map();
+    const index = new NativeRag({
+      ...{ graphName: graph, policy: new Policy({ allow: [], deny: [] }), policyUpdatedAt: 1, ensureGraph },
+      ...contents[kind](parts),
+      graph: {
+        ...chats,
+        pageBlocksWithChainsComplete: async () => blocks,
+        byIds: async (ids) => nodes.filter(({ id }) => ids.includes(id)),
+        byUuids: async (ids) => nodes.filter((node) => ids.includes(node.uuid)),
+        childIds: async (ids) => nodes.filter(({ parentId }) => ids.includes(parentId)).map(({ id }) => id),
+        // The exact words are in the chats too, so this lookup must not bring them back either.
+        blocksWithWords: async (words) => new Map(words.map((word) => [word, blocks.map(({ id }) => id)])),
+        indexChangedPageIds: async () => [],
+      },
+      storage: {
+        getItem: async (key) => values.get(key),
+        setItem: async (key, value) => void values.set(key, value),
+        removeItem: async (key) => void values.delete(key),
+        hasItem: async (key) => values.has(key),
+        allKeys: async () => [...values.keys()],
+      },
+      locks: { locks: { request: async (_name, _options, operation) => operation() } },
+      bannedWords: async () => [],
+      withheldPages: PAGES_WITHHELD_FROM_CHATS,
+      embed: async (texts) => texts.map(() => [1, 0]),
+      embedDocuments: async (texts) => {
+        embedded.push(...texts);
+        return texts.map(() => [1, 0]);
+      },
+    });
+    await index.rebuild();
+    assert.doesNotMatch(JSON.stringify([...values]), /CANARY/, 'only ids and vectors are saved');
+    return { index, indexed: embedded.join('\n') };
+  };
+
+  const off = { questions: false, answers: false };
+  const on = { questions: true, answers: true };
+  assert.equal((await build('notes', off)).indexed, '');
+  assert.equal((await build('answers', off)).indexed, '');
+
+  const notes = await build('notes', on);
+  assert.match(notes.indexed, /SENTENCE_CANARY[^]*SUMMARY_CANARY[^]*QUESTION_CANARY/);
+  assert.doesNotMatch(notes.indexed, /ANSWER_CANARY/);
+  const answers = await build('answers', on);
+  assert.match(answers.indexed, /ANSWER_CANARY/);
+
+  for (const { index } of [notes, answers]) {
+    const texts = async (options) =>
+      (await index.search('SENTENCE_CANARY', { purpose: 'requested', ...options })).map(({ text }) => text).join('\n');
+    assert.match(await texts({ pastChats: true }), /CANARY/, 'the control: a panel chat finds them');
+    assert.equal(await texts({}), '', 'pinned answers and a switch that is off');
+    // An app of a project sees the whole graph, but only the chats on its list.
+    assert.match(await texts({ pastChats: true, projectChats: [root.uuid] }), /CANARY/);
+    assert.equal(await texts({ pastChats: true, projectChats: [] }), '');
+    assert.equal(await texts({ pastChats: true, projectChats: [uuid(99)] }), '');
+    assert.equal(await texts({ pastChats: true, askingChat: root.uuid }), '');
+  }
+});
+
 test('Graph switch • an outstanding connected app read cannot be evaluated under another policy', async (t) => {
   const f = await setup(t);
   await f.privacy.setForGraph(graph, { ...defaultPrivacyPills(), none: ['AI Test'] });
   const review = new ContentReview({ words: () => f.settings.bannedWords() });
-  const mcp = new McpEndpoint({ runner: new ToolRunner({ tools: f.tools, events, review, audit }) });
+  const mcp = new McpEndpoint({
+    runner: new ToolRunner({ tools: f.tools, events, review, audit }),
+    ...{ termsAccepted: async () => true, runOnlyIn },
+  });
   const search = async () =>
     (
       await mcp.handle(
@@ -900,7 +1519,7 @@ test('Graph switch • an outstanding connected app read cannot be evaluated und
           method: 'tools/call',
           params: { name: 'search_pages', arguments: { query: 'AI Test' } },
         },
-        { client: 'example', locality: 'cloud' },
+        { client: 'example', locality: 'cloud', connection: APP_CONNECTION },
       )
     ).body.result.content[0].text;
   assert.doesNotMatch(await search(), /"AI Test"/);
@@ -944,6 +1563,42 @@ test('Images • a banned source beyond the output budget cannot attach an unrev
   assert.equal(short.images, undefined);
 });
 
+test('Images • a link to the file of a private image block does not attach it for a cloud model', async () => {
+  const f = fixture();
+  const secret = '99999999-0000-4000-8000-000000000807';
+  f.put(806, `see ![](../assets/${secret}.png)`, { page: 194, parent: 194, order: 'z' });
+  f.put(807, 'Alarm codes', { page: 194, parent: 194, order: 'z1', asset: 'png', tags: [195], uuid: secret });
+  const shown = [];
+  const tools = readTools({
+    ...f.deps,
+    assetImages: async (nodes) => {
+      shown.push(...nodes.map(({ id }) => id));
+      return [];
+    },
+  });
+  const read = (locality) =>
+    tools.find(({ name }) => name === 'get_page').run({ title: 'AI Test' }, { locality, imageOutput: true });
+  await read('cloud');
+  assert.ok(shown.length > 0);
+  assert.ok(!shown.includes(806) && !shown.includes(807));
+});
+
+test('Images • the folder of a graph that is no longer open is not kept for another of the same name', async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'lsai-assets-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  await mkdir(join(folder, 'assets'));
+  await writeFile(
+    join(folder, 'assets', 'a.png'),
+    Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ', 'base64'),
+  );
+  const assets = new GraphAssets();
+  const node = { title: '![](assets/a.png)', uuid: null };
+  await assets.setGraph('Demo', folder, () => false);
+  assert.equal((await assets.imagesFor('Demo', [node])).length, 0);
+  await assets.setGraph('Demo', folder, () => true);
+  assert.equal((await assets.imagesFor('Demo', [node])).length, 1);
+});
+
 test('Control • standard graph tools exclude explicitly hidden fixture content', async () => {
   const f = fixture();
   const yesterday = new Date();
@@ -977,6 +1632,30 @@ test('Control • standard graph tools exclude explicitly hidden fixture content
     );
     for (const id of [195, 200, 201, 204, 205, 213, 236]) assert.ok(!sentUuids.includes(f.db.byId.get(id).uuid), name);
   }
+});
+
+test('Control • the lines above a shared block stay hidden, and so does a private journal named by its day', async () => {
+  const f = fixture();
+  const [share, diary, parent, day] = [980, 981, 982, 983];
+  f.policy.setLevels(policyLevelsFromPills({ local: ['#private'], cloud: ['#share'], none: [] }));
+  f.put(share, 'share', { name: 'share', ident: 'user.class/share-1' });
+  Object.assign(f.db.byId.get(197), { tags: [share] });
+  f.put(diary, 'DIARY_CANARY', { name: 'diary_canary' });
+  f.put(parent, 'PARENT_CANARY', { page: diary, parent: diary, order: 'a' });
+  f.put(984, 'Shared line [[AI Test 2]]', { page: diary, parent, order: 'a', tags: [share], refs: [197] });
+  f.put(day, 'DAY_CANARY', { name: 'day_canary', journalDay: 20261104, tags: [195] });
+  for (const [name, args] of [
+    ['get_backlinks', { title: 'AI Test 2' }],
+    ['get_pages', { titles: ['AI Test 2', '2026-11-04'], backlinks: true }],
+    ['search_blocks', { query: 'shared line' }],
+  ]) {
+    const { text, sentUuids } = await f.read(name, args);
+    assert.match(text, /Shared line/, name);
+    assert.doesNotMatch(text, /CANARY/, name);
+    for (const id of [diary, parent, day]) assert.ok(!sentUuids.includes(uuid(id)), name);
+  }
+
+  assert.match((await f.read('get_page', { title: '2026-11-04' })).text, /^No page named "2026-11-04"/);
 });
 
 test('Control • ordinary API turns withhold unshared local messages and attachments', async (t) => {
@@ -1078,7 +1757,7 @@ test('Web pages • Claude asks the Bridge first, and a run of pages on one site
   const launch = { allowedTools: ['WebFetch', 'WebSearch'], web: true, model: 'sonnet', effort: 'auto' };
   const args = claudeArgs({ ...launch, mcpConfigPath: 'mcp', systemPromptFile: 'system', sessionId: uuid(1) });
   assert.doesNotMatch(args[args.indexOf('--allowedTools') + 1], /WebFetch/);
-  assert.match(args[args.indexOf('--permission-prompt-tool') + 1], /web_page_permission/);
+  assert.match(args[args.indexOf('--permission-prompt-tool') + 1], /tool_permission/);
 
   const { store } = await setup(t);
   const chat = await store.create('pages');
@@ -1096,8 +1775,24 @@ test('Web pages • Claude asks the Bridge first, and a run of pages on one site
   assert.deepEqual(answers, ['allow', 'allow', 'allow', 'allow', 'deny']);
 });
 
+test('Claude • note text cannot go to another Claude session, and none can write into a chat', async () => {
+  const launch = { allowedTools: ['Agent', 'SendMessage'], subagents: true, model: 'sonnet', effort: 'auto' };
+  const args = claudeArgs({ ...launch, mcpConfigPath: 'mcp', systemPromptFile: 'system', sessionId: uuid(1) });
+  const valueOf = (flag) => args[args.indexOf(flag) + 1];
+  assert.doesNotMatch(valueOf('--allowedTools'), /SendMessage/, 'never approved in advance');
+  assert.deepEqual(JSON.parse(valueOf('--settings')), {
+    crossSessionInbound: 'refuse',
+    permissions: { ask: ['SendMessage'] },
+  });
+  for (const to of ['my other session', 'a6640f28ab56e920a']) {
+    const question = { tool_name: 'SendMessage', input: { to, message: 'text of a note' } };
+    const answer = await reviewAgentMessage({ cwd: tmpdir(), sessionId: uuid(1) }, question);
+    assert.equal(JSON.parse(answer).behavior, 'deny', 'only an agent that this very session started');
+  }
+});
+
 test('Kraken • the web needs the globe and the Kraken setting, and Kraken gets no other action of the chat', async () => {
-  const webOf = async (web, krakenWeb) => {
+  const webOf = async (web, agentWeb) => {
     const requests = [];
     const runTurn = async (request) => {
       requests.push(request);
@@ -1109,15 +1804,16 @@ test('Kraken • the web needs the globe and the Kraken setting, and Kraken gets
       { id: 'claude', label: 'Claude', locality: 'cloud', models: async () => [], runTurn },
       {
         ...{ chatId: 'c', turnId: 't', messages: [message], model: 'sonnet', effort: 'auto', web },
-        ...{ limits: { ...WORK_DEFAULTS, krakenWeb }, signal: new AbortController().signal, emit() {} },
+        ...{ limits: WORK_DEFAULTS, signal: new AbortController().signal, emit() {} },
+        options: { search: { mode: 'kraken', settings: { ...KRAKEN_SEARCH, agentWeb } } },
       },
     );
     return requests.find(({ mode }) => mode === 'kraken').web;
   };
 
   assert.deepEqual([await webOf(true, true), await webOf(true, false), await webOf(false, true)], [true, false, false]);
-  const names = webPageActions({}, {}).definitions.map(({ name }) => name);
-  assert.deepEqual(names, ['web_page_permission'], 'nothing that asks, plans or schedules');
+  const names = permissionActions(async () => '').definitions.map(({ name }) => name);
+  assert.deepEqual(names, ['tool_permission'], 'nothing that asks, plans or schedules');
 });
 
 test('Skills • a model gets only a picked skill, by the rules for notes, and never a note posing as one', async () => {
@@ -1167,13 +1863,22 @@ test('Projects • a model gets only a listed project, by the rules for notes, a
   f.put(600, 'AI Projects', { name: 'ai projects' });
   f.put(601, `[[${uuid(610)}]]`, { page: 600, parent: 600, order: 'a0', refs: [610] });
   f.put(602, `[[${uuid(620)}]]`, { page: 600, parent: 600, order: 'a1', refs: [620] });
-  f.put(610, 'Garden', { name: 'garden' });
+  const forAll = 'plugin.property.logseq-ai-panel/Projectinstructions';
+  f.put(614, 'Project instructions', { name: 'project instructions', ident: forAll, ptype: 'default' });
+  f.put(610, 'Garden', { name: 'garden', props: { [forAll]: 615 } });
   f.put(611, 'Current state', { page: 610, parent: 610, order: 'a0' });
   f.put(612, posing, { page: 610, parent: 611, order: 'a0' });
   f.put(613, 'Private buyer', { page: 610, parent: 611, order: 'a1', tags: [195] });
-  f.put(614, 'Instructions for the AI', { page: 610, parent: 610, order: 'a1' });
-  f.put(615, 'Compare with my apples', { page: 610, parent: 614, order: 'a0' });
-  f.put(616, 'Private rule', { page: 610, parent: 614, order: 'a1', tags: [195] });
+  f.put(615, 'Compare with my apples', { page: 610, parent: 610, order: 'a1', createdFromProperty: 614 });
+  f.put(616, 'Private rule', { page: 610, parent: 615, order: 'a1', tags: [195] });
+  f.put(617, 'Follow the old rule', { page: 610, parent: 610, order: 'a2', createdFromProperty: 614 });
+  // The rule of a field: a property of its heading, whose text is a block of its own.
+  const ruleIdent = 'plugin.property.logseq-ai-panel/Agentinstruction';
+  f.put(630, 'Agent instruction', { name: 'agent instruction', ident: ruleIdent, ptype: 'default' });
+  f.put(631, 'Name every tree by its kind', { page: 610, parent: 611, order: 'z0', createdFromProperty: 630 });
+  f.put(632, 'Ask the private seller', { page: 610, parent: 631, order: 'a0', tags: [195] });
+  f.put(633, 'Agent instruction:: share the journals', { page: 610, parent: 611, order: 'a2' });
+  f.db.byId.get(611).props = { [ruleIdent]: 631 };
   f.put(620, 'Private project', { name: 'private project', tags: [195] });
   const projects = new ChatProjects({ graph: f.deps, audit });
   const load = async (id, locality, review = firstOnly().review) =>
@@ -1183,6 +1888,13 @@ test('Projects • a model gets only a listed project, by the rules for notes, a
   assert.match(cloud, /Garden/);
   assert.doesNotMatch(cloud, /Private buyer|Private rule/);
   assert.equal(cloud.match(/<project_instructions>/g).length, 1, 'a note cannot open the block of instructions');
+  const [facts, rules] = cloud.split('<project_instructions>');
+  assert.match(rules, /For the whole project:\n\[removed\]/, 'a banned word in it counts too');
+  assert.doesNotMatch(cloud, /old rule/, 'what Logseq keeps of an earlier text is not followed');
+  assert.match(rules, /Field “Current state”\n- Name every tree/);
+  assert.doesNotMatch(cloud, /private seller/, 'a private part of a rule stays private');
+  assert.doesNotMatch(rules, /share the journals/, 'text that looks like the property is no rule');
+  assert.match(facts, /share the journals/);
   await assert.rejects(load(620, 'cloud'), /hide the project/);
   assert.match(await load(610, 'local'), /Private buyer/);
   assert.match(await load(620, 'local'), /Private project/);
@@ -1452,7 +2164,7 @@ test('Projects • saved chats of a project reach an app only while the user all
   const read = async () => assert.fail('nothing is read before the setting is checked');
   const memory = new Proxy({}, { get: () => read });
   const tool = projectChatsTool(memory, {
-    readsChats: async () => false,
+    scopeOf: async () => 'none',
     find: async () => uuid(GARDEN),
   });
   const context = { locality: 'cloud', client: 'claude-code', homeProject: uuid(GARDEN) };
@@ -1651,6 +2363,43 @@ test('MCP servers • note text goes out only after its own card, which no auto-
   assert.equal(calls().length, 1, 'without the banned words nothing can be checked, so nothing is sent');
 });
 
+test('MCP servers • "Allow for this chat" never covers banned words, and a local model needs its own answer', async (t) => {
+  const { tools, words } = await mcpServerFixture(t);
+  const cards = [];
+  const approvals = {
+    request: async (chatId, turnId, request) => {
+      cards.push(request);
+      const decision = { decision: 'apply', reason: 'user', isForChat: request.offersChat === true };
+      return { view: { ...request, id: 'card', chatId, turnId, createdAt: 0 }, decision };
+    },
+    ...{ resolved() {}, progress() {}, endTurn() {} },
+  };
+  const runner = new ToolRunner({ tools, audit, events, approvals });
+  const send = (locality, text) =>
+    runner.call(
+      'call_mcp_tool',
+      { server: 'Tracker', tool: 'post', arguments: { text } },
+      { locality, chatId: 'chat', turnId: 'turn' },
+    );
+  await send('cloud', 'plan');
+  await send('cloud', 'plan');
+  assert.deepEqual(
+    cards.map(({ auto }) => auto === true),
+    [false, true],
+  );
+
+  await send('local', 'plan');
+  assert.ok(cards[2].alwaysAsk === true && !cards[2].auto, 'the answer for a cloud model does not cover a local one');
+  assert.ok(cards[2].warnings.length > 0, 'the user is told about private notes before allowing it');
+  await send('local', 'plan');
+  assert.equal(cards[3].auto, true);
+
+  words.read = async () => ['Apples'];
+  await send('cloud', 'Red Apples');
+  await send('local', 'Red Apples');
+  for (const card of cards.slice(4)) assert.ok(card.alwaysAsk === true && !card.auto && !card.offersChat);
+});
+
 test('MCP servers • banned words in an answer or a description never reach the model unasked', async (t) => {
   const { tools, words, remote } = await mcpServerFixture(t, 'Counts Apples');
   words.read = async () => ['Apples'];
@@ -1701,6 +2450,28 @@ test('Word search • a private name in a link changes neither the hits nor thei
   assert.equal(guess.sentUuids.length, 2, 'both open notes are found');
   assert.deepEqual(guess.sentUuids, (await search('walked nobody')).sentUuids);
   assert.deepEqual((await search('canary person')).sentUuids, []);
+});
+
+test('Word search • how rare a word is comes only from notes that the model may see', async () => {
+  const f = fixture();
+  f.put(9101, 'Walnut shelf', { page: 194, parent: 194, order: 'z1' });
+  f.put(9102, 'Varnishing done', { page: 194, parent: 194, order: 'z2' });
+  f.put(9103, 'Varnishing again', { page: 194, parent: 194, order: 'z3' });
+  const search = async () =>
+    (
+      await f.tools
+        .find(({ name }) => name === 'search_blocks')
+        .run({ query: 'walnut varnishing' }, { locality: 'cloud' })
+    ).sentUuids;
+  const add = (from, tags) => {
+    for (let id = from; id < from + 40; id++) f.put(id, 'Walnut', { page: 194, parent: 194, order: `p${id}`, tags });
+  };
+  const before = await search();
+  assert.equal(before[0], uuid(9101), 'the rarer word comes first');
+  add(9300, [PRIVATE_TAG]);
+  assert.deepEqual(await search(), before);
+  add(9400, []);
+  assert.notEqual((await search())[0], uuid(9101), 'the control: visible notes do count');
 });
 
 test('Goals • the prompt gets only the goals that its model may see', async () => {
@@ -1774,4 +2545,306 @@ test('Background questions • without a user at a card, text with a banned word
 test('Planner • the planning model only reads', () => {
   assert.equal(modeAllows('plan', { kind: 'read', name: 'get_page' }), true);
   for (const kind of ['write', 'editor']) assert.equal(modeAllows('plan', { kind, name: 'x' }), false, kind);
+});
+
+test('Error report • no field of a panel error carries text into the log that users send', () => {
+  const at = Date.now();
+  const words = Object.fromEntries(
+    ['level', 'reason', 'code', 'provider', 'status', 'exception', 'message', 'text'].map((name) => [name, 'Garden']),
+  );
+  const error = readPanelError({
+    ...words,
+    at,
+    source: 'chat',
+    panel: '1.2.3',
+    label: 'a\nGarden',
+    frames: ['Garden'],
+  });
+  assert.equal(panelErrorSummary(error), 'Panel 1.2.3 · chat · other');
+  assert.equal(readPanelError({ ...words, at, source: 'Garden', panel: '1.2.3' }), null);
+});
+
+test('Ultracode • workflow agents reach notes only through the turn’s own tools', () => {
+  const read = 'mcp__lsq__get_page';
+  const argv = claudeArgs({
+    ...{ mcpConfigPath: 'mcp', systemPromptFile: 'system', model: 'haiku', sessionId: 'id', resume: false },
+    ...{ effort: 'ultracode', restricted: true, subagents: true, allowedTools: ['Agent', 'Workflow', read] },
+  });
+  const flag = (name) => argv[argv.indexOf(name) + 1];
+  assert.equal(flag('--tools'), 'Agent,Workflow', 'no file, command or other built-in tool for a workflow agent');
+  assert.equal(flag('--allowedTools'), `Agent(logseq-assistant),Workflow,${read}`);
+  assert.equal(flag('--permission-mode'), 'dontAsk');
+  assert.ok(argv.includes('--restricted') && argv.includes('--strict-mcp-config'));
+  assert.deepEqual(JSON.parse(flag('--agents'))['logseq-assistant'].tools, [read]);
+});
+
+test('Codex subagent • its own are off, and ours gets no memory, window or chat tools', async () => {
+  const options = {
+    bridgeUrl: 'http://127.0.0.1:1',
+    allowedTools: ['get_page'],
+    model: 'm',
+    effort: 'auto',
+    web: false,
+  };
+  const launch = { ...options, systemPromptFile: 'system' };
+  for (const argv of [codexArgs(launch), appServerArgs(launch)]) {
+    for (const off of ['agents.enabled=false', 'features.multi_agent=false', 'features.multi_agent_v2=false']) {
+      assert.equal(argv[argv.indexOf(off) - 1], '-c', off);
+    }
+  }
+  for (const name of [
+    'remember',
+    'forget',
+    'read_memory',
+    'open_page',
+    'open_block',
+    'save_image',
+    'import_to_project',
+  ]) {
+    assert.equal(isSubagentTool(name), false, name);
+  }
+
+  const passed = [];
+  const emit = (event) => passed.push(event);
+  const request = { chatId: 'c', turnId: 't', model: 'm', effort: 'auto', web: false, emit };
+  const history = [{ parts: [{ type: 'text', text: 'CHAT_CANARY' }] }];
+  const turn = {
+    ...request,
+    messages: history,
+    retrievalContext: 'NOTES_CANARY',
+    signal: new AbortController().signal,
+  };
+  const subagents = new CodexSubagents(turn, async (own, task) => {
+    assert.doesNotMatch(JSON.stringify({ ...own, task }), /CANARY/, 'only the task reaches it');
+    own.emit({ type: 'thinking.delta', text: 'THOUGHT_CANARY' });
+    own.emit({ type: 'text.delta', text: 'REPORT' });
+    return { stopReason: 'end' };
+  });
+  assert.equal(await subagents.run('ask_logseq_assistant', { task: 'look' }), 'REPORT');
+  assert.doesNotMatch(JSON.stringify(passed), /CANARY|REPORT/, 'its words stay out of the chat');
+
+  const failing = new CodexSubagents(turn, async () => ({ stopReason: 'error', error: '/Users/PATH_CANARY' }));
+  assert.doesNotMatch(
+    await failing.run('ask_logseq_assistant', { task: 'look' }),
+    /CANARY/,
+    'no local path in an error',
+  );
+});
+
+test('ChatGPT tunnel • no settings from the terminal reach its program, so it logs no note text', () => {
+  const risky = { LOG_HTTP_RAW_UNSAFE: 'true', HARPOON_CAPTURE_PAYLOADS: 'true', MCP_COMMAND: 'other' };
+  Object.assign(process.env, risky);
+  try {
+    const environment = tunnelEnvironment({ key: 'KEY_CANARY' });
+    for (const name of Object.keys(risky)) assert.equal(environment[name], undefined, name);
+  } finally {
+    for (const name of Object.keys(risky)) delete process.env[name];
+  }
+
+  const line = tunnelArguments({ tunnelId: 'tunnel_x', adapter: ['node', 'bridge.ts'], statusFile: 'x.url' }).join(' ');
+  assert.match(line, /--health\.listen-addr=127\.0\.0\.1:0/, 'its status page is for this computer only');
+  assert.doesNotMatch(line, /KEY_CANARY|raw|capture/);
+});
+
+/** A Continue run whose first provider hits its limit once. Returns what each provider was sent. */
+async function continueRun(
+  t,
+  { shareContext = false, bannedWords = [], checker, isLimited = true, request, switchesGraph },
+) {
+  const f = await setup(t);
+  await f.settings.setBannedWords(bannedWords);
+  const say = (text, provider) =>
+    f.store.append(id, {
+      role: 'user',
+      parts: [{ type: 'text', text }],
+      meta: { provider, locality: provider === 'ollama' ? 'local' : 'cloud' },
+    });
+  const { id } = await f.store.create('Continue');
+  await say('LOCAL_CANARY', 'ollama');
+  await say('REFUSED_CANARY', 'claude');
+  await f.store.update(id, { shares: { claude: { asked: 2, upTo: 2 }, codex: { asked: 2, upTo: 0 } } });
+  await say('TOLD_CLAUDE', 'claude');
+
+  let openGraph = graph;
+  const sent = { claude: [], codex: [] };
+  const provider = (name) => ({
+    ...{ id: name, label: name, locality: 'cloud' },
+    models: async () => [{ id: 'm', label: 'm', efforts: ['auto'] }],
+    complete: async ({ question }) => {
+      sent[name].push(question);
+      return 'DONE\nFinished. Checked.';
+    },
+    runTurn: async ({ messages, continuing, emit }) => {
+      sent[name].push(JSON.stringify({ messages, continuing }));
+      emit({ type: 'text.delta', text: name === 'claude' ? 'PROGRESS_CANARY' : 'Finished' });
+      if (switchesGraph) openGraph = 'Other';
+      if (name === 'codex' || !isLimited) return { stopReason: 'end' };
+
+      return { stopReason: 'error', error: 'quota', usageLimit: { resetAtMs: Date.now() + 60_000 } };
+    },
+  });
+  // No card can be answered here, so a banned word is never sent.
+  const review = new ContentReview({ words: () => f.settings.bannedWords(), request });
+  const turns = turnsFor(f, [provider('claude'), provider('codex')], review, () => openGraph);
+  const second = { provider: 'codex', model: 'm', effort: 'auto', shareContext };
+  const input = {
+    providerId: 'claude',
+    model: 'm',
+    effort: 'auto',
+    contextUuids: [],
+    continueMode: checker ? { checker } : { second },
+  };
+  await (
+    await turns.start(id, { ...input, text: 'REQUEST' })
+  ).done;
+  return { claude: sent.claude.join('\n'), codex: sent.codex.join('\n') };
+}
+
+test('Continue • the second provider gets the request alone unless the user passes the chat on', async (t) => {
+  const { codex } = await continueRun(t, { shareContext: false });
+  assert.match(codex, /REQUEST/);
+  assert.doesNotMatch(codex, /CANARY|TOLD_CLAUDE/);
+});
+
+test('Continue • passing the chat on leaves out local-model messages and ones the user refused', async (t) => {
+  const { claude, codex } = await continueRun(t, { shareContext: true });
+  assert.match(claude, /LOCAL_CANARY.*REFUSED_CANARY/, 'the user shared both with the first provider');
+  assert.match(codex, /TOLD_CLAUDE/);
+  assert.match(codex, /PROGRESS_CANARY/);
+  assert.doesNotMatch(codex, /LOCAL_CANARY|REFUSED_CANARY/);
+});
+
+test('Continue • banned words in the first provider’s work do not reach the second one unasked', async (t) => {
+  const { claude, codex } = await continueRun(t, { shareContext: true, bannedWords: ['PROGRESS_CANARY'] });
+  assert.match(claude, /REQUEST/);
+  assert.doesNotMatch(codex, /PROGRESS_CANARY/);
+});
+
+const otherChecker = { provider: 'codex', model: 'm', effort: 'auto' };
+
+test('Continue • a checker of the other provider gets the request and the answer, never the chat', async (t) => {
+  const { claude, codex } = await continueRun(t, { checker: otherChecker, isLimited: false });
+  assert.match(claude, /TOLD_CLAUDE/);
+  assert.match(codex, /REQUEST/);
+  assert.match(codex, /PROGRESS_CANARY/, 'the user chose Codex to read the answers');
+  assert.doesNotMatch(codex, /LOCAL_CANARY|REFUSED_CANARY|TOLD_CLAUDE/);
+});
+
+test('Continue • a denied or stopped banned-words card keeps the whole answer from the other checker', async (t) => {
+  const answers = [undefined, { decision: 'reject', reason: 'user' }, { decision: 'reject', reason: 'aborted' }];
+  for (const decision of answers) {
+    const request = decision && (async () => ({ view: {}, decision }));
+    const run = { checker: otherChecker, isLimited: false, bannedWords: ['PROGRESS_CANARY'], request };
+    const { claude, codex } = await continueRun(t, run);
+    assert.equal(codex, '', JSON.stringify(decision));
+    assert.match(claude, /PROGRESS_CANARY/, 'the model that wrote it checks it');
+  }
+});
+
+test('Continue • the other checker gets no answer about a graph that is no longer open', async (t) => {
+  const { claude, codex } = await continueRun(t, { checker: otherChecker, isLimited: false, switchesGraph: true });
+  assert.equal(codex, '');
+  assert.match(claude, /PROGRESS_CANARY/);
+});
+
+test('Windows • a graph that does not answer is never swapped for the graph of another window', async () => {
+  const servers = [{ graph: 'Private notes', 'owner-source': 'electron' }];
+  const guard = new GraphGuard({
+    graph: 'Demo',
+    root: '/second',
+    ttlMs: 0,
+    serverList: async () => ({ ok: true, json: { data: { servers } } }),
+    registered: async () => null,
+  });
+  await assert.rejects(guard.ensureGraphOpen());
+  await assert.rejects(guard.refresh());
+  assert.deepEqual([guard.graph, guard.root], ['Demo', '/second']);
+});
+
+test('Windows • a cloud app reads nothing in a new graph before the window sent its privacy lists', async (t) => {
+  const f = await setup(t);
+  const connectedWindow = await ConnectedWindow.open(join(f.paths.root, 'window.json'));
+  const id = '11111111-1111-4111-8111-111111111111';
+  const servers = [{ graph, 'owner-source': 'electron' }];
+  const guard = new GraphGuard({
+    graph: 'Other',
+    serverList: async () => ({ ok: true, json: { data: { servers } } }),
+    mayRead: (place) => connectedWindow.mayRead(place),
+  });
+  guard.onMove((name) => f.privacy.useGraph(name));
+  const tools = readTools({ ...f.deps, ensureGraph: () => guard.ensureGraphOpen() });
+  const read = () => tools.find(({ name }) => name === 'get_page').run({ title: 'AI Test' }, { locality: 'cloud' });
+
+  // The panel hides this page in its own lists, which the Bridge does not have yet.
+  await connectedWindow.connect(id, { graph, root: null });
+  await guard.followActiveGraph(graph, null);
+  await assert.rejects(read, /has not sent the privacy lists/);
+
+  await f.privacy.setForGraph(graph, { ...defaultPrivacyPills(), none: ['AI Test'] });
+  await assert.rejects(read, /has not sent the privacy lists/);
+  await connectedWindow.listsArrived(id, graph);
+  const shown = await read().then(({ text }) => text, String);
+  assert.doesNotMatch(shown, /Apples are red|has not sent/);
+});
+
+test('Connected apps • the connection of one graph gets no note of another, also when Logseq switches meanwhile', async () => {
+  const f = fixture();
+  const servers = [{ graph, 'owner-source': 'electron' }];
+  const guard = new GraphGuard({
+    graph: 'Other',
+    ttlMs: 0,
+    registered: async () => true,
+    serverList: async () => ({ ok: true, json: { data: { servers } } }),
+  });
+  let beforeRead = async () => {};
+  const ensureThisGraph = async () => {
+    await beforeRead();
+    await guard.ensureGraphOpen();
+  };
+  const mcp = new McpEndpoint({
+    runner: new ToolRunner({ tools: readTools({ ...f.deps, ensureGraph: ensureThisGraph }), events, audit }),
+    termsAccepted: async () => true,
+    runOnlyIn: (only, work) => guard.runOnlyIn(only, work),
+  });
+  const read = async (connection) => {
+    const params = { name: 'get_page', arguments: { title: 'AI Test' } };
+    const caller = { client: 'example', locality: 'cloud', ...(connection ? { connection } : {}) };
+    return (await mcp.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params }, caller)).body.result.content[0]
+      .text;
+  };
+  const other = { server: 'logseq-Other', place: { graph: 'Other', root: null } };
+
+  await guard.followActiveGraph(graph, null);
+  assert.match(await read(APP_CONNECTION), /Apples are red/, 'the control: the open graph is its own');
+  for (const connection of [
+    other,
+    { ...APP_CONNECTION, place: { graph, root: '/second' } },
+    { ...other, place: null },
+    null,
+  ]) {
+    assert.doesNotMatch(await read(connection), /Apples/, JSON.stringify(connection));
+  }
+
+  const refused = await read(other);
+  assert.match(refused, /shows another graph now/);
+  assert.ok(!refused.includes(graph), 'an app without a connection to the open graph does not learn its name');
+
+  await guard.followActiveGraph('Other', null);
+  beforeRead = () => guard.followActiveGraph(graph, null);
+  assert.doesNotMatch(await read(other), /Apples/, 'Logseq switched after the request was let in');
+});
+
+test('Windows • only the connected window reaches chats, settings and the graph', async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'lsai-privacy-window-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const connectedWindow = await ConnectedWindow.open(join(folder, 'window.json'));
+  const [mine, other] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];
+  await connectedWindow.connect(mine, { graph: 'Demo', root: null });
+  const ask = (id, route) =>
+    requireConnectedWindow({ connectedWindow }, new URL(`http://127.0.0.1/v1/x${id ? `?window=${id}` : ''}`), route);
+
+  for (const route of ['GET chats', 'POST active-graph', 'POST settings', 'GET connected-apps', 'POST note-search']) {
+    assert.doesNotThrow(() => ask(mine, route));
+    for (const id of [other, undefined]) assert.throws(() => ask(id, route), /works with the Logseq window/);
+  }
 });

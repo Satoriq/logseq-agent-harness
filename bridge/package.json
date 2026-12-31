@@ -13,7 +13,7 @@
     "doctor": "node bin/logseq-ai-bridge.ts doctor",
     "token": "node bin/logseq-ai-bridge.ts token",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "node --test \"test/**/*.test.ts\""
+    "test": "node --test --test-timeout=60000 \"test/**/*.test.ts\""
   },
   "devDependencies": {
     "@types/node": "26.6.6",
