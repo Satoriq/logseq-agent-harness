@@ -80,6 +80,7 @@ export class StepGroup {
       this.#isOnlyGroup = only;
       this.render();
     }
+
     // One row says more than a line that stands for it.
     const hasHead = isSplit && this.shown.filter(({ row }) => !row.hidden).length > 1;
     updateElement(this.#head, { hidden: !hasHead });

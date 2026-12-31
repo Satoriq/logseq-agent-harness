@@ -22,7 +22,7 @@ The Logseq row uses native ranked block search with semantic search off. All 16 
 | Method            | First | Top 5 | Top 10 | Top 10 % | Top 20 | Recall@10 |   MRR | All@20 |
 | ----------------- | ----: | ----: | -----: | -------: | -----: | --------: | ----: | -----: |
 | logseq            |   734 |   803 |    804 |    64.4% |    804 |     64.3% | 0.614 |    801 |
-| orchestrator            |   812 |  1059 |   1076 |    86.2% |   1090 |     85.6% | 0.738 |   1075 |
+| orchestrator      |   812 |  1059 |   1076 |    86.2% |   1090 |     85.6% | 0.738 |   1075 |
 | bm25              |   880 |  1010 |   1046 |    83.8% |   1077 |     83.2% | 0.752 |   1065 |
 | bm25f             |   902 |  1053 |   1087 |    87.1% |   1115 |     86.5% | 0.778 |   1108 |
 | Gemma vector      |   572 |   916 |   1016 |    81.4% |   1082 |     80.9% | 0.582 |   1076 |
@@ -56,44 +56,44 @@ The Logseq row uses native ranked block search with semantic search off. All 16 
 
 ## Top-ten hits by query set
 
-| Method            | Non-generated (499) | Original (355) | Contrast (48) | Hard (96) | Generated pairs (749) |
-| ----------------- | ------------------: | -------------: | ------------: | --------: | --------------------: |
-| logseq            |                  55 |             40 |            15 |         0 |                   749 |
+| Method                  | Non-generated (499) | Original (355) | Contrast (48) | Hard (96) | Generated pairs (749) |
+| ----------------------- | ------------------: | -------------: | ------------: | --------: | --------------------: |
+| logseq                  |                  55 |             40 |            15 |         0 |                   749 |
 | orchestrator            |                 328 |            227 |            48 |        53 |                   748 |
-| bm25              |                 323 |            208 |            48 |        67 |                   723 |
-| bm25f             |                 363 |            247 |            48 |        68 |                   724 |
-| Gemma vector      |                 442 |            300 |            48 |        94 |                   574 |
-| Gemma combined    |                 401 |            268 |            48 |        85 |                   724 |
-| Gemma combinedRaw |                 401 |            268 |            48 |        85 |                   724 |
-| Gemma short10     |                 455 |            314 |            48 |        93 |                   724 |
-| Gemma short60     |                 455 |            314 |            48 |        93 |                   724 |
-| Gemma capped10    |                 456 |            315 |            48 |        93 |                   726 |
-| Gemma capped60    |                 456 |            315 |            48 |        93 |                   723 |
-| Gemma requested10 |                 456 |            315 |            48 |        93 |                   728 |
-| Gemma requested60 |                 443 |            304 |            48 |        91 |                   691 |
-| Gemma field10     |                 456 |            315 |            48 |        93 |                   726 |
-| Gemma field60     |                 456 |            315 |            48 |        93 |                   723 |
-| Gemma deep60      |                 443 |            304 |            48 |        91 |                   691 |
-| Gemma rrf10       |                 443 |            302 |            48 |        93 |                   725 |
-| Gemma rrf60       |                 440 |            299 |            48 |        93 |                   721 |
-| Qwen vector       |                 418 |            279 |            48 |        91 |                   500 |
-| Qwen combined     |                 391 |            262 |            48 |        81 |                   724 |
-| Qwen combinedRaw  |                 391 |            262 |            48 |        81 |                   724 |
-| Qwen short10      |                 435 |            299 |            48 |        88 |                   721 |
-| Qwen short60      |                 435 |            299 |            48 |        88 |                   721 |
-| Qwen capped10     |                 441 |            304 |            48 |        89 |                   725 |
-| Qwen capped60     |                 439 |            302 |            48 |        89 |                   722 |
-| Qwen requested10  |                 442 |            305 |            48 |        89 |                   728 |
-| Qwen requested60  |                 428 |            293 |            48 |        87 |                   663 |
-| Qwen field10      |                 441 |            304 |            48 |        89 |                   725 |
-| Qwen field60      |                 439 |            302 |            48 |        89 |                   722 |
-| Qwen deep60       |                 427 |            293 |            48 |        86 |                   665 |
-| Qwen rrf10        |                 418 |            282 |            48 |        88 |                   725 |
-| Qwen rrf60        |                 416 |            280 |            48 |        88 |                   720 |
-| Gemma 70% 10+10 RRF | — | — | — | 93 | — |
-| Gemma 30% | — | — | — | 85 | — |
-| Gemma 30% + Luna Low | — | — | — | 93 | — |
-| Gemma 30% + Luna Medium | 476 | 334 | 48 | 94 | — |
+| bm25                    |                 323 |            208 |            48 |        67 |                   723 |
+| bm25f                   |                 363 |            247 |            48 |        68 |                   724 |
+| Gemma vector            |                 442 |            300 |            48 |        94 |                   574 |
+| Gemma combined          |                 401 |            268 |            48 |        85 |                   724 |
+| Gemma combinedRaw       |                 401 |            268 |            48 |        85 |                   724 |
+| Gemma short10           |                 455 |            314 |            48 |        93 |                   724 |
+| Gemma short60           |                 455 |            314 |            48 |        93 |                   724 |
+| Gemma capped10          |                 456 |            315 |            48 |        93 |                   726 |
+| Gemma capped60          |                 456 |            315 |            48 |        93 |                   723 |
+| Gemma requested10       |                 456 |            315 |            48 |        93 |                   728 |
+| Gemma requested60       |                 443 |            304 |            48 |        91 |                   691 |
+| Gemma field10           |                 456 |            315 |            48 |        93 |                   726 |
+| Gemma field60           |                 456 |            315 |            48 |        93 |                   723 |
+| Gemma deep60            |                 443 |            304 |            48 |        91 |                   691 |
+| Gemma rrf10             |                 443 |            302 |            48 |        93 |                   725 |
+| Gemma rrf60             |                 440 |            299 |            48 |        93 |                   721 |
+| Qwen vector             |                 418 |            279 |            48 |        91 |                   500 |
+| Qwen combined           |                 391 |            262 |            48 |        81 |                   724 |
+| Qwen combinedRaw        |                 391 |            262 |            48 |        81 |                   724 |
+| Qwen short10            |                 435 |            299 |            48 |        88 |                   721 |
+| Qwen short60            |                 435 |            299 |            48 |        88 |                   721 |
+| Qwen capped10           |                 441 |            304 |            48 |        89 |                   725 |
+| Qwen capped60           |                 439 |            302 |            48 |        89 |                   722 |
+| Qwen requested10        |                 442 |            305 |            48 |        89 |                   728 |
+| Qwen requested60        |                 428 |            293 |            48 |        87 |                   663 |
+| Qwen field10            |                 441 |            304 |            48 |        89 |                   725 |
+| Qwen field60            |                 439 |            302 |            48 |        89 |                   722 |
+| Qwen deep60             |                 427 |            293 |            48 |        86 |                   665 |
+| Qwen rrf10              |                 418 |            282 |            48 |        88 |                   725 |
+| Qwen rrf60              |                 416 |            280 |            48 |        88 |                   720 |
+| Gemma 70% 10+10 RRF     |                   — |              — |             — |        93 |                     — |
+| Gemma 30%               |                   — |              — |             — |        85 |                     — |
+| Gemma 30% + Luna Low    |                   — |              — |             — |        93 |                     — |
+| Gemma 30% + Luna Medium |                 476 |            334 |            48 |        94 |                     — |
 
 ### GPT-6 Luna Medium on the 499 harder searches
 
@@ -101,61 +101,61 @@ The screenshot baseline used ten BM25F and ten EmbeddingGemma candidates with RR
 
 The filter received all qualifying public notes for every query, including lists shorter than ten. BM25F used the 30% relative cutoff with exact-match exemptions. Gemma independently kept hits at 0.69 or above. Lexical hits came first, followed by unique semantic hits, without RRF or list limits. Luna selected IDs and retained notes stayed in their original order.
 
-| Method | Top-ten hits | Hit rate | Full context tokens | First ten only |
-| --- | ---: | ---: | ---: | ---: |
-| Screenshot 10+10 RRF | 455/499 | 91.2% | 225,673 | 148,031 |
-| Uncapped before review | 407/499 | 81.6% | 507,564 | 125,963 |
-| Uncapped + Luna Medium | 476/499 | 95.4% | 42,510 | 41,567 |
+| Method                 | Top-ten hits | Hit rate | Full context tokens | First ten only |
+| ---------------------- | -----------: | -------: | ------------------: | -------------: |
+| Screenshot 10+10 RRF   |      455/499 |    91.2% |             225,673 |        148,031 |
+| Uncapped before review |      407/499 |    81.6% |             507,564 |        125,963 |
+| Uncapped + Luna Medium |      476/499 |    95.4% |              42,510 |         41,567 |
 
 Luna gained 28 hits and lost 7 against the screenshot. Downstream context fell 81.2% for full lists and 71.9% when both outputs were limited to ten. Counts use Gemma 4 tokenization of numbered excerpts. The 499 successful reviewer calls separately reported 6,989,322 input tokens (5,703,296 cached) and 5,197 output tokens. [Per-query scores](luna-medium-499.csv) use rank zero for misses. The threshold10 columns simulate skipping review below ten sources.
 
 ## Top-ten hits on the hard queries
 
-| Method            | identifier (16) | mixed (16) | noisy (16) | paraphrase (16) | translated (16) | two-block (16) |
-| ----------------- | --------------: | ---------: | ---------: | --------------: | --------------: | -------------: |
-| logseq            |               0 |          0 |          0 |               0 |               0 |              0 |
-| orchestrator            |              11 |         15 |          9 |               3 |               0 |             15 |
-| bm25              |              16 |         16 |         16 |               3 |               0 |             16 |
-| bm25f             |              16 |         16 |         16 |               4 |               0 |             16 |
-| Gemma vector      |              16 |         16 |         16 |              14 |              16 |             16 |
-| Gemma combined    |              16 |         16 |         16 |               8 |              13 |             16 |
-| Gemma combinedRaw |              16 |         16 |         16 |               8 |              13 |             16 |
-| Gemma short10     |              16 |         16 |         16 |              13 |              16 |             16 |
-| Gemma short60     |              16 |         16 |         16 |              13 |              16 |             16 |
-| Gemma capped10    |              16 |         16 |         16 |              13 |              16 |             16 |
-| Gemma capped60    |              16 |         16 |         16 |              13 |              16 |             16 |
-| Gemma requested10 |              16 |         16 |         16 |              13 |              16 |             16 |
-| Gemma requested60 |              16 |         16 |         16 |              11 |              16 |             16 |
-| Gemma field10     |              16 |         16 |         16 |              13 |              16 |             16 |
-| Gemma field60     |              16 |         16 |         16 |              13 |              16 |             16 |
-| Gemma deep60      |              16 |         16 |         16 |              11 |              16 |             16 |
-| Gemma rrf10       |              16 |         16 |         16 |              13 |              16 |             16 |
-| Gemma rrf60       |              16 |         16 |         16 |              13 |              16 |             16 |
-| Qwen vector       |              16 |         16 |         16 |              14 |              13 |             16 |
-| Qwen combined     |              16 |         16 |         16 |               7 |              10 |             16 |
-| Qwen combinedRaw  |              16 |         16 |         16 |               7 |              10 |             16 |
-| Qwen short10      |              16 |         16 |         16 |              12 |              12 |             16 |
-| Qwen short60      |              16 |         16 |         16 |              12 |              12 |             16 |
-| Qwen capped10     |              16 |         16 |         16 |              12 |              13 |             16 |
-| Qwen capped60     |              16 |         16 |         16 |              12 |              13 |             16 |
-| Qwen requested10  |              16 |         16 |         16 |              12 |              13 |             16 |
-| Qwen requested60  |              16 |         16 |         16 |              10 |              13 |             16 |
-| Qwen field10      |              16 |         16 |         16 |              12 |              13 |             16 |
-| Qwen field60      |              16 |         16 |         16 |              12 |              13 |             16 |
-| Qwen deep60       |              16 |         16 |         16 |               9 |              13 |             16 |
-| Qwen rrf10        |              16 |         16 |         16 |              12 |              12 |             16 |
-| Qwen rrf60        |              16 |         16 |         16 |              12 |              12 |             16 |
-| Gemma 70% 10+10 RRF | 16 | 16 | 16 | 13 | 16 | 16 |
-| Gemma 30% | 16 | 16 | 16 | 8 | 13 | 16 |
-| Gemma 30% + Luna Low | 16 | 16 | 16 | 13 | 16 | 16 |
+| Method               | identifier (16) | mixed (16) | noisy (16) | paraphrase (16) | translated (16) | two-block (16) |
+| -------------------- | --------------: | ---------: | ---------: | --------------: | --------------: | -------------: |
+| logseq               |               0 |          0 |          0 |               0 |               0 |              0 |
+| orchestrator         |              11 |         15 |          9 |               3 |               0 |             15 |
+| bm25                 |              16 |         16 |         16 |               3 |               0 |             16 |
+| bm25f                |              16 |         16 |         16 |               4 |               0 |             16 |
+| Gemma vector         |              16 |         16 |         16 |              14 |              16 |             16 |
+| Gemma combined       |              16 |         16 |         16 |               8 |              13 |             16 |
+| Gemma combinedRaw    |              16 |         16 |         16 |               8 |              13 |             16 |
+| Gemma short10        |              16 |         16 |         16 |              13 |              16 |             16 |
+| Gemma short60        |              16 |         16 |         16 |              13 |              16 |             16 |
+| Gemma capped10       |              16 |         16 |         16 |              13 |              16 |             16 |
+| Gemma capped60       |              16 |         16 |         16 |              13 |              16 |             16 |
+| Gemma requested10    |              16 |         16 |         16 |              13 |              16 |             16 |
+| Gemma requested60    |              16 |         16 |         16 |              11 |              16 |             16 |
+| Gemma field10        |              16 |         16 |         16 |              13 |              16 |             16 |
+| Gemma field60        |              16 |         16 |         16 |              13 |              16 |             16 |
+| Gemma deep60         |              16 |         16 |         16 |              11 |              16 |             16 |
+| Gemma rrf10          |              16 |         16 |         16 |              13 |              16 |             16 |
+| Gemma rrf60          |              16 |         16 |         16 |              13 |              16 |             16 |
+| Qwen vector          |              16 |         16 |         16 |              14 |              13 |             16 |
+| Qwen combined        |              16 |         16 |         16 |               7 |              10 |             16 |
+| Qwen combinedRaw     |              16 |         16 |         16 |               7 |              10 |             16 |
+| Qwen short10         |              16 |         16 |         16 |              12 |              12 |             16 |
+| Qwen short60         |              16 |         16 |         16 |              12 |              12 |             16 |
+| Qwen capped10        |              16 |         16 |         16 |              12 |              13 |             16 |
+| Qwen capped60        |              16 |         16 |         16 |              12 |              13 |             16 |
+| Qwen requested10     |              16 |         16 |         16 |              12 |              13 |             16 |
+| Qwen requested60     |              16 |         16 |         16 |              10 |              13 |             16 |
+| Qwen field10         |              16 |         16 |         16 |              12 |              13 |             16 |
+| Qwen field60         |              16 |         16 |         16 |              12 |              13 |             16 |
+| Qwen deep60          |              16 |         16 |         16 |               9 |              13 |             16 |
+| Qwen rrf10           |              16 |         16 |         16 |              12 |              12 |             16 |
+| Qwen rrf60           |              16 |         16 |         16 |              12 |              12 |             16 |
+| Gemma 70% 10+10 RRF  |              16 |         16 |         16 |              13 |              16 |             16 |
+| Gemma 30%            |              16 |         16 |         16 |               8 |              13 |             16 |
+| Gemma 30% + Luna Low |              16 |         16 |         16 |              13 |              16 |             16 |
 
 ## Relevance filtering on all 96 hard queries
 
-| Method | Complete evidence | Top-ten hits | Total context tokens | Mean per query |
-| --- | ---: | ---: | ---: | ---: |
-| Gemma 70% 10+10 RRF | 94/96 (97.9%) | 93 | 20,309 | 211.6 |
-| Gemma 30% | 94/96 (97.9%) | 85 | 61,770 | 643.4 |
-| Gemma 30% + Luna Low | 93/96 (96.9%) | 93 | 7,579 | 78.9 |
+| Method               | Complete evidence | Top-ten hits | Total context tokens | Mean per query |
+| -------------------- | ----------------: | -----------: | -------------------: | -------------: |
+| Gemma 70% 10+10 RRF  |     94/96 (97.9%) |           93 |               20,309 |          211.6 |
+| Gemma 30%            |     94/96 (97.9%) |           85 |               61,770 |          643.4 |
+| Gemma 30% + Luna Low |     93/96 (96.9%) |           93 |                7,579 |           78.9 |
 
 GPT-6 Luna at low reasoning reduced downstream context by 62.7% versus 10+10 RRF and 87.7% versus unfiltered 30%. It reviewed 59 searches with at least ten sources. The other 37 passed through unchanged. The filter dropped the required garden paraphrase source. Both retrieval configurations already missed the museum and train paraphrases.
 
@@ -167,16 +167,16 @@ Complete evidence requires every expected group anywhere in the returned list. A
 
 The earlier run predates the 96 hard questions and used a different fixture corpus. These counts use only the 1,152 shared queries.
 
-| Method            | First | Top 5 | Top 10 | Top 20 |
-| ----------------- | ----: | ----: | -----: | -----: |
+| Method                  | First | Top 5 | Top 10 | Top 20 |
+| ----------------------- | ----: | ----: | -----: | -----: |
 | Historical Orchestrator |   799 |  1010 |   1026 |   1038 |
 | orchestrator            |   794 |  1008 |   1023 |   1036 |
-| logseq            |   734 |   803 |    804 |    804 |
-| bm25              |   861 |   945 |    979 |   1010 |
-| bm25f             |   882 |   985 |   1019 |   1046 |
-| Gemma combined    |   886 |   996 |   1040 |   1103 |
-| Gemma requested10 |   686 |  1033 |   1091 |   1112 |
-| Qwen combined     |   886 |   994 |   1034 |   1089 |
-| Qwen requested10  |   647 |  1002 |   1081 |   1104 |
+| logseq                  |   734 |   803 |    804 |    804 |
+| bm25                    |   861 |   945 |    979 |   1010 |
+| bm25f                   |   882 |   985 |   1019 |   1046 |
+| Gemma combined          |   886 |   996 |   1040 |   1103 |
+| Gemma requested10       |   686 |  1033 |   1091 |   1112 |
+| Qwen combined           |   886 |   994 |   1034 |   1089 |
+| Qwen requested10        |   647 |  1002 |   1081 |   1104 |
 
 All 34 current score sheets matched on query IDs, Demo snapshot, fixtures, program and checks. Both models produced identical lexical controls. The two RRF settings on the short lists preserved per-query result counts, hit coverage and complete-answer coverage across the full list.

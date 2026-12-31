@@ -22,9 +22,9 @@ type LinkSystem = { platform: NodeJS.Platform; link: (target: string, path: stri
 export async function isolatedHome(
   runDir: string,
   env: NodeJS.ProcessEnv,
-  { platform, link }: LinkSystem = { platform: process.platform, link: symlink },
-  shareSessions = true,
+  options: Partial<LinkSystem> & { shareSessions?: boolean } = {},
 ): Promise<IsolatedHome> {
+  const { platform, link, shareSessions } = linkOptions(options);
   const source = codexFolder(env);
 
   try {
@@ -161,10 +161,7 @@ export class AppServerTurn extends CliTurnProcess {
 
   #receive(msg: Fields, emit: Emit) {
     if (this.#limitTimer) {
-      if (msg.id === LIMIT_REQUEST && msg.method === undefined) {
-        this.usageLimit = codexLimit(readRecord(msg.result).rateLimits);
-        this.stop('Codex usage limit reached');
-      }
+      this.#receiveLimit(msg);
 
       return;
     }
@@ -183,16 +180,7 @@ export class AppServerTurn extends CliTurnProcess {
       return;
     }
 
-    const p = readRecord(msg.params);
-
-    if (msg.method === 'account/rateLimits/updated') {
-      this.#snapshot = codexLimit(p.rateLimits);
-      return;
-    }
-
-    if (!this.#thread || p.threadId !== this.#thread) return;
-
-    this.#notification(msg.method, p, emit);
+    this.#receiveNotification(msg, emit);
   }
   readonly #handlers = new Map<unknown, (p: Fields, emit: Emit) => void>([
     ['item/agentMessage/delta', (p, emit) => this.#delta(p, emit)],
@@ -258,10 +246,7 @@ export class AppServerTurn extends CliTurnProcess {
     if (item.type === 'userMessage') return;
 
     if (item.type === 'contextCompaction') {
-      if (method === 'item/completed') this.#compactItemDone = true;
-
-      emit({ type: 'item.completed', item: { type: 'tool_call', id: item.id, tool: 'new_context' } });
-      return;
+      return this.#compactionItem(method, item, emit);
     }
 
     const type = items.get(String(item.type));
@@ -306,11 +291,7 @@ export class AppServerTurn extends CliTurnProcess {
 
     const result = readRecord(msg.result);
     if (msg.id === 1) {
-      this.send({ method: 'initialized' });
-      if (this.#args.resetModel) {
-        this.#expected = MODEL_LIST_REQUEST;
-        this.send({ id: MODEL_LIST_REQUEST, method: 'model/list', params: {} });
-      } else this.#openThread(this.#args.model);
+      this.#initialized();
     } else if (msg.id === MODEL_LIST_REQUEST) {
       const model = automaticModel(result);
       if (!model) return this.stop('Codex could not identify its automatic model');
@@ -400,6 +381,37 @@ export class AppServerTurn extends CliTurnProcess {
       },
     });
   }
+  #receiveLimit(msg: Fields) {
+    if (msg.id === LIMIT_REQUEST && msg.method === undefined) {
+      this.usageLimit = codexLimit(readRecord(msg.result).rateLimits);
+      this.stop('Codex usage limit reached');
+    }
+  }
+  #receiveNotification(msg: Fields, emit: Emit) {
+    const p = readRecord(msg.params);
+
+    if (msg.method === 'account/rateLimits/updated') {
+      this.#snapshot = codexLimit(p.rateLimits);
+      return;
+    }
+
+    if (!this.#thread || p.threadId !== this.#thread) return;
+
+    this.#notification(msg.method, p, emit);
+  }
+  #compactionItem(method: string, item: Fields, emit: Emit) {
+    if (method === 'item/completed') this.#compactItemDone = true;
+
+    emit({ type: 'item.completed', item: { type: 'tool_call', id: item.id, tool: 'new_context' } });
+    return;
+  }
+  #initialized() {
+    this.send({ method: 'initialized' });
+    if (this.#args.resetModel) {
+      this.#expected = MODEL_LIST_REQUEST;
+      this.send({ id: MODEL_LIST_REQUEST, method: 'model/list', params: {} });
+    } else this.#openThread(this.#args.model);
+  }
 }
 
 function automaticModel(result: Fields) {
@@ -423,4 +435,12 @@ export function verifiedProfile(result: Fields) {
 
 function normalizeTool(value: unknown) {
   return readText(value)?.replace(CAMEL_CASE, (letter) => `_${letter.toLowerCase()}`);
+}
+
+function linkOptions({
+  platform = process.platform,
+  link = symlink,
+  shareSessions = true,
+}: Partial<LinkSystem> & { shareSessions?: boolean }) {
+  return { platform, link, shareSessions };
 }

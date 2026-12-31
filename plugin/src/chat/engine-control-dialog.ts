@@ -1,6 +1,6 @@
+import { type EngineControlOptions } from './engine-control-options.ts';
 import type { ClaudeSource, ClaudeStatus } from '../../../core/src/contracts/orchestrator-api';
 import { errorMessage } from '../../../core/src/shared/errors.ts';
-import type { PluginEngineChatClient } from '../app/plugin-engine-chat-client';
 import type { CodexSource, CodexStatus } from '../contracts/plugin-contracts';
 import type { OrchestratorServiceControls } from '../app/orchestrator-service/types';
 import { OrchestratorServiceCard } from '../settings/orchestrator-service-card/index.ts';
@@ -41,20 +41,7 @@ import {
 } from './engine-control-status.ts';
 import type { OrchestratorRuntimes, CodexChoice, CodexState, RuntimeStatus } from './engine-control-status.ts';
 
-export type EngineControlOptions = {
-  doc: Document;
-  host: HTMLElement;
-  current: string;
-  nativeQwen?: PluginEngineChatClient;
-  nativeModel?: string;
-  nativeModelLabel?: string;
-  orchestrator: OrchestratorClient | null;
-  /** The Orchestrator's one-click buttons; without them its row only restarts it. */
-  service?: OrchestratorServiceControls | undefined;
-  /** Reloads the Model menu after the Orchestrator starts running a different program. */
-  onProvidersChanged?: () => void;
-};
-
+export type { EngineControlOptions } from './engine-control-options.ts';
 type EngineAction = { label: string; run: () => Promise<void> };
 type RuntimeRow = RuntimeStatus & { name: string; action: EngineAction | null };
 type ActionButtonOptions = { label: string; title: string; onClick: () => void };

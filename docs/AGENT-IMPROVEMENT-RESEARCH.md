@@ -216,15 +216,15 @@ goes through approval.
 
 Each step can be tested alone, in the "AI Sandbox" graph.
 
-| Step | Build                                                     | First test                                                              |
-| ---- | --------------------------------------------------------- | ----------------------------------------------------------------------- |
-| 1    | Notes table and totals in every list | The 44 searches above, plus 20 of the user's own questions              |
-| 2    | `analyze_notes` in a separate process                     | "Tasks finished per month" matches a hand count; an endless query stops |
-| 3    | "Fill in properties" for one tag                          | Ten notes: check every value against its sentence                       |
-| 4    | "Develop this idea" dialog and test card                  | Three real ideas; compare with a normal chat                            |
-| 5    | "Have I thought of this before?" and the second reader    | Five old ideas in new words, five new ones                              |
-| 6    | Overnight brief and project reopening       | A week of briefs: count how many items were useful                      |
-| 7    | Recipes from `#Recipe` blocks                             | Edit a recipe in Logseq and run it                                      |
+| Step | Build                                                  | First test                                                              |
+| ---- | ------------------------------------------------------ | ----------------------------------------------------------------------- |
+| 1    | Notes table and totals in every list                   | The 44 searches above, plus 20 of the user's own questions              |
+| 2    | `analyze_notes` in a separate process                  | "Tasks finished per month" matches a hand count; an endless query stops |
+| 3    | "Fill in properties" for one tag                       | Ten notes: check every value against its sentence                       |
+| 4    | "Develop this idea" dialog and test card               | Three real ideas; compare with a normal chat                            |
+| 5    | "Have I thought of this before?" and the second reader | Five old ideas in new words, five new ones                              |
+| 6    | Overnight brief and project reopening                  | A week of briefs: count how many items were useful                      |
+| 7    | Recipes from `#Recipe` blocks                          | Edit a recipe in Logseq and run it                                      |
 
 Step 1 comes first because steps 2, 5 and 6 read the same table. The idea dialog needs almost no code and could be tried
 at any time as a custom instruction.

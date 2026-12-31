@@ -1,3 +1,4 @@
+import { labels } from './font-properties-constants.ts';
 import type { Appearance } from '../../contracts/plugin-contracts';
 import { APPEARANCE_ATTRIBUTE, APPEARANCE_VARIABLE } from './appearance-settings-constants.ts';
 import type { AppearanceInput } from './types';
@@ -66,7 +67,9 @@ export function cleanAppearance(raw: AppearanceInput): Appearance {
   return {
     ...(floatingFont ? { floatingFont } : {}),
     ...(raw.floatingSize ? { floatingSize: normalizeSize(raw.floatingSize) } : {}),
-    ...(raw.floatingLabelSize ? { floatingLabelSize: Math.min(MAX_LABEL_SIZE, normalizeSize(raw.floatingLabelSize)) } : {}),
+    ...(raw.floatingLabelSize
+      ? { floatingLabelSize: Math.min(MAX_LABEL_SIZE, normalizeSize(raw.floatingLabelSize)) }
+      : {}),
     ...(raw.appSize ? { appSize: normalizeSize(raw.appSize) } : {}),
     ...(raw.appLabelSize ? { appLabelSize: Math.min(MAX_LABEL_SIZE, normalizeSize(raw.appLabelSize)) } : {}),
     fontFamily: normalizeFont(raw.fontFamily),
@@ -121,11 +124,11 @@ export function applyAppearance(root: HTMLElement, value: Appearance): void {
     else root.style.removeProperty(name);
   };
 
-  prop('--lsai-floating-font', value.floatingFont ?? '');
-  prop('--lsai-floating-size', value.floatingSize ? `${value.floatingSize}px` : '');
-  prop('--lsai-floating-label-size', value.floatingLabelSize ? `${value.floatingLabelSize}px` : '');
-  prop('--lsai-app-size', value.appSize ? `${value.appSize}px` : '');
-  prop('--lsai-app-label-size', value.appLabelSize ? `${value.appLabelSize}px` : '');
+  prop(labels.floatingFont, value.floatingFont ?? '');
+  prop(labels.floatingSize, value.floatingSize ? `${value.floatingSize}px` : '');
+  prop(labels.floatingLabel, value.floatingLabelSize ? `${value.floatingLabelSize}px` : '');
+  prop(labels.appSize, value.appSize ? `${value.appSize}px` : '');
+  prop(labels.appLabel, value.appLabelSize ? `${value.appLabelSize}px` : '');
   prop(APPEARANCE_VARIABLE.fontFamily, value.fontFamily);
   root.style.setProperty(APPEARANCE_VARIABLE.fontSize, `${value.fontSize}px`);
   prop(APPEARANCE_VARIABLE.lightBackground, value.lightBackground);

@@ -107,7 +107,12 @@ export class AiMentions {
         .then((automation) => automation.enqueue(uuids))
         .catch((error) => log.warn('native @ai setup failed', error));
     } else if (aiModelSetting() && aiModelSetting() !== OFF) {
-      this.#relay.noteChanged(blocks.map((block) => ({ uuid: block.uuid, text: block.title || block.content })));
+      this.#relay.noteChanged(
+        blocks.map((block) => ({
+          uuid: block.uuid,
+          text: block.title === '' ? block.content : (block.title ?? block.content),
+        })),
+      );
     }
   }
 
@@ -224,6 +229,24 @@ export class AiMentions {
     return model?.supportsFast ? { ...target, fast: true } : target;
   }
 
+  async #syncWorker(orchestrator: OrchestratorClient, target: ModelChoice & { fast?: boolean }) {
+    const settings = currentSettings();
+    const saved = await orchestrator.settings();
+    if (!saved.writable) throw new Error('The Orchestrator cannot write @ai replies to this graph');
+
+    const auto = aiApprovalDefaults(settings);
+    const web = aiWebSetting();
+    const effort = effortForLabel(settings.aiEffort);
+    await syncWorkerApproval(orchestrator, saved, auto);
+
+    // Awaited, so an answer never starts with an access that was just switched off.
+    if (saved.chatHistory) await syncChatHistory(orchestrator);
+
+    await this.#syncPrompt(orchestrator);
+    if (saved.workerWeb !== web) await orchestrator.saveWorkerWeb(web);
+
+    await syncWorkerModel(orchestrator, saved, { ...target, effort });
+  }
   async #sendToOrchestrator(notes: readonly { uuid: string; text: string }[]): Promise<void> {
     const orchestrator = currentOrchestratorClient();
     const selected = aiModelSetting();
@@ -234,37 +257,7 @@ export class AiMentions {
     const target = this.#orchestratorModel() ?? this.#orchestratorModel(await orchestrator.providers());
     if (!target) throw new Error('The selected @ai model is unavailable');
 
-    const settings = currentSettings();
-    const saved = await orchestrator.settings();
-    if (!saved.writable) throw new Error('The Orchestrator cannot write @ai replies to this graph');
-
-    const auto = aiApprovalDefaults(settings);
-    const web = aiWebSetting();
-    const effort = effortForLabel(settings.aiEffort);
-    const previous = saved.workerAuto;
-
-    if (
-      !previous ||
-      previous.writes !== auto.writes ||
-      previous.edits !== auto.edits ||
-      previous.deletes !== auto.deletes
-    ) {
-      await orchestrator.saveWorkerAuto(auto);
-    }
-
-    // Awaited, so an answer never starts with an access that was just switched off.
-    if (saved.chatHistory) await syncChatHistory(orchestrator);
-    await this.#syncPrompt(orchestrator);
-    if (saved.workerWeb !== web) await orchestrator.saveWorkerWeb(web);
-
-    if (
-      saved.worker?.provider !== target.provider ||
-      saved.worker.model !== target.model ||
-      Boolean(saved.worker.fast) !== Boolean(target.fast) ||
-      (saved.worker.effort ?? 'auto') !== effort
-    ) {
-      await orchestrator.saveWorker({ ...target, effort });
-    }
+    await this.#syncWorker(orchestrator, target);
 
     const found =
       target.provider === 'codex' || target.provider === 'claude'
@@ -272,18 +265,8 @@ export class AiMentions {
         : await this.#options.orchestratorSearch.findForNotes(notes, providerLocality(target.provider));
     if (selected !== aiModelSetting()) return;
 
-    const ready: string[] = [];
-
-    for (const { uuid, text } of notes) {
-      const editing = await editingState();
-      const matches = editing !== true && (editing !== uuid || (await logseq.Editor.getEditingBlockContent()) === text);
-      if (matches && blockText(await logseq.Editor.getBlock(uuid)) === text) ready.push(uuid);
-      else delete found[uuid];
-    }
-
-    if (ready.length) await orchestrator.graphEvents(ready, found);
+    return sendUnchanged(orchestrator, notes, found);
   }
-
   async #nativeForActiveGraph(): Promise<NativeAiAutomation> {
     const index = await this.#options.noteIndex.forActiveGraph();
 
@@ -337,6 +320,66 @@ async function syncAiTag(orchestrator: OrchestratorClient): Promise<void> {
     .saveAiTagEnabled(aiTagEnabled !== false)
     .catch((error) => log.warn('could not set automatic AI tagging', error));
   const name = aiTagNameForSetting(aiTagName);
-  if (name !== null)
+
+  if (name !== null) {
     await orchestrator.saveAiTagName(name).catch((error) => log.warn('could not set the AI tag', error));
+  }
+}
+
+type SavedSettings = Awaited<ReturnType<OrchestratorClient['settings']>>;
+
+async function syncWorkerApproval(
+  orchestrator: OrchestratorClient,
+  saved: SavedSettings,
+  auto: ReturnType<typeof aiApprovalDefaults>,
+) {
+  const previous = saved.workerAuto;
+
+  if (
+    !previous ||
+    previous.writes !== auto.writes ||
+    previous.edits !== auto.edits ||
+    previous.deletes !== auto.deletes
+  ) {
+    await orchestrator.saveWorkerAuto(auto);
+  }
+}
+
+async function syncWorkerModel(
+  orchestrator: OrchestratorClient,
+  saved: SavedSettings,
+  target: ModelChoice & { fast?: boolean; effort: ReturnType<typeof effortForLabel> },
+) {
+  const { effort } = target;
+
+  if (
+    saved.worker?.provider !== target.provider ||
+    saved.worker.model !== target.model ||
+    Boolean(saved.worker.fast) !== Boolean(target.fast) ||
+    (saved.worker.effort ?? 'auto') !== effort
+  ) {
+    await orchestrator.saveWorker(target);
+  }
+}
+
+async function matchesEditor(uuid: string, text: string) {
+  const editing = await editingState();
+  return editing !== true && (editing !== uuid || (await logseq.Editor.getEditingBlockContent()) === text);
+}
+
+async function sendUnchanged(
+  orchestrator: OrchestratorClient,
+  notes: readonly { uuid: string; text: string }[],
+  results: NonNullable<Parameters<OrchestratorClient['graphEvents']>[1]>,
+) {
+  const found = { ...results };
+  const ready: string[] = [];
+
+  for (const { uuid, text } of notes) {
+    const matches = await matchesEditor(uuid, text);
+    if (matches && blockText(await logseq.Editor.getBlock(uuid)) === text) ready.push(uuid);
+    else delete found[uuid];
+  }
+
+  if (ready.length) await orchestrator.graphEvents(ready, found);
 }

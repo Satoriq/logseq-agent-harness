@@ -33,6 +33,8 @@ import { openMicrophoneBlockedDialog } from './microphone-blocked-dialog.ts';
 import { decodeRecordingToSpeechSamples } from './recording-audio.ts';
 import type { DictationPhase, DictationPort, MicrophoneHelp } from './types.ts';
 
+const NO_SPEECH_SECONDS = 30;
+
 export type { DictationPort, MicrophoneHelp } from './types.ts';
 export { insertDictatedText } from './dictation-decisions.ts';
 
@@ -47,7 +49,7 @@ export type DictationButtonOptions = {
 const dictationLog = createLogger('dictation');
 const TICK_MS = 1000;
 const MS_PER_SECOND = 1000;
-const NO_SPEECH_NOTICE_MS = 30 * MS_PER_SECOND;
+const NO_SPEECH_NOTICE_MS = NO_SPEECH_SECONDS * MS_PER_SECOND;
 const SECONDS_PER_MINUTE = 60;
 
 /**
@@ -222,6 +224,7 @@ export class DictationButton extends Component {
 
     const text = await this.#options.port.transcribe(samples.slice(0, MAX_SPEECH_SAMPLES));
     if (this.signal.aborted) return;
+
     if (text === '') {
       this.#showFailure(DICTATION_TEXT.nothingHeard({ device, decibels }, this.#soundSettings));
       this.#noticeTimer = setTimeout(() => this.#setNotice(null), NO_SPEECH_NOTICE_MS);

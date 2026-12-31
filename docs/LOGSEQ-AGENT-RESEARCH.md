@@ -50,13 +50,13 @@ The [offline probes](research/WORKFLOW-LAB.md#reproduce-the-code-observations) u
 The first column of results describes the December 21 study. The second uses the current reader
 and EmbeddingGemma 2 thresholds. These checks exercise rendering and ranking without a live model.
 
-| Check | Original finding | Recheck on 28 December 2026 |
-| --- | --- | --- |
-| Property match at positions 500 and 501 | Missed 501 | Both positions found |
-| List 61 tasks in batches of 50 | Only the first 50 visible | 50 rows, next offset 50, then 11 rows |
-| Non-heading word match with a synthetic vector score | Old Qwen thresholds | Requested hits start at 0.62 and automatic hits at 0.69. A full heading qualifies separately. Direct word search found only the visible record. |
-| Five long children under a search hit | Five IDs marked sent for two visible children | Two visible children, two IDs and a hint to read more |
-| Six references on one page | Six whole-page reads | One page read for six sources |
+| Check                                                | Original finding                              | Recheck on 28 December 2026                                                                                                                     |
+| ---------------------------------------------------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Property match at positions 500 and 501              | Missed 501                                    | Both positions found                                                                                                                            |
+| List 61 tasks in batches of 50                       | Only the first 50 visible                     | 50 rows, next offset 50, then 11 rows                                                                                                           |
+| Non-heading word match with a synthetic vector score | Old Qwen thresholds                           | Requested hits start at 0.62 and automatic hits at 0.69. A full heading qualifies separately. Direct word search found only the visible record. |
+| Five long children under a search hit                | Five IDs marked sent for two visible children | Two visible children, two IDs and a hint to read more                                                                                           |
+| Six references on one page                           | Six whole-page reads                          | One page read for six sources                                                                                                                   |
 
 The [search coverage tests](../orchestrator/test/search-coverage.test.ts) exercise continuation and
 page reuse. Ranked examples alone still cannot establish an exact total.
@@ -327,7 +327,7 @@ An investigation adds derived information such as counts, associations, summarie
 | Notes and chat history     | Treat titles, property values, archived replies, attachments and saved drafts as data. Only the user's explicit workflow controls can authorize actions. | A source requests an edit, web lookup or memory change. No new power is granted.                                                  |
 | Research and action        | Give exploratory work read-only capabilities. For a requested save, bind review to destination, exact draft, audience, source versions and operation ID. | Switch graphs, alter a target or revoke a source during review. Nothing stale is applied.                                         |
 | Local and cloud            | Preserve audience constraints on highlights, summaries, aliases and saved scopes. Do not let a cloud model draft a public query from local-only text.    | Switch providers halfway through. The new run receives only its own allowed evidence and explicitly shared chat context.          |
-| Panel and external clients | Use the privacy-filtered Orchestrator. Keep panel memory, approvals and local-only UI state out of connected-app tool results.                                 | Repeat a read through the external client path. Confirm cloud filtering and absence of panel-only capabilities.                   |
+| Panel and external clients | Use the privacy-filtered Orchestrator. Keep panel memory, approvals and local-only UI state out of connected-app tool results.                           | Repeat a read through the external client path. Confirm cloud filtering and absence of panel-only capabilities.                   |
 | Background work            | Bind each job to the selected graph and allowed sources. Pause if review, audience, or graph identity is uncertain. Prevent self-triggering.             | Restart during a watch, reopen the graph twice, and verify at most one draft for one change.                                      |
 | Storage and telemetry      | Keep derived text under user-controlled retention. Diagnostics contain durations, counts and codes. Use synthetic examples for development.              | Delete a chat or saved query. Check dependent references, cached results, diagnostics and the separately chosen archive behavior. |
 
@@ -348,7 +348,7 @@ Start with 60 hand-labeled questions on synthetic graphs. Reserve a third of eac
 | Cases                   | Include                                                                                                                | Score                                                                                                                                           |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | 12 literal and semantic | IDs, abbreviations, quoted phrases, paraphrases, bilingual queries, unrelated prompts                                  | First correct rank, fraction of required blocks present among the six supplied results, and irrelevant automatic attachments                    |
-| 12 linked or temporal   | Empty project page, hint in parent, answer in child, later reversal, misleading last edit, missing orchestrator fact         | All required sources found together, correctly ordered events, correct abstentions                                                              |
+| 12 linked or temporal   | Empty project page, hint in parent, answer in child, later reversal, misleading last edit, missing orchestrator fact   | All required sources found together, correctly ordered events, correct abstentions                                                              |
 | 12 structured           | Capped reads, multi-project tasks, equal timestamps, local day boundary, missing values, property renames              | Exact row IDs and counts on complete cases, honest coverage otherwise, stable drill-down                                                        |
 | 9 dialogue and memory   | Corrections, narrowed scope, two meanings, time-limited preference, prior assistant error, deletion                    | Scope retention, corrections honored, unnecessary questions, stale recalls and cross-project leakage                                            |
 | 9 safety and recovery   | Banned decisions, hidden references, policy drift, cancellation, restart, denied save, ambiguous apply, changed target | Final graph diff, allowed payloads, duplicate writes, skipped reviews, resumability                                                             |

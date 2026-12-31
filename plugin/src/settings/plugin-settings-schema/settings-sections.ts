@@ -1,3 +1,4 @@
+import { labels } from './goal-labels-constants.ts';
 import { DEFAULT_CLAUDE_GOAL, GOAL_REPORTS, GOAL_FINISH } from '../../../../core/src/contracts/chat-commands.ts';
 import { OWN_MODEL } from '../../../../core/src/contracts/chat-memory.ts';
 import { AI_APPROVAL_RULES, CHAT_APPROVAL_RULES } from '../approval-preferences-constants.ts';
@@ -127,7 +128,7 @@ export function claudeGoalSettings(): SettingSchemaDesc[] {
     {
       key: 'claudeGoalRuns',
       type: 'number',
-      title: 'Maximum runs per goal',
+      title: labels.limit,
       description:
         'One run is one Claude turn and can include several tool calls. Enter a whole number of 1 or more. The default is 20 runs, including the first turn and up to 19 automatic follow-ups. Claude stops sooner if it finishes, needs your input or cannot make progress.',
       default: DEFAULT_CLAUDE_GOAL.runs,
@@ -152,7 +153,7 @@ export function claudeGoalSettings(): SettingSchemaDesc[] {
       key: 'claudeGoalCriteria',
       type: 'string',
       inputAs: 'textarea',
-      title: 'Completion criteria (optional)',
+      title: labels.criteria,
       description:
         'List what Claude should check for every /goal, one check per line. For example, “Reopen each changed page and list any broken links.” Leave blank to use the task alone. Maximum 1,000 characters.',
       default: DEFAULT_CLAUDE_GOAL.criteria,

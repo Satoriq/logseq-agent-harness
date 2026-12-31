@@ -52,7 +52,9 @@ class ClaudeSlot {
       void file?.remove();
       throw error;
     }
+
     if (file) void this.#ready.promise.then(file.remove, file.remove);
+
     // An unused process can exit while nobody is awaiting either promise.
     void this.#ready.promise.catch(() => undefined);
     void this.#answer.promise.catch(() => undefined);

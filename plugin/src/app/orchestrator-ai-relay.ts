@@ -2,6 +2,8 @@ import { mentionDelay, NATIVE_AI_MENTION_RE } from '../engine/native-ai-automati
 import { SettledNotes } from './settled-notes.ts';
 import type { SettledNotesOptions } from './settled-notes.ts';
 
+const MAX_SENT = 200;
+
 type AiMention = { uuid: string; text: string };
 
 /** `send` syncs the privacy lists first. The text is for the panel's own note search. */
@@ -30,21 +32,23 @@ export class OrchestratorAiRelay {
       ...options,
       send: async (notes) => {
         const ready: AiMention[] = [];
+
         for (const note of notes) {
           const text = note.text || (await options.readText?.(note.uuid).catch(() => ''));
           if (!text || !NATIVE_AI_MENTION_RE.test(text)) continue;
+
           if (options.editingText && (await options.editingBlock()) === note.uuid) {
             const live = await options.editingText();
             if (live !== text) continue;
           }
+
           ready.push({ uuid: note.uuid, text });
         }
+
         if (!ready.length) return;
-        for (const { uuid } of ready) {
-          this.#sent.delete(uuid);
-          this.#sent.add(uuid);
-          if (this.#sent.size > 200) this.#sent.delete(this.#sent.values().next().value!);
-        }
+
+        this.#remember(ready);
+
         await options.send(ready);
       },
     });
@@ -54,19 +58,29 @@ export class OrchestratorAiRelay {
   noteChanged(blocks: readonly { uuid?: unknown; text?: unknown }[]): void {
     const pending: AiMention[] = [];
     const edits: string[] = [];
+
     for (const { uuid, text } of blocks) {
       if (typeof uuid !== 'string' || !uuid) continue;
       if (this.#sent.has(uuid.toLowerCase())) edits.push(uuid.toLowerCase());
+
       if (typeof text === 'string' && text && !NATIVE_AI_MENTION_RE.test(text)) {
         this.#notes.remove(uuid);
         continue;
       }
+
       pending.push({ uuid, text: typeof text === 'string' ? text : '' });
     }
-    if (edits.length) void this.#options.checkEdits?.(edits).catch((error) => this.#options.onError?.(error));
+
+    this.#checkEdits(edits);
     if (pending.length) this.#notes.add(pending);
   }
 
+  #trimSent() {
+    if (this.#sent.size <= MAX_SENT) return;
+
+    const oldest = this.#sent.values().next().value;
+    if (oldest !== undefined) this.#sent.delete(oldest);
+  }
   clear(): void {
     this.#sent.clear();
     this.#notes.clear();
@@ -74,5 +88,15 @@ export class OrchestratorAiRelay {
 
   stop(): void {
     this.#notes.stop();
+  }
+  #remember(ready: AiMention[]) {
+    for (const { uuid } of ready) {
+      this.#sent.delete(uuid);
+      this.#sent.add(uuid);
+      this.#trimSent();
+    }
+  }
+  #checkEdits(edits: string[]) {
+    if (edits.length) void this.#options.checkEdits?.(edits).catch((error) => this.#options.onError?.(error));
   }
 }

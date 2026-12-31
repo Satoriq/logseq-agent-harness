@@ -29,7 +29,7 @@ function dropAt(doc: Document, { x, y }: Point, tabId: string): Drop | null {
   const body = group?.querySelector(`.${SPLIT_CLASS.groupBody}`);
   if (!groupId || !body) return null;
 
-  const tabStrip = element?.closest(`.${TAB_STRIP_CLASS.strip}`);
+  const tabStrip = element?.closest(`.${TAB_STRIP_CLASS.root}`);
   const rect = body.getBoundingClientRect();
   if (!tabStrip) return { groupId, zone: zoneAt(rect, x, y), rect };
 

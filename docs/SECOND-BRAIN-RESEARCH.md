@@ -42,18 +42,18 @@ Three results decided the design:
 
 This is one order for all open lists. It would replace the orders in the two documents above:
 
-| Order | Build                                                                                                                             | What you would notice                                                                           | Size (estimate)   | Described in                |
-| ----: | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------- | --------------------------- |
-|     1 | Safe changes: cards that refuse when the note changed, Undo, the privacy gap in comments, a card for memories from text by others | Nothing you typed gets lost, and an evening's sorting can be undone                             | Medium            | Features 1, Harness 1 and 2 |
-|     2 | [Quick note](#2-quick-note)                                                                                                       | A thought is in the journal in seconds, from any app                                            | Small             | New                         |
+| Order | Build                                                                                                                             | What you would notice                                                                                 | Size (estimate)   | Described in                |
+| ----: | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ----------------- | --------------------------- |
+|     1 | Safe changes: cards that refuse when the note changed, Undo, the privacy gap in comments, a card for memories from text by others | Nothing you typed gets lost, and an evening's sorting can be undone                                   | Medium            | Features 1, Harness 1 and 2 |
+|     2 | [Quick note](#2-quick-note)                                                                                                       | A thought is in the journal in seconds, from any app                                                  | Small             | New                         |
 |     3 | Better finding: a search for each word, later notes, tools that Claude sees at once                                               | The AI's word search finds far more of the right notes. Built on 24 December in Orchestrator 0.28.165 | Three small parts | Features 2, Harness 3 and 6 |
-|     4 | [Sort my lines](#4-sort-my-lines)                                                                                                 | One card in the evening, two minutes                                                            | Medium            | New                         |
-|     5 | [The project page](#5-the-project-page)                                                                                           | Open a project and see what is current and what is new                                          | Small             | New                         |
-|     6 | [New lines meet open questions](#6-new-lines-meet-open-questions)                                                                 | "This may answer your question of 3 March"                                                      | Small             | New                         |
-|     7 | Answers that know they are outdated, objections as comments, history                                                              | Saved answers stay reliable                                                                     | Three small parts | Features 4 to 6             |
-|     8 | Tasks for the AI                                                                                                                  | The sort card and the weekly review prepare themselves                                          | Large             | Features 3, Harness 9       |
-|     9 | A small tool set for local models, then night work                                                                                | Private lines get sorted too, for free                                                          | Medium            | Harness 4, Features 10      |
-|    10 | A plan before large changes, skills the model opens, dashboards                                                                   | Large tidy-ups become safe                                                                      | Medium            | Features 7 to 9             |
+|     4 | [Sort my lines](#4-sort-my-lines)                                                                                                 | One card in the evening, two minutes                                                                  | Medium            | New                         |
+|     5 | [The project page](#5-the-project-page)                                                                                           | Open a project and see what is current and what is new                                                | Small             | New                         |
+|     6 | [New lines meet open questions](#6-new-lines-meet-open-questions)                                                                 | "This may answer your question of 3 March"                                                            | Small             | New                         |
+|     7 | Answers that know they are outdated, objections as comments, history                                                              | Saved answers stay reliable                                                                           | Three small parts | Features 4 to 6             |
+|     8 | Tasks for the AI                                                                                                                  | The sort card and the weekly review prepare themselves                                                | Large             | Features 3, Harness 9       |
+|     9 | A small tool set for local models, then night work                                                                                | Private lines get sorted too, for free                                                                | Medium            | Harness 4, Features 10      |
+|    10 | A plan before large changes, skills the model opens, dashboards                                                                   | Large tidy-ups become safe                                                                            | Medium            | Features 7 to 9             |
 
 **Why this order:** step 1 comes first because steps 4 and 8 make many changes. Steps 2 and 3 are small and help from the first day. Step 4 is
 the heart of it, and a [skill you can paste today](#3-sort-my-lines-as-a-skill) shows whether it is worth building. Step 8 lets
@@ -218,13 +218,13 @@ why the AI here only suggests, and why the marks are few and visible.
 Only the new steps are described here. The table [at the top](#short-answer) says where to find the others. No new program, package or
 model is needed.
 
-| Where       | Add                                                                                                                        |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Your graph  | Four tags and two fields, with a description on each that says when to use it                                              |
-| Helper app  | The mode "Note"                                                                                                            |
-| Orchestrator      | A way in for quick notes that only the helper may use. The sorting: ask the model, write the marks, keep a record for Undo |
-| Shared core | Which lines need a place, which choices are allowed, and the privacy rules for both                                        |
-| Plugin      | The sort card, the new line on the project card, and the comparison with open questions, which uses the note index         |
+| Where        | Add                                                                                                                        |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| Your graph   | Four tags and two fields, with a description on each that says when to use it                                              |
+| Helper app   | The mode "Note"                                                                                                            |
+| Orchestrator | A way in for quick notes that only the helper may use. The sorting: ask the model, write the marks, keep a record for Undo |
+| Shared core  | Which lines need a place, which choices are allowed, and the privacy rules for both                                        |
+| Plugin       | The sort card, the new line on the project card, and the comparison with open questions, which uses the note index         |
 
 ### 2. Quick note
 

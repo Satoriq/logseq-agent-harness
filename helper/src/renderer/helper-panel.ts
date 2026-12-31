@@ -224,7 +224,7 @@ export class HelperPanel {
         orchestratorProbe: () => probeOrchestrator(this.#config.orchestratorUrl),
         editor,
         prefs,
-        showsGraph: async (name) => this.#graph === name,
+        showsGraph: (name) => Promise.resolve(this.#graph === name),
         dictation: this.#voice.dictation,
         ...(this.#orchestrator
           ? { skills: skillsFor(api, this.#orchestrator), projects: projectsFor(api, this.#orchestrator) }

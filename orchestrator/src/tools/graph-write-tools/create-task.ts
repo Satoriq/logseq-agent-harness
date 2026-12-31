@@ -98,6 +98,7 @@ async function prepareTask(call: WriteCall): Promise<Prepared> {
 
   // Validate before inserting anything so an unknown status cannot leave a plain block behind.
   const choices = (await notes.reader.properties()).get(STATUS_IDENT)?.choices;
+
   if (choices?.length && !choices.some(({ title }) => statusToken(title) === status)) {
     throw new ToolInputError('Choose an existing Logseq task status.');
   }

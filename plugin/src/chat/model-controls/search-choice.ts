@@ -20,7 +20,9 @@ function keptChoice({ options }: Pick<Tab, 'options'>): SearchChoice | null {
 
 /** A new chat starts with the default mode. One from before there were modes goes on as it was. */
 export function searchChoiceOf(tab: Pick<Tab, 'options' | 'chatId'>, modes: SearchModes, provider = ''): SearchChoice {
-  return keptChoice(tab) ?? choiceOf(tab.chatId === null ? defaultMode(modes) : normalMode(modes), defaultFilter(provider));
+  return (
+    keptChoice(tab) ?? choiceOf(tab.chatId === null ? defaultMode(modes) : normalMode(modes), defaultFilter(provider))
+  );
 }
 
 /** `isOn` while the chat searches in another way than chats normally do. */

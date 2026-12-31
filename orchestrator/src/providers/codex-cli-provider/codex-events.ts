@@ -311,18 +311,15 @@ export class CodexEventReader {
     const callId = readText(item.id) ?? 'web-search';
 
     // Exec supplies query directly. App-server can fill in the search action only at completion.
-    const action = readRecord(item.action);
-    const batch = readList(action.queries).filter((q): q is string => typeof q === 'string' && !!q.trim());
-    const query = readText(action.query)?.trim() || readText(item.query)?.trim();
-    const queries = batch.length ? batch.slice(0, MAX_BATCH_QUERIES) : query ? [query] : [];
-    const label = queries.length ? searchLabel(...queries) : undefined;
+    const label = webSearchLabel(item);
 
     if (eventType === 'item.started') this.#searches.start(callId, label ?? searchLabel());
     if (eventType === 'item.updated' && label) this.#updatedSearches.set(callId, label);
+
     if (eventType === 'item.completed') {
       const final = label ?? this.#updatedSearches.get(callId);
       this.#updatedSearches.delete(callId);
-      this.#searches.finish(callId, true, 'search complete', final);
+      this.#searches.finish(callId, true, { summary: 'search complete', label: final });
     }
   }
 
@@ -348,4 +345,14 @@ export class CodexEventReader {
 function errorText({ error, message }: CodexEvent): string {
   const reasons = [error, readRecord(error).message, message];
   return reasons.map(readText).find((reason) => reason !== undefined && reason !== '') ?? FAILED_TURN;
+}
+
+function webSearchLabel(item: CodexItem) {
+  const action = readRecord(item.action);
+  const batch = readList(action.queries).filter((q): q is string => typeof q === 'string' && !!q.trim());
+  const primary = readText(action.query)?.trim();
+  const query = primary?.length ? primary : readText(item.query)?.trim();
+  const single = query ? [query] : [];
+  const queries = batch.length ? batch.slice(0, MAX_BATCH_QUERIES) : single;
+  return queries.length ? searchLabel(...queries) : undefined;
 }

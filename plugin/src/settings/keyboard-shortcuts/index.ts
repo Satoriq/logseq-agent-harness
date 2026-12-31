@@ -3,23 +3,36 @@
 import type { KeyAction } from '../../contracts/plugin-contracts';
 import type { KeyMap, KeyPress } from './types';
 
+const TAB_DIGIT = /^Digit([1-9])$/;
+
 export const DEFAULT_TAB_MODIFIER = 'Cmd/Ctrl';
 export const TAB_MODIFIERS = [
   DEFAULT_TAB_MODIFIER,
-  'Meta', 'Ctrl', 'Alt', 'Shift',
-  'Meta+Ctrl', 'Meta+Alt', 'Meta+Shift', 'Ctrl+Alt', 'Ctrl+Shift', 'Alt+Shift',
-  'Meta+Ctrl+Alt', 'Meta+Ctrl+Shift', 'Meta+Alt+Shift', 'Ctrl+Alt+Shift',
+  'Meta',
+  'Ctrl',
+  'Alt',
+  'Shift',
+  'Meta+Ctrl',
+  'Meta+Alt',
+  'Meta+Shift',
+  'Ctrl+Alt',
+  'Ctrl+Shift',
+  'Alt+Shift',
+  'Meta+Ctrl+Alt',
+  'Meta+Ctrl+Shift',
+  'Meta+Alt+Shift',
+  'Ctrl+Alt+Shift',
   'Meta+Ctrl+Alt+Shift',
 ];
 
 export function chatTabNumber(event: KeyPress, modifier = DEFAULT_TAB_MODIFIER): number | null {
-  const digit = /^Digit([1-9])$/.exec(event.code)?.[1];
+  const digit = TAB_DIGIT.exec(event.code)?.[1];
   if (!digit) return null;
 
   const held = [event.metaKey && 'Meta', event.ctrlKey && 'Ctrl', event.altKey && 'Alt', event.shiftKey && 'Shift']
     .filter(Boolean)
     .join('+');
-  const matches = modifier === DEFAULT_TAB_MODIFIER ? held === 'Meta' || held === 'Ctrl' : held === modifier;
+  const matches = modifier === DEFAULT_TAB_MODIFIER ? ['Meta', 'Ctrl'].includes(held) : held === modifier;
   return matches ? Number(digit) : null;
 }
 

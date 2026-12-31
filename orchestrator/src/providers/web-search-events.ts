@@ -5,12 +5,15 @@ const MAX_SEARCH_LABEL_CHARS = 80;
 
 export function searchLabel(...queries: string[]): string {
   const labels = new Set<string>();
+
   for (const raw of queries) {
     const query = raw.replace(WHITESPACE_RUN, ' ').trim();
     if (!query) continue;
+
     const short = query.length > MAX_SEARCH_LABEL_CHARS ? `${query.slice(0, MAX_SEARCH_LABEL_CHARS)}…` : query;
     labels.add(`"${short}"`);
   }
+
   return labels.size ? `searching the web: ${[...labels].join(', ')}` : 'searching the web';
 }
 
@@ -31,7 +34,7 @@ export class WebSearchEvents {
     this.#emit({ type: 'tool.start', callId, name: 'web_search', label });
   }
 
-  finish(callId: string, ok: boolean, summary: string, label?: string): void {
+  finish(callId: string, ok: boolean, { summary, label }: { summary: string; label?: string }): void {
     const initial = this.#active.get(callId);
     if (!this.#active.delete(callId)) return;
 

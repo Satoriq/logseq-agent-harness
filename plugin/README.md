@@ -83,7 +83,7 @@ In Logseq, enable Developer mode and load `plugin/` as an unpacked plugin. Follo
 
 | Command                   | What it does                                                              |
 | ------------------------- | ------------------------------------------------------------------------- |
-| `npm run typecheck`       | TypeScript checks for `src/` and `evals/`                                                |
+| `npm run typecheck`       | TypeScript checks for `src/` and `evals/`                                 |
 | `npm test`                | unit tests (`test/*.test.ts`, Node's test runner)                         |
 | `npm run test:ui`         | Playwright visual tests of the panel against a local harness (`test/ui/`) |
 | `npm run release:package` | build, test and write the Marketplace ZIP and checksum to `release/`      |

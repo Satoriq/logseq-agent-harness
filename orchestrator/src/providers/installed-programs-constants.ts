@@ -21,14 +21,10 @@ export const PROGRAM_LABELS = {
   extensionSuffix: ' extension',
 } as const;
 
-export const SYSTEM_BIN_DIRECTORIES = [
-  '/opt/homebrew/bin',
-  '/usr/local/bin',
-  '/usr/bin',
-  '/home/linuxbrew/.linuxbrew/bin',
-  '/snap/bin',
-  '/opt/local/bin',
-] as const;
+export const SYSTEM_BIN_DIRECTORIES = {
+  darwin: ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/opt/local/bin'],
+  linux: ['/usr/local/bin', '/usr/bin', '/home/linuxbrew/.linuxbrew/bin', '/snap/bin'],
+} as const;
 
 export const HOME_BIN_DIRECTORIES = [
   '.local/bin',

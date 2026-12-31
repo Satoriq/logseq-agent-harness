@@ -161,7 +161,9 @@ for (const id of ['codex', 'claude']) {
     const review = searchReviewer(
       { searchReviewer: questions },
       {
-        provider, options: { search: { settings } }, active: { controller },
+        provider,
+        options: { search: { settings } },
+        active: { controller },
         events: { append: () => {} },
       } as unknown as RunningTurn,
       [],
@@ -175,7 +177,10 @@ for (const id of ['codex', 'claude']) {
     ready.resolve();
     assert.deepEqual(await first, new Set([2]));
     assert.deepEqual(await review(input), new Set([2]));
-    assert.deepEqual(calls.map((call) => call.filter), [true, true]);
+    assert.deepEqual(
+      calls.map((call) => call.filter),
+      [true, true],
+    );
     assert.doesNotMatch(calls[1]!.question, /first query/u);
   });
 }

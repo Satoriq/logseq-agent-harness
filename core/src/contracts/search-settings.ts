@@ -162,9 +162,11 @@ export const NORMAL_SEARCH: Readonly<SearchSettings> = {
 
 export function defaultFilter(provider: string) {
   const filterEffort = NORMAL_SEARCH.filterEffort;
+
   if (provider === 'codex' || provider === 'openai') {
     return { filterProvider: provider, filterModel: 'gpt-6-luna', filterEffort };
   }
+
   return {
     filterProvider: provider === 'claude' ? provider : NORMAL_SEARCH.filterProvider,
     filterModel: NORMAL_SEARCH.filterModel,

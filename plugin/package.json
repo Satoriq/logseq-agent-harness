@@ -63,6 +63,7 @@
     "pdfjs-dist": "6.5.438"
   },
   "devDependencies": {
+    "adm-zip": "^0.6.1",
     "@playwright/test": "1.65.0",
     "ts-loader": "9.6.2",
     "typescript": "5.9.3",

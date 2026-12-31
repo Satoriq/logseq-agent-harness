@@ -42,6 +42,7 @@ export const CHAT_ROUTES: Routes = {
     const body = await chatBody(request);
     const provider = optionalString(body, 'provider', MAX_ID_CHARS);
     if (!provider) throw badRequest('A chat provider is required');
+
     await dependencies.turns.prepareFilter(provider, parseSearchChoice(body.search).settings);
     reply({ ok: true });
   },

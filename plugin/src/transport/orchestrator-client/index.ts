@@ -1,3 +1,4 @@
+import type { SearchChoice } from '../../../../core/src/contracts/search-settings.ts';
 import type { ModePrompt } from '../../../../core/src/contracts/mode-prompts.ts';
 import type { SystemPromptId } from '../../../../core/src/contracts/system-prompts.ts';
 import type { ContinueStatus } from '../../../../core/src/contracts/chat-records.ts';
@@ -125,7 +126,7 @@ export class OrchestratorClient {
     return (await this.#call<{ skills: SkillSummary[] | null }>('GET', '/v1/skills')).skills;
   }
 
-  prepareFilter(provider: string, search: import('../../../../core/src/contracts/search-settings.ts').SearchChoice) {
+  prepareFilter(provider: string, search: SearchChoice) {
     return this.#call('POST', '/v1/prepare-filter', { provider, search });
   }
 

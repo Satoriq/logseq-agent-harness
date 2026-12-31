@@ -1,34 +1,178 @@
 {
   "length": [
-    ["pump", "The orchard pump started to whine at dusk.", "We discussed the orchard fence, the delivery of gravel, the pump for the swimming pool and the whine of the van outside. Nothing was decided before everyone went home.", "orchard pump whine", "What noise did the orchard pump make?"],
-    ["rent", "Marina rent rose to 410 euros.", "Marina will collect rent from the tenants on Monday and take bus 410 to the bank before picking up the keys from the previous owners.", "marina 410 rent", "How much did the marina rent go up to?"],
-    ["oven", "The cobalt oven trips the breaker.", "The new kitchen has cobalt tiles, an oven from the auction and a spare breaker in the drawer with the paperwork for the extractor fan.", "oven breaker cobalt", "Which oven trips our breaker?"],
-    ["roof", "На даху школи тріснула черепиця.", "У школі на виставці були стара черепиця, фотографії міста з даху ратуші та зразки скла з сусіднього музею, який відкрили минулого року.", "черепиця даху школи", "Що тріснуло на шкільному даху?"],
-    ["coffee", "茶馆后门钥匙藏在花盆下面。", "茶馆今天有三件事要做，先把后门的灯泡换好，再把仓库的钥匙还给老张，最后记得给窗台上的花盆浇水。", "茶馆钥匙后门花盆", "茶馆的后门钥匙藏在哪里？"],
-    ["cargo", "Cargo bike battery lasts 62 km.", "The bike shop at number 62 on the main road has moved its cargo entrance to the back and sells a battery for the old camping lantern.", "battery cargo bike 62", "What is the range of the cargo bike battery?"]
+    [
+      "pump",
+      "The orchard pump started to whine at dusk.",
+      "We discussed the orchard fence, the delivery of gravel, the pump for the swimming pool and the whine of the van outside. Nothing was decided before everyone went home.",
+      "orchard pump whine",
+      "What noise did the orchard pump make?"
+    ],
+    [
+      "rent",
+      "Marina rent rose to 410 euros.",
+      "Marina will collect rent from the tenants on Monday and take bus 410 to the bank before picking up the keys from the previous owners.",
+      "marina 410 rent",
+      "How much did the marina rent go up to?"
+    ],
+    [
+      "oven",
+      "The cobalt oven trips the breaker.",
+      "The new kitchen has cobalt tiles, an oven from the auction and a spare breaker in the drawer with the paperwork for the extractor fan.",
+      "oven breaker cobalt",
+      "Which oven trips our breaker?"
+    ],
+    [
+      "roof",
+      "На даху школи тріснула черепиця.",
+      "У школі на виставці були стара черепиця, фотографії міста з даху ратуші та зразки скла з сусіднього музею, який відкрили минулого року.",
+      "черепиця даху школи",
+      "Що тріснуло на шкільному даху?"
+    ],
+    [
+      "coffee",
+      "茶馆后门钥匙藏在花盆下面。",
+      "茶馆今天有三件事要做，先把后门的灯泡换好，再把仓库的钥匙还给老张，最后记得给窗台上的花盆浇水。",
+      "茶馆钥匙后门花盆",
+      "茶馆的后门钥匙藏在哪里？"
+    ],
+    [
+      "cargo",
+      "Cargo bike battery lasts 62 km.",
+      "The bike shop at number 62 on the main road has moved its cargo entrance to the back and sells a battery for the old camping lantern.",
+      "battery cargo bike 62",
+      "What is the range of the cargo bike battery?"
+    ]
   ],
   "frequency": [
-    ["gasket", "Freezer gasket split. A new gasket stopped the freezer leak.", "Freezer sale near the plumbing shop selling gasket kits and leak detectors.", "freezer leak gasket", "What stopped the freezer leak?"],
-    ["alarm", "Harbor alarm failed. The backup alarm also failed at the harbor.", "Harbor office installed an alarm after a failed inspection.", "alarm failed harbor", "Which backup alarm failed too?"],
-    ["cedar", "Cedar bench needs oil. Use tung oil twice on the cedar bench.", "Bench by Cedar Road, oil stains on the pavement.", "bench oil cedar", "Which oil goes on the cedar bench?"],
-    ["drain", "Злив у ванні забився. Прочистив злив, вода у ванні більше не стоїть.", "Купити злив для мийки, замінити лампу у ванні.", "ванні злив", "Як полагодили злив у ванні?"],
-    ["chain", "Ланцюг велосипеда спадає. Новий ланцюг для велосипеда вже замовили.", "У кошику велосипеда лежав ланцюг від воріт.", "велосипеда ланцюг", "Що замовили для велосипеда замість старого ланцюга?"],
-    ["tea", "龙井受潮了。龙井换成铁罐装，防止再次受潮。", "龙井卖完了，仓库的纸箱受潮了。", "受潮龙井", "龙井为什么换成铁罐？"]
+    [
+      "gasket",
+      "Freezer gasket split. A new gasket stopped the freezer leak.",
+      "Freezer sale near the plumbing shop selling gasket kits and leak detectors.",
+      "freezer leak gasket",
+      "What stopped the freezer leak?"
+    ],
+    [
+      "alarm",
+      "Harbor alarm failed. The backup alarm also failed at the harbor.",
+      "Harbor office installed an alarm after a failed inspection.",
+      "alarm failed harbor",
+      "Which backup alarm failed too?"
+    ],
+    [
+      "cedar",
+      "Cedar bench needs oil. Use tung oil twice on the cedar bench.",
+      "Bench by Cedar Road, oil stains on the pavement.",
+      "bench oil cedar",
+      "Which oil goes on the cedar bench?"
+    ],
+    [
+      "drain",
+      "Злив у ванні забився. Прочистив злив, вода у ванні більше не стоїть.",
+      "Купити злив для мийки, замінити лампу у ванні.",
+      "ванні злив",
+      "Як полагодили злив у ванні?"
+    ],
+    [
+      "chain",
+      "Ланцюг велосипеда спадає. Новий ланцюг для велосипеда вже замовили.",
+      "У кошику велосипеда лежав ланцюг від воріт.",
+      "велосипеда ланцюг",
+      "Що замовили для велосипеда замість старого ланцюга?"
+    ],
+    [
+      "tea",
+      "龙井受潮了。龙井换成铁罐装，防止再次受潮。",
+      "龙井卖完了，仓库的纸箱受潮了。",
+      "受潮龙井",
+      "龙井为什么换成铁罐？"
+    ]
   ],
   "codes": [
-    ["orbit", "The third prototype ORB-71 passed vibration tests.", "ORB-710 passed vibration tests on the third try.", "vibration ORB-71", "Which tests did prototype ORB-71 pass?"],
-    ["locker", "Locker B-12 contains the spare projector.", "Spare projector cable in locker B-120.", "projector B-12", "What equipment is in locker B-12?"],
-    ["fare", "Night train fare was 18.50 euros.", "Night train fare was 18.05 euros last year.", "train 18.50 fare", "Which train cost 18.50 euros?"],
-    ["valve", "The garden valve takes a 3/4 inch washer.", "Garden valve kit includes a 3/8 inch washer.", "washer 3/4 garden", "Which valve needs a 3/4 inch washer?"],
-    ["bus", "Автобус А17 їде до вокзалу.", "Автобус А170 більше не їде до вокзалу.", "вокзал А17", "Куди їде автобус А17?"],
-    ["room", "Зустріч групи в аудиторії 312 о 17:30.", "Зустріч групи в аудиторії 321 о 17:30.", "312 зустріч групи", "О котрій зустріч в аудиторії 312?"]
+    [
+      "orbit",
+      "The third prototype ORB-71 passed vibration tests.",
+      "ORB-710 passed vibration tests on the third try.",
+      "vibration ORB-71",
+      "Which tests did prototype ORB-71 pass?"
+    ],
+    [
+      "locker",
+      "Locker B-12 contains the spare projector.",
+      "Spare projector cable in locker B-120.",
+      "projector B-12",
+      "What equipment is in locker B-12?"
+    ],
+    [
+      "fare",
+      "Night train fare was 18.50 euros.",
+      "Night train fare was 18.05 euros last year.",
+      "train 18.50 fare",
+      "Which train cost 18.50 euros?"
+    ],
+    [
+      "valve",
+      "The garden valve takes a 3/4 inch washer.",
+      "Garden valve kit includes a 3/8 inch washer.",
+      "washer 3/4 garden",
+      "Which valve needs a 3/4 inch washer?"
+    ],
+    [
+      "bus",
+      "Автобус А17 їде до вокзалу.",
+      "Автобус А170 більше не їде до вокзалу.",
+      "вокзал А17",
+      "Куди їде автобус А17?"
+    ],
+    [
+      "room",
+      "Зустріч групи в аудиторії 312 о 17:30.",
+      "Зустріч групи в аудиторії 321 о 17:30.",
+      "312 зустріч групи",
+      "О котрій зустріч в аудиторії 312?"
+    ]
   ],
   "revisions": [
-    ["keys", "Final pickup for the archive keys is Friday at noon.", "Friday pickup for archive keys was a draft. Ignore this timetable.", "archive keys final pickup", "When is the confirmed archive key pickup?"],
-    ["hull", "Approved hull paint is ochre.", "Hull paint in blue was never approved.", "approved paint hull", "Which hull paint actually got approved?"],
-    ["dock", "Dock inspection moved from Monday to Thursday.", "Thursday to Monday dock inspection change was rejected.", "dock inspection moved Thursday", "What day did the dock inspection move to?"],
-    ["solar", "Installed three solar panels on the shed.", "Five solar panels were ordered for the shed but never installed.", "solar shed installed panels", "How many solar panels were installed on the shed?"],
-    ["hall", "Для концерту остаточно обрали малу залу.", "Велику залу для концерту обговорили, але не обрали.", "обрали залу концерту", "Яку залу зрештою обрали для концерту?"],
-    ["price", "茶馆最后定价每壶四十元。", "茶馆每壶五十元的定价方案被否决了。", "茶馆每壶最后定价", "茶馆每壶茶最后定了多少钱？"]
+    [
+      "keys",
+      "Final pickup for the archive keys is Friday at noon.",
+      "Friday pickup for archive keys was a draft. Ignore this timetable.",
+      "archive keys final pickup",
+      "When is the confirmed archive key pickup?"
+    ],
+    [
+      "hull",
+      "Approved hull paint is ochre.",
+      "Hull paint in blue was never approved.",
+      "approved paint hull",
+      "Which hull paint actually got approved?"
+    ],
+    [
+      "dock",
+      "Dock inspection moved from Monday to Thursday.",
+      "Thursday to Monday dock inspection change was rejected.",
+      "dock inspection moved Thursday",
+      "What day did the dock inspection move to?"
+    ],
+    [
+      "solar",
+      "Installed three solar panels on the shed.",
+      "Five solar panels were ordered for the shed but never installed.",
+      "solar shed installed panels",
+      "How many solar panels were installed on the shed?"
+    ],
+    [
+      "hall",
+      "Для концерту остаточно обрали малу залу.",
+      "Велику залу для концерту обговорили, але не обрали.",
+      "обрали залу концерту",
+      "Яку залу зрештою обрали для концерту?"
+    ],
+    [
+      "price",
+      "茶馆最后定价每壶四十元。",
+      "茶馆每壶五十元的定价方案被否决了。",
+      "茶馆每壶最后定价",
+      "茶馆每壶茶最后定了多少钱？"
+    ]
   ]
 }

@@ -52,6 +52,7 @@ export class SettledNotes<Note extends { uuid: string }> {
 
   #scheduleSend(): void {
     if (this.#timer !== undefined) return;
+
     this.#timer = setTimeout(() => {
       this.#timer = undefined;
       void this.#sendReadyNotes();
@@ -63,14 +64,22 @@ export class SettledNotes<Note extends { uuid: string }> {
 
     const editing = await this.#options.editingBlock().catch(() => true);
     if (this.#stopped) return;
+
+    const ready = this.#ready(editing);
+
+    for (const { uuid } of ready) this.#waiting.delete(uuid);
+    if (ready.length > 0) await this.#options.send(ready).catch((error: unknown) => this.#options.onError?.(error));
+    if (this.#waiting.size > 0 && !this.#stopped) this.#scheduleSend();
+  }
+  #ready(editing: string | boolean | null) {
     const active = typeof editing === 'string' ? editing.toLowerCase() : editing;
     const ready: Note[] = [];
+
     for (const { note, changed } of this.#waiting.values()) {
       const delay = active === note.uuid ? (this.#options.activeDelay?.(note) ?? Infinity) : 0;
       if (active !== true && Date.now() - changed >= delay) ready.push(note);
     }
-    for (const { uuid } of ready) this.#waiting.delete(uuid);
-    if (ready.length > 0) await this.#options.send(ready).catch((error: unknown) => this.#options.onError?.(error));
-    if (this.#waiting.size > 0 && !this.#stopped) this.#scheduleSend();
+
+    return ready;
   }
 }

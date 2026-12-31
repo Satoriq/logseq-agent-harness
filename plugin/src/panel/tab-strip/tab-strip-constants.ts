@@ -9,7 +9,7 @@ const STATUS_TEXT: Readonly<Record<ChatStatus, string>> = {
 };
 
 export const TAB_STRIP_CLASS = {
-  strip: 'lsai-tab-strip',
+  root: 'lsai-tab-strip',
   scroll: 'lsai-tab-scroll',
   tabList: 'lsai-tabs',
   tabItem: 'lsai-tab-item',

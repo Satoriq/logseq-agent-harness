@@ -1,3 +1,6 @@
+import { webPicture, imageControls } from './web-images.ts';
+import { labels } from './image-preview-constants.ts';
+import { displayMath } from './display-math.ts';
 import { formula } from './formula.ts';
 import { staticDrawing } from './static-drawing.ts';
 import { isUuid } from '../../../../core/src/shared/guards.ts';
@@ -11,6 +14,18 @@ import { renderMermaid } from './mermaid';
 import { notePicture } from './note-picture.ts';
 import type { RenderContext } from './types';
 import { CARRIAGE_RETURN_LINE_BREAK } from '../../../../core/src/shared/text-patterns.ts';
+
+const HTTPS = /^https:\/\//i;
+
+function canPreview(target: string) {
+  return HTTPS.test(target) && URL.canParse(target);
+}
+
+function findFenceEnd(lines: readonly string[], start: number) {
+  let end = start;
+  while (end < lines.length && !FENCE_END.test(lines[end] ?? '')) end++;
+  return end;
+}
 
 const TAB = /\t/g;
 const DIGIT = /\d/;
@@ -125,97 +140,6 @@ function noteCitation(context: RenderContext, token: string): Node[] {
   return [citationChip(context, source.uuid, source.label || MARKDOWN_TEXT.openCited)];
 }
 
-function webPicture(context: RenderContext, url: URL, alt: string): HTMLElement {
-  const { doc } = context;
-  const root = createElement(doc, 'span', { className: MARKDOWN_CLASS.picture });
-  const requestImage = () => {
-    if (load.disabled) return;
-    load.disabled = true;
-    load.textContent = 'Loading image…';
-    const image = createElement(doc, 'img', {
-      attributes: { alt, crossorigin: 'anonymous', referrerpolicy: 'no-referrer' },
-    });
-    image.addEventListener('load', () => load.replaceWith(image), { once: true });
-    image.addEventListener(
-      'error',
-      () => {
-        load.disabled = false;
-        load.textContent = 'Image unavailable · Retry';
-      },
-      { once: true },
-    );
-    image.src = url.href;
-  };
-  const load = createButton(doc, {
-    className: MARKDOWN_CLASS.chip,
-    label: `Load image from ${url.host}`,
-    title: url.href,
-    onClick: requestImage,
-  });
-  root.append(
-    createElement(doc, 'span', { text: MARKDOWN_TEXT.image(alt) }),
-    load,
-    chip(context, {
-      label: 'Open in browser ↗',
-      title: url.href,
-      onClick: () => context.editor.openExternal(url.href),
-    }),
-    createElement(doc, 'span', { className: MARKDOWN_CLASS.url, text: url.href }),
-  );
-  context.webImages?.push({ root, host: url.host, load: requestImage });
-  return root;
-}
-
-/** Permissions are local to the panel. Persist only the chat id, never the image addresses. */
-function imageControls({ doc, webImages, imagePreferences }: RenderContext): void {
-  const first = webImages?.[0];
-  if (!first || !webImages) return;
-  const loadAll = () => webImages.forEach((image) => image.load());
-  if (imagePreferences?.allowInternetImages) return loadAll();
-
-  const key = imagePreferences?.chatId ? `lsai:internet-images:${imagePreferences.chatId}` : null;
-  const controls = createElement(doc, 'span', { className: 'lsai-image-permissions' });
-  first.root.prepend(controls);
-  const button = (label: string, onClick: () => void) =>
-    createButton(doc, { className: MARKDOWN_CLASS.chip, label, onClick });
-  const remember = (enabled: boolean) => {
-    if (!key) return;
-    try {
-      const storage = doc.defaultView?.localStorage;
-      if (!storage) throw new Error();
-      if (enabled) storage.setItem(key, 'yes');
-      else storage.removeItem(key);
-    } catch {
-      controls.textContent = 'Could not save the image preference for this chat.';
-      return;
-    }
-    if (enabled) showAllowed();
-    else controls.textContent = 'Future previews in this chat will ask first.';
-  };
-  function showAllowed(): void {
-    controls.replaceChildren(button('Stop automatic previews for this chat', () => remember(false)));
-    loadAll();
-  }
-  try {
-    if (key && doc.defaultView?.localStorage.getItem(key) === 'yes') return showAllowed();
-  } catch {
-    // Disabled storage must never grant permission.
-  }
-  if (webImages.length > 1) {
-    const hosts = [...new Set(webImages.map(({ host }) => host))].join(', ');
-    const description = createElement(doc, 'span', { text: `${webImages.length} images from ${hosts}` });
-    const allow = button('Allow all in this reply', () => {
-      loadAll();
-      description.remove();
-      allow.remove();
-      if (!key) controls.remove();
-    });
-    controls.append(description, allow);
-  }
-  if (key) controls.append(button('Always allow for this chat', () => remember(true)));
-  if (!controls.childElementCount) controls.remove();
-}
-
 function imageNodes(context: RenderContext, token: string): Node[] {
   const [, alt = '', target = ''] = IMAGE.exec(token) ?? [];
 
@@ -224,7 +148,7 @@ function imageNodes(context: RenderContext, token: string): Node[] {
     return [notePicture(context, { uuid: target.toLowerCase(), description: alt, citation })];
   }
 
-  if (!context.streaming && /^https:\/\//i.test(target) && URL.canParse(target)) {
+  if (!context.streaming && canPreview(target)) {
     const url = new URL(target);
     if (!url.username && !url.password) return [webPicture(context, url, alt)];
   }
@@ -249,13 +173,15 @@ function inlineToken(context: RenderContext, match: RegExpMatchArray): Node[] {
 
   if (citation) return noteCitation(context, token);
 
-  if (math) {
-    const display = token.startsWith('\\[') || token.startsWith('$$');
-    const size = display || token.startsWith('\\(') ? 2 : 1;
-    return [formula(context.doc, token.slice(size, -size), display) ?? text(context, token)];
-  }
+  if (math) return inlineFormula(context, token);
 
   return bareUrl(context, token);
+}
+
+function inlineFormula(context: RenderContext, token: string) {
+  const display = token.startsWith('\\[') || token.startsWith('$$');
+  const size = display || token.startsWith('\\(') ? 2 : 1;
+  return [formula(context.doc, token.slice(size, -size), display) ?? text(context, token)];
 }
 
 /** Inline Markdown: `code`, **bold**, *italic*, [[refs]], [text](url), ![img](url), bare URLs. */
@@ -343,7 +269,7 @@ function fencedBlock(context: RenderContext, lines: readonly string[], start: nu
   if (!fence) return null;
 
   let closing = start + 1;
-  while (closing < lines.length && !FENCE_END.test(lines[closing] ?? '')) closing += 1;
+  closing = findFenceEnd(lines, closing);
   const source = lines.slice(start + 1, closing).join('\n');
   const end = Math.min(closing + 1, lines.length);
   const language = (fence[1] ?? '').toLowerCase();
@@ -429,24 +355,16 @@ function tableBlock(context: RenderContext, lines: readonly string[], start: num
 
 /** Display math may span several lines within a paragraph. */
 function mathBlock(context: RenderContext, lines: readonly string[], start: number): RenderedBlock | null {
-  const first = lines[start]?.trim() ?? '';
-  const close = first.startsWith('\\[') ? '\\]' : first.startsWith('$$') ? '$$' : null;
-  if (!close) return null;
+  const parsed = displayMath(lines, start, FENCE);
+  if (!parsed) return null;
 
-  let source = first.slice(2);
-  let end = start + 1;
-  while (!source.includes(close)) {
-    const next = lines[end]?.trim();
-    if (!next || FENCE.test(next) || source.length > 4096) return null;
-    source += '\n' + next;
-    end++;
-  }
-  if (!source.endsWith(close) || source.indexOf(close) !== source.length - 2) return null;
+  const { source, end } = parsed;
 
-  const math = formula(context.doc, source.slice(0, -2), true);
-  const element = createElement(context.doc, 'div', { className: 'lsai-formula' });
+  const math = formula(context.doc, source.slice(0, -DOUBLE_MARK_CHARS), true);
+  const element = createElement(context.doc, 'div', { className: labels.formula });
   if (math) element.append(math);
   else element.textContent = lines.slice(start, end).join('\n');
+
   return { element, end };
 }
 
@@ -504,20 +422,23 @@ export function renderMarkdown(options: RenderContext, markdown: string): Docume
 }
 
 /** Blank lines outside fences and complete closing lines seal the preceding Markdown. */
-function stableEnd(text: string): number {
+function stableEnd(markdown: string): number {
   let fenced = false;
   let end = 0;
   let start = 0;
-  for (let newline = text.indexOf('\n'); newline >= 0; newline = text.indexOf('\n', start)) {
-    const line = text.slice(start, newline);
+
+  for (let newline = markdown.indexOf('\n'); newline >= 0; newline = markdown.indexOf('\n', start)) {
+    const line = markdown.slice(start, newline);
     start = newline + 1;
     if (fenced) {
       if (!FENCE_END.test(line)) continue;
+
       fenced = false;
       end = start;
     } else if (FENCE.test(line)) fenced = true;
     else if (!line.trim()) end = start;
   }
+
   return end;
 }
 
@@ -533,11 +454,13 @@ export class MarkdownStream {
 
     const context = { ...options, streaming: true };
     const end = stableEnd(this.#tail);
+
     if (end) {
       body.append(renderMarkdown({ ...context, cited: this.#cited }, this.#tail.slice(0, end)));
       this.#stableChildren = body.childElementCount;
       this.#tail = this.#tail.slice(end);
     }
+
     if (!this.#tail) return;
 
     // A partial reference can still change, so its number is provisional.

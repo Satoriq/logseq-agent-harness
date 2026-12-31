@@ -1,4 +1,13 @@
-export const MODE_PROMPTS = ['mention', 'jobs', 'kraken', 'filter', 'continue', 'goal', 'investigation', 'meeting'] as const;
+export const MODE_PROMPTS = [
+  'mention',
+  'jobs',
+  'kraken',
+  'filter',
+  'continue',
+  'goal',
+  'investigation',
+  'meeting',
+] as const;
 export type ModePrompt = (typeof MODE_PROMPTS)[number];
 export const MODE_PROMPT_LIMIT = 16_000;
 export const MENTION_PROMPT = `# @ai note question

@@ -16,7 +16,10 @@ import type { PluginPrivacySnapshot } from '../../engine/privacy-store/index.ts'
 import { SdkGraphPort } from '../../engine/sdk-graph/index.ts';
 import { pastChatPartsForSettings } from '../../settings/plugin-settings-schema/past-chat-settings.ts';
 import { maxPicturesForSettings } from '../../settings/plugin-settings-schema/picture-limit-settings.ts';
-import { bm25CutoffForSettings, minScoresForSettings } from '../../settings/plugin-settings-schema/score-limit-settings.ts';
+import {
+  bm25CutoffForSettings,
+  minScoresForSettings,
+} from '../../settings/plugin-settings-schema/score-limit-settings.ts';
 import { log } from '../../shared/logger.ts';
 import { activeGraphName, currentSettings, editingState, loadPrivacySnapshot } from '../logseq-host.ts';
 import { NOTE_INDEX_MESSAGE, NOTE_INDEX_STATUS, SEARCH_MODEL_NAME } from './browser-local-constants.ts';
@@ -81,8 +84,13 @@ export class NoteIndex {
     const snapshot = await loadPrivacySnapshot(graph);
     const pieceSize = readPieceSize(currentSettings().ragPieceSize);
 
-    if (this.#pieceSize === pieceSize && this.#active?.graph === graph && sameSnapshot(this.#active.snapshot, snapshot))
-      {return this.#active;}
+    if (
+      this.#pieceSize === pieceSize &&
+      this.#active?.graph === graph &&
+      sameSnapshot(this.#active.snapshot, snapshot)
+    ) {
+      return this.#active;
+    }
 
     this.drop();
     const nativeGraph = new SdkGraphPort({ db: logseq.DB, graph });

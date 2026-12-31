@@ -1,3 +1,5 @@
+import type { OrchestratorSetupCommands } from '../../app/orchestrator-setup.ts';
+import { terminalHelp } from '../terminal-help.ts';
 import { errorMessage } from '../../../../core/src/shared/errors.ts';
 import type { HelperOverview, HelperSettings } from '../../../../core/src/contracts/helper-app.ts';
 import { Component } from '../../shared/dom/component.ts';
@@ -19,6 +21,7 @@ import type { HelperAppActions } from './helper-app-view.ts';
 
 export type HelperAppCardOptions = {
   doc: Document;
+  setup?: OrchestratorSetupCommands;
   /** Null when no Orchestrator is configured. */
   orchestrator: () => OrchestratorClient | null;
   /** Told whether the app is installed each time the card learns it, so the panel can offer the app. */
@@ -52,7 +55,12 @@ export class HelperAppCard extends Component {
       className: statusLineClassName('neutral'),
       attributes: { [DOM_ATTRIBUTE.role]: 'status', [DOM_ATTRIBUTE.ariaLive]: 'polite' },
     });
-    super(createElement(doc, 'section', { className: HELPER_APP_CLASS.card, children: [body, status] }));
+    super(
+      createElement(doc, 'section', {
+        className: HELPER_APP_CLASS.card,
+        children: [body, options.setup && terminalHelp(doc, options.setup, 'helper'), status],
+      }),
+    );
     this.#options = options;
     this.#body = body;
     this.#status = status;

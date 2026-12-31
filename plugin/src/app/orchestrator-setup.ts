@@ -28,6 +28,7 @@ export type OrchestratorSetupCommands = {
   platform: OrchestratorSetupPlatform;
   terminal: string;
   start?: string;
+  cli?: string;
   install: string | null;
   uninstall: string | null;
   /** Only when the plugin folder has a safe local path. */
@@ -194,6 +195,10 @@ export function orchestratorSetupCommands(
     resolveResource(platform === 'windows' ? 'scripts/start-session.ps1' : 'scripts/start-session.sh'),
     platform,
   );
+  const cli = localPath(
+    resolveResource(platform === 'windows' ? 'scripts/orchestrator.ps1' : 'scripts/orchestrator.sh'),
+    platform,
+  );
   const installPath = localPath(resolveResource(`scripts/${files.install}`), platform);
   const uninstallPath = localPath(resolveResource(`scripts/${files.uninstall}`), platform);
 
@@ -210,6 +215,7 @@ export function orchestratorSetupCommands(
   return {
     platform,
     terminal: platform === 'windows' ? 'PowerShell' : 'Terminal',
+    ...(cli ? { cli: commandFor(cli, platform) } : {}),
     start: commandFor(startPath, platform),
     install: commandFor(installPath, platform),
     uninstall: commandFor(uninstallPath, platform),

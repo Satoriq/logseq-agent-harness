@@ -26,9 +26,7 @@ export function modelsFromCatalog(catalogJson: string): ModelInfo[] {
       ...(readList(catalogEntry.service_tiers).some((tier) => readRecord(tier).id === 'priority')
         ? { supportsFast: true }
         : {}),
-      ...(typeof window === 'number' && Number.isSafeInteger(window) && window > 0
-        ? { contextWindowTokens: window }
-        : {}),
+      ...(validWindow(window) ? { contextWindowTokens: window } : {}),
     });
   }
 
@@ -64,4 +62,8 @@ function effortsFrom(reasoningLevels: unknown): Effort[] {
 export function defaultModelFor(modelCatalog: readonly ModelInfo[]): ModelInfo {
   const efforts = new Set<Effort>(['auto', ...modelCatalog.flatMap((model) => model.efforts)]);
   return { ...CODEX_DEFAULT_MODEL, efforts: [...efforts] };
+}
+
+function validWindow(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }

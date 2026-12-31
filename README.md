@@ -1,92 +1,23 @@
-# logseq-agents-harness
+# logseq-agent-harness
 
 **An AI agent inside Logseq that finds the right notes and does the work, while you decide what it reads and changes.**
 
-Ask a question in your own words, and Logseq AI finds the notes that answer it, even when you wrote them in other words
-or another language. The answer has small numbers that open the exact blocks it came from. Then let it do the work: write
-and reorganize pages, turn a meeting into tasks, fix tags and properties across hundreds of blocks. By default,
-each change to your notes waits on a card until you accept it. You don't have to sit in a chat for this. Write `@ai` in
-a note, set a `#job` task to **Doing**, or give it a schedule, and the agent works in the background while Logseq is open.
+tldr; Agent connection to your logseq DB, agent asked to be your thinking companion, work with your notes and you to generate new ideas, solutions and make discoveries. And make Logseq personal private knowledge base. In AI future, when everyone (except government and big corps) have acess to the same models, the most efficient work with them becomes differentiator. I will try to make best tool for that.
 
-Orchestrator chats start with the conversation and the context you provide. When you ask to search or the model needs
-more information from your graph, it looks for both related ideas and matching words. EmbeddingGemma 2 runs locally
-to find notes by meaning. Word search finds names, codes and phrases even without an index. The model compares the
-results and follows links and backlinks when it needs more detail.
+What plugin adding is orchestration of different models, tools to work with DB and state-of-the-art (in my humble opinion =)) search.
 
-The **Search** button sets how each chat looks for things. Its **Kraken** mode sends a second
-agent several links deep before the answer, and it got a perfect score in our
-[agent tests](plugin/evals/README.md#agent-evals): Claude Sonnet with Kraken answered 45 of 45 questions right over
-invented notes, ten of them made so that a quick look gives the wrong answer. You choose who answers: Claude, Codex, an API
-model, Ollama, or a small model that runs inside Logseq. Your privacy rules are applied in code before any of them gets
-a note.
+And read #disclaimer that i'm not responsible if anything leaked to model provider or deleted or anything else, i mean, its free personal opensource project, i dont want to get sued because of it or smth.
+
+Privacy and security
+I tried my best to make it private, i have 900+- privacy tests and evals, like calling tools that model have access to and trying to acess #private information form different angles and flows, but nothing is perfect and i cant garantee that nothing ever get past filters. I will continue to improve it as plugin develops.
+
+I disabled shell and file acess to codex cli and claude code cli agents, so it should be signigicantly safer that your vscode extension plugin. It should only read, write text and call logseq DB tools throught Orchestrator, but nothing is perfect and i cant garantee 100% security while working with agents. And some subagents and workflows (Ultracode mode in claude) tried to get around limits. I will improve security as plugin develops.
+
+Text bellow is generated stuff, but you can check cool pictures to understand approx how it works.
 
 ## How it works
 
 Click a picture to open it in full size, then zoom in.
-
-### What the harness adds
-
-A harness is the program around a model that makes it an agent: it builds the prompt, runs the tools, asks for permission
-and repeats until the task is done. Claude Code and Codex are harnesses for code. This project, which Logseq shows as
-**Logseq AI**, puts a second harness around them, for notes and thinking:
-
-- **Its own subagent.** `logseq-assistant` replaces the built-in subagents of Claude Code and Codex, for security and privacy. It
-  reads many notes and web pages and returns only the results.
-- **Work that gets finished.** In Continue mode a separate checker agent keeps a checklist and sends the work back until every
-  result is there or the final goal is met.
-- **Two providers on one task.** Codex can check Claude's work or take over at a usage limit, and the other way around.
-- **Safety in code.** No shell, no files, a privacy guard on every note, and a card for changes that is refused if the note
-  changed in the meantime.
-- **Any model.** Claude, Codex, Ollama and API models get the same tools and rules, and so do Claude Desktop and ChatGPT.
-
-<a href="docs/images/harness-light.svg?raw=true">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/harness-dark.svg">
-    <img alt="Three layers. On top is Logseq with the AI panel and your graph. In the middle is logseq-agents-harness with eight groups. Context: a prompt for thinking; goals, memory and skills; and size limits. Tools: over 40 graph tools, search in your Logseq graph, the web and MCP services. Subagents: logseq-assistant, which replaces the built-in subagents of Claude Code and Codex, Kraken and a cloud adviser. Long work: Continue mode with a checker agent, two providers on one task, goals and plans. Background work: @ai in a note, jobs and investigations. Permissions and sandbox: a closed room, a privacy guard, approval cards and a defence against injected instructions. Checks: sources, records on your computer and evals. Models and apps: Ollama and API models, small models inside Logseq, and other AI apps. At the bottom is the standard agent, Claude Code or Codex: its model and loop are kept, its system prompt, subagents and file tools are replaced, and its shell and file access are turned off." src="docs/images/harness-light.svg">
-  </picture>
-</a>
-
-[The agent harness](docs/HARNESS.md) goes through each part, follows one message step by step and shows the test results,
-with links to the code.
-
-### The whole app
-
-Green is your computer and blue is the internet. Follow the numbers from 1 to 7.
-
-[![The whole app in two zones. On your computer: you ask in the panel, by voice, in the Logseq AI app, with @ai or with a job. The Orchestrator checks the message in, gathers the supplied context, and applies the privacy rules. The model you picked answers. When needed, its tools search notes by meaning and words, with another privacy check, or propose a change, which waits on an approval card. A small model inside Logseq can answer without the Orchestrator. On the internet: online models, web search, connected MCP servers, the models of connected apps, and downloads.](docs/architecture/architecture.png)](docs/architecture/architecture.png?raw=true)
-
-### What stays on your computer
-
-[![Two lists: what stays on your computer, and what goes to the internet, when and to whom.](docs/architecture/what-leaves-your-computer.png)](docs/architecture/what-leaves-your-computer.png?raw=true)
-
-### Note search
-
-Orchestrator chats search on demand. When the model needs your notes, it starts with both `search_knowledge` for meaning
-and `search_blocks` for words. Browser-local chats can get automatic matches. Claude and Codex quick replies to `@ai` receive only the question.
-
-When a graph opens, two background workers build independent BM25F word indexes in RAM for local and cloud models.
-A block can match through its page, parents, children, tags or links. Adjust the weights in **Plugin settings → BM25 lexical search**.
-Word search works while the workers start, even without an embedding model. With the vector index available,
-`search_knowledge` takes up to 10 word matches and 10 vector matches by default, showing duplicates once.
-Open the chat search icon to change either limit or enable **Reciprocal Rank Fusion** for a single ranked list.
-
-The persistent index stores vectors, visibility markers, hashes and block IDs. Rebuild older indexes once for cloud vector search. The temporary indexes hold filtered text and word statistics
-until the graph closes or changes. Each hit is checked against the live graph before the model sees it.
-[See how the workers handle updates and privacy](docs/lexical-search.md).
-
-<a href="docs/images/search-light.svg?raw=true">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/search-dark.svg">
-    <img alt="Orchestrator chat checks the conversation first. If it has enough context, it answers directly. When notes are needed, search_knowledge searches the local index by meaning and search_blocks searches the graph by words. The Orchestrator checks privacy and the model compares both results before continuing." src="docs/images/search-light.svg">
-  </picture>
-</a>
-
-<details>
-<summary>The whole note search on one page: RAG, BM25F, rank fusion, Kraken and test results</summary>
-
-[![How note search works: finding notes by meaning, words and links, the privacy check, the Normal and Kraken search modes, how notes are prepared and ranked, subagents, and how each step improved the test results.](docs/images/note-search.png)](docs/images/note-search.png?raw=true)
-
-</details>
 
 ### The Orchestrator
 
@@ -119,6 +50,48 @@ The code is in [`orchestrator/src/`](orchestrator/src/README.md), starting from
 
 The **browser-local** engine needs none of this. It runs small models on WebGPU inside Logseq, reads your graph through Logseq's own
 API, and shares the privacy and approval code with the Orchestrator.
+
+### Note search
+
+Orchestrator chats search on demand. When the model needs your notes, it starts with both `search_knowledge` for meaning
+and `search_blocks` for words. Browser-local chats can get automatic matches. Claude and Codex quick replies to `@ai` receive only the question.
+
+When a graph opens, two background workers build independent BM25F word indexes in RAM for local and cloud models.
+A block can match through its page, parents, children, tags or links. Adjust the weights in **Plugin settings → BM25 lexical search**.
+Word search works while the workers start, even without an embedding model. With the vector index available,
+`search_knowledge` takes up to 10 word matches and 10 vector matches by default, showing duplicates once.
+Open the chat search icon to change either limit or enable **Reciprocal Rank Fusion** for a single ranked list.
+
+The persistent index stores vectors, visibility markers, hashes and block IDs. Rebuild older indexes once for cloud vector search. The temporary indexes hold filtered text and word statistics
+until the graph closes or changes. Each hit is checked against the live graph before the model sees it.
+[See how the workers handle updates and privacy](docs/lexical-search.md).
+
+[![How note search works: finding notes by meaning, words and links, the privacy check, the Normal and Kraken search modes, how notes are prepared and ranked, subagents, and how each step improved the test results.](docs/images/note-search.png)](docs/images/note-search.png?raw=true)
+
+### What the harness adds
+
+A harness is the program around a model that makes it an agent: it builds the prompt, runs the tools, asks for permission
+and repeats until the task is done. Claude Code and Codex are harnesses for code. This project, which Logseq shows as
+**Logseq AI**, puts a second harness around them, for notes and thinking:
+
+- **Its own subagent.** `logseq-assistant` replaces the built-in subagents of Claude Code and Codex, for security and privacy. It
+  reads many notes and web pages and returns only the results.
+- **Work that gets finished.** In Continue mode a separate checker agent keeps a checklist and sends the work back until every
+  result is there or the final goal is met.
+- **Two providers on one task.** Codex can check Claude's work or take over at a usage limit, and the other way around.
+- **Safety in code.** No shell, no files, a privacy guard on every note, and a card for changes that is refused if the note
+  changed in the meantime.
+- **Any model.** Claude, Codex, Ollama and API models get the same tools and rules, and so do Claude Desktop and ChatGPT.
+
+<a href="docs/images/harness-light.svg?raw=true">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/harness-dark.svg">
+    <img alt="Three layers. On top is Logseq with the AI panel and your graph. In the middle is logseq-agents-harness with eight groups. Context: a prompt for thinking; goals, memory and skills; and size limits. Tools: over 40 graph tools, search in your Logseq graph, the web and MCP services. Subagents: logseq-assistant, which replaces the built-in subagents of Claude Code and Codex, Kraken and a cloud adviser. Long work: Continue mode with a checker agent, two providers on one task, goals and plans. Background work: @ai in a note, jobs and investigations. Permissions and sandbox: a closed room, a privacy guard, approval cards and a defence against injected instructions. Checks: sources, records on your computer and evals. Models and apps: Ollama and API models, small models inside Logseq, and other AI apps. At the bottom is the standard agent, Claude Code or Codex: its model and loop are kept, its system prompt, subagents and file tools are replaced, and its shell and file access are turned off." src="docs/images/harness-light.svg">
+  </picture>
+</a>
+
+[The agent harness](docs/HARNESS.md) goes through each part, follows one message step by step and shows the test results,
+with links to the code.
 
 ## What you can do
 
@@ -191,13 +164,13 @@ The Orchestrator runs on Logseq's own Node runtime or on Node 24 or newer. No ad
 
 One of these is enough. Choose a default in **Plugin settings → Models**, or pick one per chat under the prompt.
 
-| Model                 | What you need                                                                                                          | Where it runs                     |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| **Claude**            | Claude Desktop or the [Claude Code CLI](https://code.claude.com/docs/en/overview), signed in                           | Anthropic, on your Claude account |
-| **Codex**             | The [Codex CLI](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan), signed in            | OpenAI, on your ChatGPT account   |
-| **API provider**      | Your key for Anthropic, OpenAI, Google Gemini, xAI, DeepSeek, Mistral or OpenRouter, in **Plugin settings → API keys** | That provider                     |
-| **Ollama**            | Ollama with a model that can use tools                                                                                 | Your computer                     |
-| **Small local model** | WebGPU, and one download in **Plugin settings → Chat models on this computer**                                         | Your computer, inside Logseq      |
+| Model                 | What you need                                                                                                                              | Where it runs                     |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- |
+| **Claude**            | Claude Desktop, [Claude Code CLI](https://code.claude.com/docs/en/overview) VSCode extension signed in                                     | Anthropic, on your Claude account |
+| **Codex**             | The [Codex CLI](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan), ChatGPT app, VSCode extension, signed in | OpenAI, on your ChatGPT account   |
+| **API provider**      | Your key for Anthropic, OpenAI, Google Gemini, xAI, DeepSeek, Mistral or OpenRouter, in **Plugin settings → API keys**                     | That provider                     |
+| **Ollama**            | Ollama with a model that can use tools                                                                                                     | Your computer                     |
+| **Small local model** | WebGPU, and one download in **Plugin settings → Chat models on this computer**                                                             | Your computer, inside Logseq      |
 
 Small local models have a short context and no web search or memory. They suit short questions about a page better than long
 research. [More about each model](docs/GUIDE.md#models).
@@ -308,27 +281,27 @@ If that is a risk for you, use **Extra high** or a lower level, which don't use 
 
 ## Troubleshooting
 
-| Problem                                             | What to try                                                                                                                                                         |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The panel says the Orchestrator is offline                | Open **Orchestrator service** and press **Start** or **Turn on**. If both launchers fail, use **Copy setup command**.                                                     |
-| The Orchestrator is running but the panel cannot connect  | Press **Connect** in **Orchestrator service**. Check the local Orchestrator URL and that the running Orchestrator belongs to this plugin folder.                                      |
-| Claude or Codex is not listed                       | In a normal terminal, start the CLI and finish its sign-in first. Then open **Engine** in the panel, or run Orchestrator `doctor` to check the CLI path.                  |
-| Claude Desktop has no Logseq AI tools               | Look at its row in **Plugin settings → Connected apps**, press **Repair** if it is there, then fully quit and reopen Claude Desktop.                                |
-| An app says its request was refused                 | The message says why, and so does the line of that graph under **Connected apps**. If another graph is open, open the panel in the window that shows the right one. |
-| No browser-local models, or note search won't build | Run **Logseq AI: Check GPU readiness**: both need WebGPU. Then install a model or build the index from **Plugin settings → Note search**.                           |
-| A cloud model cannot see a note                     | Check **Privacy rules**, inherited tags, `ai-access` and the search scope in **Context**.                                                                           |
-| Dictation says macOS blocks Logseq's microphone     | Set up Logseq + Mic and open Logseq from the Dock: see [Voice input](#voice-input).                                                                                 |
-| A result was cut short, or you want to report a bug | See [Warning diagnostics](docs/GUIDE.md#warning-diagnostics) for the log file and what to check before you share it.                                                |
+| Problem                                                  | What to try                                                                                                                                                         |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The panel says the Orchestrator is offline               | Open **Orchestrator service** and press **Start** or **Turn on**. If both launchers fail, use **Copy setup command**.                                               |
+| The Orchestrator is running but the panel cannot connect | Press **Connect** in **Orchestrator service**. Check the local Orchestrator URL and that the running Orchestrator belongs to this plugin folder.                    |
+| Claude or Codex is not listed                            | In a normal terminal, start the CLI and finish its sign-in first. Then open **Engine** in the panel, or run Orchestrator `doctor` to check the CLI path.            |
+| Claude Desktop has no Logseq AI tools                    | Look at its row in **Plugin settings → Connected apps**, press **Repair** if it is there, then fully quit and reopen Claude Desktop.                                |
+| An app says its request was refused                      | The message says why, and so does the line of that graph under **Connected apps**. If another graph is open, open the panel in the window that shows the right one. |
+| No browser-local models, or note search won't build      | Run **Logseq AI: Check GPU readiness**: both need WebGPU. Then install a model or build the index from **Plugin settings → Note search**.                           |
+| A cloud model cannot see a note                          | Check **Privacy rules**, inherited tags, `ai-access` and the search scope in **Context**.                                                                           |
+| Dictation says macOS blocks Logseq's microphone          | Set up Logseq + Mic and open Logseq from the Dock: see [Voice input](#voice-input).                                                                                 |
+| A result was cut short, or you want to report a bug      | See [Warning diagnostics](docs/GUIDE.md#warning-diagnostics) for the log file and what to check before you share it.                                                |
 
 ## Development
 
-| Folder                                    | What is in it                                                     |
-| ----------------------------------------- | ----------------------------------------------------------------- |
-| [`plugin/`](plugin/README.md)             | Panel, settings, note index and browser-local engine              |
-| [`orchestrator/`](orchestrator/src/README.md)         | Local service for chats, models, graph tools, jobs and MCP        |
-| [`core/`](core/README.md)                 | Shared privacy, approval, tool and graph-reading code             |
-| [`helper/`](helper/README.md)             | Optional Electron app around the same panel                       |
-| [`plugin/evals/`](plugin/evals/README.md) | Tests with known answers for search, tools, privacy and the agent |
+| Folder                                        | What is in it                                                     |
+| --------------------------------------------- | ----------------------------------------------------------------- |
+| [`plugin/`](plugin/README.md)                 | Panel, settings, note index and browser-local engine              |
+| [`orchestrator/`](orchestrator/src/README.md) | Local service for chats, models, graph tools, jobs and MCP        |
+| [`core/`](core/README.md)                     | Shared privacy, approval, tool and graph-reading code             |
+| [`helper/`](helper/README.md)                 | Optional Electron app around the same panel                       |
+| [`plugin/evals/`](plugin/evals/README.md)     | Tests with known answers for search, tools, privacy and the agent |
 
 Use Node 26 or newer for development. Run these commands from the repository root.
 

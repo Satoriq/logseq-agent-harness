@@ -73,12 +73,12 @@ Drawings in the page don't.** So keep the state in Logseq and use drawings only 
 
 No new program, package or model is needed.
 
-| Where       | Add                                                                                                         |
-| ----------- | ----------------------------------------------------------------------------------------------------------- |
-| Your graph  | A page "AI": the assignee, its list of jobs and a log of runs. History for Scheduled and Deadline           |
-| Plugin      | "Give to the AI" and "Challenge this" in the block menu, Undo under an answer, "which note has the cursor?" |
-| Orchestrator      | A writer with guards, a listener for the live stream, a runner for jobs, word search, a history reader      |
-| Shared core | Ranking, the rules for jobs, and privacy for comments and history                                           |
+| Where        | Add                                                                                                         |
+| ------------ | ----------------------------------------------------------------------------------------------------------- |
+| Your graph   | A page "AI": the assignee, its list of jobs and a log of runs. History for Scheduled and Deadline           |
+| Plugin       | "Give to the AI" and "Challenge this" in the block menu, Undo under an answer, "which note has the cursor?" |
+| Orchestrator | A writer with guards, a listener for the live stream, a runner for jobs, word search, a history reader      |
+| Shared core  | Ranking, the rules for jobs, and privacy for comments and history                                           |
 
 ## What I measured
 

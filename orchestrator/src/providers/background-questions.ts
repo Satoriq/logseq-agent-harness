@@ -82,6 +82,7 @@ export class BackgroundQuestions {
     const revision = ++this.#filterRevision;
     const providers = this.#dependencies.providers();
     const selected = providers.find((provider) => provider.id === choice?.provider);
+
     for (const provider of providers) {
       if (provider !== selected) void provider.prepareFilter?.().catch(() => undefined);
     }
@@ -89,6 +90,7 @@ export class BackgroundQuestions {
     if (!choice || !selected?.prepareFilter || selected.locality !== 'cloud') return;
 
     const [target, systemPrompt] = await Promise.all([this.model(choice), choice.prompt()]);
+
     if (revision === this.#filterRevision) {
       await selected.prepareFilter({ model: target.id, effort: choice.effort, systemPrompt });
     }

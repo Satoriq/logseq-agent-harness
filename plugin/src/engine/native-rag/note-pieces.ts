@@ -1,8 +1,10 @@
+import { PIECE_SIZES } from './piece-constants.ts';
 import type { RagChunk } from '../../../../core/src/rag/rag-chunker.ts';
 import { cutIntoSentencePieces } from './sentence-pieces.ts';
 import { sha256Hex } from './text-hash.ts';
 
-export const PIECE_SIZES = [600, 400, 280, 200, 140] as const;
+export { PIECE_SIZES };
+
 export type PieceSize = (typeof PIECE_SIZES)[number];
 export const DEFAULT_PIECE_SIZE = 200;
 

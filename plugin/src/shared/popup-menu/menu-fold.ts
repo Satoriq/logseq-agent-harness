@@ -1,3 +1,4 @@
+import type { IconName } from '../icon-library/types.ts';
 import { createButton } from '../dom/buttons.ts';
 import { createElement, DOM_ATTRIBUTE, setAttributes, setChildren, updateElement } from '../dom/element.ts';
 import { icon } from '../icon-library/index.ts';
@@ -12,7 +13,7 @@ import {
 const ARROW_SIZE_PX = 14;
 
 export type MenuFoldOptions = SectionPlace & {
-  name?: import('../icon-library/types.ts').IconName;
+  name?: IconName;
   label: string;
   title: string;
   /** What is chosen in it, beside the label. */

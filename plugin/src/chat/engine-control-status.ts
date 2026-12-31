@@ -34,7 +34,8 @@ export type ClaudeChoice = Omit<CodexChoice, 'source'> & { source: ClaudeSource 
 
 const OLLAMA_PROVIDER_ID = 'ollama';
 const CLAUDE_VERSION_PATH = /\/claude\/versions\/([\w.-]+)$/u;
-const CHATGPT_APP_PATH = '/ChatGPT.app/Contents/Resources/codex-cli/';
+const CHATGPT_APP_PATH =
+  /\/(?:chatgpt(?:\.app\/contents)?|openai\.chatgpt_[^/]+\/app)\/resources\/(?:codex-cli\/bin\/|bin\/)?codex(?:\.exe)?$/iu;
 
 export const UNCONFIGURED_ORCHESTRATOR_RUNTIMES: OrchestratorRuntimes = {
   orchestrator: { status: ENGINE_CONTROL_STATUS.notConfigured, detail: ENGINE_CONTROL_TEXT.orchestratorNotConfigured },
@@ -140,7 +141,7 @@ export function additionalSources(status: ClaudeStatus | CodexStatus): ExtraSour
 }
 
 function isChatGptApp({ cli }: CodexStatus): boolean {
-  return cli?.path.includes(CHATGPT_APP_PATH) === true;
+  return CHATGPT_APP_PATH.test(cli?.path.replaceAll('\\', '/') ?? '');
 }
 
 function sourceLabel(status: CodexStatus, source: CodexSource): string {

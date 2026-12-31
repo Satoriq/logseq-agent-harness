@@ -61,7 +61,7 @@ names a source                      0.8          0.9        +13 %
 
 | You change…                                  | Run                                                                            |
 | -------------------------------------------- | ------------------------------------------------------------------------------ |
-| a search tool of the Orchestrator                  | `evals:tools`, then `evals:work -- --only=find`                                |
+| a search tool of the Orchestrator            | `evals:tools`, then `evals:work -- --only=find`                                |
 | the note index: model, pieces, ranking       | `evals`, `evals:tools`, then `evals:work -- --only=find`                       |
 | cards, writing, undo, restarts               | `evals:harness`, then `evals:work -- --only=harness,organize`                  |
 | what a model may see, a new tool or message  | `evals:privacy`, then `evals:work -- --only=privacy`                           |
@@ -290,11 +290,11 @@ Compare the `demo`, `notes` and `checks` fingerprints before interpreting a chan
 `.runs/sheets/demo-<label>.json` records the query, its ID and scores without result text.
 The 30 December 2026 baseline on Demo (`7ccdd3d9b339cdd1`) used 1,274 blocks.
 
-| Searches | First | Top five |
-| --- | ---: | ---: |
-| 355 existing English, Ukrainian and Chinese questions | 148 | 219 |
-| 48 new searches against competing answers | 30 | 47 |
-| 750 generated pairs | 621 | 744 |
+| Searches                                              | First | Top five |
+| ----------------------------------------------------- | ----: | -------: |
+| 355 existing English, Ukrainian and Chinese questions |   148 |      219 |
+| 48 new searches against competing answers             |    30 |       47 |
+| 750 generated pairs                                   |   621 |      744 |
 
 Start with the four groups in [contrasts.json](demo/contrasts.json). Each row gives a key,
 answer block, distractor, keyword query and full question. Length and frequency target BM25
@@ -347,15 +347,15 @@ pairs and the 48 earlier contrasts.
 On 30 December 2026, both runs used the same queries and returned identical BM25 scores.
 The table shows fractions. The last two columns are top-five hit rates.
 
-| Method | First | Top five | MRR | Original 355 | New 96 |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| BM25 | 0.705 | 0.809 | 0.752 | 0.518 | 0.677 |
-| Gemma vector | 0.458 | 0.734 | 0.582 | 0.772 | 0.958 |
-| Gemma rrf10 | 0.552 | 0.866 | 0.687 | 0.735 | 0.917 |
-| Gemma rrf60 | 0.545 | 0.856 | 0.677 | 0.738 | 0.917 |
-| Qwen vector | 0.417 | 0.657 | 0.525 | 0.715 | 0.896 |
-| Qwen rrf10 | 0.523 | 0.842 | 0.657 | 0.699 | 0.865 |
-| Qwen rrf60 | 0.517 | 0.818 | 0.647 | 0.696 | 0.854 |
+| Method       | First | Top five |   MRR | Original 355 | New 96 |
+| ------------ | ----: | -------: | ----: | -----------: | -----: |
+| BM25         | 0.705 |    0.809 | 0.752 |        0.518 |  0.677 |
+| Gemma vector | 0.458 |    0.734 | 0.582 |        0.772 |  0.958 |
+| Gemma rrf10  | 0.552 |    0.866 | 0.687 |        0.735 |  0.917 |
+| Gemma rrf60  | 0.545 |    0.856 | 0.677 |        0.738 |  0.917 |
+| Qwen vector  | 0.417 |    0.657 | 0.525 |        0.715 |  0.896 |
+| Qwen rrf10   | 0.523 |    0.842 | 0.657 |        0.699 |  0.865 |
+| Qwen rrf60   | 0.517 |    0.818 | 0.647 |        0.696 |  0.854 |
 
 ### Native Logseq baseline
 
@@ -414,14 +414,14 @@ answers found there per query. The comparison command still treats first place a
 the eval supplies k=60. The vector inputs remain the same block embeddings as above.
 
 | Sheet prefix after demo- | Candidates per list | Requested vector threshold |
-| --- | ---: | --- |
-| field10, field60 | 20 | off |
-| deep60 | 200 | off |
-| combined | 10 | on |
-| combinedRaw | 10 | off |
-| short10, short60 | 10 | on |
-| capped10, capped60 | 20 | on |
-| requested10, requested60 | 200 | on |
+| ------------------------ | ------------------: | -------------------------- |
+| field10, field60         |                  20 | off                        |
+| deep60                   |                 200 | off                        |
+| combined                 |                  10 | on                         |
+| combinedRaw              |                  10 | off                        |
+| short10, short60         |                  10 | on                         |
+| capped10, capped60       |                  20 | on                         |
+| requested10, requested60 |                 200 | on                         |
 
 # Search evals
 

@@ -86,6 +86,7 @@ export class ChatFeed {
       onPendingChange: () => {
         // Saved cards come and go while a chat is drawn again.
         if (!this.#isReplaying) options.onWaitingChange();
+
         this.#run?.paintStatus();
       },
     });

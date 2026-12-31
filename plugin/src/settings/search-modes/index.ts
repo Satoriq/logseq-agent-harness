@@ -105,6 +105,7 @@ export function choiceOf({ id, settings }: SearchMode, filter?: FilterChoice): S
     const { filterProvider, filterModel, filterEffort } = filter;
     return { mode: id, settings: { ...settings, filterProvider, filterModel, filterEffort } };
   }
+
   return { mode: id, settings: { ...settings } };
 }
 

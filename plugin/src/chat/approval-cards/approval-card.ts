@@ -160,6 +160,7 @@ export class ApprovalCard implements GroupedCard {
     this.#pending = 'applying';
     updateElement(this.#state, { text: applyingState(this.kind) });
     if (!isBatch(this.view)) setChildren(this.#actions, []);
+
     this.#afterResize(height);
   }
 
@@ -174,10 +175,11 @@ export class ApprovalCard implements GroupedCard {
 
   #afterResize(height: number): void {
     if (!height || height === this.root.offsetHeight) return;
+
     this.#resize = this.root.animate(
       [
-        { height: height + 'px', overflow: 'clip' },
-        { height: this.root.offsetHeight + 'px', overflow: 'clip' },
+        { height: `${height}px`, overflow: 'clip' },
+        { height: `${this.root.offsetHeight}px`, overflow: 'clip' },
       ],
       { duration: 180, easing: 'ease-out' },
     );
@@ -237,6 +239,7 @@ export class ApprovalCard implements GroupedCard {
       ],
     });
     if (this.view.tool === 'create_page') title.classList.add(APPROVAL_CLASS.pageTitle);
+
     return createButton(this.#doc, {
       className: APPROVAL_CLASS.head,
       title: APPROVAL_TEXT.cardToggleTitle,

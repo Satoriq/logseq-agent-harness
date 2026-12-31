@@ -987,7 +987,10 @@ test('changing piece size reuses the full fragment and replaces extra pieces on 
   assert.ok(extra.embedded.length > 1);
   const sentence = 'Background information.'.length + 1;
   assert.ok(extra.embedded.every((text) => text.length <= QWEN_NOTES_PROFILE.document('').length + 200 + sentence));
-  assert.ok(extra.embedded.every((text) => /[.]<\|endoftext\|>$/u.test(text)), 'every piece ends with its sentence');
+  assert.ok(
+    extra.embedded.every((text) => /[.]<\|endoftext\|>$/u.test(text)),
+    'every piece ends with its sentence',
+  );
   assert.match((await extra.instance.search('launch'))[0]?.text ?? '', /Background information.*Tuesday/);
   assert.equal((await build(200)).embedded.length, 0);
   assert.ok((await build(140)).embedded.length > 0);

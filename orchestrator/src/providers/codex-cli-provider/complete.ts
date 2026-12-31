@@ -31,10 +31,12 @@ export function completionEvent(line: string, metrics?: CompletionMetrics): stri
     return null;
   }
 
-  const item = event.item;
+  return completionItem(event.type, event.item, metrics);
+}
 
+function completionItem(eventType: string, item: unknown, metrics?: CompletionMetrics) {
   if (
-    !['item.started', 'item.completed', 'item.updated'].includes(event.type) ||
+    !['item.started', 'item.completed', 'item.updated'].includes(eventType) ||
     !isRecord(item) ||
     typeof item.type !== 'string' ||
     !['reasoning', 'agent_message'].includes(item.type)
@@ -44,14 +46,24 @@ export function completionEvent(line: string, metrics?: CompletionMetrics): stri
 
   if (item.type === 'agent_message' && item.text) metrics?.onText();
 
-  return completedText(event.type, item);
+  return completedText(eventType, item);
 }
 
 function completedText(type: string, item: Record<string, unknown>) {
   return type === 'item.completed' && item.type === 'agent_message' && typeof item.text === 'string' ? item.text : '';
 }
 
-function completionArgs(model: string, systemPromptFile: string, effort: ConsultRequest['effort'], fast: boolean) {
+function completionArgs({
+  model,
+  systemPromptFile,
+  effort,
+  fast,
+}: {
+  model: string;
+  systemPromptFile: string;
+  effort: ConsultRequest['effort'];
+  fast: boolean;
+}) {
   return [
     'exec',
     '--json',
@@ -79,8 +91,7 @@ function completionArgs(model: string, systemPromptFile: string, effort: Consult
 }
 
 export async function completeCodex(
-  bin: string,
-  cwd: string,
+  { bin, cwd }: { bin: string; cwd: string },
   {
     model,
     question,
@@ -91,7 +102,7 @@ export async function completeCodex(
   }: ConsultRequest & { systemPromptFile: string; fast?: boolean },
   metrics?: CompletionMetrics,
 ) {
-  const args = completionArgs(model, systemPromptFile, effort, fast === true);
+  const args = completionArgs({ model, systemPromptFile, effort, fast: fast === true });
   const child = spawn(bin, args, {
     cwd,
     env: createCodexProcessEnvironment(),
@@ -122,6 +133,6 @@ export async function completeCodex(
     child.kill();
     if (error instanceof CompletionLimit) throw error;
 
-    throw new Error(FAILED);
+    throw new Error(FAILED, { cause: error });
   }
 }

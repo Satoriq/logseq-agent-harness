@@ -12,9 +12,9 @@ Tested on 20 December 2026 with the live 0.1.151 plugin frame in Logseq Desktop 
 from the checksum-verified plugin 0.1.153 ZIP, and Logseq Helper's Node 24.19.0 on Apple Silicon.
 These were separate experiments. None requires a replacement implementation of the Claude or Codex providers.
 
-| Trigger                            | What was running before the trigger                        | Observed startup                               | Setup needed                                                 |
-| ---------------------------------- | ---------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------ |
-| Plugin opens a small native app    | No test service                                            | Health after 1,303 ms, 402 ms and 322 ms       | Bundle the launcher with the plugin                          |
+| Trigger                            | What was running before the trigger                              | Observed startup                               | Setup needed                                                 |
+| ---------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------ |
+| Plugin opens a small native app    | No test service                                                  | Health after 1,303 ms, 402 ms and 322 ms       | Bundle the launcher with the plugin                          |
 | Plugin sends a health request      | macOS holds a loopback socket, no Orchestrator process           | First response after 742 ms, 387 ms and 309 ms | Register a socket job once and support an inherited listener |
 | A file appears in a request folder | macOS watches the directory, no Orchestrator process or listener | Port ready after 482 ms, 479 ms and 535 ms     | Register a directory job once                                |
 

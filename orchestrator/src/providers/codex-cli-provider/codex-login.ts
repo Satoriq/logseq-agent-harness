@@ -1,3 +1,4 @@
+import { isRecord } from '../../../../core/src/shared/guards.ts';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -28,15 +29,22 @@ export async function loginFingerprint(environment: NodeJS.ProcessEnv): Promise<
 
 // Display only. The CLI determines sign-in status. Never forward arbitrary token data.
 const PLAN_NAMES = new Map(
-  ['Free', 'Go', 'Plus', 'Pro', 'Team', 'Business', 'Enterprise', 'Edu'].map(name => [name.toLowerCase(), name]),
+  ['Free', 'Go', 'Plus', 'Pro', 'Team', 'Business', 'Enterprise', 'Edu'].map((name) => [name.toLowerCase(), name]),
 );
 
 export async function codexPlan(environment: NodeJS.ProcessEnv): Promise<string | undefined> {
   try {
-    const login = JSON.parse(await readFile(codexLoginFile(environment), 'utf8'));
+    const login: unknown = JSON.parse(await readFile(codexLoginFile(environment), 'utf8'));
+    if (!isRecord(login) || !isRecord(login.tokens) || typeof login.tokens.id_token !== 'string') return;
+
     const payload = login.tokens.id_token.split('.')[1];
-    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-    return PLAN_NAMES.get(claims['https://api.openai.com/auth'].chatgpt_plan_type);
+    if (!payload) return;
+
+    const claims: unknown = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!isRecord(claims)) return;
+
+    const auth = claims['https://api.openai.com/auth'];
+    if (isRecord(auth) && typeof auth.chatgpt_plan_type === 'string') return PLAN_NAMES.get(auth.chatgpt_plan_type);
   } catch {
     // Keychain logins and older credentials may have no readable plan.
     return undefined;

@@ -29,8 +29,10 @@ export function parseServerAddress(raw: string, orchestratorPort: number): strin
   if (url.username !== '' || url.password !== '') throw new McpServerError(MCP_SERVER_ERROR.urlLogin);
 
   if (!isEncryptedOrLocal(url)) throw new McpServerError(MCP_SERVER_ERROR.insecure);
-  if (isLoopback(url) && Number(url.port) === orchestratorPort)
+
+  if (isLoopback(url) && Number(url.port) === orchestratorPort) {
     throw new McpServerError(MCP_SERVER_ERROR.ownOrchestrator);
+  }
 
   url.hash = '';
   return url.href;

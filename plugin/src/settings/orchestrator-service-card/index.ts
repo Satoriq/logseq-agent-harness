@@ -1,3 +1,5 @@
+import type { OrchestratorSetupCommands } from '../../app/orchestrator-setup.ts';
+import { terminalHelp } from '../terminal-help.ts';
 import { ORCHESTRATOR_VERSION } from '../../../../core/src/contracts/orchestrator-version.ts';
 import type {
   OrchestratorServiceAction,
@@ -16,6 +18,7 @@ import { ORCHESTRATOR_SERVICE_CARD_TEXT, ORCHESTRATOR_SERVICE_LOOK } from './orc
 
 export type OrchestratorServiceCardOptions = {
   doc: Document;
+  setup?: OrchestratorSetupCommands;
   service: OrchestratorServiceControls;
   look: keyof typeof ORCHESTRATOR_SERVICE_LOOK;
   /** Off where the place around the card already names it. */
@@ -103,6 +106,8 @@ export class OrchestratorServiceCard extends Component {
     super.destroy();
   }
 
+  #help?: HTMLDetailsElement;
+
   #render(snapshot: OrchestratorServiceSnapshot): void {
     // The state is checked regularly. The same one again would close a list that the user has open.
     const shown = JSON.stringify([snapshot, this.#options.service.setupCommand]);
@@ -111,15 +116,10 @@ export class OrchestratorServiceCard extends Component {
     this.#shown = shown;
     const { doc, look, hasTitle, service } = this.#options;
     const classes = ORCHESTRATOR_SERVICE_LOOK[look];
+    if (look === 'settings' && this.#options.setup) this.#help ??= terminalHelp(doc, this.#options.setup, 'service');
     const outdated = look === 'settings' && snapshot.isOutdated;
     this.root.classList.toggle(ORCHESTRATOR_SERVICE_LOOK.settings.outdated, outdated);
-    const status =
-      outdated && !snapshot.running && snapshot.version
-        ? ORCHESTRATOR_SERVICE_CARD_TEXT.updateAvailable(
-            ORCHESTRATOR_SERVICE_CARD_TEXT.withVersion(connectionText(snapshot), snapshot.version),
-            ORCHESTRATOR_VERSION,
-          )
-        : stateText(snapshot);
+    const status = serviceStatus(snapshot, outdated);
     setChildren(this.root, [
       hasTitle && serviceHeading(doc, ORCHESTRATOR_SERVICE_CARD_TEXT.title, online(snapshot)),
       createElement(doc, 'div', { className: classes.state, text: status }),
@@ -148,6 +148,7 @@ export class OrchestratorServiceCard extends Component {
             }),
         ],
       }),
+      this.#help,
     ]);
   }
 
@@ -221,12 +222,22 @@ export function watchOrchestratorServiceSettings(
   doc: Document,
   service: OrchestratorServiceControls,
   openErrorLogs: () => void,
+  setup: OrchestratorSetupCommands,
 ): () => void {
   const section = watchSettingsSection({
     doc,
     headingKey: ORCHESTRATOR_SERVICE_KEY,
     identity: alwaysShown,
-    create: () => new OrchestratorServiceCard({ doc, service, look: 'settings', openErrorLogs }),
+    create: () => new OrchestratorServiceCard({ doc, service, look: 'settings', openErrorLogs, setup }),
   });
   return () => section.stop();
+}
+
+function serviceStatus(snapshot: OrchestratorServiceSnapshot, outdated: boolean) {
+  return outdated && !snapshot.running && snapshot.version
+    ? ORCHESTRATOR_SERVICE_CARD_TEXT.updateAvailable(
+        ORCHESTRATOR_SERVICE_CARD_TEXT.withVersion(connectionText(snapshot), snapshot.version),
+        ORCHESTRATOR_VERSION,
+      )
+    : stateText(snapshot);
 }

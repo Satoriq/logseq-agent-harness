@@ -1,3 +1,4 @@
+const MAX_CRITERIA_LENGTH = 1000;
 const COMMAND = /^\/(plan|goal)(?:\s+|$)/u;
 export type ChatCommand = 'plan' | 'goal';
 export const GOAL_PASSES = 5;
@@ -33,11 +34,13 @@ export const DEFAULT_CLAUDE_GOAL: ClaudeGoal = {
 
 export function readClaudeGoal(value: unknown): ClaudeGoal | undefined {
   if (!value || typeof value !== 'object') return undefined;
+
   const raw = value as Partial<ClaudeGoal>;
   const { runs, criteria } = raw;
   const report = GOAL_REPORTS.find((item) => item === raw.report);
   const finish = GOAL_FINISH.find((item) => item === raw.finish);
   if (typeof runs !== 'number' || !Number.isSafeInteger(runs) || runs < 1) return undefined;
-  if (!report || !finish || typeof criteria !== 'string' || criteria.length > 1000) return undefined;
+  if (!report || !finish || typeof criteria !== 'string' || criteria.length > MAX_CRITERIA_LENGTH) return undefined;
+
   return { runs, report, finish, criteria: criteria.trim() };
 }

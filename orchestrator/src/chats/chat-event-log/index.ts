@@ -87,11 +87,13 @@ export class EventLog {
     const { turnId } = event;
     let text = '';
     let preview = '';
+
     for (const later of this.#events.slice(start)) {
       if (later.turnId !== turnId) continue;
       if (later.type === ORCHESTRATOR_EVENT.textDelta) text += later.data.text;
       if (later.type === ORCHESTRATOR_EVENT.textPreview) preview = later.data.text ? preview + later.data.text : '';
     }
+
     return { turnId, text, ...(preview ? { preview } : {}) };
   }
 

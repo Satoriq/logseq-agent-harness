@@ -36,7 +36,7 @@ test('with nothing to report it stays quiet, and no raw status ever shows', () =
 
 test('dismissal lasts five percentage points or until crossing 95%, within one limit period', () => {
   const usage = (used: number) => ({ status: 'allowed_warning', window: 'seven_day', used, resetsAt: 123 });
-  assert.ok(staysDismissed(usage(0.86), usage(0.90)));
+  assert.ok(staysDismissed(usage(0.86), usage(0.9)));
   assert.ok(!staysDismissed(usage(0.86), usage(0.91)));
   assert.ok(!staysDismissed(usage(0.93), usage(0.95)));
   assert.ok(staysDismissed(usage(0.95), usage(0.99)));

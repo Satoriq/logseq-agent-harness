@@ -41,12 +41,14 @@ export class AppWindowMenu implements WindowSettingsPort {
 
   configure({ pinned, opacity }: Partial<WindowSettingsPort['state']>): void {
     if (pinned === undefined && opacity === undefined) return;
+
     const change = {
       ...(pinned === undefined ? {} : { alwaysOnTop: pinned }),
       ...(opacity === undefined ? {} : { idleOpacity: opacity }),
     };
     this.#state = { ...this.#state, pinned: pinned ?? this.#state.pinned, opacity: opacity ?? this.#state.opacity };
     if (pinned !== undefined) this.#pin(pinned);
+
     // Apply immediately even while the Orchestrator reconnects. Serialize rapid clicks.
     this.#saving = this.#saving.then(async () => {
       try {

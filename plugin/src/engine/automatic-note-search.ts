@@ -4,7 +4,8 @@ import { splitQuestion } from '../../../core/src/tools/search-scope.ts';
 const GREETING_ONLY = /^(?:say\s+)?(?:hello|hi|hey)(?:\s+(?:there|everyone|all))?[.!?]*$/iu;
 const QUESTION_START =
   /^(?:who|whose|what|when|where|why|which|how|is|are|was|were|do (?:I|you|we|they)|does|did|has|have|can|could|should|would|will)\s/iu;
-const LOOKUP = /^(?:please\s+)?(?:explain|describe|compare|tell me about|find|search|look up|retrieve|recall|show me|list|read)\s/iu;
+const LOOKUP =
+  /^(?:please\s+)?(?:explain|describe|compare|tell me about|find|search|look up|retrieve|recall|show me|list|read)\s/iu;
 const QUESTION_MARK = /[?？؟]$/u;
 const FOLLOW_UP = /^(?:please\s+)?(?:do|read|show me|list|find)\s+(?:it|this|that|them)[.!]*$/iu;
 const NOTE_REFERENCE = /\b(?:from|in|using|summari[sz]e) (?:my |the )?(?:notes|journals?|graph|pages)\b/iu;

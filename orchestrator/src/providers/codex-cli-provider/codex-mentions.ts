@@ -34,14 +34,16 @@ export class CodexMentions {
     const revision = this.#revision;
     const bin = model === undefined ? null : await this.#options.resolveBinary();
     const instructions = prompt ?? (model && (await this.#options.mentionPrompt?.())) ?? MENTION_INSTRUCTIONS;
-    const isReady = this.#current?.launch.bin === bin && (await this.#isReadyFor(model, instructions));
+    const isReady = await this.#matchesServer(bin, model, instructions);
     if (isReady || revision !== this.#revision || this.#isClosed) return;
 
     // It still finishes the answers it has.
-    this.#current?.retire();
-    this.#current = model === undefined || bin === null ? undefined : this.#start(bin, model, instructions);
+    this.#replaceServer(bin, model, instructions);
   }
 
+  async #matchesServer(bin: string | null, model: string | undefined, instructions: string) {
+    return this.#current?.launch.bin === bin && (await this.#isReadyFor(model, instructions));
+  }
   #start(bin: string, model: string, instructions: string): MentionServer {
     const { cwd, runDir } = this.#options;
     for (const server of this.#servers) if (server.closed) this.#servers.delete(server);
@@ -65,12 +67,16 @@ export class CodexMentions {
     reporter.start({ provider: 'codex', model });
 
     try {
-      const text = await this.#ask(request, question, instructions, {
-        onText: () => reporter.firstToken(),
-        onUsage: (value) => {
-          usage = readNumericUsage(value);
+      const text = await this.#ask(
+        request,
+        { question, instructions },
+        {
+          onText: () => reporter.firstToken(),
+          onUsage: (value) => {
+            usage = readNumericUsage(value);
+          },
         },
-      });
+      );
       signal.throwIfAborted();
       emit({ type: 'text.delta', text });
       const counts = usage ? { usage } : {};
@@ -86,16 +92,19 @@ export class CodexMentions {
 
   /** The caller owns the prompt and has already reviewed the text. No @ai instructions or chat tools. */
   complete({ model, effort = 'auto', systemPrompt = '', question, signal }: ConsultRequest): Promise<string> {
-    return this.#ask({ model, effort, signal: signal ?? new AbortController().signal }, question, systemPrompt, {
-      onText: () => {},
-      onUsage: () => {},
-    });
+    return this.#ask(
+      { model, effort, signal: signal ?? new AbortController().signal },
+      { question, instructions: systemPrompt },
+      {
+        onText: () => {},
+        onUsage: () => {},
+      },
+    );
   }
 
   async #ask(
     request: Pick<TurnRequest, 'model' | 'effort' | 'signal' | 'options'>,
-    question: string,
-    instructions: string,
+    { question, instructions }: { question: string; instructions: string },
     metrics: CompletionMetrics,
   ): Promise<string> {
     const { model, effort, signal, options } = request;
@@ -134,5 +143,9 @@ export class CodexMentions {
       server.isUsable === true &&
       (await server.hasCurrentLogin())
     );
+  }
+  #replaceServer(bin: string | null, model: string | undefined, instructions: string) {
+    this.#current?.retire();
+    this.#current = model === undefined || bin === null ? undefined : this.#start(bin, model, instructions);
   }
 }

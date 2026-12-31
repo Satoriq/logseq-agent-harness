@@ -176,6 +176,7 @@ class ContextPopover extends Component {
     const sources = this.#sourceSections();
     if (this.#sources) this.#sources.replaceWith(sources);
     else setChildren(this.root, [this.#createHeading(), this.#conversation, sources, this.#scope]);
+
     this.#sources = sources;
 
     this.#position();

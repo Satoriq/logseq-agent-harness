@@ -140,8 +140,11 @@ export class RunSteps {
     if (!call) return;
 
     const { step, group } = call;
-    if ((step.name === 'web_search' || step.name === 'WebFetch') && result.label)
+
+    if ((step.name === 'web_search' || step.name === 'WebFetch') && result.label) {
       step.rest = stepWords(result.label).rest;
+    }
+
     step.outcome = outcomeText(step.rest, result);
     step.text.toggleAttribute('data-notice', !result.ok || (result.hiddenCount ?? 0) > 0);
     step.state = result.ok ? 'success' : 'failure';
@@ -190,14 +193,7 @@ export class RunSteps {
     updateElement(this.count, { text: count });
     if (isHidden) return;
 
-    const summary =
-      [
-        elapsedMs === undefined ? '' : RUN_TEXT.activityDuration(formatElapsedTime(elapsedMs)),
-        count,
-        failedCount === 0 ? '' : RUN_TEXT.failedCount(failedCount),
-      ]
-        .filter(Boolean)
-        .join(' · ') || 'Activity';
+    const summary = activitySummary(elapsedMs, count, failedCount);
     setChildren(this.#head, [
       createElement(this.#doc, 'span', { text: summary }),
       !isEmpty && icon(this.#doc, 'chevron', CHAT_ICON_SIZE_PX.chevron),
@@ -215,16 +211,18 @@ export class RunSteps {
       onClick: () => {
         const expanded = text.toggleAttribute('data-expanded');
         toggle.textContent = expanded ? RUN_TEXT.showLess : RUN_TEXT.showMore;
-        toggle.setAttribute('aria-expanded', String(expanded));
+        setAttributes(toggle, { 'aria-expanded': String(expanded) });
       },
     });
     toggle.hidden = true;
-    toggle.setAttribute('aria-expanded', 'false');
+    setAttributes(toggle, { 'aria-expanded': 'false' });
+
     const measure = () => {
       toggle.hidden =
         text.hasAttribute('data-notice') ||
         (!text.hasAttribute('data-expanded') && text.scrollHeight <= text.clientHeight);
     };
+
     new ResizeObserver(measure).observe(text);
     new MutationObserver(measure).observe(text, { childList: true, attributeFilter: ['data-notice'] });
     const row = createElement(this.#doc, 'div', {
@@ -269,4 +267,16 @@ export class RunSteps {
     this.root.classList.toggle(CHAT_VIEW_CLASS.collapsed, !isExpanded);
     setAttributes(this.#head, { [DOM_ATTRIBUTE.ariaExpanded]: String(isExpanded) });
   }
+}
+
+function activitySummary(elapsedMs: number | undefined, count: string, failedCount: number) {
+  return (
+    [
+      elapsedMs === undefined ? '' : RUN_TEXT.activityDuration(formatElapsedTime(elapsedMs)),
+      count,
+      failedCount === 0 ? '' : RUN_TEXT.failedCount(failedCount),
+    ]
+      .filter(Boolean)
+      .join(' · ') || 'Activity'
+  );
 }

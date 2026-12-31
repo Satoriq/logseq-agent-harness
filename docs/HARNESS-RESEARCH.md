@@ -30,7 +30,7 @@ Three findings decide the order:
 |     6 | [Reading tools that Claude sees at once](#6-tool-loading)             | 57 of 60 answers began by looking for our tools                 | Tiny            |
 |     7 | [Checks on sources](#7-checks-on-sources)                             | Nothing checks that a block cited in an answer was really read  | Medium          |
 |     8 | [One tool that filters, groups and counts](#8-counting)               | Fewer calls, and answers that say "all 61"                      | Medium          |
-|     9 | [One record for background work](#9-background-work)                  | Schedules are lost when the Orchestrator restarts                     | Medium          |
+|     9 | [One record for background work](#9-background-work)                  | Schedules are lost when the Orchestrator restarts               | Medium          |
 |    10 | [Skills the model can open and suggest](#10-skills)                   | On your list of ideas; the studies say how to do it safely      | Medium          |
 |    11 | [Harder evals, and evals for changes](#11-evals)                      | The basic set is at 35 of 35, so it can't show an improvement   | Medium          |
 |    12 | [A light second check](#12-a-second-check)                            | Good results elsewhere, but it can't see a note nobody found    | Trial           |

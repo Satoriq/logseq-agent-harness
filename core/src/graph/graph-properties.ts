@@ -90,6 +90,7 @@ export function typeLabel(info: PropertyInfo): string {
 export function resolveProperty(props: ReadonlyMap<string, PropertyInfo>, name: string): PropertyInfo | null {
   const normalizedName = name.trim().replace(TRAILING_PROPERTY_MARKER, '').trim();
   const lowercaseName = normalizedName.toLowerCase();
+
   if (lowercaseName === 'status' || lowercaseName === STATUS_PROPERTY_IDENT) {
     return props.get(STATUS_PROPERTY_IDENT) ?? null;
   }

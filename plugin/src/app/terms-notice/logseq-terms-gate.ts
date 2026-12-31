@@ -12,10 +12,11 @@ const UNKNOWN_VERSION = 'unknown';
 const { text: TEXT } = TERMS_NOTICE_DIALOG;
 
 const settingsBackup: TermsStorage = {
-  hasItem: async () => typeof logseq.settings?.termsAcceptanceRecord === 'string',
-  getItem: async () => logseq.settings?.termsAcceptanceRecord,
-  setItem: async (_, value) => {
+  hasItem: () => Promise.resolve(typeof logseq.settings?.termsAcceptanceRecord === 'string'),
+  getItem: () => Promise.resolve(logseq.settings?.termsAcceptanceRecord),
+  setItem: (_, value) => {
     logseq.updateSettings({ termsAcceptanceRecord: value });
+    return Promise.resolve();
   },
 };
 

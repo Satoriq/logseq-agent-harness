@@ -1,3 +1,4 @@
+import { SettingsStorage, DAMAGED_BANNED_WORDS } from './settings-storage.ts';
 import { MODE_PROMPT_LIMIT, type ModePrompt } from '../../../../core/src/contracts/mode-prompts.ts';
 import { DEFAULT_PROMPTS } from '../../prompts/mode-prompts.ts';
 import type { Effort } from '../../providers/provider-types.ts';
@@ -9,9 +10,7 @@ import { isRecord } from '../../../../core/src/shared/guards.ts';
 import { WORK_DEFAULTS, readWorkLimits } from '../../../../core/src/contracts/work-limits.ts';
 import { ASK_FOR_ALL } from '../../../../core/src/contracts/orchestrator-settings.ts';
 import type { WorkLimits } from '../../../../core/src/contracts/work-limits.ts';
-import { copyFile, readFile } from 'node:fs/promises';
 import type { AutoApplyMode } from '../orchestrator-configuration/index.ts';
-import { writeFileAtomic } from '../orchestrator-configuration/index.ts';
 import type { ClaudeSource } from '../../../../core/src/contracts/orchestrator-api.ts';
 import { isExtraSource } from '../../providers/installed-programs.ts';
 import { isCodexSource } from '../../providers/codex-locator/index.ts';
@@ -69,11 +68,6 @@ export {
  * one Logseq has open.
  */
 
-/** Shown instead of an answer: without the list, nothing can say which text must stay out. */
-const DAMAGED_BANNED_WORDS =
-  "Your banned words can't be read because settings.json is damaged, so nothing was sent. Restore a valid settings.json before retrying.";
-/** Added to the name of a damaged settings file before a new one replaces it. */
-const DAMAGED_FILE_SUFFIX = '.damaged';
 const MEMORY_SAVING_OFF: MemoryOptions = { ...DEFAULT_OPTIONS, cloud: false, local: false };
 
 /** What the boxes show for a graph you never saved them for. */
@@ -84,23 +78,19 @@ export function autoApproveFrom(mode: AutoApplyMode): AutoApprove {
 const NOTHING_AUTO: AutoApprove = { writes: false, edits: false, deletes: false };
 
 export class Settings {
+  readonly #storage: SettingsStorage;
   graph: string | null;
-  #file: string;
   #fallback: (graph: string | null) => AutoApprove;
-  /** What the file said when it could last be read. A file damaged later must not undo your choices. */
-  #lastGood: StoredSettings | null = null;
-  /** One settings file belongs to this instance: serialize updates so their read/merge/write cycle is whole. */
-  #writes: Promise<void> = Promise.resolve();
   readonly #groupFile: SettingsFile = {
-    read: () => this.#read(),
-    update: (patch) => this.#enqueueWrite(async () => this.#write(patch(await this.#read()))),
+    read: () => this.#storage.read(),
+    update: (patch) => this.#storage.enqueueWrite(async () => this.#storage.write(patch(await this.#storage.read()))),
   };
   readonly aiTag = new AiTagSettings(this.#groupFile);
   readonly systemPrompt = new SystemPromptSettings(this.#groupFile);
   readonly terms = new TermsSettings(this.#groupFile);
   readonly chatHistory = new ChatHistorySettings({
     update: this.#groupFile.update,
-    readIntact: () => this.#readIntact(),
+    readIntact: () => this.#storage.readIntact(),
   });
   readonly taskJobs = new TaskJobSettings({
     ...this.#groupFile,
@@ -108,57 +98,14 @@ export class Settings {
   });
 
   constructor(options: SettingsOptions) {
-    this.#file = options.file;
+    this.#storage = new SettingsStorage(options.file);
     this.graph = options.graph;
     this.#fallback = options.fallback;
   }
 
-  /** The saved settings, or null when the file is there but can't be read. A missing file is a new setup. */
-  async #readFile(): Promise<StoredSettings | null> {
-    try {
-      const parsed = JSON.parse(await readFile(this.#file, 'utf8')) as unknown;
-      return isRecord(parsed) ? parsed : null;
-    } catch (error) {
-      return (error as NodeJS.ErrnoException).code === 'ENOENT' ? {} : null;
-    }
-  }
-
-  /** As `#readFile`, but a file damaged while the Orchestrator runs keeps its last readable contents. */
-  async #readIntact(): Promise<StoredSettings | null> {
-    this.#lastGood = (await this.#readFile()) ?? this.#lastGood;
-    return this.#lastGood;
-  }
-
-  async #read(): Promise<StoredSettings> {
-    return (await this.#readIntact()) ?? {};
-  }
-
   async #readAutoApprove(): Promise<Record<string, unknown>> {
-    const { autoApprove } = await this.#read();
+    const { autoApprove } = await this.#storage.read();
     return autoApprove !== null && typeof autoApprove === 'object' ? (autoApprove as Record<string, unknown>) : {};
-  }
-
-  async #write(patch: StoredSettings): Promise<void> {
-    // Keep a damaged file for repair by hand. Saving chats stays off until it is chosen again.
-    if ((await this.#readFile()) === null) await copyFile(this.#file, `${this.#file}${DAMAGED_FILE_SUFFIX}`);
-
-    const current = await this.#readIntact();
-    if (!current) throw new SettingsError(DAMAGED_BANNED_WORDS);
-
-    const updated = { ...current, ...patch };
-    await writeFileAtomic(this.#file, `${JSON.stringify(updated, null, 2)}\n`);
-    this.#lastGood = updated;
-  }
-
-  #enqueueWrite<T>(work: () => Promise<T>): Promise<T> {
-    const pendingWrite = this.#writes.then(work, work);
-    // Keep the queue usable after a rejected input or a disk error, while returning that error to
-    // the caller that caused it.
-    this.#writes = pendingWrite.then(
-      () => undefined,
-      () => undefined,
-    );
-    return pendingWrite;
   }
 
   /** What you saved for this graph. Null if you never did, or the file is damaged: nothing here grants more than config.json. */
@@ -179,30 +126,30 @@ export class Settings {
 
   async setAutoApprove(raw: unknown): Promise<AutoApprove> {
     const value = cleanAutoApprove(raw);
-    return this.#enqueueWrite(async () => {
+    return this.#storage.enqueueWrite(async () => {
       if (this.graph === null) throw new SettingsError('No graph is set in config.json.');
 
-      await this.#write({ autoApprove: { ...(await this.#readAutoApprove()), [this.graph]: value } });
+      await this.#storage.write({ autoApprove: { ...(await this.#readAutoApprove()), [this.graph]: value } });
       return value;
     });
   }
 
   /** Raw query/tree access is an explicit per-graph choice. */
   async advancedGraphTools(): Promise<AdvancedGraphTools> {
-    const all = (await this.#read()).advancedGraphTools as Record<string, unknown> | undefined;
+    const all = (await this.#storage.read()).advancedGraphTools as Record<string, unknown> | undefined;
     return savedAdvancedGraphTools(this.graph === null ? undefined : all?.[this.graph]);
   }
 
   async setAdvancedGraphTools(raw: unknown): Promise<AdvancedGraphTools> {
     const value = cleanAdvancedGraphTools(raw);
-    return this.#enqueueWrite(async () => {
+    return this.#storage.enqueueWrite(async () => {
       if (this.graph === null) throw new SettingsError('No graph is set in config.json.');
 
-      const stored = await this.#read();
+      const stored = await this.#storage.read();
       const all = stored.advancedGraphTools as Record<string, unknown> | undefined;
       // This entry drops its old per-graph words, so keep them in the global list first.
       const migrated = stored.bannedWords === undefined ? { bannedWords: joinedGraphBannedWords(all) } : {};
-      await this.#write({ ...migrated, advancedGraphTools: { ...all, [this.graph]: value } });
+      await this.#storage.write({ ...migrated, advancedGraphTools: { ...all, [this.graph]: value } });
       return value;
     });
   }
@@ -215,7 +162,7 @@ export class Settings {
    * Throws when the list is there but can't be read: an empty list would let everything through.
    */
   async bannedWords(): Promise<string[]> {
-    const stored = await this.#readIntact();
+    const stored = await this.#storage.readIntact();
     if (stored === null) throw new SettingsError(DAMAGED_BANNED_WORDS);
 
     const byGraph = this.#graphBannedWords(stored);
@@ -238,13 +185,13 @@ export class Settings {
   /** With a graph, that graph's list. Without one, the list for every graph, the open one included. */
   async setBannedWords(raw: unknown, graph?: string): Promise<string[]> {
     const value = cleanBannedWordsSetting(raw);
-    return this.#enqueueWrite(async () => {
-      const graphBannedWords = { ...this.#graphBannedWords(await this.#read()) };
+    return this.#storage.enqueueWrite(async () => {
+      const graphBannedWords = { ...this.#graphBannedWords(await this.#storage.read()) };
 
       if (graph === undefined) {
         delete graphBannedWords[this.graph ?? ''];
-        await this.#write({ bannedWords: value, graphBannedWords });
-      } else await this.#write({ graphBannedWords: { ...graphBannedWords, [graph]: value } });
+        await this.#storage.write({ bannedWords: value, graphBannedWords });
+      } else await this.#storage.write({ graphBannedWords: { ...graphBannedWords, [graph]: value } });
 
       return value;
     });
@@ -252,14 +199,14 @@ export class Settings {
 
   async workLimits(): Promise<WorkLimits> {
     try {
-      return readWorkLimits((await this.#read()).workLimits ?? {});
+      return readWorkLimits((await this.#storage.read()).workLimits ?? {});
     } catch {
       return { ...WORK_DEFAULTS };
     }
   }
 
   async setWorkLimits(raw: unknown): Promise<WorkLimits> {
-    return this.#enqueueWrite(async () => {
+    return this.#storage.enqueueWrite(async () => {
       let workLimits: WorkLimits;
 
       try {
@@ -268,7 +215,7 @@ export class Settings {
         throw new SettingsError((error as Error).message);
       }
 
-      await this.#write({ workLimits });
+      await this.#storage.write({ workLimits });
       return workLimits;
     });
   }
@@ -276,7 +223,7 @@ export class Settings {
   /** The API-key safety deadline, in minutes. A damaged stored value falls back to one hour. */
   async apiTimeoutMinutes(): Promise<number> {
     try {
-      return cleanApiTimeoutMinutes((await this.#read()).apiTimeoutMinutes);
+      return cleanApiTimeoutMinutes((await this.#storage.read()).apiTimeoutMinutes);
     } catch {
       return DEFAULT_API_TIMEOUT_MINUTES;
     }
@@ -284,15 +231,15 @@ export class Settings {
 
   async setApiTimeoutMinutes(raw: unknown): Promise<number> {
     const value = cleanApiTimeoutMinutes(raw);
-    return this.#enqueueWrite(async () => {
-      await this.#write({ apiTimeoutMinutes: value });
+    return this.#storage.enqueueWrite(async () => {
+      await this.#storage.write({ apiTimeoutMinutes: value });
       return value;
     });
   }
 
   /** undefined: never chosen. null: off, and a damaged value counts as off, so text only goes where you sent it. */
   async consult(): Promise<ModelChoice | null | undefined> {
-    const { consult: storedConsult } = await this.#read();
+    const { consult: storedConsult } = await this.#storage.read();
     if (storedConsult === undefined) return undefined;
 
     const consultationChoice = storedConsult as Partial<ModelChoice> | null;
@@ -302,12 +249,12 @@ export class Settings {
   }
 
   async setConsult(target: ModelChoice | null): Promise<void> {
-    await this.#enqueueWrite(async () => this.#write({ consult: target }));
+    await this.#storage.enqueueWrite(async () => this.#storage.write({ consult: target }));
   }
 
   /** undefined: never chosen. null: off, and a damaged value counts as off. */
   async worker(): Promise<WorkerChoice | null | undefined> {
-    const { worker: storedWorker } = await this.#read();
+    const { worker: storedWorker } = await this.#storage.read();
     if (storedWorker === undefined) return undefined;
 
     const workerChoice = storedWorker as Partial<WorkerChoice> | null;
@@ -322,14 +269,14 @@ export class Settings {
   }
 
   async setWorker(target: WorkerChoice | null): Promise<void> {
-    await this.#enqueueWrite(async () => this.#write({ worker: target }));
+    await this.#storage.enqueueWrite(async () => this.#storage.write({ worker: target }));
   }
 
   /** The Auto-approve boxes for @ai, per graph like the ones for chats. Nothing unless you tick it. */
   async workerAuto(): Promise<AutoApprove> {
     if (this.graph === null) return NOTHING_AUTO;
 
-    const perGraphAutoApprove = (await this.#read()).workerAuto as Record<string, unknown> | undefined;
+    const perGraphAutoApprove = (await this.#storage.read()).workerAuto as Record<string, unknown> | undefined;
 
     try {
       return perGraphAutoApprove?.[this.graph] === undefined
@@ -342,11 +289,11 @@ export class Settings {
 
   async setWorkerAuto(raw: unknown): Promise<AutoApprove> {
     const value = cleanAutoApprove(raw);
-    return this.#enqueueWrite(async () => {
+    return this.#storage.enqueueWrite(async () => {
       if (this.graph === null) throw new SettingsError('No graph is set in config.json.');
 
-      const perGraphAutoApprove = (await this.#read()).workerAuto as Record<string, unknown> | undefined;
-      await this.#write({ workerAuto: { ...perGraphAutoApprove, [this.graph]: value } });
+      const perGraphAutoApprove = (await this.#storage.read()).workerAuto as Record<string, unknown> | undefined;
+      await this.#storage.write({ workerAuto: { ...perGraphAutoApprove, [this.graph]: value } });
       return value;
     });
   }
@@ -354,7 +301,7 @@ export class Settings {
   /** What connected apps may change without a card. A missing or damaged value means a card for everything. */
   async appAccess(): Promise<AppAccess> {
     try {
-      return cleanAppAccess((await this.#read()).appAccess);
+      return cleanAppAccess((await this.#storage.read()).appAccess);
     } catch {
       return ASK_FOR_ALL;
     }
@@ -362,8 +309,8 @@ export class Settings {
 
   async setAppAccess(raw: unknown): Promise<AppAccess> {
     const appAccess = cleanAppAccess(raw);
-    return this.#enqueueWrite(async () => {
-      await this.#write({ appAccess });
+    return this.#storage.enqueueWrite(async () => {
+      await this.#storage.write({ appAccess });
       return appAccess;
     });
   }
@@ -371,7 +318,7 @@ export class Settings {
   /** Off unless you turn it on, and a damaged value counts as off. */
   async sandbox(): Promise<SandboxChoice> {
     try {
-      return cleanSandbox((await this.#read()).sandbox);
+      return cleanSandbox((await this.#storage.read()).sandbox);
     } catch {
       return NO_SANDBOX;
     }
@@ -379,29 +326,29 @@ export class Settings {
 
   async setSandbox(raw: unknown): Promise<SandboxChoice> {
     const value = cleanSandbox(raw);
-    return this.#enqueueWrite(async () => {
-      await this.#write({ sandbox: value });
+    return this.#storage.enqueueWrite(async () => {
+      await this.#storage.write({ sandbox: value });
       return value;
     });
   }
 
   /** Whether @ai may search the web, for a model that can. Off unless you turn it on. */
   async workerWeb(): Promise<boolean> {
-    return (await this.#read()).workerWeb === true;
+    return (await this.#storage.read()).workerWeb === true;
   }
 
   async setWorkerWeb(on: unknown): Promise<boolean> {
     if (typeof on !== 'boolean') throw new SettingsError('"workerWeb" must be true or false');
 
-    return this.#enqueueWrite(async () => {
-      await this.#write({ workerWeb: on });
+    return this.#storage.enqueueWrite(async () => {
+      await this.#storage.write({ workerWeb: on });
       return on;
     });
   }
 
   /** Whether ended chats are saved in "AI chats memory". A damaged file may have said no, so it means no. */
   async chatMemory() {
-    const stored = await this.#readIntact();
+    const stored = await this.#storage.readIntact();
     if (stored === null) return MEMORY_SAVING_OFF;
 
     const value = stored.chatMemory;
@@ -409,15 +356,15 @@ export class Settings {
   }
   async setChatMemory(value: unknown) {
     const chatMemory = parseMemoryOptions(value);
-    return this.#enqueueWrite(async () => {
-      await this.#write({ chatMemory });
+    return this.#storage.enqueueWrite(async () => {
+      await this.#storage.write({ chatMemory });
       return chatMemory;
     });
   }
 
   /** How many words of the AI Memory page go with each message; 0 sends none. */
   async memoryWords(): Promise<number> {
-    const stored = (await this.#read()).memoryWords;
+    const stored = (await this.#storage.read()).memoryWords;
     return typeof stored === 'number' && MEMORY_WORD_CHOICES.includes(stored) ? stored : DEFAULT_MEMORY_WORDS;
   }
 
@@ -426,15 +373,15 @@ export class Settings {
       throw new SettingsError(`"memoryWords" must be one of ${MEMORY_WORD_CHOICES.join(', ')}`);
     }
 
-    return this.#enqueueWrite(async () => {
-      await this.#write({ memoryWords: raw });
+    return this.#storage.enqueueWrite(async () => {
+      await this.#storage.write({ memoryWords: raw });
       return raw;
     });
   }
 
   /** Whether a memory from what you typed is saved without a card (memory-saving). On unless you turn it off. */
   async memoryAuto(): Promise<boolean> {
-    const stored = await this.#readIntact();
+    const stored = await this.#storage.readIntact();
     // A damaged file may have said "always ask".
     return stored !== null && stored.memoryAuto !== false;
   }
@@ -442,14 +389,14 @@ export class Settings {
   async setMemoryAuto(on: unknown): Promise<boolean> {
     if (typeof on !== 'boolean') throw new SettingsError('"memoryAuto" must be true or false');
 
-    return this.#enqueueWrite(async () => {
-      await this.#write({ memoryAuto: on });
+    return this.#storage.enqueueWrite(async () => {
+      await this.#storage.write({ memoryAuto: on });
       return on;
     });
   }
 
   async modePrompt(key: ModePrompt): Promise<string> {
-    const { modePrompts } = await this.#read();
+    const { modePrompts } = await this.#storage.read();
     const value = isRecord(modePrompts) ? modePrompts[key] : undefined;
     return typeof value === 'string' && value.trim() && value.length <= MODE_PROMPT_LIMIT && !value.includes('\0')
       ? value
@@ -472,20 +419,21 @@ export class Settings {
   }
 
   async claudeGoal() {
-    return readClaudeGoal((await this.#read()).claudeGoal);
+    return readClaudeGoal((await this.#storage.read()).claudeGoal);
   }
 
   async setClaudeGoal(raw: unknown) {
     const claudeGoal = readClaudeGoal(raw);
     if (!claudeGoal) throw new SettingsError('Invalid Claude Code goal settings.');
-    return this.#enqueueWrite(async () => {
-      await this.#write({ claudeGoal });
+
+    return this.#storage.enqueueWrite(async () => {
+      await this.#storage.write({ claudeGoal });
       return claudeGoal;
     });
   }
 
   async claudeSource(): Promise<ClaudeSource | null> {
-    const { claudeSource } = await this.#read();
+    const { claudeSource } = await this.#storage.read();
     return claudeSource === 'desktop' || claudeSource === 'cli' || isExtraSource(claudeSource) ? claudeSource : null;
   }
 
@@ -494,23 +442,23 @@ export class Settings {
       throw new SettingsError('Choose Claude Desktop or standalone CLI');
     }
 
-    return this.#enqueueWrite(async () => {
-      await this.#write({ claudeSource: raw });
+    return this.#storage.enqueueWrite(async () => {
+      await this.#storage.write({ claudeSource: raw });
       return raw;
     });
   }
 
   /** The Codex you picked in the panel, or null until you pick: the orchestrator then uses what it finds. */
   async codexSource(): Promise<CodexSource | null> {
-    const stored = (await this.#read()).codexSource;
+    const stored = (await this.#storage.read()).codexSource;
     return isCodexSource(stored) ? stored : null;
   }
 
   async setCodexSource(raw: unknown): Promise<CodexSource> {
     if (!isCodexSource(raw)) throw new SettingsError('"codexSource" must be "extension" or "cli"');
 
-    return this.#enqueueWrite(async () => {
-      await this.#write({ codexSource: raw });
+    return this.#storage.enqueueWrite(async () => {
+      await this.#storage.write({ codexSource: raw });
       return raw;
     });
   }

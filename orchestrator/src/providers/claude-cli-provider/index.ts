@@ -1,14 +1,13 @@
+import { turnArguments } from './launch-options.ts';
 import { quotaError } from '../usage-limit.ts';
 import { compose } from '../prompt-view.ts';
-import { ChatActions, CHAT_ACTIONS } from './chat-actions.ts';
+import { ChatActions } from './chat-actions.ts';
 import { cliBudget, claudeWindow } from '../cli-budget.ts';
 import { randomUUID } from 'node:crypto';
 import { captureMention } from '../mention-prompt.ts';
 import { ClaudeAppServer } from './claude-app-server.ts';
 import { messageMedia } from '../../chats/chat-store/index.ts';
 import type { ChatMeta } from '../../chats/chat-store/index.ts';
-import type { TurnFiles } from './turn-files.ts';
-import { DEFAULT_COMPACT_SIZE } from '../../../../core/src/contracts/chat-records.ts';
 import { readRecord } from '../../../../core/src/shared/field-readers.ts';
 import { CliTurnProcess } from '../cli-turn-process.ts';
 import { ModelCallReporter } from '../model-call-reporter.ts';
@@ -25,10 +24,10 @@ import type {
 } from '../provider-types.ts';
 import { firstUnseenIndex, formatTodayLine, isSessionId, readNumericUsage } from '../provider-utils.ts';
 import { isBeforeAnswer, renderAttachedNotes, turnInfoFor } from '../turn-prompt.ts';
-import { claudeArgs, claudeInput, claudeHelpers, MCP_TOOL_PREFIX, WEB_TOOL } from './claude-arguments.ts';
+import { claudeArgs, claudeInput, MCP_TOOL_PREFIX } from './claude-arguments.ts';
 import { ClaudeCatalog } from './claude-catalog.ts';
 import { CLAUDE_CHAT_RULES, CLAUDE_TOOL_RULES } from './claude-cli-provider-constants.ts';
-import { delegationRules, wantsWorkflows, WORKFLOW_TOOL } from './claude-effort.ts';
+import { delegationRules } from './claude-effort.ts';
 import { ReplyBlocks } from '../reply-blocks.ts';
 import { ClaudeEventReader } from './claude-events.ts';
 import { formatHandoff, removeUnusedSessions } from './claude-sessions.ts';
@@ -39,7 +38,6 @@ import { permissionActions, PERMISSION_TOOL } from './permission-tool.ts';
 import { turnPermissions } from './turn-permissions.ts';
 import { removeTurnFiles, turnFilesFor, writeTurnFiles } from './turn-files.ts';
 import type { ClaudeArgsOptions, ClaudeCliOptions, ClaudeEvent, McpAccess } from './types.ts';
-import { WEB_PAGE_TOOL } from './web-page-review-constants.ts';
 import { WebPageReview } from './web-page-review.ts';
 
 export { claudeArgs, claudeCompactArgs, claudeInput } from './claude-arguments.ts';
@@ -48,8 +46,6 @@ export { formatHandoff } from './claude-sessions.ts';
 export { contextTokensOf, contextWindowOf, planUsage, retryNotice } from './claude-usage.ts';
 export type { ClaudeCliOptions } from './types.ts';
 
-/** A chat and its Kraken open pages: the user has the chat on screen and can answer the card. The others only search. */
-const OPENS_WEB_PAGES: ReadonlySet<TurnRequest['mode']> = new Set([undefined, 'kraken']);
 const MAX_STDERR_CHARS = 16_000;
 
 /** One turn's claude session: the chat's own, or a new one when there is none to resume. */
@@ -321,7 +317,11 @@ export class ClaudeCliProvider implements Provider {
       keepsContext: resume,
     };
     const subagents = this.#dependencies.restricted && !mode && (await this.#dependencies.canDelegate());
-    const launch = this.#turnArguments(turnRequest, subagents);
+    const launch = turnArguments(turnRequest, {
+      subagents,
+      web: this.#searchesWeb(turnRequest),
+      dependencies: this.#dependencies,
+    });
     const assembled = compose(turnRequest, turnInfo, {
       attached: await renderAttachedNotes(turnRequest, turnInfo, this.#dependencies.renderContext),
       base: await this.#dependencies.systemPrompt(turnInfo),
@@ -331,43 +331,6 @@ export class ClaudeCliProvider implements Provider {
       tools: launch.allowedTools.join(', '),
     });
     return { ...assembled, launch, subagents };
-  }
-
-  #turnArguments(
-    turnRequest: TurnRequest,
-    subagents: boolean,
-  ): Omit<ClaudeArgsOptions, keyof TurnFiles | keyof ClaudeSession | 'sandbox'> {
-    const { restricted } = this.#dependencies;
-    const { model, effort, options, messages } = turnRequest;
-    const web = this.#searchesWeb(turnRequest);
-    const latestMessage = messages.at(-1);
-    const hasMedia = latestMessage !== undefined && messageMedia(latestMessage).length > 0;
-    return {
-      subagents,
-      allowedTools: this.#allowedTools(turnRequest, subagents),
-      model,
-      effort,
-      restricted,
-      web,
-      compact: options?.compact ?? DEFAULT_COMPACT_SIZE,
-      fast: options?.fast,
-      ...(hasMedia ? { inputFormat: 'stream-json' as const } : {}),
-    };
-  }
-
-  #allowedTools(turnRequest: TurnRequest, subagents: boolean): string[] {
-    const { mode, effort } = turnRequest;
-    const isLimited = mode !== undefined;
-    const web = this.#searchesWeb(turnRequest);
-    return [
-      ...(subagents ? ['Agent'] : []),
-      ...(subagents && wantsWorkflows(effort) ? [WORKFLOW_TOOL] : []),
-      ...claudeHelpers(isLimited, subagents),
-      ...(isLimited ? [] : CHAT_ACTIONS.map((action) => `${MCP_TOOL_PREFIX}${action.name}`)),
-      ...(web && OPENS_WEB_PAGES.has(mode) ? [WEB_PAGE_TOOL] : []),
-      ...this.#dependencies.toolNames(mode, subagents).map((toolName) => `${MCP_TOOL_PREFIX}${toolName}`),
-      ...(web ? [WEB_TOOL] : []),
-    ];
   }
 
   async #runClaude(turnRequest: TurnRequest, run: ClaudeRun): Promise<TurnResult> {

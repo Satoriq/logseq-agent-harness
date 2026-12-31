@@ -1,3 +1,4 @@
+import { JOB_CHECK_SECONDS } from './schedule-constants.ts';
 import type { TriggerRule } from '../jobs/trigger-rule.ts';
 import type { ModelChoice } from './orchestrator-settings.ts';
 import type { Effort } from './provider.ts';
@@ -47,7 +48,8 @@ export type JobSource = { from: 'nothing' } | { from: 'journal' } | { from: 'pag
 
 export type DailyRunLimit = number | 'unlimited';
 
-export const JOB_CHECK_SECONDS = [1, 5, 15, 30, 60, 300, 900, 1800, 3600] as const;
+export { JOB_CHECK_SECONDS };
+
 export type JobCheckSeconds = (typeof JOB_CHECK_SECONDS)[number];
 
 export type JobSettings = {

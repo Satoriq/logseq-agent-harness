@@ -1,28 +1,28 @@
+import { labels, comparison } from './piece-size-constants.ts';
 import { DEFAULT_PIECE_SIZE, PIECE_SIZES, readPieceSize, type PieceSize } from '../../engine/native-rag/note-pieces.ts';
 import { createElement } from '../../shared/dom/element.ts';
 import { SETTINGS_CLASS } from '../settings-section/settings-section-constants.ts';
 import type { NoteSearchOptions } from './types.ts';
 
-// Estimated extra time over standard indexing, then top-result accuracy for long and other notes (all in %).
-const comparison: Record<PieceSize, [number, number, number]> = {
-  600: [11, 53, 82],
-  400: [12, 60, 82],
-  280: [13, 66, 82],
-  200: [16, 73, 82],
-  140: [22, 76, 81],
-};
+const PERCENT = 100;
+const BASELINE_SIZE = 600;
 
 function label(size: PieceSize): string {
   return `${size} characters${size === DEFAULT_PIECE_SIZE ? ' (recommended)' : ''}`;
 }
 
 function tradeoffs(doc: Document): HTMLElement {
-  const baseline = comparison[600][0];
-  const headers = ['Piece size', 'Extra time vs. 600', 'Right note first (long notes)', 'Right note first (other notes)'];
+  const baseline = comparison[BASELINE_SIZE][0];
+  const headers = [
+    'Piece size',
+    'Extra time vs. 600',
+    'Right note first (long notes)',
+    'Right note first (other notes)',
+  ];
   const rows = PIECE_SIZES.map((size) => {
     const [time, long, other] = comparison[size];
-    const increase = Math.round(((time - baseline) * 100) / (100 + baseline));
-    const extraTime = size === 600 ? '0% (baseline)' : `+${increase}%`;
+    const increase = Math.round(((time - baseline) * PERCENT) / (PERCENT + baseline));
+    const extraTime = size === BASELINE_SIZE ? '0% (baseline)' : `+${increase}%`;
     return createElement(doc, 'tr', {
       children: [
         createElement(doc, 'th', { text: label(size), attributes: { scope: 'row' } }),
@@ -45,12 +45,12 @@ function tradeoffs(doc: Document): HTMLElement {
   });
   return createElement(doc, 'details', {
     children: [
-      createElement(doc, 'summary', { text: 'Compare indexing time and search accuracy' }),
+      createElement(doc, 'summary', { text: labels.compare }),
       createElement(doc, 'p', {
         className: SETTINGS_CLASS.hint,
-        text: 'Extra time estimates how much longer indexing takes compared with 600-character pieces. The last two columns show how often the correct note ranked first in test searches. Your results may vary.',
+        text: labels.details,
       }),
-      createElement(doc, 'div', { className: 'lsai-piece-table', children: [table] }),
+      createElement(doc, 'div', { className: labels.table, children: [table] }),
     ],
   });
 }
@@ -65,14 +65,14 @@ export function pieceSizeField(doc: Document, options: NoteSearchOptions, signal
   select.value = String(readPieceSize(options.pieceSize));
   select.addEventListener('change', () => options.savePieceSize(readPieceSize(select.value)), { signal });
   const root = createElement(doc, 'div', {
-    className: 'lsai-piece-size',
+    className: labels.field,
     children: [
       createElement(doc, 'label', {
-        children: [createElement(doc, 'span', { className: SETTINGS_CLASS.title, text: 'RAG piece size' }), select],
+        children: [createElement(doc, 'span', { className: SETTINGS_CLASS.title, text: labels.title }), select],
       }),
       createElement(doc, 'p', {
         className: SETTINGS_CLASS.hint,
-        text: 'Smaller pieces help search find details in long notes but take longer to index. Rebuild the index for each graph to apply a change to existing notes.',
+        text: labels.hint,
       }),
       tradeoffs(doc),
     ],

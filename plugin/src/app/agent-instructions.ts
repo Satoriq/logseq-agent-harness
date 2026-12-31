@@ -44,10 +44,12 @@ async function ensureProperty(graph: SdkGraphPort, { name, schema }: RulePropert
   if (typeof uuid !== 'string') throw new Error(ERROR.notCreated(name));
 
   await logseq.Editor.renamePage(uuid, name);
+
   if (name === AGENT_INSTRUCTION_PROPERTY) {
     // The SDK exposes only `hide` in PropertySchema. The second toggle belongs to the property page.
     await logseq.Editor.upsertBlockProperty(uuid, 'logseq.property/hide-empty-value', true);
   }
+
   const ident = await findProperty(graph, name);
   if (ident === null) throw new Error(ERROR.notCreated(name));
 

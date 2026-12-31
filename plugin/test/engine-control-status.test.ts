@@ -169,6 +169,17 @@ test('ChatGPT login and bundled CLI are identified separately', () => {
   assert.equal(codexChoices(status)[0]?.note, 'App 26.1212.41730 · Codex 0.178.0-alpha.5');
 });
 
+test('ChatGPT desktop CLI paths work on Linux and Windows', () => {
+  for (const path of [
+    '/opt/chatgpt/resources/bin/codex',
+    String.raw`C:\Program Files\ChatGPT\resources\codex.exe`,
+    String.raw`C:\WindowsApps\OpenAI.ChatGPT_1.0_x64__2p2nqsd0c76g0\app\resources\codex-cli\bin\codex.exe`,
+  ]) {
+    const status = codex({ source: 'cli', path, cli: { path, version: '1.0' } });
+    assert.equal(codexChoices(status)[0]?.label, 'ChatGPT app');
+  }
+});
+
 test('cached Claude aliases do not imply a working connection', () => {
   const claude = { ...provider('claude', 'Claude'), catalogError: 'Check failed' };
   const result = connectedOrchestratorRuntimes({ providers: [claude] });

@@ -17,6 +17,9 @@ import {
 import { edgeStatus, type TabPresentation } from './presentation.ts';
 import type { ChatStatus } from '../../chat/chat-view/chat-status.ts';
 
+const LINE_HEIGHT = 16;
+const SCROLL_FRACTION = 0.75;
+
 export { linkTabPanel } from './aria.ts';
 export { describeTab } from './presentation.ts';
 export { TAB_STRIP_CLASS, TAB_STRIP_TEXT } from './tab-strip-constants.ts';
@@ -55,7 +58,7 @@ export class TabStrip extends Component {
   readonly #statuses: { dot: HTMLElement; status: ChatStatus }[] = [];
 
   constructor(options: TabStripOptions) {
-    super(createElement(options.doc, 'div', { className: TAB_STRIP_CLASS.strip }));
+    super(createElement(options.doc, 'div', { className: TAB_STRIP_CLASS.root }));
     const row = createElement(options.doc, 'div', {
       className: TAB_STRIP_CLASS.tabList,
       attributes: { [DOM_ATTRIBUTE.role]: 'tablist' },
@@ -87,7 +90,8 @@ export class TabStrip extends Component {
         if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
 
         const before = row.scrollLeft;
-        const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? row.clientWidth : 1;
+        const pixelUnit = event.deltaMode === 1 ? LINE_HEIGHT : 1;
+        const unit = event.deltaMode === 2 ? row.clientWidth : pixelUnit;
         row.scrollLeft += event.deltaY * unit;
         if (row.scrollLeft !== before) event.preventDefault();
       },
@@ -130,7 +134,7 @@ export class TabStrip extends Component {
       signal: this.signal,
       onClick: () => {
         options.onHideTitle();
-        const distance = this.#row.clientWidth * 0.75;
+        const distance = this.#row.clientWidth * SCROLL_FRACTION;
         this.#row.scrollBy({ left: direction === 'left' ? -distance : distance });
       },
     });

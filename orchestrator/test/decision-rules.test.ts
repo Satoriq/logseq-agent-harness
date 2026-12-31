@@ -38,12 +38,12 @@ test('web search steps pair once per call even with duplicate and out-of-order e
     events.push(event.type);
   });
   const started = () => events.push('first');
-  searches.finish('old', true, 'done');
+  searches.finish('old', true, { summary: 'done' });
   searches.start('a', 'query', started);
   searches.start('a', 'query', started);
   searches.start('b', 'query');
-  searches.finish('b', false, 'failed');
-  searches.finish('a', true, 'done');
-  searches.finish('a', true, 'done');
+  searches.finish('b', false, { summary: 'failed' });
+  searches.finish('a', true, { summary: 'done' });
+  searches.finish('a', true, { summary: 'done' });
   assert.deepEqual(events, ['first', 'tool.start', 'tool.start', 'tool.end', 'tool.end']);
 });

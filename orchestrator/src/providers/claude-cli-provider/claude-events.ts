@@ -8,7 +8,7 @@ import type { Data } from '../../../../core/src/shared/field-readers.ts';
 import { MAX_ERROR_TEXT_CHARS } from '../../../../core/src/shared/text-limits.ts';
 import { MCP_SERVER_NAME } from '../../mcp/mcp-endpoint/index.ts';
 import type { ModelCallReporter } from '../model-call-reporter.ts';
-import { ReplyBlocks } from '../reply-blocks.ts';
+import type { ReplyBlocks } from '../reply-blocks.ts';
 import type { TurnRequest } from '../provider-types.ts';
 import { HELPER_LABELS, DELEGATE, delegateTools, WEB_TOOL } from './claude-arguments.ts';
 import { WEB_PAGE_TOOL } from './web-page-review-constants.ts';
@@ -93,6 +93,7 @@ export class ClaudeEventReader {
       (event) => {
         for (const block of contentBlocks(event)) {
           if (block.type === 'tool_result') this.#receivedDeltas = false;
+
           this.#receiveToolResult(block);
         }
       },
@@ -111,6 +112,7 @@ export class ClaudeEventReader {
       'result',
       (event) => {
         if ([...this.#blockedFetches.values()].includes('pending')) return this.#unexpectedFetchAgent();
+
         this.result = event;
       },
     ],
@@ -125,6 +127,7 @@ export class ClaudeEventReader {
     // Nested messages belong to the delegate, including its usage and partial text.
     if (event.parent_tool_use_id !== undefined && event.parent_tool_use_id !== null) {
       if (this.#blockedFetches.has(readText(event.parent_tool_use_id) ?? '')) return this.#unexpectedFetchAgent();
+
       this.#checkDelegateTools(event);
       return;
     }
@@ -163,15 +166,15 @@ export class ClaudeEventReader {
 
   #checkDelegateTools(event: ClaudeEvent): void {
     const parent = readText(event.parent_tool_use_id);
-    if (event.type === 'user' && parent) {
-      for (const block of contentBlocks(event)) {
-        if (block.type === 'tool_result' && typeof block.tool_use_id === 'string') {
-          this.#finishHelper(block.tool_use_id, block.is_error !== true, parent);
-        }
-      }
-    }
-    if (event.type !== 'assistant') return;
 
+    if (event.type === 'user' && parent) {
+      this.#finishDelegateTools(event, parent);
+    }
+
+    if (event.type === 'assistant') this.#checkAssistantTools(event, parent);
+  }
+
+  #checkAssistantTools(event: ClaudeEvent, parent: ReturnType<typeof readText>): void {
     const allowed = delegateTools(this.#options.expectedTools);
 
     for (const block of contentBlocks(event)) {
@@ -292,25 +295,20 @@ export class ClaudeEventReader {
       this.#receivedDeltas = false;
       this.#text.startBlock();
     }
+
     if (event.type === 'content_block_start') {
       if (readRecord(event.content_block).type === 'tool_use') this.#text.progress();
+
       this.#text.startBlock();
     }
+
     if (event.type === 'message_delta' && readRecord(event.delta).stop_reason === 'tool_use') {
       this.#text.progress();
     }
+
     if (event.type !== 'content_block_delta') return;
 
-    const { type, text, thinking } = readRecord(event.delta);
-
-    if (type === 'text_delta' && typeof text === 'string') {
-      this.#receivedDeltas = true;
-      this.#options.reporter.firstToken();
-      this.#text.add(text);
-    } else if (type === 'thinking_delta' && typeof thinking === 'string') {
-      this.#options.reporter.firstToken();
-      this.#text.thinking(thinking);
-    }
+    this.#receiveDelta(event);
   }
 
   #receiveAssistant(event: ClaudeEvent): void {
@@ -371,6 +369,7 @@ export class ClaudeEventReader {
     }
 
     const key = JSON.stringify([parent, id]);
+
     if (!this.#helpers.has(key)) {
       const label = name === WEB_PAGE_TOOL ? fetchLabel(block) : (HELPER_LABELS.get(name) ?? name);
       const callId = `claude-helper-${this.#helpers.size + 1}`;
@@ -388,6 +387,7 @@ export class ClaudeEventReader {
 
     const { expectedTools } = this.#options;
     const type = readRecord(block.input).subagent_type;
+
     if (id?.trim() && type === 'web-fetch' && expectedTools.has('Agent') && expectedTools.has(WEB_TOOL)) {
       this.#blockedFetches.set(id, 'pending');
       return;
@@ -436,6 +436,7 @@ export class ClaudeEventReader {
 
     if (this.#blockedFetches.has(callId)) {
       if (isError !== true) return this.#unexpectedFetchAgent();
+
       this.#blockedFetches.set(callId, 'rejected');
       return;
     }
@@ -447,7 +448,26 @@ export class ClaudeEventReader {
 
     if (!this.#workflows.has(callId)) this.#agents.finish(callId, ok);
 
-    this.#searches.finish(callId, ok, ok ? 'done' : 'search failed');
+    this.#searches.finish(callId, ok, { summary: ok ? 'done' : 'search failed' });
+  }
+  #finishDelegateTools(event: ClaudeEvent, parent: string) {
+    for (const block of contentBlocks(event)) {
+      if (block.type === 'tool_result' && typeof block.tool_use_id === 'string') {
+        this.#finishHelper(block.tool_use_id, block.is_error !== true, parent);
+      }
+    }
+  }
+  #receiveDelta(event: Data) {
+    const { type, text, thinking } = readRecord(event.delta);
+
+    if (type === 'text_delta' && typeof text === 'string') {
+      this.#receivedDeltas = true;
+      this.#options.reporter.firstToken();
+      this.#text.add(text);
+    } else if (type === 'thinking_delta' && typeof thinking === 'string') {
+      this.#options.reporter.firstToken();
+      this.#text.thinking(thinking);
+    }
   }
 }
 
@@ -466,5 +486,5 @@ function fetchLabel(block: Data): string {
   if (protocol !== 'https:' && protocol !== 'http:') return 'Fetch web page';
 
   const page = host + pathname;
-  return `Fetch ${page.length > MAX_PAGE_LABEL_CHARS ? page.slice(0, MAX_PAGE_LABEL_CHARS) + '…' : page}`;
+  return `Fetch ${page.length > MAX_PAGE_LABEL_CHARS ? `${page.slice(0, MAX_PAGE_LABEL_CHARS)}…` : page}`;
 }

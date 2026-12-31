@@ -88,7 +88,7 @@ export class MentionServer {
 
   async #start(): Promise<void> {
     await this.#login;
-    const { home } = await isolatedHome(this.launch.runDir, this.#environment, undefined, false);
+    const { home } = await isolatedHome(this.launch.runDir, this.#environment, { shareSessions: false });
     if (!home) throw mentionUnavailable();
 
     if (this.closed) {

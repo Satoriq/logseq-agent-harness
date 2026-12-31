@@ -23,7 +23,12 @@ const status: PropertyInfo = {
   ],
 };
 const pluginStatus: PropertyInfo = {
-  ...status, id: 90, ident: 'plugin.property.other/status', title: 'status', builtIn: false, choices: [],
+  ...status,
+  id: 90,
+  ident: 'plugin.property.other/status',
+  title: 'status',
+  builtIn: false,
+  choices: [],
 };
 const owner: PropertyInfo = {
   id: 41,
@@ -132,7 +137,10 @@ function graph(bookParents: Pick<GNode['tags'][number], 'above'> = {}) {
       [book, privateTag, taskTag].filter((tag) => tag.title.toLowerCase().includes(text)).map((tag) => tag.id),
     properties: async () =>
       new Map(
-        [pluginStatus, status, owner, deck, access, published, website, agentInstruction].map((info) => [info.ident, info]),
+        [pluginStatus, status, owner, deck, access, published, website, agentInstruction].map((info) => [
+          info.ident,
+          info,
+        ]),
       ),
     journalByDay: async () => null,
   } as unknown as GraphPort<GNode, PropertyInfo>;

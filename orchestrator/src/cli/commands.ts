@@ -115,8 +115,10 @@ function backupNote(files: readonly string[]): string {
 async function graphToConnect({ config, paths }: Pick<CommandContext, 'config' | 'paths'>): Promise<GraphPlace> {
   const { place } = await ConnectedWindow.open(paths.connectedWindow);
   if (place) return place;
-  if (config.graph === null)
+
+  if (config.graph === null) {
     throw new Error('connect: open your graph in Logseq and start the Orchestrator there first.');
+  }
 
   return { graph: config.graph, root: null };
 }

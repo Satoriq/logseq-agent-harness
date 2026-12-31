@@ -44,16 +44,16 @@ node --test --test-timeout=60000 core/test/word-excerpt.test.ts orchestrator/tes
 
 The table uses paths relative to each component’s `test/` directory. Append `.test.ts` to each name.
 
-| Area                    | Orchestrator                                                                                                     | Plugin                                                                                               |
+| Area                    | Orchestrator                                                                                               | Plugin                                                                                               |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Startup and terms       | `background-service`, `agent`, `mcp-clients`                                                               | `terms-record`, `orchestrator-setup`, `settings-cards`                                                     |
-| Graph and policy        | `graph-root`, `graph-follow`, `privacy-lists`, `cloud-readers`                                             | `orchestrator-privacy-sync`, `core-privacy-policy`, `plugin-privacy-snapshot-store`                        |
+| Startup and terms       | `background-service`, `agent`, `mcp-clients`                                                               | `terms-record`, `orchestrator-setup`, `settings-cards`                                               |
+| Graph and policy        | `graph-root`, `graph-follow`, `privacy-lists`, `cloud-readers`                                             | `orchestrator-privacy-sync`, `core-privacy-policy`, `plugin-privacy-snapshot-store`                  |
 | Tools and edits         | `write`, `offered-tools`, `read-results`, `message-review`                                                 | `plugin-read-only-tools`, `plugin-engine-sdk-insert-writer`, `plugin-engine-reviewed-metadata-write` |
 | Prompts                 | `system-prompts`, `rules`                                                                                  | `pluginsettings`, `settings-cards`                                                                   |
 | Sessions and delegation | `codex-app-server`, `kept-codex-home`, `claude`, `codex-subagent`, `agent-message-review`, `continue-mode` | `model-menu`, `model-controls-view`, `chat-event-stream`                                             |
 | Search and history      | `word-search`, `chat-search`, `chat-memory`, `past-chat-search`, `review-memory`                           | `native-rag-hit-ranking`, `picture-search`, `past-chats`, `context-blocks`                           |
 | Projects                | `project-rules`, `project-import`, `project-records`, `project-chats`, `project-apps`, `investigations`    | `projects`, `agent-instructions`, `picked-files`, `skills-page`                                      |
-| Background work         | `worker`, `mention-servers`, `jobs`, `task-jobs`                                                           | `orchestrator-ai-relay`, `native-ai-automation`, `jobs-panel`                                              |
+| Background work         | `worker`, `mention-servers`, `jobs`, `task-jobs`                                                           | `orchestrator-ai-relay`, `native-ai-automation`, `jobs-panel`                                        |
 | MCP and keys            | `mcp-servers`, `mcp-sign-in`, `connected-app-access`, `api-keys`                                           | `mcp-server-input-check`, `app-access`, `keys`                                                       |
 | Helper and diagnostics  | `helper-app-install`, `helper-app-supervision`, `error-document`                                           | `helper-shortcut-combination`, `error-reports`, `banned-browser-apis`                                |
 

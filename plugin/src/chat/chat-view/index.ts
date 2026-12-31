@@ -1,31 +1,30 @@
-import { editModePrompt } from '../mode-prompt.ts';
+import { ChatParts } from './chat-parts.ts';
+import { pickModel } from './pick-model.ts';
+import { createModelControls } from './create-model-controls.ts';
+import { FilterWarmup } from './filter-warmup.ts';
 import { chatViewLayout } from './chat-view-layout.ts';
-import { projectOptions } from './project-options.ts';
 import { branchChat } from './branch-chat.ts';
 import { FastNote } from './fast-note.ts';
-import { saveChat } from './save-chat.ts';
-import { modelAction, handOffModel } from './model-route.ts';
-import { forgetChoices, visibilityAction, restoredChoices, shareSubject } from './view-decisions.ts';
+import { forgetChoices, visibilityAction, restoredChoices } from './view-decisions.ts';
 import type { OrchestratorEvent, ChatMeta, ChatState, Job } from '../../contracts/plugin-contracts.ts';
 import { updateElement, createElement } from '../../shared/dom/element.ts';
 import type { ModelChoice } from '../../shared/popup-menu/index.ts';
 import type { Tab } from '../../workspace/tab-layout/index.ts';
 import type { ContextChips, CurrentContextPage } from '../context-chips/index.ts';
-import { ModelControls } from '../model-controls/index.ts';
+import type { ModelControls } from '../model-controls/index.ts';
 import { createContextChips } from './chat-context.ts';
-import { ChatDialogs, dictationFor } from './chat-dialogs.ts';
+import { ChatDialogs } from './chat-dialogs.ts';
 import { markActivityPreferences } from './activity-settings.ts';
 import { ChatFeed } from './chat-feed.ts';
 import type { ChatStatus } from './chat-status.ts';
-import { ChatStream } from './chat-stream.ts';
+import type { ChatStream } from './chat-stream.ts';
 import { CHAT_VIEW_CLASS, CHAT_VIEW_TEXT } from './chat-view-constants.ts';
-import { Composer, type ComposerOptions, type Draft } from './composer.ts';
+import { Composer, type Draft } from './composer.ts';
 import { DraftBar, UsageBanner, type DecideDraft } from './composer-bars.ts';
-import { commandActions, chatMenuRows, settingsMenuRows } from './composer-menus.ts';
 import { isPanelCommand, obeyPanelCommand } from './event-handlers.ts';
-import { MessageSender } from './message-sender.ts';
+import type { MessageSender } from './message-sender.ts';
 import { pinReply } from './pin-reply.ts';
-import { ShareCheck } from './share-check.ts';
+import type { ShareCheck } from './share-check.ts';
 import { StatusTracker } from './status-tracker.ts';
 import type { ViewDeps } from './types.ts';
 
@@ -36,6 +35,36 @@ export class ChatView {
   readonly root: HTMLElement;
   readonly tab: Tab;
   readonly #services: ViewDeps['services'];
+  #createParts() {
+    return new ChatParts(
+      {
+        services: this.#services,
+        callbacks: this.#callbacks,
+        tab: this.tab,
+        controls: this.#controls,
+        root: this.root,
+        contextChips: this.#contextChips,
+        composer: () => this.#composer,
+        stream: () => this.#stream,
+        feed: () => this.#feed,
+        share: () => this.#share,
+        sender: () => this.#sender,
+      },
+      {
+        busy: () => this.#isBusy,
+        visible: () => this.#isVisible,
+        setBusy: (busy) => this.#setBusy(busy),
+        show: (state) => this.#show(state),
+        event: (event) => this.#onEvent(event),
+        title: (title) => {
+          this.#title = title;
+        },
+        focus: () => this.focus(),
+        send: () => void this.send(),
+        stop: () => void this.#stop(),
+      },
+    );
+  }
   readonly #callbacks: ViewDeps['callbacks'];
   readonly #controls: ModelControls;
   readonly #contextChips: ContextChips;
@@ -53,7 +82,7 @@ export class ChatView {
   #isBusy = false;
   #isCancelling = false;
   #isVisible = false;
-  #preparedFilter = '';
+  readonly #filter = new FilterWarmup();
   readonly #fastNote = new FastNote((text) => this.#tell(text));
 
   constructor(tab: Tab, title: string, { services, callbacks }: ViewDeps) {
@@ -71,13 +100,14 @@ export class ChatView {
       cards: () => this.#feed.changes.pending(),
       onChange: callbacks.onChange,
     });
-    this.#controls = this.#createModelControls();
+    this.#controls = createModelControls(tab, { services, callbacks }, this.#modelActions());
     this.#contextChips = createContextChips({ ...services, onPrefs: callbacks.onPrefs }, this.#controls, tab);
     this.#dialogs = new ChatDialogs(this.root, { ...services, callbacks }, this.#controls);
     this.#draftBar = new DraftBar(doc);
     this.#banner = new UsageBanner(doc, (url) => editor.openExternal(url));
-    this.#share = this.#createShareCheck();
-    this.#composer = new Composer(this.#composerOptions(), this.root);
+    const parts = this.#createParts();
+    this.#share = parts.shareCheck();
+    this.#composer = new Composer(parts.composerOptions(), this.root);
     this.#feed = new ChatFeed({
       dependencies: { ...services, onUsage: callbacks.onUsage, onActivityPrefs: callbacks.onActivityPrefs },
       controls: this.#controls,
@@ -91,8 +121,8 @@ export class ChatView {
       onWaitingChange: () => this.#status.report(),
       onTurnEnd: () => this.#endTurn(),
     });
-    this.#stream = this.#createStream();
-    this.#sender = this.#createSender();
+    this.#stream = parts.stream();
+    this.#sender = parts.sender();
     this.#buildView();
     this.showActivityPreferences();
   }
@@ -159,11 +189,12 @@ export class ChatView {
 
     this.#isVisible = isVisible;
     updateElement(this.root, { hidden: !isVisible });
+
     if (isVisible) {
       this.#status.markSeen();
       this.#prepareFilter();
     } else {
-      this.#preparedFilter = '';
+      this.#filter.reset();
     }
 
     const action = visibilityAction({
@@ -341,148 +372,15 @@ export class ChatView {
 
   // ---------- the composer's choices ----------
 
-  // A blank tab has no stored chat until its first send. Warm the CLI without creating one.
-  #prepareFilter(): void {
-    const { orchestrator, providers } = this.#services;
-    if (!this.#isVisible || this.tab.chatId || !orchestrator || this.#isBrowserLocal) return;
-
-    const { providerId, search } = this.#controls;
-    const settings = search?.settings;
-    if (
-      !search ||
-      !settings?.filterResults ||
-      !['codex', 'claude'].includes(settings.filterProvider) ||
-      !providers().some((provider) => provider.id === providerId && provider.locality === 'cloud')
-    ) {
-      this.#preparedFilter = '';
-      return;
+  #prepareFilter() {
+    if (this.#isVisible && !this.tab.chatId && !this.#isBrowserLocal) {
+      this.#filter.prepare(this.#services, this.#controls);
     }
-
-    const key = JSON.stringify([providerId, settings.filterProvider, settings.filterModel, settings.filterEffort]);
-    if (key === this.#preparedFilter) return;
-    this.#preparedFilter = key;
-    void orchestrator.prepareFilter(providerId, search).catch(() => {
-      if (this.#preparedFilter === key) this.#preparedFilter = '';
-    });
   }
-
-  #createModelControls(): ModelControls {
-    const { doc, editor, prefs, providers } = this.#services;
-    return new ModelControls({
-      doc,
-      tab: this.tab,
-      isBrowserLocal: this.#isBrowserLocal,
-      providers,
-      refreshModels: this.#services.refreshModels,
-      preferences: prefs.get,
-      onPickModel: (choice) => this.#pickModel(choice),
-      onFastChange: (isOn) => this.#fastNote.show(isOn, this.#services.credits()),
-      onChange: () => {
-        this.#callbacks.onChange();
-        this.#prepareFilter();
-      },
-      openPluginSettings: () => editor.openPluginSettings(),
-      openEngineControls: () => this.#dialogs.openEngineControls(),
-      openSearchSettings: () => this.#dialogs.openSearchSettings(),
-      settingsMenu: () =>
-        settingsMenuRows(this.#dialogs, {
-          ...{ editor, isBrowserLocal: this.#isBrowserLocal, openRules: this.#callbacks.openRules },
-          ...{ tell: (message) => this.#tell(message), ask: (question) => this.#ask(question) },
-        }),
-    });
-  }
-
   /** Puts a question into the message box, for the user to send. */
   #ask(question: string): void {
     this.#composer.setText(question);
     this.focus();
-  }
-
-  #createStream(): ChatStream {
-    const { orchestrator } = this.#services;
-    const { onConn, onError, onOrchestratorRestart } = this.#callbacks;
-    return new ChatStream({
-      ...{ orchestrator, onConn, onError, onOrchestratorRestart },
-      chatId: () => this.tab.chatId,
-      isBusy: () => this.#isBusy,
-      isVisible: () => this.#isVisible,
-      show: (state) => this.#show(state),
-      showBlank: () => {
-        this.#feed.showBlank();
-        this.#setBusy(false);
-      },
-      onEvent: (event) => this.#onEvent(event),
-      onRelease: () => this.#feed.releaseRun(),
-      onReplyLost: () => this.#feed.transcript.addNotice(CHAT_VIEW_TEXT.orchestratorRestarted),
-    });
-  }
-
-  #createSender(): MessageSender {
-    const { orchestrator } = this.#services;
-    const { onChatCreated } = this.#callbacks;
-    return new MessageSender({
-      orchestrator,
-      isBrowserLocal: this.#isBrowserLocal,
-      controls: this.#controls,
-      contextChips: this.#contextChips,
-      composer: this.#composer,
-      feed: this.#feed,
-      stream: this.#stream,
-      chatId: () => this.tab.chatId,
-      isBusy: () => this.#isBusy,
-      setBusy: (isBusy) => this.#setBusy(isBusy),
-      onChatCreated: (chat) => {
-        this.tab.chatId = chat.id;
-        this.#title = chat.title;
-        onChatCreated(chat);
-      },
-    });
-  }
-
-  #createShareCheck(): ShareCheck {
-    const { doc, orchestrator, providers } = this.#services;
-    return new ShareCheck({
-      doc,
-      orchestrator: () => orchestrator,
-      providers,
-      subject: () => shareSubject(this.tab.chatId, this.#controls.providerId),
-      isBusy: () => this.#isBusy,
-      onChange: () => this.#composer.refresh(),
-      onAnswered: () => this.focus(),
-    });
-  }
-
-  #composerOptions(): ComposerOptions {
-    const [tab, controls, services] = [this.tab, this.#controls, this.#services];
-    // The helper window can send messages but only Logseq can edit global prompts.
-    const prompts = services.editor.openGoals ? services.orchestrator : null;
-    return {
-      doc: services.doc,
-      isBrowserLocal: this.#isBrowserLocal,
-      controls,
-      contextChips: this.#contextChips,
-      dictation: dictationFor(this.#services, this.root),
-      skills: this.#services.skills,
-      mcpServers: this.#services.mcpServers,
-      project: projectOptions({ tab, controls, services, callbacks: this.#callbacks }),
-      isHeld: () => this.#share.question.isOpen,
-      onTyping: this.#isBrowserLocal ? services.prepareSearch : undefined,
-      onSend: () => void this.send(),
-      onStop: () => void this.#stop(),
-      chatMenu: () =>
-        chatMenuRows({
-          continueRows: controls.continueMenu(
-            prompts ? () => editModePrompt(services.doc, prompts, 'continue') : undefined,
-          ),
-          editGoal: prompts ? () => editModePrompt(services.doc, prompts, 'goal') : undefined,
-          ...commandActions(controls.providerId, this.#composer),
-          isBrowserLocal: this.#isBrowserLocal,
-          isPreviewDisabled: this.#isBusy || !this.#composer.isReady,
-          isChatDisabled: !this.tab.chatId || this.#isBusy,
-          preview: () => void this.#sender.preview(this.root),
-          saveChat: () => void saveChat(this.#services.orchestrator, this.tab.chatId, this.#feed.transcript),
-        }),
-    };
   }
 
   #buildView(): void {
@@ -496,26 +394,32 @@ export class ChatView {
     this.#contextChips.render();
   }
 
-  #pickModel(choice: ModelChoice): void {
-    const action = modelAction({
-      route: this.#services.routeForProvider?.(choice.provider),
-      engine: this.#services.engine,
-      hasChat: Boolean(this.tab.chatId),
-      isBusy: this.#isBusy,
-    });
-    if (action === 'move') return this.#callbacks.onRouteChoice?.(choice);
-
-    if (action === 'busy') return void this.#tell(CHAT_VIEW_TEXT.handOffWhileBusy);
-    if (action === 'handoff') return void handOffModel(this.#callbacks, choice, (message) => this.#tell(message));
-
-    if (this.#controls.select(choice)) void this.#share.check();
-
-    this.#callbacks.onProviderChange();
+  #pickModel(choice: ModelChoice) {
+    pickModel(
+      choice,
+      { services: this.#services, callbacks: this.#callbacks },
+      {
+        tab: this.tab,
+        busy: this.#isBusy,
+        controls: this.#controls,
+        share: this.#share,
+        tell: (message) => this.#tell(message),
+      },
+    );
   }
-
   #tell(text: string): HTMLElement {
     const notice = this.#feed.transcript.addNotice(text);
     this.#feed.transcript.scrollToEnd();
     return notice;
+  }
+  #modelActions(): Parameters<typeof createModelControls>[2] {
+    return {
+      dialogs: () => this.#dialogs,
+      pick: (choice) => this.#pickModel(choice),
+      fast: (isOn) => this.#fastNote.show(isOn, this.#services.credits()),
+      prepare: () => this.#prepareFilter(),
+      tell: (message) => this.#tell(message),
+      ask: (question) => this.#ask(question),
+    };
   }
 }

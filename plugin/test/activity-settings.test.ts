@@ -53,7 +53,13 @@ test('every switch is saved, tells the panel, and can be put back', () => {
   assert.deepEqual(shown(menu.rows()), opposite);
   assert.deepEqual(saved, {
     autoFoldActivity: false,
-    ...{ showActions: false, showThinking: false, activityDetail: 'detailed', showTurnInspector: true, showTokenUsage: false },
+    ...{
+      showActions: false,
+      showThinking: false,
+      activityDetail: 'detailed',
+      showTurnInspector: true,
+      showTokenUsage: false,
+    },
     ...{ collapseFullActivity: true, collapseFloatingActivity: false },
   });
 

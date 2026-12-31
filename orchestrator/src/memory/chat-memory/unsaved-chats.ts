@@ -34,11 +34,11 @@ export function unsavedChatsWarning(
   const [first] = chats;
   if (!first) return undefined;
 
-  const title = chats.length === 1 ? first.title : undefined;
+  const singleTitle = chats.length === 1 ? first.title : undefined;
   return {
     count: chats.length,
     chats: chats.map(({ id, graph, title }) => ({ id, graph, ...(title === undefined ? {} : { title }) })),
     removed: chats.filter((chat) => chat.wasSaved).length,
-    ...(title === undefined ? {} : { title }),
+    ...(singleTitle === undefined ? {} : { title: singleTitle }),
   };
 }

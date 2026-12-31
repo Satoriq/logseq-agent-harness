@@ -32,6 +32,8 @@ import {
 } from './keyboard-card-constants.ts';
 import type { PanelShortcutSetting } from './keyboard-card-constants.ts';
 
+const TAB_RANGE = '+ 1–9';
+
 export type KeyboardCardOptions = {
   doc: Document;
   /** Null when no Orchestrator is configured. */
@@ -99,7 +101,7 @@ export class KeyboardCard extends Component {
           text: TEXT.numberedChatTabs,
         }),
         select,
-        createElement(doc, 'span', { text: '+ 1–9' }),
+        createElement(doc, 'span', { text: TAB_RANGE }),
       ],
     });
   }

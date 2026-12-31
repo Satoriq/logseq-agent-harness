@@ -2,6 +2,8 @@ import { PARAGRAPH_BREAK } from './provider-constants.ts';
 import type { TurnRequest } from './provider-types.ts';
 import { isBeforeAnswer } from './turn-prompt.ts';
 
+const EMPTY_PREVIEW = '';
+
 /**
  * Progress and answers arrive as the same kind of text. Stream the current pass as a
  * transient preview. A tool commits it to activity, and only a successful last pass is a reply.
@@ -27,11 +29,14 @@ export class ReplyBlocks {
     this.#emit({ type: 'thinking.delta', text });
   }
 
-  add(text: string): void {
+  add(chunk: string): void {
+    let text = chunk;
     if (!text) return;
+
     if (this.#startsBlock && this.#draft && !this.#draft.endsWith(PARAGRAPH_BREAK)) {
       text = (this.#draft.endsWith('\n') ? '\n' : PARAGRAPH_BREAK) + text;
     }
+
     this.#startsBlock = false;
     this.#draft += text;
     if (this.#visible) this.#emit({ type: 'text.preview', text });
@@ -40,6 +45,7 @@ export class ReplyBlocks {
   progress(): void {
     const text = this.#take();
     if (this.#visible && text.trim()) this.thinking(this.#hasThinking ? PARAGRAPH_BREAK + text : text);
+
     this.#hasThinking = false;
   }
 
@@ -51,7 +57,8 @@ export class ReplyBlocks {
   #take(): string {
     const text = this.#draft;
     this.#draft = '';
-    if (this.#visible && text) this.#emit({ type: 'text.preview', text: '' });
+    if (this.#visible && text) this.#emit({ type: 'text.preview', text: EMPTY_PREVIEW });
+
     return text;
   }
 }

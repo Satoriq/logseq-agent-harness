@@ -4,8 +4,7 @@ import { updateElement, createElement, DOM_ATTRIBUTE, isNode, setAttributes } fr
 import { PANEL_ROOT_SELECTOR } from '../dom/panel-root-constants.ts';
 import { rovingTargetIndex } from '../dom/keyboard.ts';
 import { icon } from '../icon-library/index.ts';
-import { shortLabel } from '../../settings/plugin-settings-schema/index.ts';
-import type { ModelInfo, ProviderInfo } from '../../contracts/plugin-contracts';
+
 import {
   POPUP_MENU_ATTRIBUTE,
   POPUP_MENU_CLASS,
@@ -16,12 +15,14 @@ import {
   POPUP_MENU_TEXT,
 } from './popup-menu-constants.ts';
 import { withHelp } from './menu-help.ts';
-import type { MenuHandle, MenuRow, ModelChoice, Picker } from './types';
+import type { MenuHandle, MenuRow, Picker } from './types';
+
+const MIN_HEIGHT = 240;
+const ACTION_ICON_SIZE = 14;
 
 const KEYBOARD_FOCUS = ':focus-visible';
 const INITIAL_READ_BUDGET_MS = 200;
 const MODEL_REFRESH_MS = 30_000;
-const CLI_PROVIDER_ID = /^(?:claude|codex)$/iu;
 
 export { EFFORT_LABEL, effortRows } from './effort-rows.ts';
 export type { MenuHandle, MenuRow, ModelChoice, Picker } from './types';
@@ -34,69 +35,7 @@ export type { MenuHandle, MenuRow, ModelChoice, Picker } from './types';
 
 const CHEVRON_SIZE_PX = 14;
 
-/** The source is a group label only; model choices stay in one picker. */
-function modelSourceLabel(provider: ProviderInfo): string {
-  if (provider.id === 'native-huggingface') return POPUP_MENU_TEXT.browserLocalSource;
-  if (provider.id === 'ollama') return POPUP_MENU_TEXT.ollamaSource;
-  if (CLI_PROVIDER_ID.test(provider.id)) return POPUP_MENU_TEXT.cliSource(shortLabel(provider));
-
-  return POPUP_MENU_TEXT.orchestratorSource(shortLabel(provider));
-}
-
-export type ModelRowOptions = {
-  current: ModelChoice | null;
-  choose: (choice: ModelChoice) => void;
-  installLocal?: () => void;
-};
-
-function installLocalRow(installLocal: () => void): MenuRow {
-  return {
-    kind: 'item',
-    label: POPUP_MENU_TEXT.installLocal,
-    value: 'install-local',
-    name: 'settings',
-    title: POPUP_MENU_TEXT.installLocalTitle,
-    pick: installLocal,
-  };
-}
-
-/** Older generations, which a CLI still lists. */
-const OLD_CODEX_MODEL = /^(?:openai[/:])?(?:gpt|codex)[ -]?5(?!\d)/iu;
-const OLD_CLAUDE_MODEL = /^(?:claude[ -])?(?:(?:opus|sonnet|haiku|fable)[ -])?4(?!\d)/iu;
-
-export function menuModels(provider: ProviderInfo): ModelInfo[] {
-  const id = provider.id.toLowerCase();
-  if (!CLI_PROVIDER_ID.test(id)) return provider.models;
-
-  // CLI aliases can expose the version only in their display name.
-  const hidden = id === 'codex' ? OLD_CODEX_MODEL : OLD_CLAUDE_MODEL;
-
-  return provider.models.filter((model) => !hidden.test(model.id) && !hidden.test(model.label));
-}
-
-export function modelRows(providers: ProviderInfo[], options: ModelRowOptions): MenuRow[] {
-  const { current, choose, installLocal } = options;
-
-  return providers.flatMap((provider): MenuRow[] => {
-    const models = menuModels(provider);
-    if (!models.length && CLI_PROVIDER_ID.test(provider.id)) return [];
-
-    return [
-      { kind: 'group', label: modelSourceLabel(provider) },
-      ...(provider.id === 'native-huggingface' && provider.models.length === 0 && installLocal
-        ? [installLocalRow(installLocal)]
-        : []),
-      ...models.map((model): MenuRow => ({
-        kind: 'item',
-        label: model.label,
-        value: `${provider.id}/${model.id}`,
-        on: current?.provider === provider.id && current.model === model.id,
-        pick: () => choose({ provider: provider.id, model: model.id }),
-      })),
-    ];
-  });
-}
-
+export { menuModels, modelRows, type ModelRowOptions } from './model-rows.ts';
 /** Only one is open at a time. */
 let closeOpen: (() => void) | null = null;
 
@@ -145,6 +84,7 @@ class PopupMenu extends Component {
     this.#host.appendChild(this.root);
     this.#anchor.classList.add(POPUP_MENU_CLASS.anchorOpen);
     this.#listenOutsideOnNextTurn();
+
     if (!this.#opening.length) {
       this.#position();
       this.#focusFirstItem();
@@ -152,7 +92,7 @@ class PopupMenu extends Component {
     }
 
     // Keep Escape and Tab working while sections finish their initial measurements.
-    this.root.setAttribute(DOM_ATTRIBUTE.ariaBusy, 'true');
+    setAttributes(this.root, { [DOM_ATTRIBUTE.ariaBusy]: 'true' });
     this.root.focus({ preventScroll: true });
     // A slow provider must not indefinitely block cached choices or loading hints.
     const fallback = setTimeout(() => this.#reveal(true), INITIAL_READ_BUDGET_MS);
@@ -164,12 +104,15 @@ class PopupMenu extends Component {
 
   #reveal(stillLoading: boolean): void {
     if (this.signal.aborted || !this.#opening.length) return;
+
     this.#opening = [];
-    this.root.removeAttribute(DOM_ATTRIBUTE.ariaBusy);
+    setAttributes(this.root, { [DOM_ATTRIBUTE.ariaBusy]: null });
+
     if (stillLoading) {
       // Reserve room for late rows. Overflow scrolls inside the same anchored box.
-      this.root.style.height = `${Math.max(240, this.root.offsetHeight)}px`;
+      this.root.style.height = `${Math.max(MIN_HEIGHT, this.root.offsetHeight)}px`;
     }
+
     this.#layout();
   }
 
@@ -260,15 +203,19 @@ class PopupMenu extends Component {
     });
   }
 
+  #checkMark(row: Extract<MenuRow, { kind: 'item' }>) {
+    const checkMark =
+      !row.toggle && row.on
+        ? createElement(this.#document, 'span', { className: POPUP_MENU_CLASS.check, text: POPUP_MENU_TEXT.check })
+        : null;
+    return checkMark;
+  }
   #createItem(row: Extract<MenuRow, { kind: 'item' }>): HTMLElement {
     const label = this.#createLabel(row);
     const switchIndicator = row.toggle
       ? createElement(this.#document, 'span', { className: POPUP_MENU_CLASS.switch })
       : null;
-    const checkMark =
-      !row.toggle && row.on
-        ? createElement(this.#document, 'span', { className: POPUP_MENU_CLASS.check, text: POPUP_MENU_TEXT.check })
-        : null;
+    const checkMark = this.#checkMark(row);
     const button = createElement(this.#document, 'button', {
       className: POPUP_MENU_CLASS.item,
       title: row.title === '' ? undefined : row.title,
@@ -294,7 +241,7 @@ class PopupMenu extends Component {
           'aria-label': row.edit.title,
           [POPUP_MENU_ATTRIBUTE.item]: true,
         },
-        children: [icon(this.#document, 'pencil', 14)],
+        children: [icon(this.#document, 'pencil', ACTION_ICON_SIZE)],
       });
       this.#bindPick(pencil, { kind: 'item', label: row.edit.title, pick: row.edit.pick });
       return createElement(this.#document, 'div', { className: POPUP_MENU_CLASS.helpRow, children: [button, pencil] });

@@ -232,12 +232,12 @@ export class ContextChips extends Component {
     if (!model) return undefined;
 
     const { compress } = model;
-    const owner = this;
+    const readUsage = () => this.#used;
     return {
       ...(model.threshold ? { threshold: model.threshold } : {}),
       modelLabel: model.modelLabel,
       get used() {
-        return owner.#used;
+        return readUsage();
       },
       ...(compress
         ? {

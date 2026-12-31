@@ -136,7 +136,7 @@ export class CodexCliProvider implements Provider {
     );
 
     try {
-      return await completeCodex(bin, cwd, { ...request, systemPromptFile: files.systemPromptFile }, metrics);
+      return await completeCodex({ bin, cwd }, { ...request, systemPromptFile: files.systemPromptFile }, metrics);
     } finally {
       await removeTurnFiles(files);
     }

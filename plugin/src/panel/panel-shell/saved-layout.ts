@@ -19,14 +19,8 @@ export function restoreLayout(
   engines: Pick<Engines, 'adoptTab' | 'preferredEngine'>,
   drafts?: ReadonlyMap<string, CarriedDraft>,
 ): LayoutNode {
-  let layout = saved ? parseLayout(saved) : null;
-  const known = new Set(layout ? allTabs(layout).map((tab) => tab.id) : []);
-  for (const { tab } of drafts?.values() ?? []) {
-    if (!tab || known.has(tab.id)) continue;
-    const first = layout && allGroups(layout)[0];
-    layout =
-      layout && first ? activateTab(addTab(layout, first.id, tab), first.active) : newGroup(createTabLayoutId(), tab);
-  }
+  let layout = layoutWithDrafts(saved, drafts);
+
   layout ??= newGroup(createTabLayoutId(), createTab(engines.preferredEngine()));
   for (const tab of allTabs(layout)) engines.adoptTab(tab);
 
@@ -41,4 +35,21 @@ export function upgradeSavedProvider(prefs: PanelDeps['prefs'], engines: Engines
   const saved = prefs.get();
   const provider = engines.legacyLocalProvider(saved.provider, saved.model);
   if (provider) prefs.set({ provider });
+}
+
+function layoutWithDrafts(saved: string | undefined, drafts?: ReadonlyMap<string, CarriedDraft>) {
+  let layout = saved ? parseLayout(saved) : null;
+  const known = new Set(layout ? allTabs(layout).map((tab) => tab.id) : []);
+
+  if (!drafts) return layout;
+
+  for (const { tab } of drafts.values()) {
+    if (!tab || known.has(tab.id)) continue;
+
+    const first = layout && allGroups(layout)[0];
+    layout =
+      layout && first ? activateTab(addTab(layout, first.id, tab), first.active) : newGroup(createTabLayoutId(), tab);
+  }
+
+  return layout;
 }

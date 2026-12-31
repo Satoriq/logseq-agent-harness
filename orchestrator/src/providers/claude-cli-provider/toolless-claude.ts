@@ -130,10 +130,7 @@ export async function consultClaude(
     const isSuccess = resultEvent?.is_error !== true && resultEvent?.subtype === 'success';
 
     if (!isSuccess || answer === undefined) {
-      const info = readRecord(events.findLast((event) => event.type === 'rate_limit_event')?.rate_limit_info);
-      const limit = claudeLimit(info);
-      if (limit || (info.errorCode !== 'credits_required' && quotaError(answer))) throw new CompletionLimit(limit);
-      throw new Error(`claude: ${answer === undefined || answer === '' ? 'no answer' : answer}`);
+      return failedConsult(events, answer);
     }
 
     return answer;
@@ -171,4 +168,12 @@ export async function compactClaudeSession(
 function tokenCount(value: unknown): number | undefined {
   const count = readFiniteNumber(value);
   return count !== undefined && count >= 0 ? count : undefined;
+}
+
+function failedConsult(events: ClaudeEvent[], answer: string | undefined): never {
+  const info = readRecord(events.findLast((event) => event.type === 'rate_limit_event')?.rate_limit_info);
+  const limit = claudeLimit(info);
+  if (limit || (info.errorCode !== 'credits_required' && quotaError(answer))) throw new CompletionLimit(limit);
+
+  throw new Error(`claude: ${answer === undefined || answer === '' ? 'no answer' : answer}`);
 }

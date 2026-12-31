@@ -72,6 +72,7 @@ async function modePrompt(context: RouteContext) {
 
   if (request.method === 'POST') {
     const { text } = await readJsonBody(request);
+
     try {
       await settings.setModePrompt(key, text);
     } catch (error) {

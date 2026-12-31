@@ -29,7 +29,9 @@ export async function cliPrograms(name: ProgramName, place: SearchPlace): Promis
 }
 
 function systemFolders({ platform, systemBinDirectories }: SearchPlace): readonly string[] {
-  return systemBinDirectories ?? (platform === 'win32' ? [] : SYSTEM_BIN_DIRECTORIES);
+  return (
+    systemBinDirectories ?? (platform === 'darwin' || platform === 'linux' ? SYSTEM_BIN_DIRECTORIES[platform] : [])
+  );
 }
 
 /** Folders that Volta, Bun, Homebrew, pnpm and npm name in the environment. */

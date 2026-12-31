@@ -417,8 +417,10 @@ export class ToolRunner {
     if (!isExpected) this.#reportUnexpected?.(error, tool.name);
 
     const message = isExpected ? (error as Error).message : INTERNAL_ERROR_MESSAGE;
-    if (LIMIT_FAILURE.test(message))
+
+    if (LIMIT_FAILURE.test(message)) {
       step(ORCHESTRATOR_EVENT.notice, { message: `${tool.name} hit a limit. ${message}` });
+    }
 
     step(ORCHESTRATOR_EVENT.toolEnd, { callId, ok: false, summary: message });
     await this.#audit.record({ kind: 'tool', ...auditedCaller(caller), tool: tool.name, outcome: 'error' });

@@ -28,13 +28,9 @@ async function hasNewChanges({ lastEndedAt }: StoredJob, { reader }: Moment): Pr
 
 /** Why a job that is due doesn't run, or null. */
 export async function skipReason(job: StoredJob, moment: Moment): Promise<string | null> {
-  const { due, now, today } = moment;
-  if (
-    !job.runsMissed &&
-    job.start.on !== 'change' &&
-    now - due > MISSED_MS + (job.checkEverySeconds ?? 0) * MS_PER_SECOND
-  )
-    return JOB_NOTE.missed;
+  const { today } = moment;
+
+  if (missed(job, moment)) return JOB_NOTE.missed;
 
   if (job.maxPerDay !== 'unlimited' && job.today?.day === today && job.today.runs >= job.maxPerDay) {
     return JOB_NOTE.limit;
@@ -43,4 +39,10 @@ export async function skipReason(job: StoredJob, moment: Moment): Promise<string
   if (job.onlyAfterChanges && !(await hasNewChanges(job, moment))) return JOB_NOTE.unchanged;
 
   return null;
+}
+
+function missed(job: StoredJob, { now, due }: Moment) {
+  return (
+    !job.runsMissed && job.start.on !== 'change' && now - due > MISSED_MS + (job.checkEverySeconds ?? 0) * MS_PER_SECOND
+  );
 }

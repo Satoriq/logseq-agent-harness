@@ -20,6 +20,8 @@ import { SkillPicker, withSkillWords } from '../skill-picker/index.ts';
 import type { SkillsPort } from '../skill-picker/index.ts';
 import { COMPOSER_CLASS, COMPOSER_SIZE, COMPOSER_TEXT } from './chat-view-constants.ts';
 
+const ACTION_ICON_SIZE = 14;
+
 export type Draft = {
   text: string;
   attachments: readonly ChatAttachment[];
@@ -95,7 +97,7 @@ export class Composer {
     this.#send = createButton(doc, {
       className: COMPOSER_CLASS.send,
       title: COMPOSER_TEXT.send,
-      icon: icon(doc, 'up', 14),
+      icon: icon(doc, 'up', ACTION_ICON_SIZE),
       onClick: options.onSend,
       signal: this.#listeners.signal,
     });
@@ -106,7 +108,18 @@ export class Composer {
       onClick: options.onStop,
       signal: this.#listeners.signal,
     });
-    this.root = createElement(doc, 'div', {
+    this.root = this.#createRoot(doc, options);
+    this.#attachments.acceptPastedImages(this.#input);
+    this.#attachments.acceptDrops(dropZone, this.root);
+    // The pointer comes here before it reaches the + button, so its menu has its lists when it opens.
+    this.root.addEventListener('pointerenter', () => this.#preloadMenu(), { signal: this.#listeners.signal });
+    this.root.addEventListener('focusin', () => this.#preloadMenu(), { signal: this.#listeners.signal });
+    this.setBusy(false);
+    this.setCancelling(false);
+  }
+
+  #createRoot(doc: Document, options: ComposerOptions) {
+    return createElement(doc, 'div', {
       className: COMPOSER_CLASS.root,
       children: [
         createElement(doc, 'div', {
@@ -120,15 +133,7 @@ export class Composer {
         this.#createActions(),
       ],
     });
-    this.#attachments.acceptPastedImages(this.#input);
-    this.#attachments.acceptDrops(dropZone, this.root);
-    // The pointer comes here before it reaches the + button, so its menu has its lists when it opens.
-    this.root.addEventListener('pointerenter', () => this.#preloadMenu(), { signal: this.#listeners.signal });
-    this.root.addEventListener('focusin', () => this.#preloadMenu(), { signal: this.#listeners.signal });
-    this.setBusy(false);
-    this.setCancelling(false);
   }
-
   #preloadMenu(): void {
     for (const part of [this.#skills, this.#mcp, this.project]) void part.preload();
   }

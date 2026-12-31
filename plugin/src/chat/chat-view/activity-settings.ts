@@ -36,6 +36,7 @@ export function markActivityPreferences(chatRoot: HTMLElement, preferences: Pref
       tokenUsage: String(showTokenUsage !== false),
     },
   });
+
   // Finished replies no longer have a live RunView to update their disclosure buttons.
   for (const head of chatRoot.querySelectorAll<HTMLButtonElement>(`.${STEPS_CLASS.head}`)) {
     const steps = head.parentElement;
@@ -43,6 +44,7 @@ export function markActivityPreferences(chatRoot: HTMLElement, preferences: Pref
     const actions = showActions !== false && steps?.querySelector(`.${STEPS_CLASS.group}:not([hidden])`);
     head.disabled = !thoughts && !actions;
   }
+
   chatRoot.classList.toggle(CHAT_VIEW_CLASS.detailedActivity, activityDetail === 'detailed');
 }
 

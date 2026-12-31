@@ -216,8 +216,7 @@ function filterPrompt(instructions: string) {
 export function prepareSearchFilter(
   questions: BackgroundQuestions,
   settings: SearchSettings,
-  cloud: boolean,
-  modePrompt: TurnRunnerOptions['modePrompt'],
+  { cloud, modePrompt }: { cloud: boolean; modePrompt: TurnRunnerOptions['modePrompt'] },
 ) {
   let instructions: Promise<string> | undefined;
   const prompt = () =>
@@ -242,7 +241,10 @@ export function searchReviewer(
   const settings = turn.options.search?.settings ?? { ...NORMAL_SEARCH, ...defaultFilter(turn.provider.id) };
   if (!questions || turn.mode !== undefined) return undefined;
 
-  const { prepared, prompt } = prepareSearchFilter(questions, settings, turn.provider.locality === 'cloud', modePrompt);
+  const { prepared, prompt } = prepareSearchFilter(questions, settings, {
+    cloud: turn.provider.locality === 'cloud',
+    modePrompt,
+  });
   if (!settings.filterResults) return undefined;
 
   return resultFilter(questions, {

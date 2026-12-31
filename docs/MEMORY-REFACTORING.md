@@ -5,10 +5,10 @@
 
 ## Two graph pages
 
-| Page | Source and behavior |
-| --- | --- |
-| **AI Memory** | Personal facts grouped by topic. The [page reader](../core/src/memory/memory-page.ts) prepares the budgeted context. `read_memory` can open topics. `remember` and `forget` use the [memory tools](../orchestrator/src/tools/graph-write-tools/memory-tools.ts). |
-| **AI chats memory** | Finished Orchestrator chats, each with a description, summary and transcript, plus the **What was covered** topic overview. The [archive](../orchestrator/src/memory/chat-memory/graph.ts) uses inert text. |
+| Page                | Source and behavior                                                                                                                                                                                                                                              |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **AI Memory**       | Personal facts grouped by topic. The [page reader](../core/src/memory/memory-page.ts) prepares the budgeted context. `read_memory` can open topics. `remember` and `forget` use the [memory tools](../orchestrator/src/tools/graph-write-tools/memory-tools.ts). |
+| **AI chats memory** | Finished Orchestrator chats, each with a description, summary and transcript, plus the **What was covered** topic overview. The [archive](../orchestrator/src/memory/chat-memory/graph.ts) uses inert text.                                                      |
 
 The archive stores message text and file names. The original chat store holds the conversation
 independently. Turning off automatic memory context changes what goes in the prompt. To stop

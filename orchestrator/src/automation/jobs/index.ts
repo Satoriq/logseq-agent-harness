@@ -1,3 +1,4 @@
+import { claimRun, pause, finishOnce, countFailures, due as isDue, recordSkip, beginRun } from './job-lifecycle.ts';
 import { MS_PER_SECOND } from '../../../../core/src/shared/units.ts';
 import { randomUUID } from 'node:crypto';
 import { ORCHESTRATOR_EVENT } from '../../../../core/src/contracts/orchestrator-events.ts';
@@ -21,15 +22,14 @@ import { toJournalDay } from '../../../../core/src/shared/journal-day.ts';
 import { log } from '../../observability/orchestrator-logger/index.ts';
 import { safeException } from '../../observability/orchestrator-logger/graph-exception.ts';
 import { oneLine } from '../../tools/graph-write-text.ts';
-import { forgetRunChats } from './forget-run-chats.ts';
 import { JobRunner } from './job-run.ts';
 import { checkedSettings } from './job-settings-check.ts';
-import { addRun, forPanel, isRunning, JobStore } from './job-store.ts';
+import { forPanel, isRunning, JobStore } from './job-store.ts';
 import { JobTasks, taskChange } from './job-tasks.ts';
 import { canTrigger, knownNotes } from './job-triggers.ts';
 import { NoteTriggers } from './note-triggers.ts';
 import { skipReason } from './skip-reason.ts';
-import { ASK_AGAIN_MS, JOB_ERROR, JOB_NOTE, MAX_FAILURES, TICK_MS, TRIAL_EXAMPLES } from './jobs-constants.ts';
+import { ASK_AGAIN_MS, JOB_ERROR, JOB_NOTE, TICK_MS, TRIAL_EXAMPLES } from './jobs-constants.ts';
 import type { JobDependencies, StoredJob, WaitingCard } from './types.ts';
 
 export type { JobDependencies } from './types.ts';
@@ -144,6 +144,7 @@ export class Jobs {
       this.#conditionChecked.delete(job);
       this.#nextRunCheck.delete(job);
     }
+
     await this.#changed(job);
   }
 
@@ -164,7 +165,7 @@ export class Jobs {
 
     if (action === 'run') return this.#runNow(job, note);
     if (action === 'stop') return this.#stopRun(job);
-    if (action === 'pause') this.#pause(job);
+    if (action === 'pause') pause(job);
     else await this.#resume(job);
 
     return this.#changed(job);
@@ -224,6 +225,7 @@ export class Jobs {
     const graph = this.#dependencies.graph();
     const jobs = (await this.#store.all()).filter((job) => {
       if (job.graph !== graph || job.state !== 'on' || !job.watched?.length) return false;
+
       const interval = job.checkEverySeconds ? job.checkEverySeconds * MS_PER_SECOND : ASK_AGAIN_MS;
       return now - (this.#conditionChecked.get(job) ?? job.createdAt) >= interval;
     });
@@ -236,6 +238,7 @@ export class Jobs {
       this.#conditionChecked.set(job, now);
       const before = job.nextRunAt;
       await this.#seen(job, await this.#triggers.later(job));
+
       // A clock check already found a match. Wait for settling, not a second full check interval.
       if (job.checkEverySeconds && job.nextRunAt !== null && job.nextRunAt !== before) {
         this.#nextRunCheck.set(job, job.nextRunAt);
@@ -244,7 +247,7 @@ export class Jobs {
   }
 
   async #seen(job: StoredJob, { isChanged, problem }: Awaited<ReturnType<NoteTriggers['later']>>): Promise<void> {
-    if (problem !== undefined) this.#pause(job, problem);
+    if (problem !== undefined) pause(job, problem);
     if (isChanged) await this.#changed(job);
   }
 
@@ -272,7 +275,7 @@ export class Jobs {
 
     if (change.kind === 'move') job.nextRunAt = change.to;
     else if (change.kind === 'resume') await this.#resume(job);
-    else this.#pause(job, change.kind === 'gone' ? JOB_NOTE.taskGone : JOB_NOTE.pausedInLogseq);
+    else pause(job, change.kind === 'gone' ? JOB_NOTE.taskGone : JOB_NOTE.pausedInLogseq);
 
     if (change.kind === 'gone') {
       delete job.task;
@@ -300,6 +303,7 @@ export class Jobs {
       const now = this.#now();
       const checkDefaults = !fromTimer || now - this.#lastDefaultTick >= TICK_MS;
       if (checkDefaults) this.#lastDefaultTick = now;
+
       await this.#startNext(checkDefaults);
     } catch (error) {
       log.warn('could not start a job', safeException(error));
@@ -308,24 +312,13 @@ export class Jobs {
     }
   }
 
-  /** Check each job on its own clock. A due job stays ready while another run owns the worker. */
-  #due(job: StoredJob, checkDefaults: boolean): boolean {
-    if (job.state !== 'on' || isRunning(job.runs[0])) return false;
-    const now = this.#now();
-    if (!job.checkEverySeconds) return checkDefaults && job.nextRunAt !== null && job.nextRunAt <= now;
-
-    const interval = job.checkEverySeconds * MS_PER_SECOND;
-    if (now < (this.#nextRunCheck.get(job) ?? job.createdAt + interval)) return false;
-    if (job.nextRunAt !== null && job.nextRunAt <= now) return true;
-
-    this.#nextRunCheck.set(job, now + interval);
-    return false;
-  }
-
   async #startNext(checkDefaults: boolean): Promise<void> {
     const jobs = await this.#store.all();
     const graphAtCheck = this.#dependencies.graph();
-    const ready = jobs.filter((job) => job.graph === graphAtCheck && this.#due(job, checkDefaults));
+    const ready = jobs.filter(
+      (job) =>
+        job.graph === graphAtCheck && isDue(job, checkDefaults, { now: this.#now(), nextRunCheck: this.#nextRunCheck }),
+    );
     if (this.#asked.length === 0 && !ready.length) return;
     // One at a time: they share the user's plan and this computer. A run that waits for a card makes room.
     if ((await this.isWorking()) || (await this.#dependencies.isOtherWorking?.())) return;
@@ -339,7 +332,9 @@ export class Jobs {
     if (wanted) return this.#begin(wanted, asked.note);
 
     const open = ready.filter((job) => job.graph === graph && jobs.includes(job));
-    await this.#startFirst(open.filter((job) => this.#due(job, checkDefaults)));
+    await this.#startFirst(
+      open.filter((job) => isDue(job, checkDefaults, { now: this.#now(), nextRunCheck: this.#nextRunCheck })),
+    );
   }
 
   async #startFirst(due: readonly StoredJob[]): Promise<void> {
@@ -362,31 +357,16 @@ export class Jobs {
     const reason = await skipReason(job, { due, now, today, reader: this.#dependencies.reader });
     if (this.#isShutDown) return;
 
-    // Claimed before anything starts.
-    const note = job.pending.shift();
-    if (job.checkEverySeconds) {
-      this.#nextRunCheck.set(job, job.pending.length ? now : now + job.checkEverySeconds * MS_PER_SECOND);
-    }
-    job.nextRunAt = job.pending.length > 0 ? now : nextRunTime(job.start, now, job.createdAt);
-
+    const note = claimRun(job, now, this.#nextRunCheck);
     if (reason === null) return this.#begin(job, note);
 
-    job.pending = [];
-    if (job.start.on === 'change') job.nextRunAt = null;
-
-    const skipped: JobRun = { id: randomUUID(), startedAt: now, endedAt: now, state: 'skipped', note: reason };
-    forgetRunChats(this.#dependencies, addRun(job, skipped));
-    this.#finishOnce(job);
+    recordSkip(job, { now, reason }, this.#dependencies);
     return this.#changed(job);
   }
 
   async #begin(stored: StoredJob, note: string | undefined): Promise<void> {
     const job = stored;
-    const today = this.#today();
-    const run: JobRun = { id: randomUUID(), startedAt: this.#now(), state: 'working' };
-    const runs = job.today?.day === today ? job.today.runs : 0;
-    job.today = { day: today, runs: runs + 1 };
-    forgetRunChats(this.#dependencies, addRun(job, run));
+    const run = beginRun(job, { today: this.#today(), now: this.#now() }, this.#dependencies);
     await this.#changed(job);
     void this.#work(job, run, note).catch((error: unknown) =>
       log.error('could not save the run of a job', safeException(error)),
@@ -410,29 +390,12 @@ export class Jobs {
     if (this.#cards.delete(run.id)) this.#announceCard(false);
 
     Object.assign(run, isStopped ? { state: 'stopped' } : outcome, { endedAt: this.#now() });
-    this.#countFailures(job, run);
-    this.#finishOnce(job);
+    countFailures(job, run);
+    finishOnce(job);
     if (run.state === 'done' || run.state === 'nothing') job.lastEndedAt = run.endedAt;
 
     await this.#changed(job);
     void this.tick();
-  }
-
-  #countFailures(stored: StoredJob, { state }: JobRun): void {
-    const job = stored;
-
-    if (state !== 'failed') {
-      job.failures = 0;
-      return;
-    }
-
-    job.failures += 1;
-    if (job.failures >= MAX_FAILURES && job.state === 'on') this.#pause(job, JOB_NOTE.failing);
-  }
-
-  #finishOnce(stored: StoredJob): void {
-    const job = stored;
-    if (job.start.on === 'once' && job.state === 'on' && job.nextRunAt === null) job.state = 'finished';
   }
 
   readonly #stopped = new Set<string>();
@@ -470,10 +433,6 @@ export class Jobs {
     this.#nextRunCheck.set(job, this.#now() + (job.checkEverySeconds ?? 0) * MS_PER_SECOND);
     this.#conditionChecked.set(job, this.#now());
     Object.assign(job, { known, nextRunAt, pending: [], watched: [], state: 'on', note: undefined });
-  }
-
-  #pause(stored: StoredJob, note?: string): void {
-    Object.assign(stored, { state: 'paused', nextRunAt: null, pending: [], watched: [], note });
   }
 
   async #resume(stored: StoredJob): Promise<void> {

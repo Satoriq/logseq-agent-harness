@@ -88,3 +88,20 @@
 #lsai-panel .lsai-service-panel .lsai-service-reinstall:hover:not(:disabled) {
   background: var(--lsai-bg3);
 }
+
+.lsai-terminal-help {
+  min-width: 0;
+  & summary {
+    cursor: pointer;
+    display: list-item;
+    font-weight: 600;
+  }
+  & strong,
+  & code {
+    display: block;
+    margin-top: var(--lsai-space-6);
+  }
+  & code {
+    white-space: pre-wrap;
+  }
+}

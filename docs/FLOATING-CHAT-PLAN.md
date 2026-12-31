@@ -9,15 +9,15 @@ for process boundaries.
 
 The original December 2026 phases below identify the components referenced in the source.
 
-| Phase | Responsibility | Why it matters |
-| --- | --- | --- |
-| 1 | [Logseq pop-out](../plugin/src/app/popout-mount/index.ts) | Uses Logseq’s window and copies theme and bounds. It closes with Logseq. No helper installation is required. |
-| 2 | [Orchestrator installer](../orchestrator/src/automation/helper-app/) | Verifies a pinned Electron archive and builds the app in the user’s account. The loader reads the plugin’s built helper so a panel update can reuse the installed app. |
-| 3 | [Electron main process](../helper/src/main/) | Owns the window, tray, global shortcuts and the local scheme. The sandboxed renderer gets a fixed [preload API](../helper/src/preload/index.ts). |
-| 4 | [Orchestrator supervisor](../orchestrator/src/automation/helper-app/helper-supervisor.ts) | Follows the helper event stream, manages restarts and distinguishes a deliberate quit from a crash. |
-| 5 | [Renderer](../helper/src/renderer/helper-panel.ts) | Reuses the panel with Orchestrator models and a separate speech worker. Semantic searches still need Logseq open on the same graph. |
-| 6 | [Settings card](../plugin/src/settings/helper-app-card/) | Installs, checks and removes the app. [Keyboard shortcuts](../plugin/src/settings/keyboard-card/) controls the two global shortcuts and the optional voice sequence. |
-| 7 | [Packaging](../plugin/webpack.helper.config.js) | The plugin build produces the helper bundles. Installation uses platform-specific Electron layouts. Test each OS separately. |
+| Phase | Responsibility                                                                            | Why it matters                                                                                                                                                         |
+| ----- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | [Logseq pop-out](../plugin/src/app/popout-mount/index.ts)                                 | Uses Logseq’s window and copies theme and bounds. It closes with Logseq. No helper installation is required.                                                           |
+| 2     | [Orchestrator installer](../orchestrator/src/automation/helper-app/)                      | Verifies a pinned Electron archive and builds the app in the user’s account. The loader reads the plugin’s built helper so a panel update can reuse the installed app. |
+| 3     | [Electron main process](../helper/src/main/)                                              | Owns the window, tray, global shortcuts and the local scheme. The sandboxed renderer gets a fixed [preload API](../helper/src/preload/index.ts).                       |
+| 4     | [Orchestrator supervisor](../orchestrator/src/automation/helper-app/helper-supervisor.ts) | Follows the helper event stream, manages restarts and distinguishes a deliberate quit from a crash.                                                                    |
+| 5     | [Renderer](../helper/src/renderer/helper-panel.ts)                                        | Reuses the panel with Orchestrator models and a separate speech worker. Semantic searches still need Logseq open on the same graph.                                    |
+| 6     | [Settings card](../plugin/src/settings/helper-app-card/)                                  | Installs, checks and removes the app. [Keyboard shortcuts](../plugin/src/settings/keyboard-card/) controls the two global shortcuts and the optional voice sequence.   |
+| 7     | [Packaging](../plugin/webpack.helper.config.js)                                           | The plugin build produces the helper bundles. Installation uses platform-specific Electron layouts. Test each OS separately.                                           |
 
 ## Boundaries to preserve
 

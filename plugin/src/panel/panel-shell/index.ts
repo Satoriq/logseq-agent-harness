@@ -1,3 +1,4 @@
+import { tabRoutes } from './tab-routes.ts';
 import type { FloatingPanel } from '../floating-panel/index.ts';
 import { omitUndefined } from '../../../../core/src/shared/objects.ts';
 import { chatServices } from './chat-services.ts';
@@ -9,14 +10,12 @@ import { Inbox } from '../../chat/inbox-view/index.ts';
 import type { Appearance, OrchestratorEvent } from '../../contracts/plugin-contracts.ts';
 import { applyAppearance } from '../../settings/appearance-settings/index.ts';
 import { createElement } from '../../shared/dom/element.ts';
-import type { ModelChoice } from '../../shared/popup-menu/index.ts';
-import { routeTab } from '../../workspace/tab-layout/index.ts';
 import type { Tab } from '../../workspace/tab-layout/index.ts';
 import { linkTabPanel } from '../tab-strip/index.ts';
 import { AppCards } from './app-cards.ts';
 import { ConnectionStatus } from './connection-status.ts';
 import { engineOf, Engines, showsChat } from './engines.ts';
-import type { Engine, EngineChat } from './engines.ts';
+import type { EngineChat } from './engines.ts';
 import { InstructionsPage } from './instructions-page.ts';
 import { continuousButton } from './continuous.ts';
 import { createJobsButton, type JobsButton } from './jobs-button.ts';
@@ -266,42 +265,6 @@ export class Panel {
     this.#badges.refresh();
   }
 
-  /** Continues a started chat on the other engine: its text goes into a new chat there, and this tab follows it. */
-  async #handOff(tab: Tab, choice: ModelChoice): Promise<void> {
-    const engine = this.#engines.engineFor(choice.provider);
-    if (!tab.chatId || !engine || engine === engineOf(tab)) return;
-
-    const chatId = await this.#engines.copyChat(tab.chatId, engine);
-    Object.assign(tab, { chatId } satisfies Partial<Tab>);
-    routeTab(tab, engine, choice);
-    await this.#engines.refreshChats(engine);
-    this.#workspace.rebuild(tab);
-  }
-
-  /** Tries another direction from one reply: the original chat and its tab stay as they are. */
-  async #branch({ chatId }: Tab, engine: Engine, replyId: string): Promise<void> {
-    if (!chatId) return;
-
-    const chat = await this.#engines.branchChat(chatId, engine, replyId);
-    if (this.#listeners.signal.aborted) return;
-
-    this.#workspace.newTab({ chatId: chat.id, engine });
-  }
-
-  /** A new chat for another project, with the same model. This chat's own settings stay with it. */
-  #openForProject({ provider, model, effort }: Tab, engine: Engine, project: string): void {
-    this.#workspace.newTab({ engine, choices: { ...omitUndefined({ provider, model, effort }), project } });
-  }
-
-  /** An empty tab can become the model's route without making the user choose an engine first. */
-  #chooseRoute(tab: Tab, choice: ModelChoice): void {
-    const engine = this.#engines.engineFor(choice.provider);
-    if (tab.chatId || !engine) return;
-
-    routeTab(tab, engine, choice);
-    this.#workspace.rebuild(tab);
-  }
-
   async #deleteChat({ chat, engine }: EngineChat, removeArchive: boolean, remember: boolean): Promise<void> {
     try {
       await this.#engines.deleteChat(chat.id, engine, removeArchive);
@@ -347,10 +310,7 @@ export class Panel {
       onSummaries: (state) => this.#badges.summaries.show(state),
       onUsage: (usage) => this.#usage.note(usage),
       openRules: () => void this.#instructions.openRules(),
-      onRouteChoice: (choice) => this.#chooseRoute(tab, choice),
-      onHandOff: (choice) => this.#handOff(tab, choice),
-      onBranch: (replyId) => this.#branch(tab, engine, replyId),
-      onOtherProject: (project) => this.#openForProject(tab, engine, project),
+      ...tabRoutes(tab, { engines: this.#engines, workspace: this.#workspace, signal: this.#listeners.signal }),
       onProviderChange: () => {
         const view = this.#workspace.viewOf(tab);
         if (view) this.#usage.paint(view);

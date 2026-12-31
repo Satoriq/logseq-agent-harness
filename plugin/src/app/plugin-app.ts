@@ -243,13 +243,22 @@ export class PluginApp {
       prefs: this.#prefs,
       saveKey: (setting, text) => logseq.updateSettings({ [setting]: text }),
     });
+    const setup = currentOrchestratorSetup();
     this.#stopSettings = [
       watchSystemPromptSettings({ doc: this.#document, orchestrator: currentOrchestratorClient }),
       watchMentionPrompt(this.#document, mentionPrompt, (aiPrompt) => logseq.updateSettings({ aiPrompt })),
       ...(this.#orchestratorService
-        ? [watchOrchestratorServiceSettings(this.#document, this.#orchestratorService, () => void openErrorLogs())]
+        ? [
+            watchOrchestratorServiceSettings(
+              this.#document,
+              this.#orchestratorService,
+              () => void openErrorLogs(),
+              setup,
+            ),
+          ]
         : []),
       watchHelperAppSettings({
+        setup,
         doc: this.#document,
         orchestrator: currentOrchestratorClient,
         onInstalled: (installed) => this.#helperApp.setInstalled(installed),

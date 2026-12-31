@@ -18,20 +18,18 @@ import { guardProjectReaders } from './project-audience.ts';
 import type { Applied, Prepared, WriteToolDeps } from './types.ts';
 import { VisibleNotes } from './visible-notes.ts';
 
-const LINK_BLOCK = /^ *- +(?:\[[^\[\]\n]+\]\((https?:\/\/[^\s<>]+)\)|(https?:\/\/[^\s<>]+)) *$/iu;
+const LINK_WARNING = /^Contains \d+ web link\(s\): /;
+
+const LINK_BLOCK = /^ *- +(?:\[[^[\]\n]+\]\((https?:\/\/[^\s<>]+)\)|(https?:\/\/[^\s<>]+)) *$/iu;
 
 /** A link in a larger change must never grant that change automatic approval. */
 function linkScope(tool: string, { approval, asksInChats }: Prepared, { toolContext, writer }: WriteCall) {
   const { chatId, client } = toolContext;
-  const { body, warnings, alwaysAsk, offersChat } = approval;
+  const { alwaysAsk, offersChat } = approval;
   if (tool !== 'insert_blocks' || !chatId || client || alwaysAsk || offersChat || asksInChats) return;
-  if (body.kind !== 'blocks' || warnings.length !== 1 || !/^Contains \d+ web link\(s\): /.test(warnings[0] ?? ''))
-    return;
-  for (const line of body.text.split('\n')) {
-    const link = LINK_BLOCK.exec(line);
-    const url = link?.[1] ?? link?.[2];
-    if (!url || !URL.canParse(url)) return;
-  }
+
+  if (!onlyLinks(approval)) return;
+
   // Do not expose a graph folder in chat metadata, or carry approval over to a copied chat.
   const scope = createHash('sha256')
     .update(JSON.stringify([writer.place, chatId]))
@@ -109,21 +107,16 @@ export class ApprovalFlow {
         const { linkConsent } = this.#dependencies;
         const links = linkConsent && linkScope(toolName, prepared, call);
         const isAutoApproved =
-          (links && (await linkConsent.allowed(links.chatId, links.scope))) ||
+          (links ? await linkConsent.allowed(links.chatId, links.scope) : false) ||
           (await this.#isAutoApproved(toolName, prepared, toolContext));
-        const { view, decision } = await toolContext.approve({
-          ...prepared.approval,
-          ...(links && !isAutoApproved ? { offersLinks: true } : {}),
-          // An app has no window that shows which graph it works in, and two can be open.
-          ...(toolContext.client ? { target: `graph "${writer.graph}", ${prepared.approval.target}` } : {}),
-          ...(prepared.asksInChats && !toolContext.client ? { alwaysAsk: true } : {}),
-          // Edits/deletes get a short window to Abort when they're applied without a click.
-          graceMs: autoApproveCategoryOf(toolName) === 'writes' || prepared.isSilent ? 0 : AUTO_GRACE_MS,
-          ...(isAutoApproved ? { auto: true } : {}),
-        });
-        if (links && view.offersLinks && decision.decision === 'apply' && decision.isForChat) {
+        const { view, decision } = await toolContext.approve(
+          approvalOptions({ toolName, prepared, call }, isAutoApproved, Boolean(links)),
+        );
+
+        if (links && view.offersLinks && rememberForChat(decision)) {
           await linkConsent.remember(links.chatId, links.scope);
         }
+
         return await this.#settle({ toolName, prepared, call, view: view as ApprovalView }, decision);
       } finally {
         await prepared.cleanup?.();
@@ -281,4 +274,43 @@ export class ApprovalFlow {
       locality: toolContext.locality,
     });
   }
+}
+
+function onlyLinks({ body, warnings }: Prepared['approval']) {
+  if (body.kind !== 'blocks' || warnings.length !== 1 || !LINK_WARNING.test(warnings[0] ?? '')) {
+    return false;
+  }
+
+  for (const line of body.text.split('\n')) {
+    if (!isLinkLine(line)) return false;
+  }
+
+  return true;
+}
+
+function isLinkLine(line: string) {
+  const link = LINK_BLOCK.exec(line);
+  const url = link?.[1] ?? link?.[2];
+  return Boolean(url && URL.canParse(url));
+}
+
+function approvalOptions(
+  { toolName, prepared, call: { toolContext, writer } }: Omit<ShownCard, 'view'>,
+  isAutoApproved: boolean,
+  offersLinks: boolean,
+) {
+  return {
+    ...prepared.approval,
+    ...(offersLinks && !isAutoApproved ? { offersLinks: true as const } : {}),
+    // An app has no window that shows which graph it works in, and two can be open.
+    ...(toolContext.client ? { target: `graph "${writer.graph}", ${prepared.approval.target}` } : {}),
+    ...(prepared.asksInChats && !toolContext.client ? { alwaysAsk: true as const } : {}),
+    // Edits/deletes get a short window to Abort when they're applied without a click.
+    graceMs: autoApproveCategoryOf(toolName) === 'writes' || prepared.isSilent ? 0 : AUTO_GRACE_MS,
+    ...(isAutoApproved ? { auto: true as const } : {}),
+  };
+}
+
+function rememberForChat(decision: ApprovalDecision) {
+  return decision.decision === 'apply' && decision.isForChat;
 }

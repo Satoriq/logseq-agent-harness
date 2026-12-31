@@ -79,7 +79,7 @@ export function protectLogseqWindow(doc: Document, signal: AbortSignal): void {
 }
 
 function panelAction(event: KeyboardEvent, panelRoot: HTMLElement, preferences: PanelKeysOptions['preferences']) {
-  if (!event.metaKey && !event.ctrlKey && !event.altKey && !(event.shiftKey && event.code.startsWith('Digit'))) return;
+  if (!hasShortcutModifier(event)) return;
 
   const { keys, numberedChatTabs, chatTabModifier } = preferences();
   const action = actionFor(event, cleanKeys(keys)) ?? (numberedChatTabs ? chatTabNumber(event, chatTabModifier) : null);
@@ -99,11 +99,13 @@ export function catchPanelKeys({ panelRoot, signal, preferences, canRun, run, ap
   updateElement(panelRoot, { tabIndex: -1 });
   const hasDialog = () => panelRoot.querySelector(`.${MODAL_DIALOG_CLASS.wrapper}:not([inert])`);
 
+  const ownsFocus = () => doc.hasFocus() && panelRoot.contains(doc.activeElement);
+
   const handleShortcut = (event: KeyboardEvent): void => {
     if (!event.composedPath().includes(panelRoot)) return;
 
     const action = panelAction(event, panelRoot, preferences);
-    if (!action || event.isComposing || !doc.hasFocus() || !panelRoot.contains(doc.activeElement)) return;
+    if (!action || event.isComposing || !ownsFocus()) return;
     if (event.repeat && (typeof action === 'number' || SINGLE_PRESS_ACTIONS.includes(action))) return;
 
     // A dialog may have temporarily lost its own focused control.
@@ -127,4 +129,8 @@ export function catchPanelKeys({ panelRoot, signal, preferences, canRun, run, ap
   for (const type of KEYBOARD_EVENT_TYPES) {
     panelRoot.addEventListener(type, (event) => event.stopPropagation(), { signal });
   }
+}
+
+function hasShortcutModifier(event: KeyboardEvent) {
+  return event.metaKey || event.ctrlKey || event.altKey || (event.shiftKey && event.code.startsWith('Digit'));
 }

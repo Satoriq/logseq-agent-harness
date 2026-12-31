@@ -6,13 +6,12 @@
  * tests, node_modules, local logs, or a developer's data files.
  */
 import { createHash } from 'node:crypto';
-import { execFile as execFileCallback } from 'node:child_process';
-import { cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import AdmZip from 'adm-zip';
+import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
+import { pathToFileURL } from 'node:url';
 
-const execFile = promisify(execFileCallback);
 const scriptsDirectory = dirname(fileURLToPath(import.meta.url));
 const pluginDirectory = resolve(scriptsDirectory, '..');
 const repositoryDirectory = resolve(pluginDirectory, '..');
@@ -38,7 +37,9 @@ const LINUX_SUPPORT = ['start-session.sh', ...ACTIONS.map((action) => `logseq-ai
 /** What the panel and the two apps leave beside an Orchestrator that was set up from this checkout. */
 const SETUP_LEFTOVERS = ['orchestrator/pairing-request.json', 'orchestrator/setup-result.txt'];
 const checkOnly = process.argv.includes('--check');
-const previewPath = 'plugin/test/ui/visual.spec.ts-snapshots/dark-rail-empty-chromium-darwin.png';
+const readme = await readFile(resolve(repositoryDirectory, 'README.md'), 'utf8');
+const previewPath = readme.match(/src="(plugin\/test\/ui\/visual\.spec\.ts-snapshots\/[\w.-]+\.png)"/u)?.[1];
+expect(previewPath, 'README must contain the Marketplace preview image');
 
 const packageJson = JSON.parse(await readFile(resolve(pluginDirectory, 'package.json'), 'utf8'));
 const manifest = JSON.parse(await readFile(resolve(repositoryDirectory, 'marketplace', 'manifest.json'), 'utf8'));
@@ -109,6 +110,22 @@ function validateMetadata() {
 
 async function validateInputs() {
   validateMetadata();
+  const roots = [
+    repositoryDirectory,
+    repositoryDirectory.replaceAll('\\', '/'),
+    pathToFileURL(repositoryDirectory).href,
+  ];
+  for (const directory of ['build', 'helper']) {
+    const root = resolve(pluginDirectory, directory);
+    for (const file of await readdir(root, { recursive: true })) {
+      if (!/\.m?js$/u.test(file)) continue;
+      const source = await readFile(resolve(root, file), 'utf8');
+      expect(
+        !roots.some((path) => source.includes(path)) && !/file:\/\/\/(?:[a-z]:\/)?(?:Users|home)\//iu.test(source),
+        `local build path in ${directory}/${file}`,
+      );
+    }
+  }
   await requireFiles(repositoryDirectory, ['README.md', 'LICENSE', 'marketplace/manifest.json', previewPath]);
   await requireFiles(pluginDirectory, [
     'index.html',
@@ -146,8 +163,6 @@ async function createPackage() {
   for (const file of ['index.html', 'package.json', 'icon.svg']) {
     await cp(resolve(pluginDirectory, file), resolve(packageDirectory, file));
   }
-  const readme = await readFile(resolve(repositoryDirectory, 'README.md'), 'utf8');
-  expect(readme.includes(previewPath), 'README must contain the Marketplace preview image');
   await writeFile(resolve(packageDirectory, 'README.md'), readme.replace(previewPath, 'preview.png'));
   await cp(resolve(repositoryDirectory, previewPath), resolve(packageDirectory, 'preview.png'));
   await cp(resolve(repositoryDirectory, 'LICENSE'), resolve(packageDirectory, 'LICENSE'));
@@ -174,8 +189,18 @@ async function createPackage() {
   }
 
   const artifact = resolve(releaseDirectory, artifactName());
-  await execFile('zip', ['-X', '-q', '-r', artifact, '.'], { cwd: packageDirectory });
-  const entries = (await execFile('unzip', ['-Z1', artifact])).stdout.split('\n').filter(Boolean);
+  const zip = new AdmZip();
+  for (const file of await readdir(packageDirectory, { recursive: true, withFileTypes: true })) {
+    if (!file.isFile()) continue;
+    const path = resolve(file.parentPath, file.name);
+    const name = path.slice(packageDirectory.length + 1).replaceAll('\\', '/');
+    const executable = /(?:\.sh|\.command|\/Contents\/MacOS\/[^/]+)$/u.test(name);
+    const entry = zip.addFile(name, await readFile(path), '', executable ? 0o755 : 0o644);
+    // Mark Unix permissions even when packaging on Windows.
+    entry.header.made = 0x0314;
+  }
+  await writeFile(artifact, zip.toBuffer());
+  const entries = new AdmZip(artifact).getEntries().map((entry) => entry.entryName);
   for (const required of [
     'index.html',
     'package.json',

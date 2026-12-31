@@ -34,11 +34,11 @@ had none or made things worse. A stronger model as the judge did not fix that. F
 | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | Keep the session from one attempt to the next                     | It holds what was read and tried, and the measured loops that keep it did better.           |
 | Start a new session every second time in a row that work is stuck | This is the useful part of Ralph: failed attempts leave the context.                        |
-| Give the check counts that the Orchestrator recorded                    | The model can’t make up an applied change. Only tool names and numbers go in, no note text. |
+| Give the check counts that the Orchestrator recorded              | The model can’t make up an applied change. Only tool names and numbers go in, no note text. |
 | Keep a checklist, where an open item outranks “done”              | The same idea as the pass marks. It also shows whether a round ticked anything new.         |
 | Let the user choose a checker from the other provider             | The model that wrote an answer is not its only judge. It is no proof: see the study above.  |
 | Put the open items into the next attempt                          | The evaluator’s reason guides the next round, as in `/goal`.                                |
-| Wait out limits and outages, and save the wait                    | A restart of the Orchestrator must not lose hours of waiting.                                     |
+| Wait out limits and outages, and save the wait                    | A restart of the Orchestrator must not lose hours of waiting.                               |
 
 **Left out on purpose**
 

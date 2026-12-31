@@ -1,4 +1,4 @@
-import { createElement } from '../../shared/dom/element.ts';
+import { createElement, setAttributes } from '../../shared/dom/element.ts';
 import { createButton } from '../../shared/dom/buttons.ts';
 import { RUN_TEXT, STEPS_CLASS } from './chat-view-constants.ts';
 
@@ -45,6 +45,7 @@ export class RunThinking {
   /** The next thought starts a paragraph of its own. */
   endPass(): void {
     if (this.#waiting.endsWith(HALF_MARK)) this.#thought?.append(this.#waiting);
+
     this.#waiting = '';
     this.#thought = null;
   }
@@ -60,15 +61,17 @@ export class RunThinking {
       onClick: () => {
         const expanded = thought.toggleAttribute('data-expanded');
         toggle.textContent = expanded ? RUN_TEXT.showLess : RUN_TEXT.showMore;
-        toggle.setAttribute('aria-expanded', String(expanded));
+        setAttributes(toggle, { 'aria-expanded': String(expanded) });
       },
     });
     toggle.hidden = true;
-    toggle.setAttribute('aria-expanded', 'false');
+    setAttributes(toggle, { 'aria-expanded': 'false' });
     group.append(toggle);
+
     const measure = () => {
       toggle.hidden = !thought.hasAttribute('data-expanded') && thought.scrollHeight <= thought.clientHeight;
     };
+
     new ResizeObserver(measure).observe(thought);
     this.#place(group);
     return thought;
@@ -81,11 +84,14 @@ export class RunThinking {
     const visible = words.trimEnd();
     this.#waiting = text.slice(visible.length);
     const added = thought.hasChildNodes() ? visible : visible.replace(LEADING_WHITESPACE, '');
+
     if (added) {
       thought.append(added);
       const toggle = thought.nextElementSibling;
-      if (toggle?.hasAttribute('hidden') && thought.scrollHeight > thought.clientHeight)
-        toggle.removeAttribute('hidden');
+
+      if (toggle?.hasAttribute('hidden') && thought.scrollHeight > thought.clientHeight) {
+        setAttributes(toggle, { hidden: null });
+      }
     }
   }
 }

@@ -157,3 +157,15 @@ test('the session command quotes apostrophes and never requests login installati
   assert.equal(platform, 'macos');
   assert.equal(start, "bash '/Users/O'\\''Brien/AI plugin/scripts/start-session.sh'");
 });
+
+test('terminal help uses the bundled CLI with quoted paths on each platform', () => {
+  const resolve = (resource: string) => `file:///C:/Logseq%20AI/${resource}`;
+  for (const platform of ['MacIntel', 'Linux x86_64']) {
+    assert.equal(orchestratorSetupCommands(resolve, platform).cli, "bash '/C:/Logseq AI/scripts/orchestrator.sh'");
+  }
+  assert.equal(
+    orchestratorSetupCommands(resolve, 'Win32').cli,
+    "powershell -NoProfile -ExecutionPolicy Bypass -File 'C:\\Logseq AI\\scripts\\orchestrator.ps1'",
+  );
+  assert.equal(orchestratorSetupCommands(() => 'https://example.org/script', 'MacIntel').cli, undefined);
+});

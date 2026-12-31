@@ -14,6 +14,9 @@ import { inertGraphText } from './inert-text.ts';
 import { pageContextPassages } from './page-context.ts';
 import type { PageContextLine } from './page-context.ts';
 
+const DEFAULT_DELAY_MS = 500;
+const INLINE_DELAY_MS = 100;
+
 const MAX_BLOCK_UUID_CHARS = 64;
 
 const ANSWER_CONTEXT_TOKENS = 8_192;
@@ -27,9 +30,10 @@ export const NATIVE_AI_QUIET_MS = 1_500;
 
 export function mentionDelay(text: string): number {
   const marker = NATIVE_AI_MENTION_RE.exec(text);
-  if (!marker) return 500;
+  if (!marker) return DEFAULT_DELAY_MS;
+
   const before = text.slice(0, marker.index + (marker[1]?.length ?? 0));
-  return before.slice(before.lastIndexOf('\n') + 1).trim() ? 100 : 500;
+  return before.slice(before.lastIndexOf('\n') + 1).trim() ? INLINE_DELAY_MS : DEFAULT_DELAY_MS;
 }
 
 export type NativeAiAutomationOptions = {
@@ -116,6 +120,7 @@ export class NativeAiAutomation {
       if (typeof uuid === 'string' && uuid !== '' && uuid.length <= MAX_BLOCK_UUID_CHARS) {
         this.#pending.set(uuid, changedAt);
         const active = this.#active;
+
         if (active?.uuid === uuid) {
           void this.#options.graph
             .byUuids([uuid])
@@ -162,14 +167,10 @@ export class NativeAiAutomation {
     if (this.#stopped) return;
 
     const ready = editing === true ? [] : this.#quietBlocks(editing);
-    if (typeof editing === 'string' && this.#options.editingText && this.#pending.has(editing)) {
-      const text = await this.#options.editingText().catch(() => null);
-      const changed = this.#pending.get(editing);
-      if (text !== null && changed !== undefined && this.#now() - changed >= mentionDelay(text)) {
-        const [saved] = await this.#options.graph.byUuids([editing]).catch(() => []);
-        if (saved?.title === text && this.#pending.get(editing) === changed) ready.push(editing);
-      }
-    }
+
+    await this.#includeEdited(editing, ready);
+    if (this.#stopped) return;
+
     for (const uuid of ready) this.#pending.delete(uuid);
 
     if (ready.length > 0) {
@@ -205,6 +206,7 @@ export class NativeAiAutomation {
     await this.#options.ensureGraph();
 
     const { graph } = this.#options;
+
     for (const node of await readWithNewProperties(graph, () => graph.byUuids(uuids))) {
       const model = this.#options.model?.() ?? NATIVE_CHAT_MODEL.id;
       // Without a chosen model nothing is claimed, so the block can be answered later.
@@ -224,6 +226,7 @@ export class NativeAiAutomation {
 
     const controller = new AbortController();
     this.#active = { uuid: node.uuid, title: node.title, controller };
+
     try {
       await this.#answer(node, { model, question, terms }, controller.signal);
     } catch (error) {
@@ -231,6 +234,7 @@ export class NativeAiAutomation {
       if (!controller.signal.aborted) throw error;
     } finally {
       if (controller.signal.aborted) this.#seen.delete(node.uuid);
+
       this.#active = undefined;
     }
   }
@@ -270,9 +274,8 @@ export class NativeAiAutomation {
     });
     const reply = inertGraphText(completion.text);
     if (signal.aborted || !reply) return;
-    const [current] = await this.#options.graph.byUuids([node.uuid]);
-    if (!this.#stopped && !signal.aborted && current?.title === node.title)
-      await this.#options.appendReply(node.uuid, reply);
+
+    await this.#appendCurrent(node, reply, signal);
   }
 
   /**
@@ -306,6 +309,24 @@ export class NativeAiAutomation {
     } catch (error) {
       this.#options.onError?.(error);
       return { question: null, passages: [] };
+    }
+  }
+  async #includeEdited(editing: string | boolean, ready: string[]) {
+    if (typeof editing === 'string' && this.#options.editingText && this.#pending.has(editing)) {
+      const text = await this.#options.editingText().catch(() => null);
+      const changed = this.#pending.get(editing);
+
+      if (text !== null && changed !== undefined && this.#now() - changed >= mentionDelay(text)) {
+        const [saved] = await this.#options.graph.byUuids([editing]).catch(() => []);
+        if (saved?.title === text && this.#pending.get(editing) === changed) ready.push(editing);
+      }
+    }
+  }
+  async #appendCurrent(node: GNode & { uuid: string }, reply: string, signal: AbortSignal) {
+    const [current] = await this.#options.graph.byUuids([node.uuid]);
+
+    if (!this.#stopped && !signal.aborted && current?.title === node.title) {
+      await this.#options.appendReply(node.uuid, reply);
     }
   }
 }

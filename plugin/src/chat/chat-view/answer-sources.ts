@@ -100,6 +100,7 @@ export class AnswerSources {
         className: MESSAGE_CLASS.sourcePicture,
       });
       if (picture) button.before(picture);
+
       updateElement(button, { text: MESSAGE_TEXT.citedSource(number, label), title: label });
     };
 

@@ -44,6 +44,10 @@ const renderer = {
   },
   module: {
     rules: [
+      {
+        test: /[\\/](?:transformers\.web\.js|pdf\.mjs)$/,
+        use: path.resolve(__dirname, 'scripts/browser-module-url.cjs'),
+      },
       typescript,
       { test: /\.(css|svg)$/, type: 'asset/source' },
       {

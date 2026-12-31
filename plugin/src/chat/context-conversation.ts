@@ -10,6 +10,8 @@ import { CHAT_OPTIONS_COMPACT, CHAT_OPTIONS_TEXT } from './chat-options-dialog-c
 import { contextChoice, contextSection, contextText } from './context-fields.ts';
 import { CONTEXT_POPOVER_CLASS, CONTEXT_POPOVER_TEXT } from './context-popover-constants.ts';
 
+const ACTION_ICON_SIZE = 14;
+
 export type CompressResult = { preTokens?: number; postTokens?: number };
 
 export type ConversationContext = {
@@ -112,7 +114,7 @@ export class ContextConversation {
     const button = createButton(doc, {
       className: CONTEXT_POPOVER_CLASS.compressionButton,
       content: [
-        icon(doc, 'compress', 14),
+        icon(doc, 'compress', ACTION_ICON_SIZE),
         createElement(doc, 'span', {
           text: phase === 'working' ? CONTEXT_POPOVER_TEXT.compressing : CONTEXT_POPOVER_TEXT.compress,
         }),
@@ -128,6 +130,7 @@ export class ContextConversation {
   #status(): HTMLElement | null {
     const { phase, message } = this.#state;
     if (!message) return null;
+
     const noteClass = classNames(CONTEXT_POPOVER_CLASS.toggleHint, {
       [CONTEXT_POPOVER_CLASS.failure]: phase === 'failed',
     });

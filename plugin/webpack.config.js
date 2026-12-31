@@ -25,6 +25,10 @@ module.exports = (_env, argv) => ({
   },
   module: {
     rules: [
+      {
+        test: /[\\/](?:transformers\.web\.js|pdf\.mjs)$/,
+        use: path.resolve(__dirname, 'scripts/browser-module-url.cjs'),
+      },
       { test: /\.ts$/, use: { loader: 'ts-loader', options: { transpileOnly: true } }, exclude: /node_modules/ },
       { test: /\.(css|svg)$/, type: 'asset/source' },
       {

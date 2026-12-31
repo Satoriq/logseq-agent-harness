@@ -9,10 +9,12 @@ import { CLAUDE_MODELS } from './claude-cli-provider-constants.ts';
 import { createClaudeProcessEnvironment } from './toolless-claude.ts';
 import type { ClaudeProgram } from './toolless-claude.ts';
 
+const HAIKU_LABEL = 'Haiku 5.5';
+
 // Keep the filter's pinned Haiku version available even when the CLI reports only aliases.
 const catalogDefaults: ModelInfo[] = [
   ...CLAUDE_MODELS,
-  { id: 'claude-haiku-5-5', label: 'Haiku 5.5', efforts: ['auto', 'off', 'low', 'medium', 'high', 'xhigh', 'max'] },
+  { id: 'claude-haiku-5-5', label: HAIKU_LABEL, efforts: ['auto', 'off', 'low', 'medium', 'high', 'xhigh', 'max'] },
 ];
 
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;

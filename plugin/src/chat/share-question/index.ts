@@ -45,10 +45,11 @@ export class ShareQuestion extends Component {
       try {
         await answer(share);
         if (!this.root.contains(text)) return;
+
         if (this.root.offsetHeight && doc.defaultView?.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
           this.#closing = this.root.animate(
             [
-              { height: this.root.offsetHeight + 'px', opacity: 1, overflow: 'clip' },
+              { height: `${this.root.offsetHeight}px`, opacity: 1, overflow: 'clip' },
               { height: '0px', paddingBlock: '0px', marginBlock: '0px', opacity: 0, overflow: 'clip' },
             ],
             { duration: 180, easing: 'ease-out' },
@@ -56,6 +57,7 @@ export class ShareQuestion extends Component {
           await this.#closing.finished.catch(() => {});
           if (!this.root.contains(text)) return;
         }
+
         this.close();
         this.#options.onAnswered();
       } catch (error) {

@@ -179,12 +179,16 @@ export class RunView {
       this.#preview.replaceChildren();
       this.#preview.hidden = true;
       if (!this.root.classList.contains(RUN_CLASS.hasTrace) && !this.slot.childElementCount) this.#head.disabled = true;
+
       return;
     }
+
     if (this.#preview.hidden) {
       if (this.#options.showsThinking()) this.#head.disabled = false;
+
       this.setWord(RUN_TEXT.writingResponse);
     }
+
     this.#preview.hidden = false;
     const { doc, editor } = this.#options;
     this.#previewStream.append(this.#preview, { doc, editor, sources: this.#sources }, text);
@@ -258,18 +262,17 @@ export class RunView {
 
   /** The turn ended. `endedAt` is the event's own time, for a turn drawn again later. */
   finish({ elapsedMs, stopReason = 'end', fast, usage, messageId }: TurnEnd, endedAt: number): void {
-    if (elapsedMs !== undefined && elapsedMs >= 0) this.#startedAt = Date.now() - elapsedMs;
-    else if (Number.isFinite(endedAt) && endedAt >= this.#startedAt) {
-      this.#startedAt = Date.now() - (endedAt - this.#startedAt);
-    }
+    this.#setElapsed(elapsedMs, endedAt);
 
     this.answer.showMarkdown(this.#text, this.#sources);
     this.#end(finishedPhase(stopReason));
     this.#showUsage(usage, stopReason);
     this.steps.settle(this.#elapsedMs());
+
     if (stopReason === 'end' && this.#options.autoFoldActivity() && !this.#options.hasWaitingCard()) {
       setActivityOpen(this.root, this.#head, false);
     }
+
     this.answer.showFooter({
       details: [this.#label, formatElapsedTime(this.#elapsedMs()), stopReason === 'end' ? '' : stopReason],
       text: this.#text,
@@ -313,6 +316,7 @@ export class RunView {
     if (this.thinking.hasThoughts) this.#revealThinking();
 
     if (this.#isAction) this.paintStatus();
+
     this.steps.update(this.#phase === 'completed' ? this.#elapsedMs() : undefined);
   }
 
@@ -348,8 +352,7 @@ export class RunView {
       case 'stopped':
         return RUN_TEXT.taskStopped;
       case 'working':
-        if (this.#isAction && !this.#options.showsActions()) return RUN_TEXT.working;
-        return this.#word ?? (this.hasText ? RUN_TEXT.writingResponse : RUN_TEXT.working);
+        return this.#workingText();
     }
   }
 
@@ -423,5 +426,16 @@ export class RunView {
     });
     setActivityOpen(root, this.#head, doc.getElementById(PANEL_ROOT_ID)?.dataset.activityCollapsed !== 'true');
     return root;
+  }
+  #setElapsed(elapsedMs: number | undefined, endedAt: number) {
+    if (elapsedMs !== undefined && elapsedMs >= 0) this.#startedAt = Date.now() - elapsedMs;
+    else if (Number.isFinite(endedAt) && endedAt >= this.#startedAt) {
+      this.#startedAt = Date.now() - (endedAt - this.#startedAt);
+    }
+  }
+  #workingText(): string {
+    if (this.#isAction && !this.#options.showsActions()) return RUN_TEXT.working;
+
+    return this.#word ?? (this.hasText ? RUN_TEXT.writingResponse : RUN_TEXT.working);
   }
 }

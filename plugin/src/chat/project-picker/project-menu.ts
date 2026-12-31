@@ -89,6 +89,9 @@ export class ProjectMenu {
     options.menu.waitFor(this.#read());
   }
 
+  #cannotUpdate() {
+    return this.#options.menu.signal.aborted || this.#isNaming;
+  }
   async #read(): Promise<void> {
     const { port, menu, known, onRead } = this.#options;
     const candidate = port.edit?.candidate().catch(() => null) ?? null;
@@ -96,18 +99,18 @@ export class ProjectMenu {
     try {
       const projects = await port.list();
       onRead(projects);
-      if (menu.signal.aborted || this.#isNaming) return;
+      if (this.#cannotUpdate()) return;
       if (JSON.stringify(projects) !== JSON.stringify(known)) this.#showProjects(projects);
 
       const page = await candidate;
-      if (menu.signal.aborted || this.#isNaming || !port.edit) return;
+      if (this.#cannotUpdate() || !port.edit) return;
 
       // Only the final slot changes. Keep the other buttons, their positions and focus intact.
       setChildren(this.#pageSlot, page ? this.#pageRows(port.edit, page) : []);
       menu.layout();
     } catch (error) {
       onRead(undefined);
-      if (menu.signal.aborted || this.#isNaming) return;
+      if (this.#cannotUpdate()) return;
 
       updateElement(this.#note, { text: errorMessage(error, PROJECT_TEXT.listFailed) });
       setChildren(this.#actions, []);

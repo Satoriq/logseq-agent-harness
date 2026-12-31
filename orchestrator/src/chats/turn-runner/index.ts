@@ -1,3 +1,4 @@
+import { openContext } from './open-context.ts';
 import type { SearchSettings } from '../../../../core/src/contracts/search-settings.ts';
 import { prepareSearchFilter } from './search-review.ts';
 import type { ContinueStatus, SavedContinue } from '../../../../core/src/contracts/chat-records.ts';
@@ -22,16 +23,14 @@ import { HTTP_STATUS } from '../../../../core/src/contracts/http-status.ts';
 import { ApiWatchdogs } from './api-watchdogs.ts';
 import type { TimeoutWarning } from './api-watchdogs.ts';
 import { compactChat, requireCompaction } from './chat-compaction.ts';
-import { leaveProject } from './chat-project.ts';
 import { applyShare, chatShareState } from './chat-sharing.ts';
 import type { ShareState } from './chat-sharing.ts';
 import { readLimitsFor, searchLimitsOf } from './read-limits.ts';
 import type { ReadLimits } from './read-limits.ts';
-import { loadTurnContext } from './turn-context.ts';
 import type { TurnContext } from './turn-context.ts';
 import { TurnError } from './turn-error.ts';
 import { executeTurn } from './turn-execution.ts';
-import { announceTurn, storeRequest, storeSteering } from './turn-records.ts';
+import { announceTurn, storeSteering } from './turn-records.ts';
 import { prepareRequest } from './turn-preparation.ts';
 import { deleteStoredChat } from './chat-deletion.ts';
 import { ChatEventLogs } from './chat-event-logs.ts';
@@ -52,7 +51,8 @@ export class TurnRunner {
   prepareFilter(providerId: string, settings: SearchSettings) {
     const { searchReviewer, modePrompt } = this.#options;
     if (!searchReviewer || !settings.filterResults || this.#requireProvider(providerId).locality !== 'cloud') return;
-    return prepareSearchFilter(searchReviewer, settings, true, modePrompt).prepared;
+
+    return prepareSearchFilter(searchReviewer, settings, { cloud: true, modePrompt }).prepared;
   }
 
   async preview(chat: ChatMeta | null, input: StartTurnInput) {
@@ -217,7 +217,7 @@ export class TurnRunner {
     let context: TurnContext;
 
     try {
-      context = await this.#openContext(turn, input);
+      context = await openContext(this.#options, turn, input);
     } catch (error) {
       this.#active.delete(chatId);
       await this.#traces.finish(turn, 'error');
@@ -234,18 +234,6 @@ export class TurnRunner {
     const done = this.#runTurn(turn, context).finally(stopMonitoring);
     turn.active.done = done;
     return { turnId, done, queued: false, queuePosition: 0 };
-  }
-
-  /** Reads what goes with the message and stores it. A run that waited through a restart stored it back then. */
-  async #openContext(turn: RunningTurn, input: StartTurnInput): Promise<TurnContext> {
-    const isResumed = turn.continuation?.saved !== undefined;
-    const context = isResumed ? {} : await loadTurnContext(this.#options, turn, input);
-    Object.assign(turn, { graph: await this.#chatMemory?.openGraph() });
-    if (isResumed) return context;
-
-    await leaveProject(this.#options, turn.chatId, input.project);
-    await storeRequest(this.#store, turn, { input, context });
-    return context;
   }
 
   /** Takes the chat's one active slot and starts its trace. */
