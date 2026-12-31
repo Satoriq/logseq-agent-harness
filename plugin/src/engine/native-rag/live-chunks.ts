@@ -71,9 +71,7 @@ async function readHits(
 
     const query = wordQuery(text);
     return group.reduce((best, chunk) =>
-      scoreOfText(query, chunk.longBody ?? chunk.text).total > scoreOfText(query, best.longBody ?? best.text).total
-        ? chunk
-        : best,
+      scoreOfText(query, chunk.ownText).total > scoreOfText(query, best.ownText).total ? chunk : best,
     );
   });
 }

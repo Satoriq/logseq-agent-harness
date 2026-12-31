@@ -81,6 +81,13 @@ until the graph closes or changes. Each hit is checked against the live graph be
   </picture>
 </a>
 
+<details>
+<summary>The whole note search on one page: RAG, BM25F, rank fusion, Kraken and test results</summary>
+
+[![How note search works: finding notes by meaning, words and links, the privacy check, the Normal and Kraken search modes, how notes are prepared and ranked, subagents, and how each step improved the test results.](docs/images/note-search.png)](docs/images/note-search.png?raw=true)
+
+</details>
+
 ### The Orchestrator
 
 The Orchestrator is a local program bundled with the plugin. It runs outside the Logseq plugin sandbox. It runs Claude Code and Codex, calls Ollama and API models, and gives them tools for your graph.

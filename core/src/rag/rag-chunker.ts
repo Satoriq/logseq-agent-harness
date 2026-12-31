@@ -15,7 +15,7 @@ import {
 import type { ReadToolDeps } from '../tools/graph-read-contracts.ts';
 import { isAgentInstruction, isInsideAgentInstruction } from '../projects/agent-instruction.ts';
 import type { ProjectMembers } from '../projects/project-members.ts';
-import { LINE_BREAK, WHITESPACE_RUN } from '../shared/text-patterns.ts';
+import { LINE_BREAK, LINE_BREAK_CHARACTER, WHITESPACE_RUN } from '../shared/text-patterns.ts';
 import { compareByOrder } from '../graph/block-order.ts';
 
 /**
@@ -29,11 +29,10 @@ import { compareByOrder } from '../graph/block-order.ts';
 /** Only a block's nearest ancestors go into its path. */
 const MAX_BREADCRUMB_PARTS = 3;
 const MAX_PATH_PART_CHARS = 90;
-/** A piece ends at a sentence or word break only past this share of its length. */
+/** A piece ends between two words only past this share of its length. */
 const MIN_BOUNDARY_SHARE = 0.55;
 const MIN_CHILD_TEXT_CHARS = 12;
 const MIN_BODY_CHARS = 240;
-const LONG_BODY_CHARS = 600;
 /** Room for the line breaks and the "Block: " label after the metadata. */
 const PREFIX_SEPARATOR_CHARS = 10;
 const ELLIPSIS_CODE_POINT = 0x2026;
@@ -52,8 +51,8 @@ export type RagChunk = {
   itemId: number;
   ordinal: number;
   sourceHash: string;
-  /** Privacy-filtered body for optional extra search vectors. Never persisted. */
-  longBody?: string;
+  /** The block's own privacy-filtered words in this fragment, with their line breaks. Never persisted. */
+  ownText: string;
   text: string;
   updatedAt: number;
   /** Used only in the chat receipt, not persisted in a vector store. */
@@ -124,35 +123,42 @@ function visibleProperties(node: GNode, hiddenReferences: Map<number, Ref>): str
   return values;
 }
 
-export function splitBody(text: string, maximum: number, overlap = CHUNK_OVERLAP_CHARS): string[] {
-  const normalized = text.replace(LINE_BREAK, ' ').replace(WHITESPACE_RUN, ' ').trim();
-  if (normalized === '') return [];
-  if (normalized.length <= maximum) return [normalized];
+/** The start of the first whole word from `position` on, or `position` itself inside one long word. */
+function wordStart(text: string, position: number, end: number): number {
+  const space = text.indexOf(' ', position - 1);
+  return space >= 0 && space < end ? space + 1 : position;
+}
 
+/** Overlapping parts of at most about `maximum` characters. A part neither starts nor ends inside a word. */
+export function splitBody(body: string, maximum: number): string[] {
+  if (body.length <= maximum) return [body];
+
+  // The same positions as in the body, whose line breaks the parts keep.
+  const text = body.replace(LINE_BREAK, ' ');
   const pieces: string[] = [];
   let start = 0;
 
-  while (start < normalized.length) {
-    let end = Math.min(normalized.length, start + maximum);
+  while (start < text.length) {
+    let end = Math.min(text.length, start + maximum);
 
-    if (end < normalized.length) {
-      const boundary = Math.max(
-        normalized.lastIndexOf('. ', end),
-        normalized.lastIndexOf('; ', end),
-        normalized.lastIndexOf(', ', end),
-        normalized.lastIndexOf(' ', end),
-      );
+    if (end < text.length) {
+      const boundary = text.lastIndexOf(' ', end);
       if (boundary > start + Math.floor(maximum * MIN_BOUNDARY_SHARE)) end = boundary + 1;
     }
 
-    const piece = normalized.slice(start, end).trim();
+    const piece = body.slice(start, end).trim();
     if (piece) pieces.push(piece);
-    if (end >= normalized.length) break;
+    if (end >= text.length) break;
 
-    start = Math.max(end - overlap, start + 1);
+    start = wordStart(text, Math.max(end - CHUNK_OVERLAP_CHARS, start + 1), end);
   }
 
   return pieces;
+}
+
+/** One space between words and one line break between lines. */
+function normalizedLines(text: string): string {
+  return text.replace(WHITESPACE_RUN, (run) => (LINE_BREAK_CHARACTER.test(run) ? '\n' : ' ')).trim();
 }
 
 function normalizedText(text: string): string {
@@ -339,7 +345,7 @@ export class RagChunker {
     const { node, chain, uuid, pageId } = visible;
     const itemId = [node, ...chain].filter((entry) => !isPage(entry)).at(-1)?.id ?? node.id;
     const source = sourceLabel(visible, hiddenReferences);
-    const body = normalizedText(titleOf(node, hiddenReferences));
+    const body = normalizedLines(titleOf(node, hiddenReferences));
     if (body === '') return [];
 
     const prefix = clip(metadataOf(visible, hiddenReferences), MAX_METADATA_CHARS);
@@ -348,7 +354,7 @@ export class RagChunker {
       TARGET_CHUNK_CHARS - prefix.length - (prefix ? PREFIX_SEPARATOR_CHARS : 0),
     );
     return splitBody(body, bodyBudget).map((segment, ordinal) => {
-      const plainText = `${prefix ? `${prefix}\n\n` : ''}Block: ${segment}`;
+      const plainText = `${prefix ? `${prefix}\n\n` : ''}Block: ${normalizedText(segment)}`;
       // A semantic hit may land in any segment of a long question. Repeating its compact
       // direct-child answer context means that hit still carries what the heading explains.
       const { text, childUuids } = withChildSummary(plainText, children, hiddenReferences);
@@ -357,7 +363,7 @@ export class RagChunker {
         pageId,
         itemId,
         ordinal,
-        ...(body.length > LONG_BODY_CHARS ? { longBody: segment } : {}),
+        ownText: segment,
         sourceHash: this.#hash(`rag-v${RAG_CHUNK_FORMAT_VERSION}\n${uuid}\n${ordinal}\n${text}`),
         text,
         updatedAt: node.updatedAt ?? node.createdAt ?? 0,
