@@ -172,7 +172,7 @@ export const CHAT_VIEW_TEXT = {
   handOffNoAnswer: 'the other engine did not answer.',
   branchFailed: (message: string) => `Could not branch this chat: ${message}`,
   pinFailed: (message: string) => `This reply was not pinned: ${message}`,
-  bridgeRestarted: 'The bridge restarted, so this reply was lost. Send your message again.',
+  orchestratorRestarted: 'The orchestrator restarted, so this reply was lost. Send your message again.',
   unknownError: 'error',
   newChat: 'New chat',
   fastWithCredits:
@@ -208,11 +208,11 @@ export const COMPOSER_TEXT = {
   },
   placeholder: {
     browserLocal: { idle: 'Message local Plugin engine…', busy: 'Local model is responding…' },
-    bridge: { idle: 'Message Logseq AI…', busy: 'Add a task to the queue…' },
+    orchestrator: { idle: 'Message Logseq AI…', busy: 'Add a task to the queue…' },
   },
   inputTitle: {
     browserLocal: 'Drop or paste an image and type a message. Requires a vision-capable model.',
-    bridge: 'Drop PDFs, .txt/.md files or images here. Paste a copied image with Ctrl+V or ⌘V.',
+    orchestrator: 'Drop PDFs, .txt/.md files or images here. Paste a copied image with Ctrl+V or ⌘V.',
   },
   more: 'Chat actions',
   preview: 'Preview context',

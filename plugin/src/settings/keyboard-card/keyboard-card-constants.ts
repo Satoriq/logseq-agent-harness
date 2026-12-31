@@ -36,7 +36,7 @@ export const GLOBAL_SHORTCUTS: readonly GlobalShortcut[] = [
   { setting: 'voiceShortcut', problem: 'voiceShortcutProblem', label: 'Open the app with the mic on; again: mic off' },
 ];
 
-/** The app registers new keys and tells the Bridge how it went; asking sooner would show the old answer. */
+/** The app registers new keys and tells the Orchestrator how it went; asking sooner would show the old answer. */
 export const REGISTRATION_WAIT_MS = 600;
 
 export const KEYBOARD_CARD_TEXT = {
@@ -46,7 +46,7 @@ export const KEYBOARD_CARD_TEXT = {
   panelTitle: 'While the chat has the focus',
   checking: 'Checking the Logseq AI app…',
   needsApp: 'These two need the Logseq AI app. Install it above, under Logseq AI app.',
-  noBridge: 'These two belong to the Logseq AI app, and the Bridge that runs it does not answer.',
+  noOrchestrator: 'These two belong to the Logseq AI app, and the Orchestrator that runs it does not answer.',
   notAKey: 'Use Command, Control or Alt together with a letter, a digit, an arrow or a punctuation key.',
   taken: (label: string) => `"${label}" already has these keys.`,
   combination: 'Enable combination: open → mic on → mic off → send',
@@ -54,6 +54,6 @@ export const KEYBOARD_CARD_TEXT = {
     'Each press advances one step. While waiting for a reply, press again to hide the app if the shortcut opened it. ' +
     'After the reply, or if the app was already open, the next press turns the mic on for a new message.',
   combinationFailed: (why: string) => `Not saved: ${why}`,
-  outdatedBridge: 'this Bridge does not have it yet. Restart the Bridge.',
+  outdatedOrchestrator: 'this Orchestrator does not have it yet. Restart the Orchestrator.',
   refused: (why: string) => `Saved, but it does not work: ${why}`,
 } as const;

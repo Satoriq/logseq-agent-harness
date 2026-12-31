@@ -1,6 +1,6 @@
 import { promptButton } from '../mode-prompt.ts';
 import type { PromptPort } from '../mode-prompt.ts';
-import type { ModelChoice } from '../../../../core/src/contracts/bridge-settings.ts';
+import type { ModelChoice } from '../../../../core/src/contracts/orchestrator-settings.ts';
 import type {
   InvestigationEstimate,
   InvestigationRequest,
@@ -23,7 +23,7 @@ import {
   STATE_LABEL,
 } from './investigations-dialog-constants.ts';
 
-/** All of it needs a running Bridge, which reads the notes and asks the model. */
+/** All of it needs a running Orchestrator, which reads the notes and asks the model. */
 export type InvestigationsPort = {
   list: (project: string) => Promise<InvestigationSummary[]>;
   estimate: (project: string, request: InvestigationRequest) => Promise<InvestigationEstimate>;
@@ -32,7 +32,7 @@ export type InvestigationsPort = {
   goOn: (uuid: string, choice: ModelChoice) => Promise<unknown>;
 };
 
-/** The model of the chat, or null for one that the Bridge doesn't run. */
+/** The model of the chat, or null for one that the Orchestrator doesn't run. */
 export type ChosenModel = (ModelChoice & { label: string }) | null;
 
 export type InvestigationsDialogOptions = {

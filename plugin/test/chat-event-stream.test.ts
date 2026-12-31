@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ChatEventStream } from '../src/transport/bridge-client/chat-event-stream.ts';
-import type { BridgeTransport } from '../src/transport/bridge-client/bridge-transport.ts';
+import { ChatEventStream } from '../src/transport/orchestrator-client/chat-event-stream.ts';
+import type { OrchestratorTransport } from '../src/transport/orchestrator-client/orchestrator-transport.ts';
 
 const LAST_SEEN = 20;
 const jobEvent = (epoch: string, seq: number, id: string) => ({
@@ -14,7 +14,7 @@ const jobEvent = (epoch: string, seq: number, id: string) => ({
 const hello = (epoch: string) => ({ seq: 0, epoch, ts: 1, type: 'log.hello', data: {} });
 const cursorIn = (path: string): number => Number(/after=(\d+)/u.exec(path)?.[1]);
 
-/** The first read is the old Bridge, the second finds none, and the next ones are the new Bridge, which has one event. */
+/** The first read is the old Orchestrator, the second finds none, and the next ones are the new Orchestrator, which has one event. */
 async function eventsAfterRestart(mode: 'direct' | 'proxy'): Promise<{ ids: string[]; cursors: number[] }> {
   const ids: string[] = [];
   const cursors: number[] = [];
@@ -40,7 +40,7 @@ async function eventsAfterRestart(mode: 'direct' | 'proxy'): Promise<{ ids: stri
       return new Blob(frames).stream();
     },
   };
-  const stream = new ChatEventStream(transport as unknown as BridgeTransport, {
+  const stream = new ChatEventStream(transport as unknown as OrchestratorTransport, {
     chatId: 'inbox',
     after: 0,
     subscriber: {
@@ -62,7 +62,7 @@ async function eventsAfterRestart(mode: 'direct' | 'proxy'): Promise<{ ids: stri
 }
 
 for (const mode of ['direct', 'proxy'] as const) {
-  test(`${mode}: a restarted Bridge is read from its first event`, { timeout: 10_000 }, async () => {
+  test(`${mode}: a restarted Orchestrator is read from its first event`, { timeout: 10_000 }, async () => {
     const { ids, cursors } = await eventsAfterRestart(mode);
     assert.deepEqual(ids, ['before', 'after']);
     assert.equal(cursors.at(-1), 0);
@@ -86,7 +86,7 @@ for (const mode of ['direct', 'proxy'] as const) {
         return new Blob([`data: ${JSON.stringify(event)}\n\n`]).stream();
       },
     };
-    const stream = new ChatEventStream(transport as unknown as BridgeTransport, {
+    const stream = new ChatEventStream(transport as unknown as OrchestratorTransport, {
       chatId: 'inbox',
       after: 0,
       subscriber: { onState: () => undefined, onEvent: ({ type }) => seen.push(type) },

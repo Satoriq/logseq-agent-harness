@@ -3,14 +3,14 @@ import type { HarnessLab } from '../../harness/harness-lab.ts';
 import type { HarnessCheck, HarnessGroup } from '../../harness/harness-types.ts';
 import { ENGINE } from '../../harness/harness-constants.ts';
 import { wholeText } from '../../harness/model-request.ts';
-import type { SendInput } from '../../../src/transport/bridge-client/index.ts';
+import type { SendInput } from '../../../src/transport/orchestrator-client/index.ts';
 import { pageUuid } from '../../practice/practice-notes.ts';
 import { COMMON_WORD, HIDDEN_WORD, OPEN_TEXT, OWN_PAGE } from '../privacy-constants.ts';
 import { NOWHERE } from '../privacy-constants.ts';
 import { SAY, SITUATION_GROUP, SPOKEN, SPOT } from '../situation-constants.ts';
 import { isWritten, readAs, finishedChats, sentToCloud } from '../situations.ts';
 
-/** The pages that the Bridge itself reads and sends along: the memory, the skills and the projects of the user. */
+/** The pages that the Orchestrator itself reads and sends along: the memory, the skills and the projects of the user. */
 
 const WAIT_SECONDS = 40;
 const PROJECT = pageUuid(OWN_PAGE.project);

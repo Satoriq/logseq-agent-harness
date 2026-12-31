@@ -249,7 +249,7 @@ export class Composer {
     this.#send.hidden = isBrowserLocal && isBusy;
     this.#input.disabled = isBrowserLocal && isBusy;
     this.#input.placeholder =
-      COMPOSER_TEXT.placeholder[isBrowserLocal ? 'browserLocal' : 'bridge'][isBusy ? 'busy' : 'idle'];
+      COMPOSER_TEXT.placeholder[isBrowserLocal ? 'browserLocal' : 'orchestrator'][isBusy ? 'busy' : 'idle'];
     this.refresh();
   }
 
@@ -289,7 +289,7 @@ export class Composer {
     const { doc, isBrowserLocal, onSend } = this.#options;
     const input = createElement(doc, 'textarea', {
       className: COMPOSER_CLASS.input,
-      title: COMPOSER_TEXT.inputTitle[isBrowserLocal ? 'browserLocal' : 'bridge'],
+      title: COMPOSER_TEXT.inputTitle[isBrowserLocal ? 'browserLocal' : 'orchestrator'],
     });
     input.rows = 2;
     input.addEventListener(

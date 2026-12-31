@@ -4,7 +4,7 @@ import { Component } from '../../shared/dom/component.ts';
 import { createElement, DOM_ATTRIBUTE, setChildren, updateElement } from '../../shared/dom/element.ts';
 import { statusLineClassName } from '../../shared/dom/status-line.ts';
 import type { StatusTone } from '../../shared/dom/status-line.ts';
-import type { BridgeClient } from '../../transport/bridge-client/index.ts';
+import type { OrchestratorClient } from '../../transport/orchestrator-client/index.ts';
 import { HELPER_APP_KEY } from '../plugin-settings-schema/index.ts';
 import { alwaysShown, watchSettingsSection } from '../settings-section/index.ts';
 import {
@@ -12,28 +12,30 @@ import {
   HELPER_APP_CLASS,
   HELPER_APP_TEXT as TEXT,
   HELPER_POLL_MS,
-  OUTDATED_BRIDGE_ERROR,
+  OUTDATED_ORCHESTRATOR_ERROR,
 } from './helper-app-card-constants.ts';
 import { helperAppView, isInstalling } from './helper-app-view.ts';
 import type { HelperAppActions } from './helper-app-view.ts';
 
 export type HelperAppCardOptions = {
   doc: Document;
-  /** Null when no Bridge is configured. */
-  bridge: () => BridgeClient | null;
+  /** Null when no Orchestrator is configured. */
+  orchestrator: () => OrchestratorClient | null;
   /** Told whether the app is installed each time the card learns it, so the panel can offer the app. */
   onInstalled?: (installed: boolean) => void;
 };
 
-type HelperClient = Pick<BridgeClient, 'helperStatus' | 'helperAction' | 'toggleHelper' | 'saveHelperSettings'>;
+type HelperClient = Pick<OrchestratorClient, 'helperStatus' | 'helperAction' | 'toggleHelper' | 'saveHelperSettings'>;
 
 function loadFailure(error: unknown): string {
-  return error instanceof Error && OUTDATED_BRIDGE_ERROR.test(error.message) ? TEXT.outdatedBridge : TEXT.offline;
+  return error instanceof Error && OUTDATED_ORCHESTRATOR_ERROR.test(error.message)
+    ? TEXT.outdatedOrchestrator
+    : TEXT.offline;
 }
 
 /**
  * The Logseq AI app on Logseq's settings page: install it (after asking), follow the install, show or hide
- * its window, change whether it starts with the Bridge, or remove it. Everything goes through the Bridge.
+ * its window, change whether it starts with the Orchestrator, or remove it. Everything goes through the Orchestrator.
  */
 export class HelperAppCard extends Component {
   readonly #options: HelperAppCardOptions;
@@ -75,8 +77,8 @@ export class HelperAppCard extends Component {
   }
 
   #client(): HelperClient | null {
-    const client = this.#options.bridge();
-    if (!client) this.#setStatus(TEXT.noBridge, 'bad');
+    const client = this.#options.orchestrator();
+    if (!client) this.#setStatus(TEXT.noOrchestrator, 'bad');
 
     return client;
   }

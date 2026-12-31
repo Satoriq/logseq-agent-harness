@@ -179,7 +179,7 @@ export class Sidebar {
     const { doc, onDeleteChat } = this.#options;
     const question = this.#deleteQuestion(item.chat);
     const choice = this.#options.archiveChoice?.();
-    const ask = item.engine === 'bridge' && choice !== 'Yes' && choice !== 'No';
+    const ask = item.engine === 'orchestrator' && choice !== 'Yes' && choice !== 'No';
     const checkbox = createElement(doc, 'input', { attributes: { [DOM_ATTRIBUTE.type]: 'checkbox' } });
     checkbox.checked = choice !== 'No';
 
@@ -187,7 +187,7 @@ export class Sidebar {
       const label = createElement(doc, 'label', { children: [checkbox] });
       label.append(SIDEBAR_TEXT.alsoDeleteArchive);
       question.append(createElement(doc, 'br'), label, createElement(doc, 'br'), SIDEBAR_TEXT.archiveRemembered);
-    } else if (item.engine === 'bridge') {
+    } else if (item.engine === 'orchestrator') {
       question.append(checkbox.checked ? SIDEBAR_TEXT.archiveDeleted : SIDEBAR_TEXT.archiveKept);
     }
 

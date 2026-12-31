@@ -3,7 +3,7 @@ import { LEADING_HASH, PAGE_LINK_WRAPPER } from '../../../../core/src/shared/tex
 import { assertOnlyFields } from '../reviewed-write/index.ts';
 import { ToolInputError } from '../tool-runner/index.ts';
 
-/** As in the Bridge's update_blocks / update_page: a large tag run still fits one card. */
+/** As in the Orchestrator's update_blocks / update_page: a large tag run still fits one card. */
 export const MAX_METADATA_BLOCKS = 200;
 export const MAX_METADATA_PAGES = 100;
 const MAX_NAMES = 20;

@@ -13,10 +13,10 @@ import { findSessionChanges, saveSessionCheck } from './session-changes.mjs';
 
 const CHECKS_FILE = 'privacy-session-checks.json';
 const PRIVACY_SCRIPT = 'test:privacy';
-const REVIEWED_SOURCE = /^(?:core\/src|bridge\/(?:src|bin|prompts)|plugin\/src|helper\/src)\//;
+const REVIEWED_SOURCE = /^(?:core\/src|orchestrator\/(?:src|bin|prompts)|plugin\/src|helper\/src)\//;
 const PRESENTATION_ONLY = /\.css$|^plugin\/src\/(?:styles|shared\/icon-library)\//;
 /** A weakened test or a shorter list of tests must not pass unseen. */
-const PRIVACY_CHECKS = /^(?:docs\/check-privacy\.mjs|package\.json|(?:bridge|plugin)\/test\/.+\.(?:ts|mjs))$/;
+const PRIVACY_CHECKS = /^(?:docs\/check-privacy\.mjs|package\.json|(?:orchestrator|plugin)\/test\/.+\.(?:ts|mjs))$/;
 const MAX_LISTED_FILES = 40;
 
 const isReviewedSource = (path) => REVIEWED_SOURCE.test(path) && !PRESENTATION_ONLY.test(path);

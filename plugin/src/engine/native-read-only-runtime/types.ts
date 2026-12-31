@@ -29,7 +29,7 @@ export type PluginEngineNativeContentReviewOptions = Omit<ContentReviewOptions, 
 /**
  * The host-owned capabilities needed to make the dormant read-only composer
  * concrete. Privacy stays an explicit precondition: this factory never copies
- * Bridge settings or invents a default policy.
+ * Orchestrator settings or invents a default policy.
  */
 export type PluginEngineNativeReadOnlyRuntimeOptions = {
   db: SdkDatabase;

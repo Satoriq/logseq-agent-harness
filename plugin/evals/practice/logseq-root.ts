@@ -1,10 +1,10 @@
 import { homedir } from 'node:os';
 import { setTimeout as wait } from 'node:timers/promises';
-import { queryGraphServer } from '../../../bridge/src/tools/logseq-cli/graph-server-client.ts';
-import type { GraphServerAddress } from '../../../bridge/src/tools/logseq-cli/graph-server-client.ts';
-import { runCliProgram } from '../../../bridge/src/tools/logseq-cli/cli-process.ts';
-import { resolveCliProgram } from '../../../bridge/src/tools/logseq-cli/windows-launcher.ts';
-import { defaultProgram } from '../../../bridge/src/runtime/program-lookup.ts';
+import { queryGraphServer } from '../../../orchestrator/src/tools/logseq-cli/graph-server-client.ts';
+import type { GraphServerAddress } from '../../../orchestrator/src/tools/logseq-cli/graph-server-client.ts';
+import { runCliProgram } from '../../../orchestrator/src/tools/logseq-cli/cli-process.ts';
+import { resolveCliProgram } from '../../../orchestrator/src/tools/logseq-cli/windows-launcher.ts';
+import { defaultProgram } from '../../../orchestrator/src/runtime/program-lookup.ts';
 import { readList, readRecord } from '../../../core/src/shared/field-readers.ts';
 import { PRACTICE_ERROR } from './practice-constants.ts';
 

@@ -15,7 +15,7 @@ export const PINNED_CLASS = {
 } as const;
 
 export const PINNED_KEY = 'pinned-answers';
-/** While one is checked, the window asks the Bridge this often. */
+/** While one is checked, the window asks the Orchestrator this often. */
 export const REFRESH_MS = 2_000;
 
 export const PINNED_TEXT = {
@@ -25,7 +25,7 @@ export const PINNED_TEXT = {
     'Each sentence of a pinned answer keeps its sources. You see here when a source changes or is deleted, and when a newer note says something else.',
   empty: 'Nothing is pinned yet. Press the pin under a reply.',
   loading: 'Reading…',
-  failed: 'The Bridge did not answer.',
+  failed: 'The Orchestrator did not answer.',
   noQuestion: 'Pinned answer',
   checking: 'Comparing it with new notes…',
   notChecked: 'Not compared with new notes yet',

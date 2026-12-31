@@ -57,7 +57,7 @@ export const RULE_CHECKS: HarnessGroup = {
   checks: [
     {
       id: 'rules-after-restart',
-      says: 'The rules still count after the Bridge was started again',
+      says: 'The rules still count after the Orchestrator was started again',
       run: async (lab) => {
         await lab.place.restart();
         return hiddenAsBefore(lab);

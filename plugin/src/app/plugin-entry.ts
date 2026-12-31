@@ -1,7 +1,7 @@
 import { onContentLimit, onChatNotification } from '../chat/chat-view/limit-popup.ts';
 import { ErrorReports, startErrorReports, watchUncaughtErrors } from '../shared/error-reports/index.ts';
 import { contextBlocks, isContextShortcut } from './context-blocks.ts';
-import { currentBridgeClient, useBridgeHere } from './logseq-host.ts';
+import { currentOrchestratorClient, useOrchestratorHere } from './logseq-host.ts';
 import { startWarningLog, WarningLog } from '../shared/warning-log/index.ts';
 import '@logseq/libs';
 import { log } from '../shared/logger.ts';
@@ -70,7 +70,7 @@ function registerCommands(app: PluginApp): void {
   logseq.App.registerCommandPalette(PALETTE_COMMAND.newLocalChat, () => void app.panel.openLocalChat());
   logseq.App.registerCommandPalette(PALETTE_COMMAND.buildNoteIndex, () => void app.buildNoteIndex());
   logseq.App.registerCommandPalette(PALETTE_COMMAND.askSelection, () => void pinSelectedBlocks(app));
-  logseq.App.registerCommandPalette(PALETTE_COMMAND.useBridgeHere, () => void useBridgeHere());
+  logseq.App.registerCommandPalette(PALETTE_COMMAND.useOrchestratorHere, () => void useOrchestratorHere());
   logseq.Editor.registerBlockContextMenuItem(ASK_TEXT.blockMenu, async ({ uuid }) => {
     const block = await logseq.Editor.getBlock(uuid);
     await app.panel.pin([{ uuid, title: blockTitle(block) }]);
@@ -98,7 +98,7 @@ function followLogseq(app: PluginApp, warnings: WarningLog): void {
 }
 
 export async function main(): Promise<void> {
-  startErrorReports(new ErrorReports(() => currentBridgeClient()?.errorLog ?? null));
+  startErrorReports(new ErrorReports(() => currentOrchestratorClient()?.errorLog ?? null));
   watchUncaughtErrors(globalThis);
   const warnings = new WarningLog(logseq.FileStorage, () => {
     void logseq.UI.showMsg('Could not write warnings.jsonl. Check plugin storage and disk space.', 'error');

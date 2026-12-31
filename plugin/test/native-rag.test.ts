@@ -350,7 +350,7 @@ test('embedding jobs span pages and respect the job size', async () => {
   assert.deepEqual(updates.at(-1), [5, 5, 5]);
 });
 
-test('Bridge chats get block references only, already filtered for the provider locality', async () => {
+test('Orchestrator chats get block references only, already filtered for the provider locality', async () => {
   const graph = sampleGraph();
   graph.addBlock(14, 1, 'Private launch worries.', { tags: [{ id: 98, title: 'private', ident: null }] });
   const { instance } = rag(graph, storage());
@@ -995,7 +995,12 @@ test('combined search caps visible lists independently and fusion votes only on 
   const port = Object.assign(graph.port(), { graph: 'DB graph' });
   const { instance } = rag(graph, storage(), { graph: port });
   await instance.rebuild();
-  const scores = new Map([[99, 100], [12, 6], [13, 10], [21, 1]]);
+  const scores = new Map([
+    [99, 100],
+    [12, 6],
+    [13, 10],
+    [21, 1],
+  ]);
   t.mock.method(lexical, 'search', async () =>
     [...scores].map(([id, score]) => ({ uuid: uuid(id), heading: false, phrase: false, score })),
   );
@@ -1012,8 +1017,16 @@ test('combined search caps visible lists independently and fusion votes only on 
   assert.equal(fused[0]?.score, 2 / 12);
   const capped = await instance.search('launch', { hybridWords: 1, hybridVectors: 1, locality: 'cloud' });
   assert.deepEqual(capped.map((hit) => hit.uuid).sort(), [uuid(11), uuid(12)].sort());
-  assert.deepEqual(capped.map((hit) => hit.score), [1 / 11, 1 / 11]);
-  const filtered = await instance.search('launch', { hybridWords: 2, hybridVectors: 1, locality: 'cloud', bm25Cutoff: 0.7 });
+  assert.deepEqual(
+    capped.map((hit) => hit.score),
+    [1 / 11, 1 / 11],
+  );
+  const filtered = await instance.search('launch', {
+    hybridWords: 2,
+    hybridVectors: 1,
+    locality: 'cloud',
+    bm25Cutoff: 0.7,
+  });
   assert.deepEqual(filtered.map((hit) => hit.uuid).sort(), [uuid(11), uuid(13)].sort());
 });
 

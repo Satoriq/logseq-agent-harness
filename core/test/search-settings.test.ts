@@ -11,7 +11,7 @@ import {
   searchSettingsOf,
 } from '../src/contracts/search-settings.ts';
 
-test('both built-in modes hold only values that the Bridge accepts, also after the trip through JSON', () => {
+test('both built-in modes hold only values that the Orchestrator accepts, also after the trip through JSON', () => {
   for (const settings of [NORMAL_SEARCH, KRAKEN_SEARCH]) {
     assert.deepEqual(readSearchSettings(JSON.parse(JSON.stringify(settings))), settings);
   }

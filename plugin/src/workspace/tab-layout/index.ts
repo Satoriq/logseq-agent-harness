@@ -40,7 +40,11 @@ export function modelFreeOptions(options: Tab['options']): Tab['options'] {
 }
 
 /** Moves a tab to an engine. A new model choice also clears what only suited the previous one. */
-export function routeTab(tab: Tab, route: 'bridge' | 'plugin', choice?: { provider: string; model: string }): void {
+export function routeTab(
+  tab: Tab,
+  route: 'orchestrator' | 'plugin',
+  choice?: { provider: string; model: string },
+): void {
   Object.assign(tab, { engine: route === 'plugin' ? route : undefined } satisfies Partial<Tab>);
   if (!choice) return;
 
@@ -205,7 +209,7 @@ function cleanTab(value: unknown, seenTabIds: Set<string>): Tab | null {
     chatId: isNonEmptyText(tab.chatId) ? tab.chatId : null,
     ...(engine === 'plugin' ? { engine } : {}),
     ...nonEmptyTexts({ provider: tab.provider, model: tab.model, effort: tab.effort }),
-    // The bridge checks these with every message, so damage here can't do more than be refused.
+    // The orchestrator checks these with every message, so damage here can't do more than be refused.
     ...(isRecord(options) ? { options } : {}),
     ...savedProject(tab),
   };

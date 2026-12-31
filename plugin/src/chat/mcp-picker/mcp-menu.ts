@@ -18,7 +18,7 @@ export type McpMenuOptions = {
   port: McpServersPort;
   menu: MenuHandle;
   isBrowserLocal: boolean;
-  /** The last list, shown at once while the Bridge is asked again. */
+  /** The last list, shown at once while the Orchestrator is asked again. */
   known: readonly McpServerStatus[] | undefined;
   onRead: (servers: readonly McpServerStatus[] | undefined) => void;
   onAdd: () => void;
@@ -127,7 +127,7 @@ export class McpMenu {
     return row;
   }
 
-  /** The tick follows the Bridge's answer, so it never says "connected" for a server that is not. */
+  /** The tick follows the Orchestrator's answer, so it never says "connected" for a server that is not. */
   async #toggle({ id, enabled }: McpServerStatus, row: HTMLButtonElement): Promise<void> {
     const { port, menu, onRead } = this.#options;
     const state = { title: row.title, isChecked: enabled };

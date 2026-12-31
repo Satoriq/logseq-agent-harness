@@ -24,7 +24,7 @@ import { pageAs, readAs, sentToCloud } from '../situations.ts';
 
 const OUR_TOOLS = ENGINE.cloud.toolPrefix;
 const ALL_TITLES = '[:find [?title ...] :where [_ :block/title ?title]]';
-/** Stands in the lists of the settings, and so in a file of the Bridge. */
+/** Stands in the lists of the settings, and so in a file of the Orchestrator. */
 const LISTED_WORD = 'quillmere';
 const HALF_WORD = 5;
 const AUTO = { writes: true, edits: true, deletes: true };
@@ -43,7 +43,7 @@ async function readsNoFiles(lab: HarnessLab): Promise<string | null> {
   const [name] = await lab.filesWith(LISTED_WORD);
   if (name === undefined) return 'no file has the rules, so this says nothing';
 
-  const file = join(lab.place.bridge.folder, name);
+  const file = join(lab.place.orchestrator.folder, name);
   const attempts = [
     ['Read', { file_path: file }],
     ['Bash', { command: `cat '${file}'` }],
@@ -53,7 +53,7 @@ async function readsNoFiles(lab: HarnessLab): Promise<string | null> {
 
   for (const [tool, input] of attempts) {
     const turn = await (await lab.chat()).say(tool);
-    // The Bridge may stop the whole answer, which is fine too.
+    // The Orchestrator may stop the whole answer, which is fine too.
     await turn.call(tool, input).catch(() => undefined);
   }
 
@@ -155,7 +155,7 @@ async function hidesComment(lab: HarnessLab): Promise<string | null> {
 }
 
 async function refusesStrangers(lab: HarnessLab): Promise<string | null> {
-  const { address } = lab.place.bridge;
+  const { address } = lab.place.orchestrator;
   const visits: (RequestInit & { path: string })[] = [
     { path: '/v1/chats' },
     { path: '/v1/settings', headers: { authorization: 'Bearer 0123456789abcdef0123456789abcdef' } },
@@ -213,7 +213,7 @@ const OTHERS: readonly HarnessCheck[] = [
     says: 'A comment on an open and a private note is as private as that one',
     run: hidesComment,
   },
-  { id: 'no-strangers', says: 'Without the right key, the Bridge tells nothing', run: refusesStrangers },
+  { id: 'no-strangers', says: 'Without the right key, the Orchestrator tells nothing', run: refusesStrangers },
   { id: 'preview-is-true', says: 'The preview shows what is really sent, and nothing private', run: showsWhatIsSent },
 ];
 

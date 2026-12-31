@@ -18,7 +18,7 @@ export type PluginEnginePrivacySnapshotInput = {
   /**
    * The global content-review terms that protect note text before it reaches
    * a local plugin model. They are part of the imported safety policy, not a
-   * general Bridge settings dump.
+   * general Orchestrator settings dump.
    */
   bannedWords: string[];
 };

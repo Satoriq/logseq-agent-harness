@@ -1,6 +1,6 @@
 # Code standards
 
-These standards apply to `core/`, `bridge/`, `plugin/` and `helper/`. They make security-sensitive code
+These standards apply to `core/`, `orchestrator/`, `plugin/` and `helper/`. They make security-sensitive code
 easy to inspect and keep a refactor from becoming a move-only rewrite. ESLint and Prettier check production code. Reviewers check behavior, ownership and boundaries.
 
 ## 1. Scope and boundaries
@@ -23,11 +23,11 @@ easy to inspect and keep a refactor from becoming a move-only rewrite. ESLint an
   interpolating them at call sites.
 - Put shared UI state classes in `plugin/src/shared/dom/state-classes.ts`. Keep shared phrases
   with their component, for example in `plugin/src/shared/popup-menu/popup-menu-constants.ts`.
-- Keep messages returned to models in the shared tool-error catalog so the Bridge and browser
+- Keep messages returned to models in the shared tool-error catalog so the Orchestrator and browser
   engine cannot drift.
 - Give every fixed limit, timeout, size, and identifier an uppercase descriptive name with a unit
   suffix where applicable: `REQUEST_TIMEOUT_MS`, `MAX_PAGE_RESULTS`, or `MAX_PROMPT_CHARS`.
-- Import a shared value instead of retyping it. A value shared by Bridge and panel belongs in
+- Import a shared value instead of retyping it. A value shared by Orchestrator and panel belongs in
   `core/`, not in two local constant files.
 - Inline literals are limited to compiler-checked discriminants, `typeof` results, test data, and
   the small numeric set `-1`, `0`, `1`, and `2`. Other literals need a name.
@@ -76,7 +76,7 @@ easy to inspect and keep a refactor from becoming a move-only rewrite. ESLint an
 
 - UI components expose a root, `update(state)`, and `destroy()`. Parents communicate through
   methods and callbacks, never by querying a child's styling classes.
-- Treat events crossing the Bridge-panel boundary as discriminated unions. Parse them at receipt;
+- Treat events crossing the Orchestrator-panel boundary as discriminated unions. Parse them at receipt;
   do not cast untrusted payloads at use sites.
 - Build tool schemas from shared constructors and keep write rules in `core/` so both engines use
   the same policy.

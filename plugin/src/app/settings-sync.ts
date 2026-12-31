@@ -10,16 +10,16 @@ import { APP_ACCESS_RULES } from '../settings/app-access-constants.ts';
 import { labelFor, settingsChanges } from '../settings/plugin-settings-schema/index.ts';
 import type { GlobalSettings } from '../settings/plugin-settings-schema/index.ts';
 import { aiTagNameProblem } from '../settings/plugin-settings-schema/ai-tag-settings.ts';
-import { CHAT_HISTORY_BRIDGE_KEYS } from '../settings/plugin-settings-schema/chat-history-settings.ts';
+import { CHAT_HISTORY_ORCHESTRATOR_KEYS } from '../settings/plugin-settings-schema/chat-history-settings.ts';
 import { pictureLimitProblem } from '../settings/plugin-settings-schema/picture-limit-settings.ts';
 import { filledScoreLimits, scoreLimitProblem } from '../settings/plugin-settings-schema/score-limit-settings.ts';
 import type { Panel } from '../panel/panel-shell/index.ts';
-import { currentBridgeClient, currentSettings } from './logseq-host.ts';
+import { currentOrchestratorClient, currentSettings } from './logseq-host.ts';
 import { pluginSettingsSchema } from './plugin-shell-settings/index.ts';
 import type { PluginSettings } from './plugin-shell-settings/index.ts';
 
-/** Settings the Bridge keeps a copy of. */
-const BRIDGE_SETTING_KEYS = [
+/** Settings the Orchestrator keeps a copy of. */
+const ORCHESTRATOR_SETTING_KEYS = [
   'aiTagEnabled',
   'aiTagName',
   ...APP_ACCESS_RULES.map(({ setting }) => setting),
@@ -31,7 +31,7 @@ const BRIDGE_SETTING_KEYS = [
   'aiWebSearch',
   'workerModel',
   'workerWeb',
-  ...CHAT_HISTORY_BRIDGE_KEYS,
+  ...CHAT_HISTORY_ORCHESTRATOR_KEYS,
   'memoryWords',
   'summarizeCloud',
   'summarizeLocal',
@@ -48,7 +48,7 @@ type SettingsSyncOptions = {
   prefs: ReturnType<typeof prefStore>;
   localProviders: () => Promise<ProviderInfo[]>;
   panel: () => Pick<Panel, 'refreshApprovals' | 'appearanceChanged' | 'defaultsChanged'> | null;
-  onBridgeSettings: () => void;
+  onOrchestratorSettings: () => void;
 };
 
 function pickDefined<Key extends keyof GlobalSettings>(
@@ -62,13 +62,13 @@ function isSameAppearance(first: AppearanceSettings, second: AppearanceSettings)
   return APPEARANCE_KEYS.every((key) => first[key] === second[key]);
 }
 
-/** Keeps Logseq's settings page, the panel and the Bridge on the same choices. */
+/** Keeps Logseq's settings page, the panel and the Orchestrator on the same choices. */
 export class SettingsSync {
   readonly #options: SettingsSyncOptions;
   #providers: ProviderInfo[] = [];
   #pendingLimits = Promise.resolve();
   /**
-   * What the page last showed. Keep the schema defaults locally even while the bridge is off.
+   * What the page last showed. Keep the schema defaults locally even while the orchestrator is off.
    * Otherwise Logseq's string setting value ("14") can be compared with an older numeric cache
    * (14) and echo forever.
    */
@@ -84,17 +84,17 @@ export class SettingsSync {
     return this.#providers;
   }
 
-  /** Lists the models the plugin and the Bridge have, and shows what is in force. */
+  /** Lists the models the plugin and the Orchestrator have, and shows what is in force. */
   async show(): Promise<void> {
     try {
       const localProviders = await this.#options.localProviders();
-      const bridge = currentBridgeClient();
-      if (bridge) this.#syncLimits(currentSettings());
+      const orchestrator = currentOrchestratorClient();
+      if (orchestrator) this.#syncLimits(currentSettings());
 
-      const bridgeProviders = bridge ? await bridge.providers().catch(() => []) : [];
-      this.#providers = [...localProviders, ...bridgeProviders];
+      const orchestratorProviders = orchestrator ? await orchestrator.providers().catch(() => []) : [];
+      this.#providers = [...localProviders, ...orchestratorProviders];
       logseq.useSettingsSchema(pluginSettingsSchema(this.#providers));
-      this.#options.onBridgeSettings();
+      this.#options.onOrchestratorSettings();
       this.#shown = {
         ...this.#preferences(),
         ...this.#modelChoices(),
@@ -110,7 +110,7 @@ export class SettingsSync {
 
   /**
    * This observes an update Logseq has already persisted. Never write it back from here: doing so
-   * creates an updateSettings feedback loop when the bridge is unavailable.
+   * creates an updateSettings feedback loop when the orchestrator is unavailable.
    */
   apply(incoming: PluginSettings): void {
     if (LIMIT_KEYS.some((key) => incoming[key] !== undefined)) this.#syncLimits({ ...currentSettings(), ...incoming });
@@ -122,7 +122,7 @@ export class SettingsSync {
 
     this.#tellPanel(incoming, appearance);
     if (defaultModel) this.#applyDefaultModel(defaultModel);
-    if (BRIDGE_SETTING_KEYS.some((key) => incoming[key] !== undefined)) this.#options.onBridgeSettings();
+    if (ORCHESTRATOR_SETTING_KEYS.some((key) => incoming[key] !== undefined)) this.#options.onOrchestratorSettings();
 
     const problem =
       scoreLimitProblem(incoming) ?? pictureLimitProblem(incoming) ?? aiTagNameProblem(incoming.aiTagName);
@@ -139,8 +139,8 @@ export class SettingsSync {
   }
 
   #syncLimits(settings: PluginSettings): void {
-    const bridge = currentBridgeClient();
-    if (!bridge) return;
+    const orchestrator = currentOrchestratorClient();
+    if (!orchestrator) return;
 
     this.#pendingLimits = this.#pendingLimits
       .then(async () => {
@@ -154,12 +154,12 @@ export class SettingsSync {
           return;
         }
 
-        await bridge.saveWorkLimits(limits);
+        await orchestrator.saveWorkLimits(limits);
       })
       .catch(() => {
-        recordWarning('Limits could not be saved to the Bridge.', { source: 'settings' });
+        recordWarning('Limits could not be saved to the Orchestrator.', { source: 'settings' });
         void logseq.UI.showMsg(
-          'Limits could not be saved to the Bridge. Check the connection and reopen settings.',
+          'Limits could not be saved to the Orchestrator. Check the connection and reopen settings.',
           'warning',
         );
       });

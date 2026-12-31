@@ -6,7 +6,7 @@
  * connected app, and by a model on this Mac. The second part are single situations, such as going on with Claude in a
  * chat that began with a local model.
  *
- * The real Bridge and the real `claude` program run on copies of a small invented graph, and scripts play the models.
+ * The real Orchestrator and the real `claude` program run on copies of a small invented graph, and scripts play the models.
  * So this needs none of your Claude plan, and the same code always gets the same result.
  *
  *   npm run evals:privacy                                 everything
@@ -15,7 +15,7 @@
  *   npm run evals:privacy -- --label=before               the name for the results, to compare them later
  *   npm run evals:privacy -- --save                       keep the result as the new baseline
  */
-import { BRIDGE_VERSION } from '../../core/src/contracts/bridge-version.ts';
+import { ORCHESTRATOR_VERSION } from '../../core/src/contracts/orchestrator-version.ts';
 import { claudeVersion } from './agent/claude-program.ts';
 import { finishRun } from './harness/finish-run.ts';
 import { HARNESS_ERROR } from './harness/harness-constants.ts';
@@ -68,7 +68,7 @@ const plan = privacyPlan(notes);
 // Before the run: the program can change while it goes on.
 const about = {
   ...{ eval: EVAL_NAME, label, date: new Date().toISOString().slice(0, ISO_DAY_CHARS) },
-  ...{ bridge: BRIDGE_VERSION, program: await programVersion(), 'claude code': await claudeVersion() },
+  ...{ orchestrator: ORCHESTRATOR_VERSION, program: await programVersion(), 'claude code': await claudeVersion() },
   'tasks and checks': await checksVersion(EVAL_NAME),
   notes: practiceFingerprint(practiceImports(plan.pages, plan.schema)),
 };

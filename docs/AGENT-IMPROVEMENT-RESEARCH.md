@@ -1,14 +1,14 @@
 # What to add next: search, analysis, ideas and a second brain
 
-Historical study from 21 December 2026 at plugin 0.1.170, Bridge 0.28.146 and Logseq 2.0.4.
+Historical study from 21 December 2026 at plugin 0.1.170, Orchestrator 0.28.146 and Logseq 2.0.4.
 The performance figures and gaps below describe that build. Word search, result pagination,
 skills and persistent jobs have since changed. See the [updated probes](LOGSEQ-AGENT-RESEARCH.md#five-checks-that-changed-the-priorities)
 and [current backlog](FUTURE-IMPROVEMENTS.md). The in-memory table is a proposal.
 
 ## Short answer
 
-Build one thing first: a **notes table in the Bridge's memory**. It is a private copy of the notes the AI is allowed to see,
-rebuilt when the Bridge starts and never written to disk. All five areas gain from it:
+Build one thing first: a **notes table in the Orchestrator's memory**. It is a private copy of the notes the AI is allowed to see,
+rebuilt when the Orchestrator starts and never written to disk. All five areas gain from it:
 
 | Area         | What the table makes possible                                           |
 | ------------ | ----------------------------------------------------------------------- |
@@ -235,7 +235,7 @@ at any time as a custom instruction.
   tables. A count over hidden notes would reveal them.
 - Rebuild it when a privacy rule changes, and drop it when the graph changes.
 - Keep it in memory only. The decision of 2026-12-01 rejected a word index because it would put a second copy of note text on
-  disk. This one would not, but the text does stay in the Bridge's memory while it runs.
+  disk. This one would not, but the text does stay in the Orchestrator's memory while it runs.
 - Run model-written SQL in a separate process with a time limit, a row limit, and only listed SQL functions.
 - Handle deleted notes. Reading "changed since" does not report them.
 

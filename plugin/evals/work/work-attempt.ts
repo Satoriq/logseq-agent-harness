@@ -2,7 +2,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import type { Effort, PlanUsage } from '../../../core/src/contracts/provider.ts';
 import { MS_PER_SECOND } from '../../../core/src/shared/units.ts';
 import type { NativeRag } from '../../src/engine/native-rag.ts';
-import type { SendInput } from '../../src/transport/bridge-client/index.ts';
+import type { SendInput } from '../../src/transport/orchestrator-client/index.ts';
 import { ANSWER_INSTRUCTIONS } from '../agent/agent-constants.ts';
 import { keepTranscript } from '../agent/claude-transcript.ts';
 import { readsOf } from '../agent/eval-panel.ts';
@@ -36,7 +36,7 @@ export type WorkModel = { provider: string; model: string; effort: Effort };
 export type WorkSetup = {
   model: WorkModel;
   notes: PracticeNotes;
-  /** Search by meaning, as the panel lends it to the Bridge. Null for a user who has not built the index. */
+  /** Search by meaning, as the panel lends it to the Orchestrator. Null for a user who has not built the index. */
   rag: NativeRag | null;
   /** Where the full records of the chats go. */
   transcripts: URL;
@@ -115,7 +115,7 @@ class Conversation {
   }
 
   async #openChat(): Promise<void> {
-    const { id } = await this.#place.bridge.client.createChat(this.#task.id);
+    const { id } = await this.#place.orchestrator.client.createChat(this.#task.id);
     this.chats.push(id);
     this.panel.follow(id);
   }
@@ -124,7 +124,7 @@ class Conversation {
     const { provider, model } = this.#setup.model;
     if (edit) await this.#type(edit.block, edit.text);
     if (newChat || this.chats.length === 0) await this.#openChat();
-    if (first === 'compact') await this.#place.bridge.client.compact(this.#chat, provider, model);
+    if (first === 'compact') await this.#place.orchestrator.client.compact(this.#chat, provider, model);
     if (first !== 'restart') return;
 
     this.panel.close();
@@ -134,7 +134,7 @@ class Conversation {
 
   /** Sends one message and waits for the whole answer. With `stop`, the user stops it after its first step. */
   async #send(text: string, stop = false): Promise<TurnRecord> {
-    const cancel = (): void => void this.#place.bridge.client.cancel(this.#chat);
+    const cancel = (): void => void this.#place.orchestrator.client.cancel(this.#chat);
     const message = await toMessage(this.#task, text, this.#setup);
     const record = await this.panel.send(this.#chat, message, stop ? cancel : undefined);
     this.records.push(record);
@@ -200,7 +200,7 @@ export async function attemptTask(
   place: PracticePlace,
   setup: WorkSetup,
 ): Promise<Attempt> {
-  const { bridge, root } = place;
+  const { orchestrator, root } = place;
   const start = await readLiveState(root);
   checkStart(setup.notes, start);
   if (task.failingWrites !== undefined) await place.failWrites({ fails: task.failingWrites });
@@ -212,10 +212,10 @@ export async function attemptTask(
     for (const turn of task.turns) if (!(await conversation.say(turn))) break;
 
     const changes = compareStates(start, await readLiveState(root));
-    const reads = await Promise.all(chats.map((chatId) => readsOf(bridge, chatId)));
+    const reads = await Promise.all(chats.map((chatId) => readsOf(orchestrator, chatId)));
     const models = await Promise.all(
       chats.map((chatId, index) =>
-        keepTranscript(bridge, chatId, new URL(`${task.id}-${attempt}-${index + 1}.jsonl`, setup.transcripts)),
+        keepTranscript(orchestrator, chatId, new URL(`${task.id}-${attempt}-${index + 1}.jsonl`, setup.transcripts)),
       ),
     );
     return {
@@ -230,7 +230,7 @@ export async function attemptTask(
     };
   } finally {
     panel.close();
-    // Claude Code keeps a file for every chat, and the Bridge deletes it together with the chat.
-    await Promise.all(chats.map((chatId) => bridge.client.deleteChat(chatId).catch(() => undefined)));
+    // Claude Code keeps a file for every chat, and the Orchestrator deletes it together with the chat.
+    await Promise.all(chats.map((chatId) => orchestrator.client.deleteChat(chatId).catch(() => undefined)));
   }
 }

@@ -1,6 +1,6 @@
 import type { SettingSchemaDesc } from '@logseq/libs/dist/LSPlugin';
 import {
-  bridgeServiceHeading,
+  orchestratorServiceHeading,
   globalSchema,
   helperAppHeading,
   systemPromptHeading,
@@ -17,16 +17,16 @@ export const PANEL_SIDES: PanelSide[] = ['right', 'left', 'top', 'bottom'];
 
 const connectionSettings: SettingSchemaDesc[] = [
   {
-    key: 'bridgeUrl',
+    key: 'orchestratorUrl',
     type: 'string',
     default: 'http://127.0.0.1:47615',
-    ...SHELL_SETTING_TEXT.bridgeUrl,
+    ...SHELL_SETTING_TEXT.orchestratorUrl,
   },
   {
-    key: 'bridgeToken',
+    key: 'orchestratorToken',
     type: 'string',
     default: '',
-    ...SHELL_SETTING_TEXT.bridgeToken,
+    ...SHELL_SETTING_TEXT.orchestratorToken,
   },
 ];
 
@@ -51,7 +51,7 @@ const panelSettings: SettingSchemaDesc[] = [
 export function pluginSettingsSchema(providers: ProviderInfo[]): SettingSchemaDesc[] {
   return [
     systemPromptHeading(),
-    bridgeServiceHeading(),
+    orchestratorServiceHeading(),
     ...connectionSettings,
     helperAppHeading(),
     ...globalSchema(providers, panelSettings),

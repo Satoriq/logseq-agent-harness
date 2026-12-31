@@ -17,7 +17,7 @@ import { settingsChoice } from '../settings-field.ts';
 import { chooseFiles, readPicked } from './picked-files.ts';
 import { IMPORT_CLASS, IMPORT_KEY, IMPORT_KIND, IMPORT_STATE, IMPORT_TEXT } from './project-import-dialog-constants.ts';
 
-/** Both need a running Bridge: it reads the files and writes to the graph. */
+/** Both need a running Orchestrator: it reads the files and writes to the graph. */
 export type ProjectImportPort = {
   generate: (project: string, request: MeetingRequest) => Promise<{ answer: string; journal?: string }>;
   notify: (message: string, failed: boolean) => void;

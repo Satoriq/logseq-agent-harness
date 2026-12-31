@@ -4,6 +4,7 @@ import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import ts from 'typescript';
 
+import { HELPER_WINDOW_CLASS } from '../../helper/src/renderer/helper-renderer-constants.ts';
 import { panelSideClass } from '../src/app/panel-mount/panel-mount-constants.ts';
 import { outcomeClass } from '../src/chat/approval-cards/approval-cards-constants.ts';
 import { attachmentKindClass } from '../src/chat/attachment-tray/attachment-tray-constants.ts';
@@ -31,7 +32,7 @@ const unstyled = [
   'rules-save',
   'side-toggle',
   'toggle',
-  'use-bridge-here',
+  'use-orchestrator-here',
   'user-text',
   'user-turn',
 ].map((name) => 'lsai-' + name);
@@ -42,6 +43,7 @@ const read = (file: URL) => readFileSync(file, 'utf8');
 
 function classLiterals(): Set<string> {
   const classes = new Set<string>([
+    HELPER_WINDOW_CLASS,
     ...(['left', 'right', 'top', 'bottom'] as const).map(panelSideClass),
     ...(['applied', 'aborted', 'failed', 'rejected'] as const).map(outcomeClass),
     ...(['cancelled', 'error', 'rejected', 'running', 'skipped'] as const).map(traceStatusClass),

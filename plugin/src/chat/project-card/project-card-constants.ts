@@ -34,7 +34,7 @@ export const PROJECT_CARD_TEXT = {
     `Cloud models can read ${pages.map((page) => `“${page}”`).join(' and ')}, though its heading here is private.`,
   mark: 'Make private',
   markTitle: 'Adds #private to the page',
-  markFailed: 'Could not mark it. Is the Bridge running?',
+  markFailed: 'Could not mark it. Is the Orchestrator running?',
   marked: 'Marked #private.',
   dated: (text: string, day: string) => `${text} · ${day}`,
 } as const;

@@ -1,6 +1,6 @@
 import { PANEL_ROOT_SELECTOR } from '../../shared/dom/panel-root-constants.ts';
 import type { SearchModes } from '../../settings/search-modes/index.ts';
-import type { BridgeClient } from '../../transport/bridge-client/index.ts';
+import type { OrchestratorClient } from '../../transport/orchestrator-client/index.ts';
 import { openChatInstructions } from '../chat-options-dialog.ts';
 import { VOICE_INPUT_GUIDE_URL } from '../dictation-button/dictation-button-constants.ts';
 import { openEngineControlDialog } from '../engine-control-dialog.ts';
@@ -10,37 +10,41 @@ import { openPinnedAnswersDialog } from '../pinned-answers-dialog/index.ts';
 import type { ModelControls } from '../model-controls/index.ts';
 import { engineLabel } from '../model-controls/model-controls-view.ts';
 import type { ComposerOptions } from './composer.ts';
-import { bridgeModel } from './project-options.ts';
+import { orchestratorModel } from './project-options.ts';
 import type { ViewServices, ViewCallbacks } from './types.ts';
 
-type BridgeServices = Pick<ViewServices, 'bridge' | 'bridgeService' | 'engine'>;
-type DialogDependencies = BridgeServices &
+type OrchestratorServices = Pick<ViewServices, 'orchestrator' | 'orchestratorService' | 'engine'>;
+type DialogDependencies = OrchestratorServices &
   Pick<
     ViewServices,
-    'doc' | 'editor' | 'prefs' | 'providers' | 'pluginEngine' | 'bridgeControls' | 'routeForProvider'
+    'doc' | 'editor' | 'prefs' | 'providers' | 'pluginEngine' | 'orchestratorControls' | 'routeForProvider'
   > & {
-    callbacks: Pick<ViewCallbacks, 'onBridgeRestart' | 'onPins' | 'onPrefs' | 'onSummaries'>;
+    callbacks: Pick<ViewCallbacks, 'onOrchestratorRestart' | 'onPins' | 'onPrefs' | 'onSummaries'>;
   };
 
 const ENGINE_LABEL_PREFIX = /^Engine: /u;
 
-/** The real Bridge, even in a browser-local tab whose own client is the plugin engine. */
-export function bridgeServiceOf({ bridge, bridgeService, engine }: BridgeServices): BridgeClient | null {
-  return bridgeService ?? (engine === 'plugin' ? null : bridge);
+/** The real Orchestrator, even in a browser-local tab whose own client is the plugin engine. */
+export function orchestratorServiceOf({
+  orchestrator,
+  orchestratorService,
+  engine,
+}: OrchestratorServices): OrchestratorClient | null {
+  return orchestratorService ?? (engine === 'plugin' ? null : orchestrator);
 }
 
 /** Voice input for the chat at `root`, or null when the panel has none. */
 export function dictationFor(
-  dependencies: BridgeServices & Pick<ViewServices, 'dictation' | 'bridgeSetup' | 'editor'>,
+  dependencies: OrchestratorServices & Pick<ViewServices, 'dictation' | 'orchestratorSetup' | 'editor'>,
   root: HTMLElement,
 ): ComposerOptions['dictation'] {
-  const { dictation: port, bridgeSetup, editor } = dependencies;
+  const { dictation: port, orchestratorSetup, editor } = dependencies;
   if (!port) return null;
 
   const microphoneHelp = {
-    system: bridgeSetup.platform,
-    launcherCommand: bridgeSetup.microphoneLauncher ?? null,
-    bridge: () => bridgeServiceOf(dependencies),
+    system: orchestratorSetup.platform,
+    launcherCommand: orchestratorSetup.microphoneLauncher ?? null,
+    orchestrator: () => orchestratorServiceOf(dependencies),
     openGuide: () => editor.openExternal(VOICE_INPUT_GUIDE_URL),
     host: () => root.closest<HTMLElement>(PANEL_ROOT_SELECTOR),
   };
@@ -101,7 +105,7 @@ export class ChatDialogs {
       saveModes: isInLogseq ? saveModes : null,
       search: () => controls.search ?? search,
       setSearch: (changed) => controls.setSearch(changed),
-      prompts: bridgeServiceOf(this.#dependencies),
+      prompts: orchestratorServiceOf(this.#dependencies),
     });
   }
 
@@ -110,7 +114,7 @@ export class ChatDialogs {
     if (!host) return;
 
     const { choice, modelInfo, providerId } = this.#controls;
-    const { doc, engine, pluginEngine, bridgeControls, callbacks } = this.#dependencies;
+    const { doc, engine, pluginEngine, orchestratorControls, callbacks } = this.#dependencies;
     const isBrowserLocal = engine === 'plugin';
     openEngineControlDialog({
       doc,
@@ -118,31 +122,31 @@ export class ChatDialogs {
       current: engineLabel(isBrowserLocal, providerId).replace(ENGINE_LABEL_PREFIX, ''),
       nativeQwen: pluginEngine,
       ...(isBrowserLocal && choice ? { nativeModel: choice.model, nativeModelLabel: modelInfo?.label } : {}),
-      bridge: bridgeServiceOf(this.#dependencies),
-      service: bridgeControls,
-      onProvidersChanged: callbacks.onBridgeRestart,
+      orchestrator: orchestratorServiceOf(this.#dependencies),
+      service: orchestratorControls,
+      onProvidersChanged: callbacks.onOrchestratorRestart,
     });
   }
 
   openPinnedAnswers(ask: (question: string) => void): void {
     const host = this.#host;
-    const { doc, bridge, editor, callbacks } = this.#dependencies;
-    if (!host || !bridge) return;
+    const { doc, orchestrator, editor, callbacks } = this.#dependencies;
+    if (!host || !orchestrator) return;
 
     openPinnedAnswersDialog({
-      ...{ doc, host, port: bridge.pins, ask, openBlock: editor.openBlock },
+      ...{ doc, host, port: orchestrator.pins, ask, openBlock: editor.openBlock },
       onChange: (pins) => callbacks.onPins?.(pins),
     });
   }
 
   openJournalSummaries(): void {
     const host = this.#host;
-    const { doc, bridge, editor, callbacks } = this.#dependencies;
-    if (!host || !bridge) return;
+    const { doc, orchestrator, editor, callbacks } = this.#dependencies;
+    if (!host || !orchestrator) return;
 
     openJournalSummariesDialog({
-      ...{ doc, host, port: bridge.journalSummaries, openBlock: editor.openBlock },
-      model: bridgeModel(this.#controls, this.#dependencies),
+      ...{ doc, host, port: orchestrator.journalSummaries, openBlock: editor.openBlock },
+      model: orchestratorModel(this.#controls, this.#dependencies),
       onChange: (state) => callbacks.onSummaries?.(state),
     });
   }

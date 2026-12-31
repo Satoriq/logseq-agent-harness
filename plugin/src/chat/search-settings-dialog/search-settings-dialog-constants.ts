@@ -98,7 +98,7 @@ export const FILTER_TEXT = {
 export const SEARCH_SWITCH_TEXT: Readonly<Record<SearchSwitchKey, FieldText>> = {
   filterResults: {
     label: 'Filter search results',
-    hint: 'Filter sends the question, recent chat and matches to the selected Bridge model. Large searches may use several paid calls. Local chats require a local filter.',
+    hint: 'Filter sends the question, recent chat and matches to the selected Orchestrator model. Large searches may use several paid calls. Local chats require a local filter.',
   },
   agent: {
     label: 'Separate search agent',

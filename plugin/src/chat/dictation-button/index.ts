@@ -167,7 +167,7 @@ export class DictationButton extends Component {
       doc: this.#options.doc,
       host,
       launcherCommand: help.launcherCommand,
-      bridge: help.bridge(),
+      orchestrator: help.orchestrator(),
       openGuide: help.openGuide,
     });
   }

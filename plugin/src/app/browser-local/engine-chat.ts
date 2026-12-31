@@ -53,7 +53,7 @@ function runtimeFactory(chat: NativeHuggingFaceChat): PluginEngineChatClientOpti
     if (!graph) throw new Error('Plugin engine beta needs Logseq to have one active graph');
 
     // Native DB chats own their policy from first use. This deliberately
-    // never imports Bridge configuration.
+    // never imports Orchestrator configuration.
     await loadPrivacySnapshot(graph);
     return createPluginEngineNativeReadOnlyRuntime({
       db: logseq.DB,

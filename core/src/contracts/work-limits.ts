@@ -1,13 +1,13 @@
 import { MAX_FOUND_CHAT_ANSWERS } from './found-notes.ts';
 
-/** Shared by the Logseq settings form and Bridge validation. Zero has a field-specific meaning. */
+/** Shared by the Logseq settings form and Orchestrator validation. Zero has a field-specific meaning. */
 export const WORK_DEFAULTS = {
   apiToolRounds: 20,
   apiTimeMinutes: 0,
   stopAtApiTimeout: false,
   consultationWaitSeconds: 300,
   retryAttempts: 2,
-  bridgeWaitSeconds: 20,
+  orchestratorWaitSeconds: 20,
   graphWaitSeconds: 0,
   catalogWaitSeconds: 0,
   cliWindowTokens: 0,
@@ -76,7 +76,7 @@ function highest(key: LimitKey): number {
 
 function numberSetting(key: LimitKey, value: unknown): number {
   const parsed = typeof value === 'string' && value.trim() ? Number(value) : value;
-  const min = key === 'bridgeWaitSeconds' ? 1 : 0;
+  const min = key === 'orchestratorWaitSeconds' ? 1 : 0;
 
   if (typeof parsed !== 'number' || !Number.isSafeInteger(parsed) || parsed < min || parsed > highest(key)) {
     throw new Error(`${key} must be a whole number between ${min} and ${highest(key)}.`);

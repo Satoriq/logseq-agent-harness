@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BRIDGE_EVENT, bridgeEvent, eventBody } from '../../core/src/contracts/bridge-events.ts';
-import type { BridgeEventPayloads, BridgeEventType } from '../../core/src/contracts/bridge-events.ts';
+import { ORCHESTRATOR_EVENT, orchestratorEvent, eventBody } from '../../core/src/contracts/orchestrator-events.ts';
+import type { OrchestratorEventPayloads, OrchestratorEventType } from '../../core/src/contracts/orchestrator-events.ts';
 import type { PendingApproval } from '../src/chat/approval-cards/types.ts';
 import { chatStatus, outcomeAfterEvent, storedOutcome } from '../src/chat/chat-view/chat-status.ts';
 import type { ChatState, StoredMessage } from '../src/contracts/plugin-contracts.ts';
 
 const TURN_ID = 'turn';
 
-function event<Type extends BridgeEventType>(type: Type, data: BridgeEventPayloads[Type]) {
-  return bridgeEvent({ seq: 1, epoch: 'before', ts: 1, turnId: TURN_ID }, eventBody(type, data));
+function event<Type extends OrchestratorEventType>(type: Type, data: OrchestratorEventPayloads[Type]) {
+  return orchestratorEvent({ seq: 1, epoch: 'before', ts: 1, turnId: TURN_ID }, eventBody(type, data));
 }
 
-const started = event(BRIDGE_EVENT.turnStart, { provider: 'claude', model: 'opus' });
+const started = event(ORCHESTRATOR_EVENT.turnStart, { provider: 'claude', model: 'opus' });
 
 function message(role: StoredMessage['role'], stopReason?: string): StoredMessage {
   return { id: role, role, ts: 1, parts: [], meta: { turnId: TURN_ID, ...(stopReason && { stopReason }) } };
@@ -48,13 +48,13 @@ test('a waiting card outranks the running reply, and a banned word outranks othe
 });
 
 test('events say how a reply ended, and your Stop leaves no status', () => {
-  const end = (stopReason: string) => outcomeAfterEvent(null, event(BRIDGE_EVENT.turnEnd, { stopReason }));
+  const end = (stopReason: string) => outcomeAfterEvent(null, event(ORCHESTRATOR_EVENT.turnEnd, { stopReason }));
   assert.equal(end('end'), 'finished');
   assert.equal(end('error'), 'failed');
   assert.equal(end('cancelled'), null);
-  assert.equal(outcomeAfterEvent('finished', event(BRIDGE_EVENT.error, {})), 'failed');
+  assert.equal(outcomeAfterEvent('finished', event(ORCHESTRATOR_EVENT.error, {})), 'failed');
   assert.equal(outcomeAfterEvent('failed', started), null);
-  assert.equal(outcomeAfterEvent('finished', event(BRIDGE_EVENT.textDelta, { text: 'a' })), 'finished');
+  assert.equal(outcomeAfterEvent('finished', event(ORCHESTRATOR_EVENT.textDelta, { text: 'a' })), 'finished');
 });
 
 test('a stored chat shows how its newest reply ended', () => {

@@ -1,7 +1,7 @@
 import { isUuid } from '../../../../core/src/shared/guards.ts';
-import { BRIDGE_EVENT } from '../../../../core/src/contracts/bridge-events.ts';
-import type { NoteSearchPurpose } from '../../../../core/src/contracts/bridge-events.ts';
-import type { BridgeEvent } from '../../contracts/plugin-contracts';
+import { ORCHESTRATOR_EVENT } from '../../../../core/src/contracts/orchestrator-events.ts';
+import type { NoteSearchPurpose } from '../../../../core/src/contracts/orchestrator-events.ts';
+import type { OrchestratorEvent } from '../../contracts/plugin-contracts';
 import {
   MAX_ERROR_TEXT_CHARS,
   MAX_FAILURE_DETAIL_CHARS,
@@ -16,7 +16,7 @@ export const PANEL_REQUEST_FRESH_MS = 30_000;
 export type NoteRef = { uuid: string; ordinal: number };
 
 export type PanelRequestDeps = {
-  bridge: {
+  orchestrator: {
     completeNoteSearch(
       id: string,
       result: { refs: readonly NoteRef[]; lexical?: true } | { error: string },
@@ -24,10 +24,10 @@ export type PanelRequestDeps = {
     completeEditorAction(id: string, ok: boolean, message?: string): Promise<unknown>;
   } | null;
   /**
-   * True when this Logseq window shows the graph the Bridge reads. Another window (a second
-   * Logseq app on the same Bridge) may show it, so a window with another graph stays silent.
+   * True when this Logseq window shows the graph the Orchestrator reads. Another window (a second
+   * Logseq app on the same Orchestrator) may show it, so a window with another graph stays silent.
    */
-  showsGraph?: (bridgeGraph: string) => Promise<boolean>;
+  showsGraph?: (orchestratorGraph: string) => Promise<boolean>;
   searchNotes?: (request: {
     lexical?: { offset: number; limit: number; include: string[] };
     policyDigest?: string;
@@ -52,7 +52,7 @@ export type PanelRequestDeps = {
   editingBlock?: () => Promise<string | boolean>;
 };
 
-export function isFreshPanelRequest(event: BridgeEvent, now = Date.now()): boolean {
+export function isFreshPanelRequest(event: OrchestratorEvent, now = Date.now()): boolean {
   return event.seq > 0 && Number.isFinite(event.ts) && now - event.ts <= PANEL_REQUEST_FRESH_MS;
 }
 
@@ -65,7 +65,7 @@ function renameFailure(error: unknown): string {
   return message.slice(0, MAX_FAILURE_DETAIL_CHARS);
 }
 
-type PanelBridge = NonNullable<PanelRequestDeps['bridge']>;
+type PanelOrchestrator = NonNullable<PanelRequestDeps['orchestrator']>;
 type NoteSearchRequest = {
   lexical?: { offset: number; limit: number; include: string[] };
   policyDigest?: string;
@@ -104,7 +104,7 @@ async function isForOpenGraph(graph: string, { showsGraph }: PanelRequestDeps): 
 
 async function answerNoteSearch(
   { id, graph = '', ...search }: NoteSearchRequest,
-  bridge: PanelBridge,
+  orchestrator: PanelOrchestrator,
   dependencies: PanelRequestDeps,
 ): Promise<void> {
   // A panel without an index (the Logseq AI app) stays silent: the plugin in Logseq answers.
@@ -113,16 +113,16 @@ async function answerNoteSearch(
 
   try {
     const refs = await searchNotes({ ...search, graph });
-    await bridge.completeNoteSearch(id, { refs, ...(search.lexical ? { lexical: true as const } : {}) });
+    await orchestrator.completeNoteSearch(id, { refs, ...(search.lexical ? { lexical: true as const } : {}) });
   } catch (error) {
     const message = error instanceof Error ? error.message.slice(0, MAX_ERROR_TEXT_CHARS) : 'The note search failed.';
-    await bridge.completeNoteSearch(id, { error: message }).catch(() => undefined);
+    await orchestrator.completeNoteSearch(id, { error: message }).catch(() => undefined);
   }
 }
 
 async function answerRename(
   { id, oldTitle, newTitle, pageUuid, graph = '' }: RenameRequest,
-  bridge: PanelBridge,
+  orchestrator: PanelOrchestrator,
   dependencies: PanelRequestDeps,
 ): Promise<void> {
   if (!(await isForOpenGraph(graph, dependencies))) return;
@@ -131,60 +131,65 @@ async function answerRename(
     if (!dependencies.renamePage) throw new Error("This panel can't rename pages.");
 
     await dependencies.renamePage(oldTitle, newTitle, pageUuid.toLowerCase());
-    await bridge.completeEditorAction(id, true);
+    await orchestrator.completeEditorAction(id, true);
   } catch (error) {
-    await bridge.completeEditorAction(id, false, renameFailure(error)).catch(() => undefined);
+    await orchestrator.completeEditorAction(id, false, renameFailure(error)).catch(() => undefined);
   }
 }
 
-/** Lets the Bridge wait while you type in a note that it is about to change. Only the block's id is sent. */
+/** Lets the Orchestrator wait while you type in a note that it is about to change. Only the block's id is sent. */
 async function answerEditing(
   { id, graph = '' }: { id: string; graph?: string },
-  bridge: PanelBridge,
+  orchestrator: PanelOrchestrator,
   dependencies: PanelRequestDeps,
 ): Promise<void> {
   const { editingBlock } = dependencies;
   if (!editingBlock || !(await isForOpenGraph(graph, dependencies))) return;
 
   const editing = await editingBlock().catch(() => false);
-  await bridge.completeEditorAction(id, true, typeof editing === 'string' ? editing : undefined).catch(() => undefined);
+  await orchestrator
+    .completeEditorAction(id, true, typeof editing === 'string' ? editing : undefined)
+    .catch(() => undefined);
 }
 
 const REQUEST_EVENTS: ReadonlySet<string> = new Set([
-  BRIDGE_EVENT.notesSearch,
-  BRIDGE_EVENT.editorRenamePage,
-  BRIDGE_EVENT.editorEditing,
+  ORCHESTRATOR_EVENT.notesSearch,
+  ORCHESTRATOR_EVENT.editorRenamePage,
+  ORCHESTRATOR_EVENT.editorEditing,
 ]);
 
 type PanelRequest = Extract<
-  BridgeEvent,
+  OrchestratorEvent,
   {
-    type: typeof BRIDGE_EVENT.notesSearch | typeof BRIDGE_EVENT.editorRenamePage | typeof BRIDGE_EVENT.editorEditing;
+    type:
+      | typeof ORCHESTRATOR_EVENT.notesSearch
+      | typeof ORCHESTRATOR_EVENT.editorRenamePage
+      | typeof ORCHESTRATOR_EVENT.editorEditing;
   }
 >;
 
-export function isPanelRequest(event: BridgeEvent): event is PanelRequest {
+export function isPanelRequest(event: OrchestratorEvent): event is PanelRequest {
   return REQUEST_EVENTS.has(event.type);
 }
 
 /**
- * Answers the Bridge's requests for this panel's note index (`notes.search`) and Logseq's
+ * Answers the Orchestrator's requests for this panel's note index (`notes.search`) and Logseq's
  * editor (`editor.rename_page`, `editor.editing`), from a chat tab or the Connected apps channel. The answer is
- * block ids or a done/failed flag, never note text: the Bridge re-reads and filters for the model.
+ * block ids or a done/failed flag, never note text: the Orchestrator re-reads and filters for the model.
  * Returns true when the event was such a request, answered or deliberately ignored.
  */
-export function answerPanelRequest(event: BridgeEvent, dependencies: PanelRequestDeps): boolean {
+export function answerPanelRequest(event: OrchestratorEvent, dependencies: PanelRequestDeps): boolean {
   if (!isPanelRequest(event)) return false;
 
-  const { bridge } = dependencies;
-  if (!isFreshPanelRequest(event) || !bridge || !isUuid(event.data.id)) return true;
+  const { orchestrator } = dependencies;
+  if (!isFreshPanelRequest(event) || !orchestrator || !isUuid(event.data.id)) return true;
 
-  if (event.type === BRIDGE_EVENT.notesSearch) {
-    if (isUsableSearch(event.data)) void answerNoteSearch(event.data, bridge, dependencies);
-  } else if (event.type === BRIDGE_EVENT.editorEditing) {
-    void answerEditing(event.data, bridge, dependencies);
+  if (event.type === ORCHESTRATOR_EVENT.notesSearch) {
+    if (isUsableSearch(event.data)) void answerNoteSearch(event.data, orchestrator, dependencies);
+  } else if (event.type === ORCHESTRATOR_EVENT.editorEditing) {
+    void answerEditing(event.data, orchestrator, dependencies);
   } else if (isUsableRename(event.data)) {
-    void answerRename(event.data, bridge, dependencies);
+    void answerRename(event.data, orchestrator, dependencies);
   }
 
   return true;

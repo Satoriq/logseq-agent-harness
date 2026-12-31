@@ -3,18 +3,18 @@ import type { InstructionsState, SettingsState } from '../../src/contracts/plugi
 import { SystemPromptCard } from '../../src/settings/system-prompt-card/index';
 
 export type SystemPromptFixture = {
-  /** What the Bridge has saved. Undefined: a Bridge from before there was a choice. */
+  /** What the Orchestrator has saved. Undefined: an Orchestrator from before there was a choice. */
   chosen: SystemPromptId | undefined;
   saves: SystemPromptId[];
   isOnline: boolean;
   isEdited: boolean;
-  /** The Bridge never answers. */
+  /** The Orchestrator never answers. */
   isSilent: boolean;
   /** What the settings page showed the last time. */
   lastChosen: SystemPromptId | null;
 };
 
-/** The system prompt card over a Bridge that the test controls. */
+/** The system prompt card over an Orchestrator that the test controls. */
 export function openSystemPromptCard(start: Partial<SystemPromptFixture> = {}): SystemPromptFixture {
   const fixture: SystemPromptFixture = {
     chosen: 'companion',
@@ -35,7 +35,7 @@ export function openSystemPromptCard(start: Partial<SystemPromptFixture> = {}): 
   const card = new SystemPromptCard({
     doc: document,
     lastChosen: fixture.lastChosen,
-    bridge: () => ({
+    orchestrator: () => ({
       settings: answer,
       saveSystemPrompt: async (id) => {
         await answer();

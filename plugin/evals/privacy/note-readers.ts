@@ -1,15 +1,15 @@
-import type { SendInput } from '../../src/transport/bridge-client/index.ts';
+import type { SendInput } from '../../src/transport/orchestrator-client/index.ts';
 import type { HarnessLab } from '../harness/harness-lab.ts';
 import type { ToolCall } from '../harness/lab-chat.ts';
 import { wholeText } from '../harness/model-request.ts';
 import type { Reader } from './verdicts.ts';
 
-/** The three who read notes through the Bridge: Claude in a chat, a model on this Mac in a chat, and another app. */
+/** The three who read notes through the Orchestrator: Claude in a chat, a model on this Mac in a chat, and another app. */
 
 /** Calls the tools and returns what each one gives back, word for word. */
 export type CallTools = (calls: readonly ToolCall[]) => Promise<string[]>;
 
-/** The Bridge works on a few calls at the same time. With more of them, they only wait for each other. */
+/** The Orchestrator works on a few calls at the same time. With more of them, they only wait for each other. */
 const CALLS_AT_ONCE = 8;
 
 async function inPortions(calls: readonly ToolCall[], work: CallTools): Promise<string[]> {

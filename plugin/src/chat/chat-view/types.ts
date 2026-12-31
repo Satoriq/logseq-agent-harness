@@ -1,10 +1,10 @@
 import type { SummaryState } from '../../../../core/src/contracts/journal-summaries.ts';
 import type { ChatMeta, EditorPort, Prefs, ProviderInfo } from '../../contracts/plugin-contracts';
-import type { BridgeClient, ConnState } from '../../transport/bridge-client/index';
+import type { OrchestratorClient, ConnState } from '../../transport/orchestrator-client/index';
 import type { Usage } from '../../shared/usage-summary/index';
-import type { BridgeServiceControls } from '../../app/bridge-service/types';
-import type { BridgeSetupCommands } from '../../app/bridge-setup';
-import type { BridgeProbe } from '../../app/logseq-bridge-client';
+import type { OrchestratorServiceControls } from '../../app/orchestrator-service/types';
+import type { OrchestratorSetupCommands } from '../../app/orchestrator-setup';
+import type { OrchestratorProbe } from '../../app/logseq-orchestrator-client';
 import type { PluginEngineChatClient } from '../../app/plugin-engine-chat-client';
 import type { ModelChoice } from '../../shared/popup-menu';
 import type { DictationPort } from '../dictation-button/types';
@@ -18,40 +18,40 @@ export type ViewServices = {
   doc: Document;
   /** The Plugin-engine tab reuses this shell but has a deliberately smaller, local-only surface. */
   engine?: 'plugin';
-  /** null when the bridge URL/token isn't configured yet. */
-  bridge: BridgeClient | null;
-  /** The independently configured Bridge, even when this tab itself uses native Qwen. */
-  bridgeService?: BridgeClient | null;
+  /** null when the orchestrator URL/token isn't configured yet. */
+  orchestrator: OrchestratorClient | null;
+  /** The independently configured Orchestrator, even when this tab itself uses native Qwen. */
+  orchestratorService?: OrchestratorClient | null;
   /** Narrow native-runtime controls used only by the Engine popup. */
   pluginEngine?: PluginEngineChatClient;
   /** Copyable user-initiated setup commands for this installed plugin folder. */
-  bridgeSetup: BridgeSetupCommands;
-  /** The Bridge's one-click buttons; absent where only the copyable commands work. */
-  bridgeControls?: BridgeServiceControls | undefined;
+  orchestratorSetup: OrchestratorSetupCommands;
+  /** The Orchestrator's one-click buttons; absent where only the copyable commands work. */
+  orchestratorControls?: OrchestratorServiceControls | undefined;
   /** Detects the safe, unauthenticated health endpoint before a token is configured. */
-  bridgeProbe: () => Promise<BridgeProbe>;
+  orchestratorProbe: () => Promise<OrchestratorProbe>;
   editor: EditorPort;
   prefs: { get: () => Prefs; set: (preferences: Partial<Prefs>) => void };
   refreshModels?: () => Promise<boolean>;
   providers: () => ProviderInfo[];
-  /** An unused tab may move between native and Bridge routes when its model changes. */
-  routeForProvider?: (provider: string) => 'plugin' | 'bridge' | null;
+  /** An unused tab may move between native and Orchestrator routes when its model changes. */
+  routeForProvider?: (provider: string) => 'plugin' | 'orchestrator' | null;
   /** False when there are no usage credits, as far as is known. */
   credits: () => boolean;
   /**
-   * Searches the panel's note index when a Bridge model calls search_knowledge.
-   * Block refs only: the Bridge re-reads them through the model's privacy view.
+   * Searches the panel's note index when an Orchestrator model calls search_knowledge.
+   * Block refs only: the Orchestrator re-reads them through the model's privacy view.
    */
   searchNotes?: PanelRequestDeps['searchNotes'];
   /** A question is being typed: loads what its note search needs, so sending it doesn't wait for that. */
   prepareSearch?: () => void;
-  /** True when this Logseq window shows the graph the Bridge reads (another window may answer). */
-  showsGraph?: (bridgeGraph: string) => Promise<boolean>;
+  /** True when this Logseq window shows the graph the Orchestrator reads (another window may answer). */
+  showsGraph?: (orchestratorGraph: string) => Promise<boolean>;
   /** Speech to text on this Mac (the voice model the settings pick); absent hides the mic. */
   dictation?: DictationPort;
   /** The user's skills in this graph; absent hides them in the + menu. */
   skills?: SkillsPort;
-  /** The Bridge's MCP servers; absent hides them in the + menu. */
+  /** The Orchestrator's MCP servers; absent hides them in the + menu. */
   mcpServers?: McpServersPort;
   /** The user's projects in this graph; absent hides them. */
   projects?: ProjectsPort;
@@ -59,7 +59,7 @@ export type ViewServices = {
 
 export type ViewCallbacks = {
   onRouteChoice?: (choice: ModelChoice) => void;
-  /** A started chat continues on the other engine (browser-local ↔ Bridge). */
+  /** A started chat continues on the other engine (browser-local ↔ Orchestrator). */
   onHandOff?: (choice: ModelChoice) => Promise<void>;
   /** A new chat with this one's messages up to that reply, in a tab of its own. */
   onBranch: (replyId: string) => Promise<void>;
@@ -83,7 +83,7 @@ export type ViewCallbacks = {
   onPrefs: () => void;
   /** What replies show was changed in a card's gear menu. */
   onActivityPrefs: () => void;
-  onBridgeRestart: () => void;
+  onOrchestratorRestart: () => void;
   /** The system prompt, on the Global prompt page. */
   openRules: () => void;
 };

@@ -1,8 +1,8 @@
 /** One message at a time: a newer chat notification replaces the one on screen. */
 export const CHAT_NOTIFICATION_OPTIONS = { key: 'lsai-chat-notification', timeout: 7000 };
 
-/** A warning from the Bridge stays long enough to be read twice. */
-export const BRIDGE_WARNING_MS = 15_000;
+/** A warning from the Orchestrator stays long enough to be read twice. */
+export const ORCHESTRATOR_WARNING_MS = 15_000;
 
 const LINE_LIMIT = /\b(\d+) lines\b/i;
 const CONTEXT_LIMIT = /context|tokens|memory/i;
@@ -32,7 +32,7 @@ export const PALETTE_COMMAND = {
   newLocalChat: { key: 'lsai-plugin-engine-chat', label: 'Logseq AI: New Plugin engine local chat (beta)' },
   buildNoteIndex: { key: 'lsai-native-rag-build', label: 'Logseq AI: Download embedding model and build RAG' },
   askSelection: { key: 'lsai-ask-selection', label: 'Logseq AI: Ask about the selected blocks' },
-  useBridgeHere: { key: 'lsai-use-bridge-here', label: 'Logseq AI: Use the Bridge in this window' },
+  useOrchestratorHere: { key: 'lsai-use-orchestrator-here', label: 'Logseq AI: Use the Orchestrator in this window' },
 } as const;
 
 export const ASK_TEXT = {

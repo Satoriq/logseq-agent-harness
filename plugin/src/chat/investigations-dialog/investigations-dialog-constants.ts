@@ -20,7 +20,7 @@ export const INVESTIGATIONS_CLASS = {
 
 export const INVESTIGATIONS_KEY = 'project-investigations';
 export const QUESTION_ROWS = 2;
-/** While one runs, the window asks the Bridge this often. */
+/** While one runs, the window asks the Orchestrator this often. */
 export const REFRESH_MS = 2_000;
 
 function amount(count: number, noun: string): string {
@@ -41,7 +41,7 @@ export const INVESTIGATIONS_TEXT = {
     'Why do my personal projects usually stall?',
   ],
   loading: 'Reading…',
-  failed: 'The Bridge did not answer.',
+  failed: 'The Orchestrator did not answer.',
   question: 'Question',
   questionPlaceholder: 'What would you like to find out?',
   scope: 'Notes',

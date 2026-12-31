@@ -26,7 +26,7 @@ import changeCard from './change-card.css';
 import suggestions from './suggestions.css';
 import prompt from './prompt.css';
 import engineDialog from './engine-dialog.css';
-import bridgeService from './bridge-service.css';
+import orchestratorService from './orchestrator-service.css';
 import cancellation from './cancellation.css';
 import palette from './palette.css';
 import chrome from './chrome.css';
@@ -87,7 +87,7 @@ export default [
   suggestions,
   prompt,
   engineDialog,
-  bridgeService,
+  orchestratorService,
   cancellation,
   palette,
   chrome,

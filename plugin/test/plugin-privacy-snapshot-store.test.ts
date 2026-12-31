@@ -103,7 +103,7 @@ test('plugin privacy snapshot is absent until an explicit migration saves one', 
   assert.deepEqual(lock.names, [PLUGIN_PRIVACY_SNAPSHOT_LOCK_NAME, PLUGIN_PRIVACY_SNAPSHOT_LOCK_NAME]);
 });
 
-test('the DB-native panel can establish its own conservative first-run policy without Bridge access', async () => {
+test('the DB-native panel can establish its own conservative first-run policy without Orchestrator access', async () => {
   const raw = new FakeFileStorage();
   const locks: WebLockManagerLike = {
     request: async <T>(_name: string, _options: { mode: 'exclusive' }, operation: () => Promise<T>): Promise<T> =>

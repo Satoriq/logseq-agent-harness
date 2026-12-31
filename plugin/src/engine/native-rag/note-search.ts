@@ -108,7 +108,7 @@ export class NoteSearch {
     if (!mayFindChats(options, options.project) || options.chatAnswers === 0) return [];
 
     try {
-      // Without a number the Bridge asks, and it keeps as many as the user allows.
+      // Without a number the Orchestrator asks, and it keeps as many as the user allows.
       const limit = options.chatAnswers ?? answersToOffer(options.limit);
       return (await this.#options.chatAnswers?.search(question, { ...options, limit })) ?? [];
     } catch (error) {

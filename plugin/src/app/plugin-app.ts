@@ -14,7 +14,7 @@ import { nativeSpeechModel } from '../engine/speech/speech-models.ts';
 import { watchApiKeySettings } from '../settings/api-key-settings/index.ts';
 import { watchConnectedAppsSettings } from '../settings/connected-apps-card/index.ts';
 import { watchMcpServerSettings } from '../settings/mcp-server-settings/index.ts';
-import { watchBridgeServiceSettings } from '../settings/bridge-service-card/index.ts';
+import { watchOrchestratorServiceSettings } from '../settings/orchestrator-service-card/index.ts';
 import { PluginPanelSync } from './plugin-panel-sync.ts';
 import { watchHelperAppSettings } from '../settings/helper-app-card/index.ts';
 import { watchKeyboardSettings } from '../settings/keyboard-card/index.ts';
@@ -29,8 +29,8 @@ import { AiMentions, mentionPrompt } from './ai-mentions.ts';
 import { watchMentionPrompt } from '../settings/mention-prompt.ts';
 import { watchSystemPromptSettings } from '../settings/system-prompt-card/index.ts';
 import { showUnsavedChats } from './chat-not-saved.ts';
-import { BridgeChannels } from './bridge-channels.ts';
-import { BridgeNoteSearch } from './bridge-note-search.ts';
+import { OrchestratorChannels } from './orchestrator-channels.ts';
+import { OrchestratorNoteSearch } from './orchestrator-note-search.ts';
 import { NOTE_INDEX_STATUS } from './browser-local/browser-local-constants.ts';
 import { createSpeechSession, dictationPort, voiceChoiceFromSettings } from './browser-local/dictation.ts';
 import { createEngineChatClient } from './browser-local/engine-chat.ts';
@@ -44,35 +44,35 @@ import { shareOpenPages } from './share-open-pages.ts';
 import { GraphPrivacy } from './graph-privacy.ts';
 import { logseqEditor } from './logseq-editor-port.ts';
 import {
-  bridgeWindow,
-  bringBridgeHere,
-  createBridgeService,
-  currentBridgeClient,
-  currentBridgeProbe,
-  currentBridgeSetup,
+  orchestratorWindow,
+  bringOrchestratorHere,
+  createOrchestratorService,
+  currentOrchestratorClient,
+  currentOrchestratorProbe,
+  currentOrchestratorSetup,
   currentSettings,
   editedBlock,
   editingState,
   openErrorLogs,
-  watchBridgeUpdate,
-  watchForBridge,
+  watchOrchestratorUpdate,
+  watchForOrchestrator,
 } from './logseq-host.ts';
 import { logseqProjects } from './logseq-projects.ts';
 import { ProjectReview } from './project-review.ts';
-import { apiKeySettings } from './bridge-api-keys.ts';
-import { connectedAppsSettings } from './bridge-connected-apps.ts';
-import { bridgeMcpServers, mcpServerSettings } from './bridge-mcp-servers.ts';
+import { apiKeySettings } from './orchestrator-api-keys.ts';
+import { connectedAppsSettings } from './orchestrator-connected-apps.ts';
+import { orchestratorMcpServers, mcpServerSettings } from './orchestrator-mcp-servers.ts';
 import { savedSettings } from './logseq-saved-settings.ts';
 import { logseqSkills } from './logseq-skills.ts';
 import { ensureSkillsPage } from './skills-page.ts';
 import { PanelHost } from './panel-host.ts';
-import { BRIDGE_WARNING_MS, GPU_CHECK_MESSAGE, HELPER_APP_CHECK_WAIT_MS } from './plugin-entry-constants.ts';
+import { ORCHESTRATOR_WARNING_MS, GPU_CHECK_MESSAGE, HELPER_APP_CHECK_WAIT_MS } from './plugin-entry-constants.ts';
 import type { PluginSettings } from './plugin-shell-settings/index.ts';
 import { SettingsSync } from './settings-sync.ts';
 import { localSearchOptions } from './browser-local/local-search-options.ts';
 import { shareAcceptedTerms } from './terms-notice/share-accepted-terms.ts';
 
-const CONNECTION_KEYS = ['bridgeUrl', 'bridgeToken'] as const;
+const CONNECTION_KEYS = ['orchestratorUrl', 'orchestratorToken'] as const;
 const PLACEMENT_KEYS = ['panelSide', 'panelSize', 'collapseFullActivity', 'collapseFloatingActivity'] as const;
 const SETTINGS_SECOND_REFRESH_MS = 2_000;
 
@@ -113,7 +113,7 @@ export class PluginApp {
     applyWhenIdle: (write) => this.#engineChat.updatePrivacy(write),
     onChanged: () => this.#dropGraphState(),
   });
-  readonly #bridgeSearch = new BridgeNoteSearch(this.#noteIndex, this.#privacy.syncToBridge);
+  readonly #orchestratorSearch = new OrchestratorNoteSearch(this.#noteIndex, this.#privacy.syncToOrchestrator);
   readonly #ai = new AiMentions({
     nativeSystemPrompt: async () => {
       const { rules, text } = await this.#engineChat.instructions();
@@ -122,14 +122,14 @@ export class PluginApp {
     chat: this.#localChat,
     localModels: this.#localModels,
     noteIndex: this.#noteIndex,
-    bridgeSearch: this.#bridgeSearch,
-    syncPrivacy: this.#privacy.syncToBridge,
+    orchestratorSearch: this.#orchestratorSearch,
+    syncPrivacy: this.#privacy.syncToOrchestrator,
     providers: () => this.#settings.providers,
   });
   /** Notes that jobs start from, and tasks with the tag #job. */
   readonly #jobNotes = new JobNotes({
-    jobs: () => currentBridgeClient()?.jobs ?? null,
-    syncPrivacy: this.#privacy.syncToBridge,
+    jobs: () => currentOrchestratorClient()?.jobs ?? null,
+    syncPrivacy: this.#privacy.syncToOrchestrator,
     editingBlock: editedBlock,
   });
   readonly #prefs = prefStore(currentSettings, (patch) => {
@@ -142,10 +142,10 @@ export class PluginApp {
     prefs: this.#prefs,
     localProviders: () => this.#engineChat.providers(),
     panel: () => this.#host.panel,
-    onBridgeSettings: () => void this.#ai.syncBridgeSettings(),
+    onOrchestratorSettings: () => void this.#ai.syncOrchestratorSettings(),
   });
   /** Kept for the whole session, so an installation goes on while the panel is closed or rebuilt. */
-  readonly #bridgeService = createBridgeService(
+  readonly #orchestratorService = createOrchestratorService(
     () => {
       void this.#host.panel?.providersChanged();
       void this.#settings.show();
@@ -156,11 +156,11 @@ export class PluginApp {
   readonly #helperApp: HelperAppLink;
   /** Connected apps (cards, note search, renames) and the Inbox, followed while Logseq runs. */
   readonly #suggestions: Suggestions;
-  readonly #channels = new BridgeChannels({
+  readonly #channels = new OrchestratorChannels({
     suggestions: () => void this.#suggestions.refresh(),
     warn: (message, chats) => {
       if (!chats?.length) {
-        void logseq.UI.showMsg(message, 'warning', { timeout: BRIDGE_WARNING_MS });
+        void logseq.UI.showMsg(message, 'warning', { timeout: ORCHESTRATOR_WARNING_MS });
         return;
       }
 
@@ -171,19 +171,19 @@ export class PluginApp {
         review: async ({ id, graph }) => (await this.#host.open()).reviewUnsavedChat(id, graph),
       });
     },
-    // A Bridge that started after Logseq must not wait for the next chat to get the lists and the default model.
+    // An Orchestrator that started after Logseq must not wait for the next chat to get the lists and the default model.
     connected: () => {
-      void shareAcceptedTerms(currentBridgeClient());
+      void shareAcceptedTerms(currentOrchestratorClient());
       this.#panelSync.savePreferences();
       void this.#jobNotes.graphChanged();
     },
     jobs: () => void this.#jobNotes.refresh(),
-    bridge: currentBridgeClient,
+    orchestrator: currentOrchestratorClient,
     panel: () => this.#host.panel,
     open: () => void this.#host.openHere(),
     requests: {
-      showsGraph: (graph) => this.#bridgeSearch.showsGraph(graph),
-      searchNotes: (request) => this.#bridgeSearch.search(request),
+      showsGraph: (graph) => this.#orchestratorSearch.showsGraph(graph),
+      searchNotes: (request) => this.#orchestratorSearch.search(request),
       renamePage: logseqEditor.renamePage,
       editingBlock: editingState,
     },
@@ -198,8 +198,8 @@ export class PluginApp {
     protectLogseqWindow(doc, this.#listeners.signal);
     this.#suggestions = new Suggestions({
       doc,
-      client: currentBridgeClient,
-      showsGraph: (graph) => this.#bridgeSearch.showsGraph(graph),
+      client: currentOrchestratorClient,
+      showsGraph: (graph) => this.#orchestratorSearch.showsGraph(graph),
       badge: (count, open) => this.#host.panel?.memoryBadge(count, open),
     });
     this.#host = new PanelHost({
@@ -210,16 +210,16 @@ export class PluginApp {
         this.#channels.replayTo(panel);
         void this.#suggestions.refresh();
       },
-      onOpenHere: bringBridgeHere,
+      onOpenHere: bringOrchestratorHere,
     });
     this.#helperApp = new HelperAppLink({
       signal: this.#listeners.signal,
-      syncToBridge: this.#privacy.syncToBridge,
+      syncToOrchestrator: this.#privacy.syncToOrchestrator,
       onChange: () => this.#helperAppChanged(),
     });
     this.#panelSync = new PluginPanelSync({
       doc,
-      client: currentBridgeClient,
+      client: currentOrchestratorClient,
       prefs: this.#prefs,
       settings: currentSettings,
       rebuild: () => void this.#host.rebuild(() => undefined),
@@ -234,24 +234,24 @@ export class PluginApp {
   /** Adds the parts of the settings page Logseq's own form cannot draw. */
   mountSettings(): void {
     watchIndexVisibility(this.#document, this.#status, this.#listeners.signal);
-    // A Bridge that is already running gets the lists now, not only at the first chat.
+    // An Orchestrator that is already running gets the lists now, not only at the first chat.
     this.#privacy.syncQuietly();
     this.#privacySettings = watchNativePrivacy(this.#document, this.#privacy.settingsOptions());
     this.#keyboardSettings = watchKeyboardSettings({
       doc: this.#document,
-      bridge: currentBridgeClient,
+      orchestrator: currentOrchestratorClient,
       prefs: this.#prefs,
       saveKey: (setting, text) => logseq.updateSettings({ [setting]: text }),
     });
     this.#stopSettings = [
-      watchSystemPromptSettings({ doc: this.#document, bridge: currentBridgeClient }),
+      watchSystemPromptSettings({ doc: this.#document, orchestrator: currentOrchestratorClient }),
       watchMentionPrompt(this.#document, mentionPrompt, (aiPrompt) => logseq.updateSettings({ aiPrompt })),
-      ...(this.#bridgeService
-        ? [watchBridgeServiceSettings(this.#document, this.#bridgeService, () => void openErrorLogs())]
+      ...(this.#orchestratorService
+        ? [watchOrchestratorServiceSettings(this.#document, this.#orchestratorService, () => void openErrorLogs())]
         : []),
       watchHelperAppSettings({
         doc: this.#document,
-        bridge: currentBridgeClient,
+        orchestrator: currentOrchestratorClient,
         onInstalled: (installed) => this.#helperApp.setInstalled(installed),
       }),
       watchApiKeySettings(this.#document, () => apiKeySettings(() => this.#apiKeysChanged())),
@@ -264,13 +264,13 @@ export class PluginApp {
   async start(): Promise<void> {
     this.#listeners.signal.addEventListener(
       'abort',
-      bridgeWindow.onChange(() => this.#reconnect()),
+      orchestratorWindow.onChange(() => this.#reconnect()),
     );
     const moved = { ...movedVoiceRelease(currentSettings()), ...movedAppAccess(currentSettings()) };
     if (Object.keys(moved).length > 0) logseq.updateSettings(moved);
 
-    void this.#bridgeService?.refresh().catch(() => undefined);
-    // A Bridge that is slow to answer must not hold the panel back; its next panel gets the button then.
+    void this.#orchestratorService?.refresh().catch(() => undefined);
+    // An Orchestrator that is slow to answer must not hold the panel back; its next panel gets the button then.
     await Promise.race([
       this.#helperApp.check(),
       new Promise((resolve) => setTimeout(resolve, HELPER_APP_CHECK_WAIT_MS)),
@@ -281,8 +281,8 @@ export class PluginApp {
     shareOpenPages(this.#document, this.#listeners.signal, () => this.#helperApp.isInstalled);
     void this.#settings.show();
     ensureSkillsPage();
-    this.#stopUpdateNotice = watchBridgeUpdate(this.#bridgeService);
-    watchForBridge(this.#listeners.signal);
+    this.#stopUpdateNotice = watchOrchestratorUpdate(this.#orchestratorService);
+    watchForOrchestrator(this.#listeners.signal);
     if (currentSettings().panelOpen) await this.#host.openHere();
   }
 
@@ -335,8 +335,8 @@ export class PluginApp {
   /** Dispose graph-specific state without switching the separate CLI integration. */
   graphChanged(): void {
     this.#suggestions.stop();
-    // This window may show now what the closed one with the Bridge showed.
-    if (bridgeWindow.other) void bridgeWindow.check();
+    // This window may show now what the closed one with the Orchestrator showed.
+    if (orchestratorWindow.other) void orchestratorWindow.check();
 
     void this.#host.followRoute();
     void this.#suggestions.refresh();
@@ -365,10 +365,10 @@ export class PluginApp {
     else if (PLACEMENT_KEYS.some(isChanged)) this.#host.place();
   }
 
-  /** Also when the Bridge comes to this window or leaves it: its models and chats belong to one window. */
+  /** Also when the Orchestrator comes to this window or leaves it: its models and chats belong to one window. */
   #reconnect(): void {
-    void this.#bridgeService?.refresh();
-    // A window that just got the Bridge does not know yet whether the app is installed.
+    void this.#orchestratorService?.refresh();
+    // A window that just got the Orchestrator does not know yet whether the app is installed.
     void this.#helperApp.check();
     void this.#host.rebuild(() => {
       this.#channels.start();
@@ -385,22 +385,22 @@ export class PluginApp {
   /** Keep each chat bound to its selected transport. */
   #panelDependencies(): Omit<PanelDeps, 'doc' | 'onClose'> {
     return {
-      bridge: currentBridgeClient({
-        prepareSend: this.#bridgeSearch.prepareSend,
+      orchestrator: currentOrchestratorClient({
+        prepareSend: this.#orchestratorSearch.prepareSend,
         prepareSave: this.#privacy.prepareSave,
       }),
-      bridgeSetup: currentBridgeSetup(),
-      bridgeControls: this.#bridgeService,
-      bridgeProbe: currentBridgeProbe,
+      orchestratorSetup: currentOrchestratorSetup(),
+      orchestratorControls: this.#orchestratorService,
+      orchestratorProbe: currentOrchestratorProbe,
       editor: logseqEditor,
       prefs: this.#prefs,
       ...savedSettings,
       pluginEngine: this.#engineChat,
-      searchNotes: (request) => this.#bridgeSearch.search(request),
+      searchNotes: (request) => this.#orchestratorSearch.search(request),
       prepareSearch: () => void this.#noteIndex.warmUp(),
-      showsGraph: (graph) => this.#bridgeSearch.showsGraph(graph),
+      showsGraph: (graph) => this.#orchestratorSearch.showsGraph(graph),
       skills: logseqSkills,
-      mcpServers: bridgeMcpServers,
+      mcpServers: orchestratorMcpServers,
       projects: { ...logseqProjects, review: new ProjectReview(this.#noteIndex) },
       dictation: dictationPort({ session: this.#speech, localModels: this.#localModels, voice: this.#voice }),
       ...this.#helperApp.panelButton(),

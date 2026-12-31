@@ -2,7 +2,7 @@ import type { Job } from '../../contracts/plugin-contracts';
 import { INBOX_CLASS, INBOX_TEXT } from './inbox-view-constants.ts';
 import { WHITESPACE_RUN } from '../../../../core/src/shared/text-patterns.ts';
 
-/** What the Bridge can do with a request: save its draft, throw it away, or send it to the model. */
+/** What the Orchestrator can do with a request: save its draft, throw it away, or send it to the model. */
 export type InboxDecision = 'apply' | 'reject' | 'run';
 
 export type JobActionName = keyof typeof INBOX_TEXT.action;

@@ -67,16 +67,17 @@ export const APP_MENU_TEXT = {
 
 export const HELPER_WINDOW_TEXT = {
   currentPage: 'Current Logseq page',
-  noBridgeSetup: 'Start Logseq with the Logseq AI plugin: its Bridge serves this window.',
+  noOrchestratorSetup: 'Start Logseq with the Logseq AI plugin: its Orchestrator serves this window.',
   openInLogseq: 'This opens in Logseq.',
   renameInLogseq: 'Rename the page in Logseq: this window cannot change Logseq itself.',
   voiceNotInstalled:
     'The voice model is not installed in the Logseq AI app (it keeps its own copy). Open Self-check from its ' +
     'menu-bar or tray icon and install it there.',
   title: 'Logseq AI: self-check',
-  bridge: 'Bridge',
-  bridgeConnected: 'Connected. The chat window reaches its chats.',
-  bridgeMissing: 'Not connected. Start Logseq (its Bridge), and check that the helper app is installed there.',
+  orchestrator: 'Orchestrator',
+  orchestratorConnected: 'Connected. The chat window reaches its chats.',
+  orchestratorMissing:
+    'Not connected. Start Logseq (its Orchestrator), and check that the helper app is installed there.',
   shortcut: 'Shortcuts',
   shortcutNone: 'No shortcut is set. Set one in Logseq Settings → Keyboard shortcuts.',
   shortcutRegistered: (keys: string) => `${keys} shows and hides the chat from any app.`,

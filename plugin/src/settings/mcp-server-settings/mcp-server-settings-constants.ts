@@ -12,8 +12,8 @@ export const MCP_SERVER_CLASS = {
   button: SETTINGS_CLASS.button,
 } as const;
 
-/** A Bridge without the MCP routes answers 404. */
-export const OUTDATED_BRIDGE_ERROR = /not found|404/i;
+/** An Orchestrator without the MCP routes answers 404. */
+export const OUTDATED_ORCHESTRATOR_ERROR = /not found|404/i;
 
 export const MCP_SERVER_TEXT = {
   check: 'Check',
@@ -38,7 +38,7 @@ export const MCP_SERVER_TEXT = {
   turnedOff: (server: string) => `${server} is off. Chats can no longer use it.`,
   removed: (server: string) => `${server} was removed.`,
   failed: 'That did not work.',
-  noBridge: 'Set up the Bridge first: it connects to the servers.',
-  outdatedBridge: 'This Bridge is older than the panel. Restart it from Engine, then reopen Settings.',
-  offlineBridge: 'The Bridge is not answering. Start it, then reopen Settings.',
+  noOrchestrator: 'Set up the Orchestrator first: it connects to the servers.',
+  outdatedOrchestrator: 'This Orchestrator is older than the panel. Restart it from Engine, then reopen Settings.',
+  offlineOrchestrator: 'The Orchestrator is not answering. Start it, then reopen Settings.',
 } as const;

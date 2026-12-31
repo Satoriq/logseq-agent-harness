@@ -1,8 +1,8 @@
-import { BRIDGE_EVENT } from '../../../../core/src/contracts/bridge-events.ts';
+import { ORCHESTRATOR_EVENT } from '../../../../core/src/contracts/orchestrator-events.ts';
 import { ChangeCards } from '../../chat/approval-cards/index.ts';
-import type { BridgeEvent } from '../../contracts/plugin-contracts.ts';
+import type { OrchestratorEvent } from '../../contracts/plugin-contracts.ts';
 import { createElement } from '../../shared/dom/element.ts';
-import type { BridgeClient } from '../../transport/bridge-client/index.ts';
+import type { OrchestratorClient } from '../../transport/orchestrator-client/index.ts';
 import { PANEL_CLASS, PANEL_TEXT } from './panel-shell-constants.ts';
 
 /** How long a finished card from a connected app stays in view unless dismissed with its ×. */
@@ -13,12 +13,12 @@ export class AppCards {
   readonly root: HTMLElement;
   readonly #changes: ChangeCards;
 
-  constructor(doc: Document, bridge: BridgeClient | null) {
+  constructor(doc: Document, orchestrator: OrchestratorClient | null) {
     const root = createElement(doc, 'div', { className: PANEL_CLASS.apps });
     this.root = root;
     this.#changes = new ChangeCards({
       doc,
-      bridge: () => bridge,
+      orchestrator: () => orchestrator,
       onChange: () => {
         root.scrollTop = root.scrollHeight;
       },
@@ -27,9 +27,9 @@ export class AppCards {
     });
   }
 
-  draw(event: BridgeEvent): void {
+  draw(event: OrchestratorEvent): void {
     this.#changes.onEvent(event, () => this.root);
-    if (event.type !== BRIDGE_EVENT.approvalResolved) return;
+    if (event.type !== ORCHESTRATOR_EVENT.approvalResolved) return;
 
     // These cards belong to no chat, so a finished one leaves. One from the backlog goes at once.
     const { id } = event.data;

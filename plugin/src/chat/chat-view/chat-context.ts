@@ -15,12 +15,12 @@ const DEFAULT_CONTEXT: ContextPreferences = {
 
 /** The popover's Conversation part: the model, and Compress when its session can be compressed. */
 function conversationModel(
-  { bridge }: Pick<ViewServices, 'bridge'>,
+  { orchestrator }: Pick<ViewServices, 'orchestrator'>,
   controls: ModelControls,
   { chatId }: Tab,
 ): ConversationModel {
   const { provider, modelId: model, modelInfo } = controls;
-  const canCompress = provider?.compact === true && chatId && model && bridge;
+  const canCompress = provider?.compact === true && chatId && model && orchestrator;
   return {
     ...(['claude', 'codex'].includes(controls.providerId)
       ? {
@@ -39,13 +39,13 @@ function conversationModel(
         }
       : {}),
     modelLabel: modelInfo?.label ?? model,
-    ...(canCompress ? { compress: () => bridge.compact(chatId, provider.id, model) } : {}),
+    ...(canCompress ? { compress: () => orchestrator.compact(chatId, provider.id, model) } : {}),
   };
 }
 
 /** The notes a chat in `tab` sends along. The choices are shared by every chat. */
 export function createContextChips(
-  dependencies: Pick<ViewServices, 'doc' | 'editor' | 'engine' | 'prefs' | 'bridge' | 'projects'> &
+  dependencies: Pick<ViewServices, 'doc' | 'editor' | 'engine' | 'prefs' | 'orchestrator' | 'projects'> &
     Pick<ViewCallbacks, 'onPrefs'>,
   controls: ModelControls,
   tab: Tab,

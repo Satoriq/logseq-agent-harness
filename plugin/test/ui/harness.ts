@@ -17,26 +17,26 @@ import { onChatNotification, onContentLimit } from '../../src/chat/chat-view/lim
 import { limitReport } from '../../src/app/plugin-entry-constants.ts';
 import { WarningLog, startWarningLog } from '../../src/shared/warning-log/index.ts';
 import { ErrorReports, startErrorReports } from '../../src/shared/error-reports/index.ts';
-import { parseBridgeEvent } from '../../../core/src/contracts/bridge-event-parser.ts';
+import { parseOrchestratorEvent } from '../../../core/src/contracts/orchestrator-event-parser.ts';
 import { askForTerms } from '../../src/app/terms-notice/index.ts';
 import css from '../../src/styles/panel-theme.ts';
 import { mountPanel } from '../../src/app/panel-mount/index.ts';
 import { PANEL_MOUNT_CLASS, PANEL_MOUNT_STYLE } from '../../src/app/panel-mount/panel-mount-constants.ts';
 import { Panel } from '../../src/panel/panel-shell/index';
 import {
-  BridgeClient,
+  OrchestratorClient,
   type CardAnswer,
   type ChatSubscriber,
   type ConnState,
-} from '../../src/transport/bridge-client/index';
+} from '../../src/transport/orchestrator-client/index';
 import type { ProjectsPort } from '../../src/chat/project-picker/types';
 import type { McpServersPort } from '../../src/chat/mcp-picker/types';
 import type { SkillsPort } from '../../src/chat/skill-picker/types';
-import type { BridgeSetupCommands } from '../../src/app/bridge-setup';
+import type { OrchestratorSetupCommands } from '../../src/app/orchestrator-setup';
 import type { DictationPort } from '../../src/chat/dictation-button/types';
-import type { BridgeServiceSnapshot } from '../../src/app/bridge-service/types';
-import { BridgeServiceCard } from '../../src/settings/bridge-service-card/index';
-import { createBridgeServiceFixture } from './bridge-service-fixture';
+import type { OrchestratorServiceSnapshot } from '../../src/app/orchestrator-service/types';
+import { OrchestratorServiceCard } from '../../src/settings/orchestrator-service-card/index';
+import { createOrchestratorServiceFixture } from './orchestrator-service-fixture';
 import { fakeJobs } from './jobs-fixture';
 import { fakePins, fakeSummaries } from './watched-notes-fixture';
 import { ApiKeyCard, type ApiKeySettingsOptions, type KnownApiKeys } from '../../src/settings/api-key-settings/index';
@@ -60,8 +60,8 @@ import type { PluginEngineChatClient } from '../../src/app/plugin-engine-chat-cl
 import type {
   ApiKeyStatus,
   ApprovalView,
-  BridgeAgentStatus,
-  BridgeEvent,
+  OrchestratorAgentStatus,
+  OrchestratorEvent,
   ChatMeta,
   ChatOptions,
   ChatState,
@@ -93,9 +93,11 @@ onChatNotification((message) => {
   document.documentElement.dataset.chatPopup = message;
 });
 const query = new URLSearchParams(globalThis.location.search);
-/** `errorLog=on` is a Bridge with an error log, `errorLog=off` one that does not answer. */
+/** `errorLog=on` is an Orchestrator with an error log, `errorLog=off` one that does not answer. */
 if (query.has('errorLog')) {
-  const entries = ['- 2026-11-06T19:20:00.000Z · **ERROR** · Bridge 0.28.184 · turn failed · claude · rate-limit'];
+  const entries = [
+    '- 2026-11-06T19:20:00.000Z · **ERROR** · Orchestrator 0.28.184 · turn failed · claude · rate-limit',
+  ];
   const answer = <T>(value: () => T) =>
     query.get('errorLog') === 'on' ? Promise.resolve(value()) : Promise.reject(new Error('off'));
   startErrorReports(
@@ -125,7 +127,7 @@ if (query.has('limitError')) {
         throw new Error('warning log failed');
       },
     ),
-    () => ({ settings: { bridgeToken: 'private-token' } }),
+    () => ({ settings: { orchestratorToken: 'private-token' } }),
   );
 }
 const fixture = (query.get('state') ?? 'working') as FixtureState;
@@ -133,14 +135,14 @@ const fixture = (query.get('state') ?? 'working') as FixtureState;
 const shareUnseen = Number(query.get('share') ?? 0);
 let shareFailures = query.has('shareFails') ? 1 : 0;
 const shareAnswers: string[] = [];
-/** What each Send asked the Bridge for; each one is accepted as queued behind the fixture's turn. */
+/** What each Send asked the Orchestrator for; each one is accepted as queued behind the fixture's turn. */
 const sentTurns: unknown[] = [];
 const branches: string[] = [];
 const theme = query.get('theme') === 'light' ? 'light' : 'dark';
 
 /** `mic=blocked` adds the mic button, with a microphone of exact zeros: what macOS gives Logseq opened from the Dock. */
 const blockedMicrophone = query.get('mic') === 'blocked';
-/** `launcher=bridge` lets the fake Bridge build Logseq + Mic, `launcher=failing` makes it fail; else it predates it. */
+/** `launcher=orchestrator` lets the fake Orchestrator build Logseq + Mic, `launcher=failing` makes it fail; else it predates it. */
 const launcherMode = query.get('launcher');
 const launcherSetUps: string[] = [];
 /** `chatAuto=all` opens a chat saved with auto-approval on for every kind of change. */
@@ -225,11 +227,14 @@ if (query.has('filterModels')) {
   for (const provider of providers) {
     if (provider.id === 'claude' || provider.id === 'codex') {
       const claude = provider.id === 'claude';
-      provider.models = [...provider.models, {
-        id: claude ? 'claude-haiku-5-5' : 'gpt-6-luna',
-        label: claude ? 'Haiku 5.5' : 'GPT-6 Luna',
-        efforts: ['low', 'medium', 'high'],
-      }];
+      provider.models = [
+        ...provider.models,
+        {
+          id: claude ? 'claude-haiku-5-5' : 'gpt-6-luna',
+          label: claude ? 'Haiku 5.5' : 'GPT-6 Luna',
+          efforts: ['low', 'medium', 'high'],
+        },
+      ];
     }
   }
 }
@@ -386,14 +391,14 @@ function stateFor(which: FixtureState): ChatState {
   return { chat, messages: [user], busy: true, queue: [], lastSeq: 0, epoch };
 }
 
-/** A fixture event passes the same check as one from the Bridge, so a fixture can't drift from the contract. */
-function event(seq: number, type: string, data: Record<string, unknown> = {}): BridgeEvent {
-  const checked = parseBridgeEvent({ seq, epoch, type, ts: now + seq * 100, turnId: 'fixture-turn', data });
+/** A fixture event passes the same check as one from the Orchestrator, so a fixture can't drift from the contract. */
+function event(seq: number, type: string, data: Record<string, unknown> = {}): OrchestratorEvent {
+  const checked = parseOrchestratorEvent({ seq, epoch, type, ts: now + seq * 100, turnId: 'fixture-turn', data });
   if (!checked) throw new Error(`fixture event ${type} does not match the event contract`);
   return checked;
 }
 
-function fixtureEvents(which: FixtureState): BridgeEvent[] {
+function fixtureEvents(which: FixtureState): OrchestratorEvent[] {
   if (query.has('repeats')) {
     return [
       'reading a block',
@@ -471,25 +476,25 @@ function fixtureEvents(which: FixtureState): BridgeEvent[] {
   return [];
 }
 
-const listeners = new Set<(ev: BridgeEvent) => void>();
+const listeners = new Set<(ev: OrchestratorEvent) => void>();
 /** Beyond every `lastSeq` of the stored fixture chats. */
 let lastPlace = 100;
 
-/** Like the Bridge's event log, gives each event the next number: the panel skips one it has drawn. */
-function inOrder(fixtureEvent: BridgeEvent): BridgeEvent {
+/** Like the Orchestrator's event log, gives each event the next number: the panel skips one it has drawn. */
+function inOrder(fixtureEvent: OrchestratorEvent): OrchestratorEvent {
   if (fixtureEvent.seq === 0) return fixtureEvent;
 
   lastPlace += 1;
   return { ...fixtureEvent, seq: lastPlace };
 }
-const managedAgent: BridgeAgentStatus = {
+const managedAgent: OrchestratorAgentStatus = {
   supported: true,
   installed: true,
   loaded: true,
   state: 'running',
   pid: 4242,
   lastExit: null,
-  bridgeHealthy: true,
+  orchestratorHealthy: true,
 };
 // The picked standalone CLI is missing, so the Engine dialog shows both Codex choices and the install commands.
 let codexStatus: CodexStatus = {
@@ -511,7 +516,7 @@ const jobCalls: string[] = [];
 const demoActivity = query.get('continuous') === 'demo' ? DEMO_CHATS.map(({ prompt, ...status }) => status) : [];
 
 const modePrompts = new Map<string, string>();
-const fakeBridge = {
+const fakeOrchestrator = {
   modePrompt: async (key: string) => modePrompts.get(key) ?? 'Default ' + key,
   saveModePrompt: async (key: string, text: string) => {
     modePrompts.set(key, text);
@@ -543,7 +548,7 @@ const fakeBridge = {
   mode: 'direct' as const,
   health: async () => ({ ok: true, version: 'fixture' }),
   agentStatus: async () => managedAgent,
-  agentAction: async () => ({ status: managedAgent, scheduled: false, message: 'The bridge is restarting.' }),
+  agentAction: async () => ({ status: managedAgent, scheduled: false, message: 'The orchestrator is restarting.' }),
   microphoneLauncherStatus: async () => {
     if (!launcherMode) throw new Error('not found');
     return { supported: true, installed: false };
@@ -578,7 +583,7 @@ const fakeBridge = {
   chats: async () =>
     fixture === 'empty' ? [] : [chat, ...demoActivity.map(({ id, title }) => ({ ...chat, id, title }))],
   deleteChat: (id: string, remove: boolean) =>
-    new BridgeClient({
+    new OrchestratorClient({
       baseUrl: 'http://127.0.0.1:47615',
       token: 'fixture',
       fetchImpl: async (url, init) => {
@@ -672,7 +677,7 @@ const fakeBridge = {
   },
   shareState: async () => ({ ask: shareUnseen > 0, unseen: shareUnseen, local: query.has('shareLocal') }),
   share: async (_id: string, provider: string, yes: boolean) => {
-    if (shareFailures-- > 0) throw new Error('The bridge is offline.');
+    if (shareFailures-- > 0) throw new Error('The orchestrator is offline.');
     shareAnswers.push(`${provider} ${yes ? 'yes' : 'no'}`);
   },
   subscribe: (_id: string, _after: number, { onEvent, onState }: ChatSubscriber) => {
@@ -684,15 +689,15 @@ const fakeBridge = {
       window.clearTimeout(timer);
     };
   },
-} as unknown as BridgeClient;
+} as unknown as OrchestratorClient;
 
-// The fixture has one browser-local option as well as Bridge options so the
+// The fixture has one browser-local option as well as Orchestrator options so the
 // single picker exercises its real route switch without downloading a model.
 const fakePluginEngine = {
   prepare: async () => undefined,
   providers: async () => browserLocalProviders,
   chats: async () => [],
-  asBridgeClient: () => fakeBridge,
+  asOrchestratorClient: () => fakeOrchestrator,
   nativeQwenStatus: () => 'not-prepared' as const,
   restartNativeQwen: async () => undefined,
 };
@@ -742,7 +747,17 @@ const prefs = {
     appearance: {
       fontFamily: '',
       fontSize: 14,
-      ...(query.has('fonts') ? { fontFamily: 'serif', fontSize: 18, floatingFont: 'monospace', floatingSize: 21, floatingLabelSize: 12, appSize: 16, appLabelSize: 15 } : {}),
+      ...(query.has('fonts')
+        ? {
+            fontFamily: 'serif',
+            fontSize: 18,
+            floatingFont: 'monospace',
+            floatingSize: 21,
+            floatingLabelSize: 12,
+            appSize: 16,
+            appLabelSize: 15,
+          }
+        : {}),
       lightBackground: '',
       lightText: '',
       darkBackground: '',
@@ -816,17 +831,20 @@ const editor: EditorPort = {
   ],
 };
 
-const bridgeSetup: BridgeSetupCommands = {
+const orchestratorSetup: OrchestratorSetupCommands = {
   platform: 'macos',
   terminal: 'Terminal',
   install: "bash '/plugin/scripts/install-macos.sh'",
   uninstall: "bash '/plugin/scripts/uninstall-macos.sh'",
-  microphoneLauncher: "bash '/plugin/bridge/scripts/make-logseq-launcher-macos.sh'",
+  microphoneLauncher: "bash '/plugin/orchestrator/scripts/make-logseq-launcher-macos.sh'",
 };
 
-/** `?service=missing` gives the panel the one-click Bridge buttons, as on macOS; `&system=linux` those of Linux. */
-const serviceState = query.get('service') as BridgeServiceSnapshot['state'] | null;
-const bridgeService = createBridgeServiceFixture(serviceState ?? 'checking', query.get('system') === 'linux');
+/** `?service=missing` gives the panel the one-click Orchestrator buttons, as on macOS; `&system=linux` those of Linux. */
+const serviceState = query.get('service') as OrchestratorServiceSnapshot['state'] | null;
+const orchestratorService = createOrchestratorServiceFixture(
+  serviceState ?? 'checking',
+  query.get('system') === 'linux',
+);
 
 const dictation: DictationPort = {
   isInstalled: async () => true,
@@ -871,7 +889,7 @@ const skills: SkillsPort = {
 };
 
 /**
- * MCP servers in memory. A server named "Broken" fails as the Bridge would say it, and one named "Linear" wants
+ * MCP servers in memory. A server named "Broken" fails as the Orchestrator would say it, and one named "Linear" wants
  * a sign-in, which ends at the second question about it. `mcp=ended` starts with a sign-in that is over.
  */
 let signInChecks = 0;
@@ -944,11 +962,11 @@ let appState: ProjectAppState = {
     'claude-code': {
       isConnected: false,
       command:
-        'claude mcp add logseq-ai --scope local -- node "/Users/me/logseq ai/bridge.ts" mcp claude-code --project 1',
+        'claude mcp add logseq-ai --scope local -- node "/Users/me/logseq ai/orchestrator.ts" mcp claude-code --project 1',
     },
     codex: {
       isConnected: false,
-      command: 'codex mcp add logseq-ai-1 -- node "/Users/me/logseq ai/bridge.ts" mcp codex --project 1',
+      command: 'codex mcp add logseq-ai-1 -- node "/Users/me/logseq ai/orchestrator.ts" mcp codex --project 1',
     },
   },
 };
@@ -1072,11 +1090,11 @@ const panel = new Panel(mount, {
     },
   },
   doc: document,
-  bridge: fakeBridge,
+  orchestrator: fakeOrchestrator,
   showsGraph: async (name) => name === query.get('graph'),
-  bridgeSetup,
-  bridgeControls: serviceState ? bridgeService.controls : undefined,
-  bridgeProbe: async () => ({ state: 'online', url: 'http://127.0.0.1:47615' }),
+  orchestratorSetup,
+  orchestratorControls: serviceState ? orchestratorService.controls : undefined,
+  orchestratorProbe: async () => ({ state: 'online', url: 'http://127.0.0.1:47615' }),
   prepareSearch: () => (document.documentElement.dataset.searchPrepared = 'yes'),
   editor,
   prefs,
@@ -1163,12 +1181,12 @@ declare global {
         destroyed: { parent: string | null; pageOpenRight: boolean; pageSize: string };
       };
       serviceActions: string[];
-      finishService: (change: Partial<BridgeServiceSnapshot>) => void;
-      openBridgeServiceCard: () => void;
+      finishService: (change: Partial<OrchestratorServiceSnapshot>) => void;
+      openOrchestratorServiceCard: () => void;
       openApiKeyCard: (scenario: ApiKeyCardScenario) => void;
       answerApiKeyList: () => Promise<void>;
-      openMcpServerCard: (hasBridge: boolean) => void;
-      openConnectedAppsCard: (hasBridge: boolean) => void;
+      openMcpServerCard: (hasOrchestrator: boolean) => void;
+      openConnectedAppsCard: (hasOrchestrator: boolean) => void;
       connectedApps?: ConnectedAppsFixture;
       openSystemPromptCard: (start?: Partial<SystemPromptFixture>) => void;
       systemPrompt?: SystemPromptFixture;
@@ -1177,7 +1195,11 @@ declare global {
       openPrivacyCard: (scenario: PrivacyCardScenario) => void;
       privacySaves: unknown[];
       inspectSettingsSection: () => Promise<SettingsSectionInspection>;
-      showMarkdown: (markdown: string, sources?: { uuid: string; label: string }[], imagePreferences?: { chatId: string; allowInternetImages: boolean }) => void;
+      showMarkdown: (
+        markdown: string,
+        sources?: { uuid: string; label: string }[],
+        imagePreferences?: { chatId: string; allowInternetImages: boolean },
+      ) => void;
       showGraphics: () => void;
       editorCalls: string[];
       openInbox: () => Promise<void>;
@@ -1232,16 +1254,16 @@ function inspectPanelMount(): {
   };
 }
 
-function openBridgeServiceCard(): void {
-  const card = new BridgeServiceCard({
+function openOrchestratorServiceCard(): void {
+  const card = new OrchestratorServiceCard({
     doc: document,
-    service: bridgeService.controls,
+    service: orchestratorService.controls,
     look: 'settings',
     openErrorLogs: () => {
       document.documentElement.dataset.openedLogs = 'yes';
     },
   });
-  card.root.dataset.fixture = 'bridge-service-card';
+  card.root.dataset.fixture = 'orchestrator-service-card';
   document.body.append(card.root);
 }
 
@@ -1251,7 +1273,13 @@ function openBridgeServiceCard(): void {
  * `answerApiKeyList` is called. The others fail the list call.
  */
 type ApiKeyCardScenario =
-  'no-bridge' | 'saved' | 'failing' | 'waiting' | 'unencrypted' | 'outdated-bridge' | 'offline-bridge';
+  | 'no-orchestrator'
+  | 'saved'
+  | 'failing'
+  | 'waiting'
+  | 'unencrypted'
+  | 'outdated-orchestrator'
+  | 'offline-orchestrator';
 
 /** Shared by the cards a test opens one after another, as on the real settings page. */
 const knownApiKeys: KnownApiKeys = { current: [] };
@@ -1270,9 +1298,9 @@ const apiKeys: ApiKeyStatus[] = (
 ).map(([id, name, keysPage, set]) => ({ id, label: name, keysPage, set }));
 
 function apiKeyListFor(scenario: ApiKeyCardScenario): (() => Promise<ApiKeyStatus[]>) | null {
-  if (scenario === 'no-bridge') return null;
-  if (scenario === 'outdated-bridge') return async () => Promise.reject(new Error('404 Not found'));
-  if (scenario === 'offline-bridge') return async () => Promise.reject(new TypeError('Failed to fetch'));
+  if (scenario === 'no-orchestrator') return null;
+  if (scenario === 'outdated-orchestrator') return async () => Promise.reject(new Error('404 Not found'));
+  if (scenario === 'offline-orchestrator') return async () => Promise.reject(new TypeError('Failed to fetch'));
   if (scenario === 'waiting') {
     return async () =>
       new Promise((resolve) => {
@@ -1301,9 +1329,9 @@ function openApiKeyCard(scenario: ApiKeyCardScenario): void {
 }
 
 /** The MCP servers card over an in-memory list. */
-function openMcpServerCard(hasBridge: boolean): void {
+function openMcpServerCard(hasOrchestrator: boolean): void {
   const card = new McpServerCard(document, {
-    list: hasBridge ? mcpServers.list : null,
+    list: hasOrchestrator ? mcpServers.list : null,
     change: async (id, action) => (await mcpServers.change(id, action)).servers,
   });
   card.root.dataset.fixture = 'mcp-server-card';
@@ -1492,7 +1520,11 @@ function showFixture(name: string, children: Node[]): void {
 }
 
 /** Model output rendered the way chat messages render it. */
-function showMarkdown(markdown: string, sources?: { uuid: string; label: string }[], imagePreferences?: { chatId: string; allowInternetImages: boolean }): void {
+function showMarkdown(
+  markdown: string,
+  sources?: { uuid: string; label: string }[],
+  imagePreferences?: { chatId: string; allowInternetImages: boolean },
+): void {
   showFixture('markdown', [renderMarkdown({ doc: document, editor, sources, imagePreferences }, markdown)]);
 }
 
@@ -1538,22 +1570,22 @@ const inboxEvents: string[] = [];
 async function openInbox(): Promise<void> {
   let jobs = inboxJobs;
   let unavailable = false;
-  const inboxBridge = {
+  const inboxOrchestrator = {
     inbox: async () => {
       if (unavailable) throw new Error('Offline');
       return jobs;
     },
     decideInbox: async (id: string, decision: string) => {
       decisions.push({ id, decision });
-      if (id === 'job-07') throw new Error('The Bridge could not save the reply.');
+      if (id === 'job-07') throw new Error('The Orchestrator could not save the reply.');
       jobs = jobs.filter((job) => job.id !== id);
       return jobs;
     },
     decide: async () => ({ ok: true }),
-  } as unknown as BridgeClient;
+  } as unknown as OrchestratorClient;
   const inbox = new Inbox({
     doc: document,
-    bridge: () => inboxBridge,
+    orchestrator: () => inboxOrchestrator,
     editor,
     openChat: (id) => inboxEvents.push(`open ${id}`),
     onChange: () => inboxEvents.push('changed'),
@@ -1656,10 +1688,10 @@ function openApprovalCards(): void {
   document.querySelector('[data-fixture="approval-cards"]')?.remove();
   document.body.append(host);
   approvalCardHost = host;
-  const cardsBridge = {
+  const cardsOrchestrator = {
     decide: async (id: string, decision: string, { note, accepted }: CardAnswer = {}) => {
       decisions.push({ id, decision, ...(note === undefined ? {} : { note }), ...(accepted ? { accepted } : {}) });
-      if (id === 'card-fail') throw new Error('The Bridge went away.');
+      if (id === 'card-fail') throw new Error('The Orchestrator went away.');
       return { ok: true };
     },
     undoChange: async (id: string) => {
@@ -1668,11 +1700,11 @@ function openApprovalCards(): void {
       decisions.push({ id, decision: 'undo' });
       return { ok: true };
     },
-  } as unknown as BridgeClient;
+  } as unknown as OrchestratorClient;
   let undoCount = 0;
   approvalCards = new ChangeCards({
     doc: document,
-    bridge: () => cardsBridge,
+    orchestrator: () => cardsOrchestrator,
     onChange: () => approvalCardLog.push('changed'),
     onPendingChange: (pending) =>
       approvalCardLog.push(
@@ -1685,7 +1717,7 @@ function openApprovalCards(): void {
 
 function approvalCardEvent(type: string, data: Record<string, unknown>): boolean {
   const host = approvalCardHost;
-  const checked = parseBridgeEvent({ seq: 1, epoch, type, ts: now, turnId: 'fixture-turn', data });
+  const checked = parseOrchestratorEvent({ seq: 1, epoch, type, ts: now, turnId: 'fixture-turn', data });
   if (!checked || !approvalCards || !host) return false;
   return approvalCards.onEvent(checked, () => host);
 }
@@ -1700,7 +1732,7 @@ window.__lsaiFixture = {
   continueChats: [],
   dispatch: (raw) => {
     // A fixture event takes the panel's real path: checked at the boundary, then delivered.
-    const checked = parseBridgeEvent(raw);
+    const checked = parseOrchestratorEvent(raw);
     if (!checked) return;
 
     const placed = inOrder(checked);
@@ -1713,14 +1745,14 @@ window.__lsaiFixture = {
   jobCalls,
   branches,
   inspectPanelMount,
-  serviceActions: bridgeService.actions,
-  finishService: (change) => bridgeService.show({ running: null, ...change }),
-  openBridgeServiceCard,
+  serviceActions: orchestratorService.actions,
+  finishService: (change) => orchestratorService.show({ running: null, ...change }),
+  openOrchestratorServiceCard,
   openApiKeyCard,
   answerApiKeyList,
   openMcpServerCard,
-  openConnectedAppsCard: (hasBridge) => {
-    if (window.__lsaiFixture) window.__lsaiFixture.connectedApps = openConnectedAppsCard(hasBridge);
+  openConnectedAppsCard: (hasOrchestrator) => {
+    if (window.__lsaiFixture) window.__lsaiFixture.connectedApps = openConnectedAppsCard(hasOrchestrator);
   },
   openSystemPromptCard: (start) => {
     if (window.__lsaiFixture) window.__lsaiFixture.systemPrompt = openSystemPromptCard(start);
@@ -1768,7 +1800,7 @@ if (query.has('appShortcut')) {
       settings = change;
       return settings;
     },
-  } as unknown as BridgeClient;
+  } as unknown as OrchestratorClient;
   watchMentionPrompt(
     document,
     () => host.dataset.mention || MENTION_PROMPT,
@@ -1776,9 +1808,9 @@ if (query.has('appShortcut')) {
       host.dataset.mention = text;
     },
   );
-  watchHelperAppSettings({ doc: document, bridge: () => client });
+  watchHelperAppSettings({ doc: document, orchestrator: () => client });
   watchKeyboardSettings({
-    ...{ doc: document, bridge: () => client, prefs },
+    ...{ doc: document, orchestrator: () => client, prefs },
     saveKey: (setting, text) => {
       host.dataset.savedKey = `${setting}=${text}`;
     },

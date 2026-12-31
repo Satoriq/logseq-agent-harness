@@ -2,7 +2,7 @@ const path = require('path');
 
 /**
  * A browser-only fixture bundle for Playwright. It imports the real panel classes and CSS, but
- * replaces the bridge with deterministic in-memory state so visual tests need neither Logseq nor
+ * replaces the orchestrator with deterministic in-memory state so visual tests need neither Logseq nor
  * a running local model.
  */
 module.exports = () => ({

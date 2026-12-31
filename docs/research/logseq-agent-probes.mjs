@@ -4,11 +4,11 @@
  * No DB, LLM, device, network or credentials. Print observations instead of freezing known gaps in CI.
  */
 import assert from 'node:assert/strict';
-import { GraphReader } from '../../bridge/src/graph/graph-reader/index.ts';
-import { Policy } from '../../bridge/src/policy/privacy-policy/index.ts';
-import { NoteSources } from '../../bridge/src/rag/note-sources.ts';
-import { GraphGuard, readTools } from '../../bridge/src/tools/graph-read-tools.ts';
-import { FakeLogseq, sampleEntities } from '../../bridge/test/fixtures/fake-graph.ts';
+import { GraphReader } from '../../orchestrator/src/graph/graph-reader/index.ts';
+import { Policy } from '../../orchestrator/src/policy/privacy-policy/index.ts';
+import { NoteSources } from '../../orchestrator/src/rag/note-sources.ts';
+import { GraphGuard, readTools } from '../../orchestrator/src/tools/graph-read-tools.ts';
+import { FakeLogseq, sampleEntities } from '../../orchestrator/test/fixtures/fake-graph.ts';
 import { relatedHits } from '../../plugin/src/engine/native-rag/hit-ranking.ts';
 import { GEMMA_NOTES_PROFILE } from '../../plugin/src/engine/native-rag/embedding-profiles.ts';
 

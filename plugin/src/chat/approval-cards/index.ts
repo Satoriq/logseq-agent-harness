@@ -1,12 +1,12 @@
-import { BRIDGE_EVENT, isApprovalEvent } from '../../../../core/src/contracts/bridge-events.ts';
+import { ORCHESTRATOR_EVENT, isApprovalEvent } from '../../../../core/src/contracts/orchestrator-events.ts';
 import { LIMIT_ACTION, UNDONE_DETAIL } from '../../../../core/src/contracts/approval.ts';
 import type { ApprovalBannedReviewItem } from '../../../../core/src/contracts/approval.ts';
 import { createButton } from '../../shared/dom/buttons.ts';
 import { createElement, DOM_ATTRIBUTE, setAttributes } from '../../shared/dom/element.ts';
 import { shortcutLabel } from '../../shared/dom/system.ts';
 import { icon } from '../../shared/icon-library/index';
-import type { BridgeClient, CardAnswer } from '../../transport/bridge-client/index';
-import type { ApprovalView, BridgeEvent } from '../../contracts/plugin-contracts';
+import type { OrchestratorClient, CardAnswer } from '../../transport/orchestrator-client/index';
+import type { ApprovalView, OrchestratorEvent } from '../../contracts/plugin-contracts';
 import { ApprovalCard } from './approval-card.ts';
 import { preformatted } from './approval-card-preview.ts';
 import { applyLabel, canUndo, sendingState, type CardDecision } from './approval-card-view.ts';
@@ -34,7 +34,7 @@ type BannedChoices = { isSingle: boolean; accepted: Map<string, boolean>; onChoi
  */
 export class ChangeCards {
   readonly #doc: Document;
-  readonly #bridge: () => BridgeClient | null;
+  readonly #orchestrator: () => OrchestratorClient | null;
   readonly #onChange: () => void;
   readonly #applyAllTitle: string;
   readonly #onPendingChange: (cards: readonly PendingApproval[]) => void;
@@ -44,7 +44,7 @@ export class ChangeCards {
 
   constructor(options: ChangeCardsOptions) {
     this.#doc = options.doc;
-    this.#bridge = options.bridge;
+    this.#orchestrator = options.orchestrator;
     this.#onChange = options.onChange;
     this.#applyAllTitle = options.applyAllHint ?? APPROVAL_TEXT.applyAllTitle;
     this.#onPendingChange = options.onPendingChange ?? (() => undefined);
@@ -69,23 +69,23 @@ export class ChangeCards {
   }
 
   /** Handles approval.* events. Returns true if the event was one of ours. */
-  onEvent(event: BridgeEvent, container: () => HTMLElement, source: 'live' | 'history' = 'live'): boolean {
+  onEvent(event: OrchestratorEvent, container: () => HTMLElement, source: 'live' | 'history' = 'live'): boolean {
     if (!isApprovalEvent(event)) return false;
 
     switch (event.type) {
-      case BRIDGE_EVENT.approvalRequest:
+      case ORCHESTRATOR_EVENT.approvalRequest:
         this.show(event.data, container());
         break;
-      case BRIDGE_EVENT.approvalApplying:
+      case ORCHESTRATOR_EVENT.approvalApplying:
         this.#onApplying(event.data.id);
         break;
-      case BRIDGE_EVENT.approvalProgress:
+      case ORCHESTRATOR_EVENT.approvalProgress:
         this.#cards.get(event.data.id)?.showProgress(event.data.done, event.data.total);
         break;
-      case BRIDGE_EVENT.approvalResolved:
+      case ORCHESTRATOR_EVENT.approvalResolved:
         this.#onResolved(event.data, source === 'history');
         break;
-      case BRIDGE_EVENT.approvalUndoable:
+      case ORCHESTRATOR_EVENT.approvalUndoable:
         this.#offerUndo(event.data.id, source === 'history');
         break;
     }
@@ -338,7 +338,7 @@ export class ChangeCards {
     this.#notifyPending();
 
     try {
-      await this.#bridge()?.decide(card.view.id, decision, answer);
+      await this.#orchestrator()?.decide(card.view.id, decision, answer);
     } catch (error) {
       undo((error as Error).message);
       this.#notifyPending();
@@ -378,8 +378,8 @@ export class ChangeCards {
     const { id } = card.view;
 
     try {
-      await this.#bridge()?.undoChange(id);
-      // The Bridge reports it on the chat's events too, but a finished chat may not be listening.
+      await this.#orchestrator()?.undoChange(id);
+      // The Orchestrator reports it on the chat's events too, but a finished chat may not be listening.
       this.#onResolved({ id, outcome: 'aborted', detail: UNDONE_DETAIL });
     } catch (error) {
       card.showProblem((error as Error).message);

@@ -77,7 +77,7 @@ test('a request to the model is read with its rules, its tools and the last resu
   assert.match(wholeText(request), /Read it\.[\s\S]*It is X\./u);
 });
 
-test('what Claude Code adds to an error of the Bridge is not taken for its words', () => {
+test('what Claude Code adds to an error of the Orchestrator is not taken for its words', () => {
   const text =
     'Error: no such property\nThis tool\'s input schema was not in your prompt when you called it. It is: {"deadline"}';
   const messages = [{ role: 'user', content: [{ type: 'tool_result', tool_use_id: 'a', content: text }] }];

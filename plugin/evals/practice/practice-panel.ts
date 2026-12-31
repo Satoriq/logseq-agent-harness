@@ -1,11 +1,11 @@
-import { BRIDGE_EVENT } from '../../../core/src/contracts/bridge-events.ts';
-import type { BridgeEvent } from '../../../core/src/contracts/bridge-events.ts';
+import { ORCHESTRATOR_EVENT } from '../../../core/src/contracts/orchestrator-events.ts';
+import type { OrchestratorEvent } from '../../../core/src/contracts/orchestrator-events.ts';
 import type { ApprovalView } from '../../../core/src/contracts/approval.ts';
 import { APPS_CHAT_ID } from '../../../core/src/contracts/fixed-chats.ts';
 import type { PlanUsage } from '../../../core/src/contracts/provider.ts';
 import { answerPanelRequest } from '../../src/chat/panel-requests/index.ts';
 import type { NativeRag } from '../../src/engine/native-rag.ts';
-import type { SendInput } from '../../src/transport/bridge-client/index.ts';
+import type { SendInput } from '../../src/transport/orchestrator-client/index.ts';
 import { TurnRecord } from '../agent/turn-record.ts';
 import { PRACTICE_GRAPH } from './practice-constants.ts';
 import type { PracticePlace } from './practice-place.ts';
@@ -37,18 +37,18 @@ export type ShownCard = {
 /** Decides about a card. Null leaves it open. */
 export type OnCard = (card: ShownCard) => Promise<CardDecision | null> | CardDecision | null;
 
-/** One message on its way. Its events can come before the Bridge has said which turn it is. */
+/** One message on its way. Its events can come before the Orchestrator has said which turn it is. */
 class OpenTurn {
   readonly record = new TurnRecord();
-  readonly #handle: (event: BridgeEvent) => void;
-  readonly #early: BridgeEvent[] = [];
+  readonly #handle: (event: OrchestratorEvent) => void;
+  readonly #early: OrchestratorEvent[] = [];
   #turnId: string | null = null;
 
-  constructor(handle: (event: BridgeEvent) => void) {
+  constructor(handle: (event: OrchestratorEvent) => void) {
     this.#handle = handle;
   }
 
-  take(event: BridgeEvent): void {
+  take(event: OrchestratorEvent): void {
     if (this.#turnId !== null) {
       if (event.turnId === this.#turnId) this.#handle(event);
 
@@ -58,7 +58,7 @@ class OpenTurn {
     this.#early.push(event);
   }
 
-  /** The Bridge has not said yet which turn this is. */
+  /** The Orchestrator has not said yet which turn this is. */
   get isUnnamed(): boolean {
     return this.#turnId === null;
   }
@@ -88,10 +88,10 @@ export class PracticePanel {
     this.#onCard = onCard;
   }
 
-  /** Follows a chat, and the channel on which the Bridge asks for searches and new page names. */
+  /** Follows a chat, and the channel on which the Orchestrator asks for searches and new page names. */
   follow(chatId: string): void {
     this.close();
-    const { client } = this.#place.bridge;
+    const { client } = this.#place.orchestrator;
     const onState = (): void => undefined;
     this.#stopListening = [
       client.subscribe(chatId, 0, { onState, onEvent: (event) => this.#deliver(event) }),
@@ -99,12 +99,12 @@ export class PracticePanel {
     ];
   }
 
-  #deliver(event: BridgeEvent): void {
+  #deliver(event: OrchestratorEvent): void {
     for (const turn of this.#turns) turn.take(event);
 
-    // The Bridge may wait for the user before it names the turn: a found note can have a banned word in it.
+    // The Orchestrator may wait for the user before it names the turn: a found note can have a banned word in it.
     const unnamed = this.#turns.find(({ isUnnamed }) => isUnnamed);
-    if (unnamed && event.type === BRIDGE_EVENT.approvalRequest) void this.#showCard(event.data, unnamed.record);
+    if (unnamed && event.type === ORCHESTRATOR_EVENT.approvalRequest) void this.#showCard(event.data, unnamed.record);
   }
 
   /** Sends one message. Its answer comes in little by little: `done` in the record says when it is complete. */
@@ -115,21 +115,21 @@ export class PracticePanel {
       this.#watch(event, turn.record);
       turn.record.add(event);
 
-      if (isFirst && (event.type === BRIDGE_EVENT.toolStart || event.type === BRIDGE_EVENT.textDelta)) {
+      if (isFirst && (event.type === ORCHESTRATOR_EVENT.toolStart || event.type === ORCHESTRATOR_EVENT.textDelta)) {
         isFirst = false;
         onFirstStep?.();
       }
     });
     this.#turns.push(turn);
-    const { turnId } = await this.#place.bridge.client.send(chatId, input);
+    const { turnId } = await this.#place.orchestrator.client.send(chatId, input);
     turn.begin(turnId);
     return turn.record;
   }
 
-  #watch(event: BridgeEvent, record: TurnRecord): void {
-    if (event.type === BRIDGE_EVENT.planUsage) this.plan = event.data;
-    else if (event.type === BRIDGE_EVENT.approvalRequest) void this.#showCard(event.data, record);
-    else if (event.type === BRIDGE_EVENT.approvalResolved) this.#settleCard(event.data);
+  #watch(event: OrchestratorEvent, record: TurnRecord): void {
+    if (event.type === ORCHESTRATOR_EVENT.planUsage) this.plan = event.data;
+    else if (event.type === ORCHESTRATOR_EVENT.approvalRequest) void this.#showCard(event.data, record);
+    else if (event.type === ORCHESTRATOR_EVENT.approvalResolved) this.#settleCard(event.data);
     else this.#help(event);
   }
 
@@ -146,7 +146,7 @@ export class PracticePanel {
     card.answer = decision.answer;
     // A card can be gone by now, for example when the chat was stopped. Its outcome says so.
     const { answer, note, accepted } = decision;
-    await this.#place.bridge.client.decide(id, answer, { note, accepted }).catch(() => undefined);
+    await this.#place.orchestrator.client.decide(id, answer, { note, accepted }).catch(() => undefined);
   }
 
   #settleCard({ id, outcome, detail }: { id: string; outcome: string; detail: string }): void {
@@ -155,17 +155,17 @@ export class PracticePanel {
   }
 
   /** Searches and new page names are the panel's work, because only it has the index and the editor. */
-  #help(event: BridgeEvent): void {
-    if (event.type !== BRIDGE_EVENT.notesSearch && event.type !== BRIDGE_EVENT.editorRenamePage) return;
+  #help(event: OrchestratorEvent): void {
+    if (event.type !== ORCHESTRATOR_EVENT.notesSearch && event.type !== ORCHESTRATOR_EVENT.editorRenamePage) return;
     if (this.#answered.has(event.data.id)) return;
 
     this.#answered.add(event.data.id);
     const rag = this.#rag;
-    // The Bridge has its own clock here, and the panel leaves requests from another day alone.
+    // The Orchestrator has its own clock here, and the panel leaves requests from another day alone.
     answerPanelRequest(
       { ...event, ts: Date.now() },
       {
-        bridge: this.#place.bridge.client,
+        orchestrator: this.#place.orchestrator.client,
         ...(rag
           ? {
               searchNotes: ({ query, locality, purpose = 'requested', project }) =>

@@ -6,7 +6,7 @@ import type {
   NewMcpServer,
 } from '../../../../core/src/contracts/mcp-servers.ts';
 
-/** The MCP servers of the Bridge, as the + menu uses them. Absent where the panel may not change them. */
+/** The MCP servers of the Orchestrator, as the + menu uses them. Absent where the panel may not change them. */
 export type McpServersPort = {
   list: () => Promise<McpServerStatus[]>;
   add: (server: NewMcpServer) => Promise<McpServersReply>;

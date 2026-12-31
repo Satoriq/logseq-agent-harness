@@ -210,7 +210,7 @@ const GROUPS = [
       {
         title: 'Tool limits',
         isGuard: true,
-        lines: ['built-in shell and', 'file tools blocked', 'in Bridge chats'],
+        lines: ['built-in shell and', 'file tools blocked', 'in Orchestrator chats'],
       },
       {
         title: 'Privacy guard',
@@ -274,7 +274,11 @@ const GROUPS = [
     parts: [
       {
         title: 'Any other model',
-        lines: ['Ollama and 7 API services (alpha)', 'have no loop of their own, so the', 'Bridge runs one for them'],
+        lines: [
+          'Ollama and 7 API services (alpha)',
+          'have no loop of their own, so the',
+          'Orchestrator runs one for them',
+        ],
       },
       {
         title: 'Inside Logseq',
@@ -420,7 +424,7 @@ function laneBox(lane, row, { rows = 1, w } = {}) {
 }
 
 const HARNESS_STEPS = [
-  { title: '2  Check the request', lines: ['address, origin and token'], file: 'http/bridge-http-server/' },
+  { title: '2  Check the request', lines: ['address, origin and token'], file: 'http/orchestrator-http-server/' },
   {
     title: '3  Build the context',
     lines: ['prompt, goals, memory, project, skills, open page'],
@@ -448,7 +452,7 @@ function turnBoxes(theme) {
   const lane = (name) => ({ ...LANES[name], y: 0, h: height });
   return [
     zone(theme, lane('logseq'), 'Logseq'),
-    zone(theme, lane('harness'), 'logseq-agents-harness (the Bridge)', { isOurs: true }),
+    zone(theme, lane('harness'), 'logseq-agents-harness (the Orchestrator)', { isOurs: true }),
     zone(theme, lane('agent'), 'Claude Code or Codex'),
     HARNESS_STEPS.map(({ w, ...step }, row) => box(theme, laneBox('harness', row, { w }), step)),
     box(theme, laneBox('logseq', 0), { title: '1  You ask', lines: ['in a chat, with @ai', 'or with a job'] }),
@@ -557,7 +561,7 @@ const PICTURES = [
     ...{ name: 'harness-turn', title: 'One message through the harness', height: 990 },
     draw: (theme) => [turnBoxes(theme), turnArrows(theme), legend(theme, 966)],
     description:
-      'One message in eleven steps. You ask in Logseq. The Bridge checks the request, builds the context and starts Claude Code or Codex. The agent loop calls graph tools through an MCP server. The privacy guard filters every note, and each change waits on an approval card before the Logseq CLI writes it. The answer is saved and shown with links to the source blocks.',
+      'One message in eleven steps. You ask in Logseq. The Orchestrator checks the request, builds the context and starts Claude Code or Codex. The agent loop calls graph tools through an MCP server. The privacy guard filters every note, and each change waits on an approval card before the Logseq CLI writes it. The answer is saved and shown with links to the source blocks.',
   },
 ];
 

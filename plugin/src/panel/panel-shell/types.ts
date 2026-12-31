@@ -7,10 +7,10 @@ import type { Zone } from '../../workspace/tab-layout/index';
 export type PanelDeps = Pick<
   ViewServices,
   | 'doc'
-  | 'bridge'
-  | 'bridgeSetup'
-  | 'bridgeControls'
-  | 'bridgeProbe'
+  | 'orchestrator'
+  | 'orchestratorSetup'
+  | 'orchestratorControls'
+  | 'orchestratorProbe'
   | 'editor'
   | 'prefs'
   | 'pluginEngine'

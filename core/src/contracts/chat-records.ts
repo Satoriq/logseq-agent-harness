@@ -3,11 +3,11 @@ import type { Locality } from '../policy/privacy-policy.ts';
 import type { RagSource } from '../rag/rag-chunker.ts';
 import type { ProjectChoice } from './projects.ts';
 import type { SkillRef } from './skills.ts';
-import type { AutoApprove } from './bridge-settings.ts';
+import type { AutoApprove } from './orchestrator-settings.ts';
 import type { SearchChoice } from './search-settings.ts';
 
 /**
- * Chats as the Bridge stores them and serves them to the panel (`GET /v1/chats/:id`). The Bridge's
+ * Chats as the Orchestrator stores them and serves them to the panel (`GET /v1/chats/:id`). The Orchestrator's
  * chat store owns these records; the panel reads them through this one definition.
  */
 
@@ -16,7 +16,7 @@ export type ImageMediaType = (typeof IMAGE_MEDIA_TYPES)[number];
 
 /** A text file the user deliberately attached to a chat message. */
 export type FileAttachment = { type: 'file'; name: string; text: string };
-/** Image bytes are base64 without a data-URL prefix, so the bridge can validate and route them. */
+/** Image bytes are base64 without a data-URL prefix, so the orchestrator can validate and route them. */
 export type ImageAttachment = { type: 'image'; name: string; mediaType: ImageMediaType; data: string };
 export type PdfAttachment = { type: 'pdf'; name: string; data: string };
 export type ChatAttachment = FileAttachment | ImageAttachment | PdfAttachment;
@@ -127,7 +127,7 @@ export type ContinueMode = {
 /** One result the user asked for, as the completion check listed it. */
 export type ChecklistItem = { text: string; isDone: boolean };
 
-/** A Continue run, kept with its chat so that a restart of the Bridge does not lose a wait. */
+/** A Continue run, kept with its chat so that a restart of the Orchestrator does not lose a wait. */
 export type SavedContinue = {
   /** The message as it was sent. Its id is the turn id. Attachments stay in the transcript only. */
   request: QueuedTurn;
@@ -183,7 +183,7 @@ export type CodexSession = {
   id: string;
   /** The most recent model selected for this thread. */
   model: string;
-  /** Last Bridge turn accepted by Codex, even if it never produced a reply. */
+  /** Last Orchestrator turn accepted by Codex, even if it never produced a reply. */
   turnId?: string;
   /** Codex's token counts for the whole session so far. */
   usage?: Record<string, number>;

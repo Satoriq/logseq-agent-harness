@@ -1,6 +1,9 @@
 import { applyActivityDefault } from '../../../plugin/src/chat/chat-view/activity-disclosure.ts';
-import type { BridgeSetupCommands, BridgeSetupPlatform } from '../../../plugin/src/app/bridge-setup.ts';
-import type { BridgeProbe } from '../../../plugin/src/app/logseq-bridge-client.ts';
+import type {
+  OrchestratorSetupCommands,
+  OrchestratorSetupPlatform,
+} from '../../../plugin/src/app/orchestrator-setup.ts';
+import type { OrchestratorProbe } from '../../../plugin/src/app/logseq-orchestrator-client.ts';
 import {
   PANEL_MOUNT_ID,
   PANEL_MOUNT_ROLE,
@@ -18,7 +21,7 @@ import {
   watchUncaughtErrors,
 } from '../../../plugin/src/shared/error-reports/index.ts';
 import { sharedRead } from '../../../plugin/src/shared/shared-read.ts';
-import { BridgeClient } from '../../../plugin/src/transport/bridge-client/index.ts';
+import { OrchestratorClient } from '../../../plugin/src/transport/orchestrator-client/index.ts';
 import type { CombinationPress, HelperWindowApi, HelperWindowConfig } from '../shared/helper-api.ts';
 import { LayoutSync } from '../../../plugin/src/workspace/panel-sync/index.ts';
 import { HELPER_WINDOW_TEXT } from './helper-renderer-constants.ts';
@@ -30,16 +33,16 @@ import { prepareWindow } from './window-theme.ts';
 
 const PROBE_TIMEOUT_MS = 3_000;
 const HEALTH_PATH = '/v1/health';
-const SETUP_PLATFORM: Readonly<Record<string, BridgeSetupPlatform>> = {
+const SETUP_PLATFORM: Readonly<Record<string, OrchestratorSetupPlatform>> = {
   darwin: 'macos',
   win32: 'windows',
   linux: 'linux',
 };
 
 /** Pages and blocks live in Logseq: links to them open Logseq; the window changes nothing there. */
-function editorFor(api: HelperWindowApi, bridge: BridgeClient | null): EditorPort {
+function editorFor(api: HelperWindowApi, orchestrator: OrchestratorClient | null): EditorPort {
   // A send reads both sources together. Share the same snapshot, without caching across sends.
-  const pages = sharedRead(async () => bridge?.pageContext());
+  const pages = sharedRead(async () => orchestrator?.pageContext());
   return {
     openPage: () => api.openLogseq(),
     openBlock: () => api.openLogseq(),
@@ -59,32 +62,32 @@ function editorFor(api: HelperWindowApi, bridge: BridgeClient | null): EditorPor
 }
 
 /** The page itself is in Logseq, so this window lists the skills and leaves making them to Logseq. */
-function skillsFor(api: HelperWindowApi, bridge: BridgeClient): SkillsPort {
-  return { list: () => bridge.skills(), openPage: () => api.openLogseq() };
+function skillsFor(api: HelperWindowApi, orchestrator: OrchestratorClient): SkillsPort {
+  return { list: () => orchestrator.skills(), openPage: () => api.openLogseq() };
 }
 
 /** Like the skills: projects are made in Logseq, and this window only offers them. */
-function projectsFor(api: HelperWindowApi, bridge: BridgeClient): ProjectsPort {
-  return { list: sharedRead(() => bridge.projects.list()), openProject: () => api.openLogseq() };
+function projectsFor(api: HelperWindowApi, orchestrator: OrchestratorClient): ProjectsPort {
+  return { list: sharedRead(() => orchestrator.projects.list()), openProject: () => api.openLogseq() };
 }
 
-/** The Bridge is set up from Logseq; this window only says so. */
-function bridgeSetupFor(config: HelperWindowConfig): BridgeSetupCommands {
+/** The Orchestrator is set up from Logseq; this window only says so. */
+function orchestratorSetupFor(config: HelperWindowConfig): OrchestratorSetupCommands {
   return {
     platform: SETUP_PLATFORM[config.platform] ?? 'unknown',
     terminal: '',
     install: null,
     uninstall: null,
-    reason: HELPER_WINDOW_TEXT.noBridgeSetup,
+    reason: HELPER_WINDOW_TEXT.noOrchestratorSetup,
   };
 }
 
-async function probeBridge(bridgeUrl: string): Promise<BridgeProbe> {
+async function probeOrchestrator(orchestratorUrl: string): Promise<OrchestratorProbe> {
   try {
-    const response = await fetch(`${bridgeUrl}${HEALTH_PATH}`, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
-    return { state: response.ok ? 'online' : 'offline', url: bridgeUrl };
+    const response = await fetch(`${orchestratorUrl}${HEALTH_PATH}`, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
+    return { state: response.ok ? 'online' : 'offline', url: orchestratorUrl };
   } catch {
-    return { state: 'offline', url: bridgeUrl };
+    return { state: 'offline', url: orchestratorUrl };
   }
 }
 
@@ -102,7 +105,7 @@ function createRoot(doc: Document): HTMLDivElement {
 export type HelperPanelOptions = { doc: Document; api: HelperWindowApi; storage: Storage };
 
 /**
- * The chat panel, as in Logseq, in the helper's own window. It reaches the Bridge with the helper's token,
+ * The chat panel, as in Logseq, in the helper's own window. It reaches the Orchestrator with the helper's token,
  * which reaches only its chats; it has no Logseq editor, browser-local chat or note index. Its tabs follow the
  * panel in Logseq, and Logseq's chat preferences apply here: both are taken when the window shows.
  */
@@ -110,7 +113,7 @@ export class HelperPanel {
   readonly #options: HelperPanelOptions;
   readonly #root: HTMLDivElement;
   readonly #config: HelperWindowConfig;
-  readonly #bridge: BridgeClient | null;
+  readonly #orchestrator: OrchestratorClient | null;
   readonly #voice = createVoiceServices();
   readonly #layout: LayoutSync;
   readonly #windowMenu: AppWindowMenu;
@@ -123,16 +126,16 @@ export class HelperPanel {
   private constructor(options: HelperPanelOptions, config: HelperWindowConfig) {
     this.#options = options;
     this.#config = config;
-    this.#bridge = config.token
-      ? new BridgeClient({
-          baseUrl: config.bridgeUrl,
+    this.#orchestrator = config.token
+      ? new OrchestratorClient({
+          baseUrl: config.orchestratorUrl,
           token: config.token,
         })
       : null;
-    startErrorReports(new ErrorReports(() => this.#bridge?.errorLog ?? null));
+    startErrorReports(new ErrorReports(() => this.#orchestrator?.errorLog ?? null));
     watchUncaughtErrors(globalThis);
-    this.#layout = new LayoutSync(() => this.#bridge, 'app');
-    this.#windowMenu = new AppWindowMenu(this.#bridge, options.api.pin);
+    this.#layout = new LayoutSync(() => this.#orchestrator, 'app');
+    this.#windowMenu = new AppWindowMenu(this.#orchestrator, options.api.pin);
     this.#combination = new ShortcutCombination({
       chat: () => this.#panel?.microphone.chat ?? null,
       hide: () => options.api.hide(),
@@ -182,7 +185,7 @@ export class HelperPanel {
     }
 
     this.#panel?.setCurrentPage(
-      await editorFor(this.#options.api, this.#bridge)
+      await editorFor(this.#options.api, this.#orchestrator)
         .currentPage()
         .catch(() => null),
     );
@@ -191,8 +194,8 @@ export class HelperPanel {
 
   async #takeSharedState(): Promise<boolean> {
     const [state, settings] = await Promise.all([
-      this.#bridge?.panelState().catch(() => null),
-      this.#bridge?.settings().catch(() => null),
+      this.#orchestrator?.panelState().catch(() => null),
+      this.#orchestrator?.settings().catch(() => null),
     ]);
     this.#graph = settings?.graph ?? undefined;
     if (!state) return false;
@@ -208,7 +211,7 @@ export class HelperPanel {
     const drafts = this.#panel?.drafts() ?? new Map();
     this.#panel?.destroy();
     const { doc, api, storage } = this.#options;
-    const editor = editorFor(api, this.#bridge);
+    const editor = editorFor(api, this.#orchestrator);
     const prefs = preferencesIn(storage, (layout) => this.#layout.save(layout));
     applyActivityDefault(this.#root, true, prefs.get());
     const panel = new Panel(
@@ -216,14 +219,16 @@ export class HelperPanel {
       {
         doc,
         drafts,
-        bridge: this.#bridge,
-        bridgeSetup: bridgeSetupFor(this.#config),
-        bridgeProbe: () => probeBridge(this.#config.bridgeUrl),
+        orchestrator: this.#orchestrator,
+        orchestratorSetup: orchestratorSetupFor(this.#config),
+        orchestratorProbe: () => probeOrchestrator(this.#config.orchestratorUrl),
         editor,
         prefs,
         showsGraph: async (name) => this.#graph === name,
         dictation: this.#voice.dictation,
-        ...(this.#bridge ? { skills: skillsFor(api, this.#bridge), projects: projectsFor(api, this.#bridge) } : {}),
+        ...(this.#orchestrator
+          ? { skills: skillsFor(api, this.#orchestrator), projects: projectsFor(api, this.#orchestrator) }
+          : {}),
         onClose: () => api.hide(),
         headControls: this.#windowMenu.controls,
       },

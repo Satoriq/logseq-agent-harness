@@ -1,6 +1,6 @@
 # A better harness: what other agents do, and what to build here
 
-Research from 2026-12-23, checked against Bridge 0.28.162, panel 0.30.213 and plugin 0.1.192. Nothing here is built or
+Research from 2026-12-23, checked against Orchestrator 0.28.162, panel 0.30.213 and plugin 0.1.192. Nothing here is built or
 decided yet.
 
 A harness is everything around the model: the prompt, the tools, what it gets to read, the checks on its work, the
@@ -30,7 +30,7 @@ Three findings decide the order:
 |     6 | [Reading tools that Claude sees at once](#6-tool-loading)             | 57 of 60 answers began by looking for our tools                 | Tiny            |
 |     7 | [Checks on sources](#7-checks-on-sources)                             | Nothing checks that a block cited in an answer was really read  | Medium          |
 |     8 | [One tool that filters, groups and counts](#8-counting)               | Fewer calls, and answers that say "all 61"                      | Medium          |
-|     9 | [One record for background work](#9-background-work)                  | Schedules are lost when the Bridge restarts                     | Medium          |
+|     9 | [One record for background work](#9-background-work)                  | Schedules are lost when the Orchestrator restarts                     | Medium          |
 |    10 | [Skills the model can open and suggest](#10-skills)                   | On your list of ideas; the studies say how to do it safely      | Medium          |
 |    11 | [Harder evals, and evals for changes](#11-evals)                      | The basic set is at 35 of 35, so it can't show an improvement   | Medium          |
 |    12 | [A light second check](#12-a-second-check)                            | Good results elsewhere, but it can't see a note nobody found    | Trial           |
@@ -57,7 +57,7 @@ source, not the installed version, and didn't test whether Logseq's own undo can
 
 The decision of 2026-12-16 says a memory is saved without a card only while the whole chat holds typed text. HANDOFF still
 says so. The uncommitted code now also allows it after web searches, opened web pages, note reads, PDFs and other attachments
-([`memory-saving`](../bridge/src/memory/memory-saving/index.ts)), and its tests expect that. I found no decision for this change.
+([`memory-saving`](../orchestrator/src/memory/memory-saving/index.ts)), and its tests expect that. I found no decision for this change.
 The prompt tells the model not to save what it only read, but that is advice, not a lock.
 
 ### What the saved eval runs show
@@ -179,7 +179,7 @@ Even with a card for everything, people let four in ten bad actions through. Car
 ## The design this points to
 
 - **The graph holds what you should see and edit.** Memory, skills, projects and investigations are there. Schedules could follow.
-- **The Bridge holds only what the graph can't:** ids, fingerprints, timers, and the text that Undo needs.
+- **The Orchestrator holds only what the graph can't:** ids, fingerprints, timers, and the text that Undo needs.
 - **Code decides what must not go wrong:** privacy, outdated cards, whether a source was read, what may run unattended. The
   prompt only advises. [The study of eleven harnesses][eleven] saw rules move from prompts into settings and code everywhere.
 - **Prompt and tools stay the same during a chat.** News arrives with the next message.
@@ -196,7 +196,7 @@ and links show what came later. Properties can be counted.
 **First, refuse outdated cards.** Read the blocks again before writing. If their text or what is under them differs from what the
 card showed, write nothing and tell the model to read and propose again, once. Check all blocks before changing the first.
 Hermes does this for memories. [PlanFence][planfence] does it for an agent's plans and raised the conflicts it found from 0 to
-30 of 30. `update_page` and the [`fingerprint` helper](../bridge/src/tools/graph-write-tools/import-ledger.ts) of the import already
+30 of 30. `update_page` and the [`fingerprint` helper](../orchestrator/src/tools/graph-write-tools/import-ledger.ts) of the import already
 work this way.
 
 **Then add Undo for a whole answer.** Keep a record of each change: the text before, the text written, and the block. Undo restores
@@ -251,7 +251,7 @@ First test: the same ten questions on `gemma4:12b` before and after, with the ti
 ### 5. A fixed prompt
 
 Build the system prompt once per chat, and send later additions as a short note with the next message. Hermes, Codex and
-[Anthropic][anthropic-three] do this. `--system-prompt-snapshot off` stays, because the Bridge then decides when the prompt changes.
+[Anthropic][anthropic-three] do this. `--system-prompt-snapshot off` stays, because the Orchestrator then decides when the prompt changes.
 
 **Privacy comes before speed.** When a memory, a note or a rule is hidden, edited or deleted, the prompt is built again at once. Only
 additions may wait.
@@ -260,7 +260,7 @@ First test: save a memory in the middle of a local chat and time the next answer
 
 ### 6. Tool loading
 
-In `#listTools` of the [MCP endpoint](../bridge/src/mcp/mcp-endpoint/index.ts), mark the seven reading tools above and the question tool with
+In `#listTools` of the [MCP endpoint](../orchestrator/src/mcp/mcp-endpoint/index.ts), mark the seven reading tools above and the question tool with
 `_meta: {"anthropic/alwaysLoad": true}`, and every reading tool with `readOnlyHint`, so that Claude can run reads side by side. Both are in
 the [Claude Code docs][claude-mcp]. A description that is always loaded may have at most 4,096 characters. In Hermes' test, the
 question tool was the one that suffered from hiding: models used it in 7 of 18 cases instead of 18 of 18.
@@ -273,7 +273,7 @@ First test: five basic questions. The first step should no longer be `ToolSearch
 ### 7. Checks on sources
 
 - **In an answer:** code checks that every cited block or page was given to the model in this chat, and marks the ones that weren't.
-  This needs no model, and the Bridge already records which blocks each tool call sent.
+  This needs no model, and the Orchestrator already records which blocks each tool call sent.
 - **In saved text:** investigations already keep a word-for-word quote and a fingerprint for each finding, and say when the source
   has changed. Do the same for pages and chats that the AI writes. [OpenWiki][openwiki] did this and outdated claims fell from 3.5 to
   0.5%, invented ones from 0.7% to none.
@@ -300,10 +300,10 @@ model, limits, a small notepad for "where I got to", the last result and the nex
 
 Our own rule stays: nothing that runs unattended changes notes without a card.
 
-Move schedules first, because they are lost when the Bridge restarts. They could show as blocks on a page, so you can edit
+Move schedules first, because they are lost when the Orchestrator restarts. They could show as blocks on a page, so you can edit
 them in Logseq.
 
-First test: make a schedule, restart the Bridge, and see it run.
+First test: make a schedule, restart the Orchestrator, and see it run.
 
 ### 10. Skills
 

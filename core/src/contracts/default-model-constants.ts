@@ -1,4 +1,4 @@
-import type { ModelChoice } from './bridge-settings.ts';
+import type { ModelChoice } from './orchestrator-settings.ts';
 import type { Effort } from './provider.ts';
 
 /** What a new chat starts with, until the user picks another model on the settings page. */

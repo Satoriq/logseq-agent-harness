@@ -20,15 +20,15 @@ import {
   pickFor,
 } from '../settings/plugin-settings-schema/index.ts';
 import { log } from '../shared/logger.ts';
-import { BridgeAiRelay } from './bridge-ai-relay.ts';
-import { providerLocality } from './bridge-note-search.ts';
-import type { BridgeNoteSearch } from './bridge-note-search.ts';
+import { OrchestratorAiRelay } from './orchestrator-ai-relay.ts';
+import { providerLocality } from './orchestrator-note-search.ts';
+import type { OrchestratorNoteSearch } from './orchestrator-note-search.ts';
 import type { LocalModels } from './browser-local/local-models.ts';
 import type { GraphNoteIndex, NoteIndex } from './browser-local/note-index.ts';
-import type { BridgeClient } from '../transport/bridge-client/index.ts';
+import type { OrchestratorClient } from '../transport/orchestrator-client/index.ts';
 import {
   activeGraphName,
-  currentBridgeClient,
+  currentOrchestratorClient,
   currentSettings,
   editingState,
   loadPrivacySnapshot,
@@ -55,7 +55,7 @@ type AiMentionsOptions = {
   chat: NativeHuggingFaceChat;
   localModels: LocalModels;
   noteIndex: NoteIndex;
-  bridgeSearch: BridgeNoteSearch;
+  orchestratorSearch: OrchestratorNoteSearch;
   syncPrivacy: () => Promise<void>;
   /** The providers the settings page last listed. */
   providers: () => readonly ProviderInfo[];
@@ -77,24 +77,24 @@ export function mentionPrompt(): string {
   return text?.length ? text : MENTION_PROMPT;
 }
 
-/** Answers notes that mention @ai, with the browser-local or the Bridge model the settings name. */
+/** Answers notes that mention @ai, with the browser-local or the Orchestrator model the settings name. */
 export class AiMentions {
   readonly #options: AiMentionsOptions;
-  readonly #relay: BridgeAiRelay;
+  readonly #relay: OrchestratorAiRelay;
   #native: { graph: string; automation: NativeAiAutomation } | null = null;
 
   constructor(options: AiMentionsOptions) {
     this.#options = options;
-    this.#relay = new BridgeAiRelay({
-      send: (notes) => this.#sendToBridge(notes),
+    this.#relay = new OrchestratorAiRelay({
+      send: (notes) => this.#sendToOrchestrator(notes),
       editingBlock: editingState,
       editingText: () => logseq.Editor.getEditingBlockContent(),
-      checkEdits: async (ids) => currentBridgeClient()?.checkAiEdits(ids),
+      checkEdits: async (ids) => currentOrchestratorClient()?.checkAiEdits(ids),
       readText: async (uuid) => blockText(await logseq.Editor.getBlock(uuid)),
       onError: (error) => {
-        log.warn('could not send @ai notes to the Bridge', error);
+        log.warn('could not send @ai notes to the Orchestrator', error);
         void logseq.UI.showMsg(
-          'Could not send @ai. Check the Bridge connection and Default @ai model, then edit the block to retry.',
+          'Could not send @ai. Check the Orchestrator connection and Default @ai model, then edit the block to retry.',
           'warning',
         );
       },
@@ -111,10 +111,10 @@ export class AiMentions {
     }
   }
 
-  /** The Bridge holds its @ai model and web search itself; they must match the settings. */
-  async syncBridgeSettings(): Promise<void> {
-    const bridge = currentBridgeClient();
-    if (!bridge) return;
+  /** The Orchestrator holds its @ai model and web search itself; they must match the settings. */
+  async syncOrchestratorSettings(): Promise<void> {
+    const orchestrator = currentOrchestratorClient();
+    if (!orchestrator) return;
 
     const settings = currentSettings();
     const goal = readClaudeGoal({
@@ -125,7 +125,7 @@ export class AiMentions {
     });
 
     if (goal) {
-      await bridge.saveClaudeGoal(goal).catch((error) => log.warn('Could not sync Claude goal settings', error));
+      await orchestrator.saveClaudeGoal(goal).catch((error) => log.warn('Could not sync Claude goal settings', error));
     } else {
       void logseq.UI.showMsg(
         'Claude goal settings were not saved. Check the run limit and keep completion criteria within 1,000 characters.',
@@ -133,32 +133,32 @@ export class AiMentions {
       );
     }
 
-    await this.#syncPrompt(bridge).catch((error) => log.warn('Could not set the @ai prompt', error));
-    await syncAiTag(bridge);
-    await bridge
+    await this.#syncPrompt(orchestrator).catch((error) => log.warn('Could not set the @ai prompt', error));
+    await syncAiTag(orchestrator);
+    await orchestrator
       .saveAppAccess(appAccessFrom(currentSettings()))
       .catch((error) => log.warn('could not set what connected apps may change', error));
-    await bridge
+    await orchestrator
       .saveWorkerAuto(aiApprovalDefaults(settings))
       .catch((error) => log.warn('Could not sync @ai permissions', error));
-    const worker = this.#bridgeModel();
-    await bridge
+    const worker = this.#orchestratorModel();
+    await orchestrator
       .saveWorker(worker && { ...worker, effort: effortForLabel(settings.aiEffort) })
-      .catch((error) => log.warn('could not set the Bridge @ai model', error));
-    await bridge.saveWorkerWeb(aiWebSetting()).catch((error) => log.warn('could not set @ai web search', error));
-    await syncChatHistory(bridge).catch((error) => log.warn('Could not sync the access to past chats', error));
-    await this.#syncChatMemory(bridge);
+      .catch((error) => log.warn('could not set the Orchestrator @ai model', error));
+    await orchestrator.saveWorkerWeb(aiWebSetting()).catch((error) => log.warn('could not set @ai web search', error));
+    await syncChatHistory(orchestrator).catch((error) => log.warn('Could not sync the access to past chats', error));
+    await this.#syncChatMemory(orchestrator);
   }
 
-  async #syncPrompt(bridge: BridgeClient) {
+  async #syncPrompt(orchestrator: OrchestratorClient) {
     const text = mentionPrompt();
 
-    if ((await bridge.modePrompt('mention')) !== text && text === mentionPrompt()) {
-      await bridge.saveModePrompt('mention', text);
+    if ((await orchestrator.modePrompt('mention')) !== text && text === mentionPrompt()) {
+      await orchestrator.saveModePrompt('mention', text);
     }
   }
 
-  async #syncChatMemory(bridge: BridgeClient): Promise<void> {
+  async #syncChatMemory(orchestrator: OrchestratorClient): Promise<void> {
     const { summarizeCloud, summarizeLocal, memoryLimit, memoryModel } = currentSettings();
     const fixed = memoryModel && memoryModel !== OWN_MODEL;
     const model = fixed
@@ -167,7 +167,7 @@ export class AiMentions {
           memoryModel,
         )
       : null;
-    await bridge
+    await orchestrator
       .saveChatMemory({
         cloud: (!fixed || !!model) && summarizeCloud !== false,
         local: (!fixed || !!model) && summarizeLocal === true,
@@ -175,11 +175,11 @@ export class AiMentions {
         model,
       })
       .catch((error) => log.warn('Could not sync chat memory', error));
-    // The Bridge builds every prompt, so it keeps the memory budget too.
-    await bridge
+    // The Orchestrator builds every prompt, so it keeps the memory budget too.
+    await orchestrator
       .saveMemoryWords(memoryWordsForSetting(currentSettings().memoryWords))
       .catch((error) => log.warn('could not set the memory budget', error));
-    await bridge
+    await orchestrator
       .saveMemoryAuto(memoryAutoForSetting(currentSettings().memorySaving))
       .catch((error) => log.warn('could not set how memories are saved', error));
   }
@@ -194,7 +194,7 @@ export class AiMentions {
     this.#native = null;
   }
 
-  /** The browser-local model the setting names. A stale Bridge choice disables it rather than falling back. */
+  /** The browser-local model the setting names. A stale Orchestrator choice disables it rather than falling back. */
   #nativeModel(): string | null {
     const selected = aiModelSetting();
     if (selected === OFF) return null;
@@ -209,8 +209,8 @@ export class AiMentions {
     return named?.id ?? null;
   }
 
-  /** @ai's Bridge model (Claude, Codex…), when the setting names one the Bridge offers. */
-  #bridgeModel(providers = this.#options.providers()): (ModelChoice & { fast?: boolean }) | null {
+  /** @ai's Orchestrator model (Claude, Codex…), when the setting names one the Orchestrator offers. */
+  #orchestratorModel(providers = this.#options.providers()): (ModelChoice & { fast?: boolean }) | null {
     const selected = aiModelSetting();
     if (!selected || selected === OFF) return null;
 
@@ -224,19 +224,19 @@ export class AiMentions {
     return model?.supportsFast ? { ...target, fast: true } : target;
   }
 
-  async #sendToBridge(notes: readonly { uuid: string; text: string }[]): Promise<void> {
-    const bridge = currentBridgeClient();
+  async #sendToOrchestrator(notes: readonly { uuid: string; text: string }[]): Promise<void> {
+    const orchestrator = currentOrchestratorClient();
     const selected = aiModelSetting();
     if (!selected || selected === OFF || this.#nativeModel()) return;
-    if (!bridge) throw new Error('Bridge unavailable for @ai');
+    if (!orchestrator) throw new Error('Orchestrator unavailable for @ai');
 
     await this.#options.syncPrivacy();
-    const target = this.#bridgeModel() ?? this.#bridgeModel(await bridge.providers());
+    const target = this.#orchestratorModel() ?? this.#orchestratorModel(await orchestrator.providers());
     if (!target) throw new Error('The selected @ai model is unavailable');
 
     const settings = currentSettings();
-    const saved = await bridge.settings();
-    if (!saved.writable) throw new Error('The Bridge cannot write @ai replies to this graph');
+    const saved = await orchestrator.settings();
+    if (!saved.writable) throw new Error('The Orchestrator cannot write @ai replies to this graph');
 
     const auto = aiApprovalDefaults(settings);
     const web = aiWebSetting();
@@ -249,13 +249,13 @@ export class AiMentions {
       previous.edits !== auto.edits ||
       previous.deletes !== auto.deletes
     ) {
-      await bridge.saveWorkerAuto(auto);
+      await orchestrator.saveWorkerAuto(auto);
     }
 
     // Awaited, so an answer never starts with an access that was just switched off.
-    if (saved.chatHistory) await syncChatHistory(bridge);
-    await this.#syncPrompt(bridge);
-    if (saved.workerWeb !== web) await bridge.saveWorkerWeb(web);
+    if (saved.chatHistory) await syncChatHistory(orchestrator);
+    await this.#syncPrompt(orchestrator);
+    if (saved.workerWeb !== web) await orchestrator.saveWorkerWeb(web);
 
     if (
       saved.worker?.provider !== target.provider ||
@@ -263,13 +263,13 @@ export class AiMentions {
       Boolean(saved.worker.fast) !== Boolean(target.fast) ||
       (saved.worker.effort ?? 'auto') !== effort
     ) {
-      await bridge.saveWorker({ ...target, effort });
+      await orchestrator.saveWorker({ ...target, effort });
     }
 
     const found =
       target.provider === 'codex' || target.provider === 'claude'
         ? {}
-        : await this.#options.bridgeSearch.findForNotes(notes, providerLocality(target.provider));
+        : await this.#options.orchestratorSearch.findForNotes(notes, providerLocality(target.provider));
     if (selected !== aiModelSetting()) return;
 
     const ready: string[] = [];
@@ -281,7 +281,7 @@ export class AiMentions {
       else delete found[uuid];
     }
 
-    if (ready.length) await bridge.graphEvents(ready, found);
+    if (ready.length) await orchestrator.graphEvents(ready, found);
   }
 
   async #nativeForActiveGraph(): Promise<NativeAiAutomation> {
@@ -326,16 +326,17 @@ export class AiMentions {
   }
 }
 
-async function syncChatHistory(bridge: BridgeClient): Promise<void> {
+async function syncChatHistory(orchestrator: OrchestratorClient): Promise<void> {
   const { mentions, jobs } = chatHistoryAccess(currentSettings());
-  await bridge.saveChatHistory({ mentions, jobs });
+  await orchestrator.saveChatHistory({ mentions, jobs });
 }
 
-async function syncAiTag(bridge: BridgeClient): Promise<void> {
+async function syncAiTag(orchestrator: OrchestratorClient): Promise<void> {
   const { aiTagEnabled, aiTagName } = currentSettings();
-  await bridge
+  await orchestrator
     .saveAiTagEnabled(aiTagEnabled !== false)
     .catch((error) => log.warn('could not set automatic AI tagging', error));
   const name = aiTagNameForSetting(aiTagName);
-  if (name !== null) await bridge.saveAiTagName(name).catch((error) => log.warn('could not set the AI tag', error));
+  if (name !== null)
+    await orchestrator.saveAiTagName(name).catch((error) => log.warn('could not set the AI tag', error));
 }

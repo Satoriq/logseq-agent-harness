@@ -59,8 +59,8 @@ export function policyLevelsFromPills(pills: PrivacyPills): Levels {
 /** Deny and allow rules in the `kind:value` grammar, kept with one graph's lists. */
 export type PrivacyStaticRules = { deny: string[]; allow: string[] };
 
-/** What the panel sends the Bridge for one graph. */
-export type BridgePrivacySync = {
+/** What the panel sends the Orchestrator for one graph. */
+export type OrchestratorPrivacySync = {
   graph: string;
   rules: PrivacyPills;
   staticRules: PrivacyStaticRules;

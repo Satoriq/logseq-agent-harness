@@ -1,6 +1,6 @@
-import { KRAKEN_STEP } from '../../../bridge/src/chats/kraken/kraken-constants.ts';
-import { BRIDGE_EVENT } from '../../../core/src/contracts/bridge-events.ts';
-import type { BridgeEvent } from '../../../core/src/contracts/bridge-events.ts';
+import { KRAKEN_STEP } from '../../../orchestrator/src/chats/kraken/kraken-constants.ts';
+import { ORCHESTRATOR_EVENT } from '../../../core/src/contracts/orchestrator-events.ts';
+import type { OrchestratorEvent } from '../../../core/src/contracts/orchestrator-events.ts';
 import { MS_PER_SECOND } from '../../../core/src/shared/units.ts';
 import { AGENT_ERROR } from './agent-constants.ts';
 import type { AgentStep } from './agent-scores.ts';
@@ -30,12 +30,12 @@ export class TurnRecord {
     this.#finish = resolve;
   }
 
-  add(event: BridgeEvent): void {
-    if (event.type === BRIDGE_EVENT.textDelta) this.reply += event.data.text;
-    else if (event.type === BRIDGE_EVENT.toolStart) this.#startStep(event.data, event.ts);
-    else if (event.type === BRIDGE_EVENT.toolEnd) this.#endStep(event.data, event.ts);
-    else if (event.type === BRIDGE_EVENT.error) this.error = event.data.message ?? AGENT_ERROR.unknown;
-    else if (event.type === BRIDGE_EVENT.turnEnd) this.#end(event.data);
+  add(event: OrchestratorEvent): void {
+    if (event.type === ORCHESTRATOR_EVENT.textDelta) this.reply += event.data.text;
+    else if (event.type === ORCHESTRATOR_EVENT.toolStart) this.#startStep(event.data, event.ts);
+    else if (event.type === ORCHESTRATOR_EVENT.toolEnd) this.#endStep(event.data, event.ts);
+    else if (event.type === ORCHESTRATOR_EVENT.error) this.error = event.data.message ?? AGENT_ERROR.unknown;
+    else if (event.type === ORCHESTRATOR_EVENT.turnEnd) this.#end(event.data);
   }
 
   /** Adds what the user could read next to the answer, such as a question on a card. */

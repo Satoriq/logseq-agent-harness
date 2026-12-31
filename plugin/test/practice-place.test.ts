@@ -65,7 +65,11 @@ test('a run has its own copy of the program, so that it can be changed meanwhile
   const folder = resolve(program, '../../..');
   assert.ok(folder.startsWith(resolve(tmpdir())), folder);
 
-  for (const file of ['bridge/src/README.md', 'bridge/prompts/bridge-system-prompt.md', 'core/package.json']) {
+  for (const file of [
+    'orchestrator/src/README.md',
+    'orchestrator/prompts/orchestrator-system-prompt.md',
+    'core/package.json',
+  ]) {
     assert.equal(
       await readFile(join(folder, file), 'utf8'),
       await readFile(new URL(`../../${file}`, import.meta.url), 'utf8'),

@@ -186,7 +186,7 @@ test('engine chat journals fail closed on malformed records, unsafe ids, and str
       `{not json}\n`,
   );
   await assert.rejects(() => chats.read(CHAT_A), /invalid engine chat journal: record 2 is not valid JSON/);
-  await assert.rejects(() => chats.read('../bridge-chat'), /invalid engine chat id/);
+  await assert.rejects(() => chats.read('../orchestrator-chat'), /invalid engine chat id/);
   raw.values.set(
     `${PLUGIN_ENGINE_STORAGE_SCOPE}/${ENGINE_CHAT_STORAGE_PREFIX}${CHAT_B}.jsonl`,
     `${JSON.stringify({ kind: 'meta', version: 1, id: CHAT_B, title: 'Fine', createdAt: 1, updatedAt: 1 })}\n`,

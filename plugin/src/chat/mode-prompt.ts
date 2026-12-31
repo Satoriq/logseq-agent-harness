@@ -6,12 +6,12 @@ import { removeAfterFade } from '../shared/modal-dialog/remove-after-fade.ts';
 import { createButton } from '../shared/dom/buttons.ts';
 import { createElement, setAttributes } from '../shared/dom/element.ts';
 import type { ElementChildren } from '../shared/dom/element.ts';
-import type { BridgeClient } from '../transport/bridge-client/index.ts';
+import type { OrchestratorClient } from '../transport/orchestrator-client/index.ts';
 import { settingsTextArea } from './settings-field.ts';
 
 const PROMPT_ROWS = 14;
 
-export type PromptPort = Pick<BridgeClient, 'modePrompt' | 'saveModePrompt'>;
+export type PromptPort = Pick<OrchestratorClient, 'modePrompt' | 'saveModePrompt'>;
 
 type Editor = {
   title: string;

@@ -15,7 +15,7 @@ export type PracticeSearch = { rag: NativeRag; close: () => Promise<void> };
 
 /**
  * The plugin's own search by meaning over the practice notes. All places share this one index of the notes at the
- * start: it only names blocks, and each Bridge reads their text from its own copy.
+ * start: it only names blocks, and each Orchestrator reads their text from its own copy.
  */
 export async function openPracticeSearch(
   template: string,

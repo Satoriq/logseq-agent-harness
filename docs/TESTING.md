@@ -7,20 +7,20 @@ release. Version numbers in those checklists describe the builds tested at the t
 ## Automated checks
 
 Development uses **Node 26+**. On a fresh checkout, install the root and plugin dependencies with
-`npm ci --ignore-scripts` and `npm --prefix plugin ci --ignore-scripts`. The Bridge runs its TypeScript directly.
+`npm ci --ignore-scripts` and `npm --prefix plugin ci --ignore-scripts`. The Orchestrator runs its TypeScript directly.
 
 ```sh
 npm run verify
 npm run test:core
-npm --prefix bridge test
+npm --prefix orchestrator test
 npm --prefix plugin test
 npm --prefix plugin run build
 npm --prefix plugin run release:check
 ```
 
-- `verify` runs lint, formatting and type checks. The unit suites run separately. Bridge HTTP tests
+- `verify` runs lint, formatting and type checks. The unit suites run separately. Orchestrator HTTP tests
   open loopback listeners. A `listen EPERM` failure can mean the test environment blocks local sockets.
-- `build` replaces generated files under `plugin/`, including the staged Bridge, core and helper.
+- `build` replaces generated files under `plugin/`, including the staged Orchestrator, core and helper.
   Run it before loading the unpacked plugin or checking release contents.
 - `npm --prefix plugin run test:ui` runs the Playwright harness using local Chromium. Check both themes,
   narrow and wide layouts, keyboard focus and reduced motion. Review image differences before updating
@@ -38,22 +38,22 @@ npm --prefix plugin run release:check
 Pass one or more files to the Node test runner. For example, after changing note retrieval, run
 
 ```sh
-node --test --test-timeout=60000 core/test/word-excerpt.test.ts bridge/test/search-coverage.test.ts \
-  bridge/test/panel-note-search.test.ts plugin/test/native-rag.test.ts plugin/test/automatic-note-search.test.ts
+node --test --test-timeout=60000 core/test/word-excerpt.test.ts orchestrator/test/search-coverage.test.ts \
+  orchestrator/test/panel-note-search.test.ts plugin/test/native-rag.test.ts plugin/test/automatic-note-search.test.ts
 ```
 
 The table uses paths relative to each component’s `test/` directory. Append `.test.ts` to each name.
 
-| Area                    | Bridge                                                                                                     | Plugin                                                                                               |
+| Area                    | Orchestrator                                                                                                     | Plugin                                                                                               |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Startup and terms       | `background-service`, `agent`, `mcp-clients`                                                               | `terms-record`, `bridge-setup`, `settings-cards`                                                     |
-| Graph and policy        | `graph-root`, `graph-follow`, `privacy-lists`, `cloud-readers`                                             | `bridge-privacy-sync`, `core-privacy-policy`, `plugin-privacy-snapshot-store`                        |
+| Startup and terms       | `background-service`, `agent`, `mcp-clients`                                                               | `terms-record`, `orchestrator-setup`, `settings-cards`                                                     |
+| Graph and policy        | `graph-root`, `graph-follow`, `privacy-lists`, `cloud-readers`                                             | `orchestrator-privacy-sync`, `core-privacy-policy`, `plugin-privacy-snapshot-store`                        |
 | Tools and edits         | `write`, `offered-tools`, `read-results`, `message-review`                                                 | `plugin-read-only-tools`, `plugin-engine-sdk-insert-writer`, `plugin-engine-reviewed-metadata-write` |
 | Prompts                 | `system-prompts`, `rules`                                                                                  | `pluginsettings`, `settings-cards`                                                                   |
 | Sessions and delegation | `codex-app-server`, `kept-codex-home`, `claude`, `codex-subagent`, `agent-message-review`, `continue-mode` | `model-menu`, `model-controls-view`, `chat-event-stream`                                             |
 | Search and history      | `word-search`, `chat-search`, `chat-memory`, `past-chat-search`, `review-memory`                           | `native-rag-hit-ranking`, `picture-search`, `past-chats`, `context-blocks`                           |
 | Projects                | `project-rules`, `project-import`, `project-records`, `project-chats`, `project-apps`, `investigations`    | `projects`, `agent-instructions`, `picked-files`, `skills-page`                                      |
-| Background work         | `worker`, `mention-servers`, `jobs`, `task-jobs`                                                           | `bridge-ai-relay`, `native-ai-automation`, `jobs-panel`                                              |
+| Background work         | `worker`, `mention-servers`, `jobs`, `task-jobs`                                                           | `orchestrator-ai-relay`, `native-ai-automation`, `jobs-panel`                                              |
 | MCP and keys            | `mcp-servers`, `mcp-sign-in`, `connected-app-access`, `api-keys`                                           | `mcp-server-input-check`, `app-access`, `keys`                                                       |
 | Helper and diagnostics  | `helper-app-install`, `helper-app-supervision`, `error-document`                                           | `helper-shortcut-combination`, `error-reports`, `banned-browser-apis`                                |
 
@@ -69,16 +69,16 @@ Only exercise integrations, installs and paid calls available for the test. Reco
 1. Build the plugin, enable Developer mode in Logseq Desktop and load the unpacked `plugin/` folder
    or reload it. On first use verify the terms appear before commands, the panel or background work.
    Check acceptance persists across reloads.
-2. Open **Plugin settings → Bridge service**. With no service installed, verify browser-local settings
-   are available while the Bridge is off. Choose **Start** for a session or **Connect** for an existing
+2. Open **Plugin settings → Orchestrator service**. With no service installed, verify browser-local settings
+   are available while the Orchestrator is off. Choose **Start** for a session or **Connect** for an existing
    process. Match the [running versions](HANDOFF.md#local-diagnostics) to the checkout.
-3. With no turns active, restart the Bridge and check that the panel reconnects, restores its event
+3. With no turns active, restart the Orchestrator and check that the panel reconnects, restores its event
    stream and syncs the active graph. In an isolated session, disconnect all clients with no jobs
    pending and verify idle shutdown after three minutes. Login services follow a separate lifecycle.
 4. For installer changes, use clean test accounts on each platform. Exercise the background launcher,
    terminal fallback, copied command, install over an existing session, reinstall and uninstall.
    Check service ownership, retained chats, logs and startup registration against the
-   [platform guide](GUIDE.md#starting-the-bridge). For two same-named sandbox graphs, give each a
+   [platform guide](GUIDE.md#starting-the-orchestrator). For two same-named sandbox graphs, give each a
    distinct marker and verify reads follow the active window’s data folder.
 
 ### Panel and conversation
@@ -97,7 +97,7 @@ Only exercise integrations, installs and paid calls available for the test. Reco
 5. Confirm the UI omits pinned answers and journal summaries and the model tool list omits
    `query_graph` and `show_graph_tree` while the [pause flags](../core/src/contracts/paused-features.ts)
    are set. Pinning a context block is a separate feature.
-6. Ask a Bridge model for a long reply. While it is written, open the same chat from the list of chats
+6. Ask an Orchestrator model for a long reply. While it is written, open the same chat from the list of chats
    in a second tab. The text from before should stay, the rest should follow, and no part may show twice.
    Offline: `cd plugin && node --test test/chat-stream.test.ts test/chat-event-stream.test.ts`.
 7. Ask Codex something that needs a few searches and page reads, for example to compare two pages. While it works,
@@ -110,7 +110,7 @@ Only exercise integrations, installs and paid calls available for the test. Reco
    Reload Logseq: the choices stay. **Plugin settings** no longer has the section **What a reply shows**.
    In the Logseq AI app the gear works too, with choices of its own.
    Offline: `cd plugin && node --test test/activity-settings.test.ts` and
-   `cd bridge && node --test --test-timeout=60000 test/codex-app-server.test.ts test/chat-options.test.ts test/transcript.test.ts`.
+   `cd orchestrator && node --test --test-timeout=60000 test/codex-app-server.test.ts test/chat-options.test.ts test/transcript.test.ts`.
 
 8. Look at the header docked, floating and in the app, in both themes. It has no title, and the first icon lines up with
    the tabs. In the graph "Demo" the Continue counts read **3 / 1 / 2 / 3**: orange, red, blinking grey and
@@ -141,9 +141,9 @@ Only exercise integrations, installs and paid calls available for the test. Reco
    In **Demo**, add “Oak shelf” and then four blocks “Renovation, part 1” to “part 4”. In a new chat ask for a word search
    for “renovation oak”: “Oak shelf” comes first. Then add ten blocks “Oak” with the tag
    `#private` and repeat with a cloud model in another new chat: the order stays the same.
-   Offline: `node --test --test-timeout=60000 bridge/test/word-search.test.ts`.
+   Offline: `node --test --test-timeout=60000 orchestrator/test/word-search.test.ts`.
 3. Build the [note index](GUIDE.md#note-search). Interrupt and resume the build, edit one block
-   and check that it refreshes. A regular Bridge message should start without automatic matches.
+   and check that it refreshes. A regular Orchestrator message should start without automatic matches.
    Request a search and inspect activity for meaning and word searches. Check the fallbacks when the
    plugin is unavailable. A browser-local question can get matches automatically.
 4. In **Context → Note search scope**, choose journals, a project and a date range in turn. Confirm
@@ -155,7 +155,7 @@ Only exercise integrations, installs and paid calls available for the test. Reco
    names uncheckable pages. Deny the file and verify it stays out. Use the offline tests for the
    actual provider payload. Check a graph image larger than 4 MiB separately from search limits.
 
-6. Build the note index and have a finished Bridge chat about an invented subject, such as repairing
+6. Build the note index and have a finished Orchestrator chat about an invented subject, such as repairing
    a kayak with epoxy. Switch to another chat so it is saved on **AI chats memory** and wait 20 seconds.
    In a new chat ask for a search about fixing a small boat. The summary or your question from the kayak chat should
    stand among the notes, a question with the beginning of its answer, and other answers after all notes. Ask what
@@ -172,7 +172,7 @@ Only exercise integrations, installs and paid calls available for the test. Reco
    run offline:
 
    ```sh
-   node --test --test-timeout=60000 bridge/test/past-chat-search.test.ts plugin/test/past-chats.test.ts
+   node --test --test-timeout=60000 orchestrator/test/past-chat-search.test.ts plugin/test/past-chats.test.ts
    ```
 
 7. Paste two pictures into a journal page of **Demo**. Ask “show me the pictures from this day in chat”. Each one should
@@ -183,7 +183,7 @@ Only exercise integrations, installs and paid calls available for the test. Reco
    picture shows. Switch chats and back: the pictures are still there. The same rules run offline:
 
    ```sh
-   node --test core/test/picture-block.test.ts bridge/test/panel-note-search.test.ts plugin/test/picture-search.test.ts
+   node --test core/test/picture-block.test.ts orchestrator/test/panel-note-search.test.ts plugin/test/picture-search.test.ts
    npm --prefix plugin run test:ui -- -g picture
    ```
 
@@ -231,7 +231,7 @@ Only exercise integrations, installs and paid calls available for the test. Reco
 
    ```sh
    node --test core/test/search-settings.test.ts plugin/test/search-modes.test.ts
-   cd bridge && node --test --test-timeout=60000 test/search-settings.test.ts test/kraken.test.ts test/chat-options.test.ts
+   cd orchestrator && node --test --test-timeout=60000 test/search-settings.test.ts test/kraken.test.ts test/chat-options.test.ts
    cd plugin && npx playwright test -c playwright.config.ts -g "how a chat searches"
    ```
 
@@ -241,7 +241,7 @@ Only exercise integrations, installs and paid calls available for the test. Reco
 3. Exercise [Continue](GUIDE.md#continue-mode) with fake provider limits. This uses no quota:
 
    ```sh
-   node --test --test-timeout=60000 bridge/test/continue-mode.test.ts bridge/test/claude.test.ts
+   node --test --test-timeout=60000 orchestrator/test/continue-mode.test.ts orchestrator/test/claude.test.ts
    node --test --test-timeout=30000 --test-name-pattern="Continue" docs/check-privacy.mjs
    cd plugin && npx playwright test -c playwright.config.ts -g "Continue"
    ```
@@ -252,18 +252,18 @@ Only exercise integrations, installs and paid calls available for the test. Reco
 
    Then try it in **Demo**, where the circular arrows also show sample chats. Turn on Continue and ask for three new
    blocks. Approve them: the entry in the activity list turns green and its summary names what was checked. Ask again and
-   decline one card: the entry turns amber and nothing more is sent. During a real limit wait, restart the Bridge from
+   decline one card: the entry turns amber and nothing more is sent. During a real limit wait, restart the Orchestrator from
    **Engine**: the chat says that Continue is still waiting. Press **Stop**: the entry disappears and stays away after
    another restart.
 
 4. Ask for a subagent to investigate Kitchen. Verify its activity and citations. Repeat it on Codex: the step
    **Ask Logseq subagent** shows around the pages it reads, and **Stop** ends both. The matching tests:
-   `node --test --test-timeout=60000 bridge/test/codex-subagent.test.ts`. Use the
+   `node --test --test-timeout=60000 orchestrator/test/codex-subagent.test.ts`. Use the
    message-review tests for cross-session refusals:
-   `node --test --test-timeout=60000 bridge/test/agent-message-review.test.ts`. On Claude Code check the experimental
+   `node --test --test-timeout=60000 orchestrator/test/agent-message-review.test.ts`. On Claude Code check the experimental
    [Ultracode](../README.md#ultracode-experimental) label and help link. A live workflow costs
    extra quota. If testing one, reject its proposed edit and confirm nothing was written.
-5. Test the two MCP directions separately. For a client using the Bridge, check cloud filtering,
+5. Test the two MCP directions separately. For a client using the Orchestrator, check cloud filtering,
    default approval cards and revocation. For a chat calling a test server, verify the exact
    arguments, Deny and **Allow for this chat**. Try a different server, switch between local and
    cloud, and restart. A banned word should still require review. Check malformed URLs and a
@@ -279,52 +279,52 @@ Only exercise integrations, installs and paid calls available for the test. Reco
      2. Ask "Search for test in Demo". It says that this connection is only for Demo and that nothing was read.
      3. Open Demo again. The same question works, and the other graph's line is paused.
      4. Press **Disconnect** on one line: the other one stays and still works.
-     - Offline: `node --test --test-timeout=60000 bridge/test/graph-connections.test.ts`.
+     - Offline: `node --test --test-timeout=60000 orchestrator/test/graph-connections.test.ts`.
    - Press **Disconnect** on the line of Demo and ask again in the app: it must fail.
    - **Codex:** the same. `~/.codex/config.toml` keeps your other settings, and its old version is next to it.
    - **ChatGPT site, connecting:** paste a tunnel id into the key field: it lands in the id field. Paste the key: the row
      says that it downloads and checks OpenAI's tunnel program, and then connects without another click. The data folder
      has `tunnel-client/<version>/tunnel-client` and nothing else in it. **Copy id and open ChatGPT** opens the plugins
      page, and the id can be pasted there. After ChatGPT has used a tool, the text about the last step is gone.
-     - Offline: `node --test --test-timeout=60000 bridge/test/tunnel-program.test.ts`. To compare the pin with GitHub:
+     - Offline: `node --test --test-timeout=60000 orchestrator/test/tunnel-program.test.ts`. To compare the pin with GitHub:
        `node plugin/scripts/pin-tunnel-client.mjs --check`.
    - **ChatGPT site:** follow [the guide](GUIDE.md#chatgpt-through-openais-tunnel). First paste a wrong key: the row says
      that OpenAI refused it. With the right one it says **Connected to OpenAI**. On chatgpt.com ask for "test" as above.
      Check that a `#private` block is not found, and that a proposed edit shows a card named **ChatGPT**. Restart the
-     Bridge: the row is connected again by itself. Open another graph and press **Use "…" instead**: ChatGPT now has that
+     Orchestrator: the row is connected again by itself. Open another graph and press **Use "…" instead**: ChatGPT now has that
      graph and not Demo. **Disconnect**, ask again: it must fail.
-   - Stop the Bridge: the card says that it is not answering, and shows no old state.
+   - Stop the Orchestrator: the card says that it is not answering, and shows no old state.
    - **The right graph:** ask the app to add a line to today's journal page. The approval card in the panel says
      `graph "Demo", page "…"`. Press **Reject** if it names another graph.
    - **One window:** open a second Logseq window with another graph. Reload the plugin in both after an update, first in
-     the window that should have the Bridge.
-     1. In the second window, **Settings → Plugins → Logseq AI → Bridge service** says **On, but it works with the window
+     the window that should have the Orchestrator.
+     1. In the second window, **Settings → Plugins → Logseq AI → Orchestrator service** says **On, but it works with the window
         that shows "Demo"**. Its panel lists no Claude, Codex or Ollama models.
      2. Ask Claude Desktop or Codex to search in Demo, a few times, and use the second window meanwhile. The answers stay
         about Demo.
      3. Open another graph in the Demo window and ask the app about Demo. It says that the connection is only for Demo and
         that another graph is open. In Demo's line under **Connected apps** you read the time, "was refused" and the name
         of the open graph. Go back to Demo and ask again: it answers, and the reason is gone from the line.
-     4. Close the panel in the second window and open it with the **AI** button. Its models appear, because the Bridge moved
+     4. Close the panel in the second window and open it with the **AI** button. Its models appear, because the Orchestrator moved
         there. Ask "Which graph is open?": it names the second window's graph. Within half a minute the first window says
-        that the Bridge works with the other window.
-     - Close and open the panel in the Demo window: the Bridge is back in Demo.
+        that the Orchestrator works with the other window.
+     - Close and open the panel in the Demo window: the Orchestrator is back in Demo.
      - Open the Logseq AI app from the panel in Demo and ask it the same: Demo. Then do it from the second window.
-     - Leave both panels open and restart the second Logseq. Its panel opens by itself, and the Bridge moves there. A few minutes
-       of waiting must not move it back: the Demo window says that the Bridge works with the other one.
-     - In **Settings → Plugins → Logseq AI → Bridge service** and in the panel's **Engine** window, **Graph of the Bridge**
-       names the graph that has the Bridge. Choose the graph of the other window in each of them. Within a few seconds the
-       Bridge is there; a window in the background can take a minute. Close the second window: after about two minutes its
+     - Leave both panels open and restart the second Logseq. Its panel opens by itself, and the Orchestrator moves there. A few minutes
+       of waiting must not move it back: the Demo window says that the Orchestrator works with the other one.
+     - In **Settings → Plugins → Logseq AI → Orchestrator service** and in the panel's **Engine** window, **Graph of the Orchestrator**
+       names the graph that has the Orchestrator. Choose the graph of the other window in each of them. Within a few seconds the
+       Orchestrator is there; a window in the background can take a minute. Close the second window: after about two minutes its
        graph is gone from the list, and with one graph left the list is locked and says how to get another one.
-     - **Use in this window** and the command **Logseq AI: Use the Bridge in this window** still move it too.
-     5. Restart the Bridge, then restart the Logseq that has Demo: Demo has the Bridge again without a click. When it opens
-        with another graph and a closed panel, the Bridge waits until you open the panel or choose the graph.
+     - **Use in this window** and the command **Logseq AI: Use the Orchestrator in this window** still move it too.
+     5. Restart the Orchestrator, then restart the Logseq that has Demo: Demo has the Orchestrator again without a click. When it opens
+        with another graph and a closed panel, the Orchestrator waits until you open the panel or choose the graph.
      6. In Demo, put a test page on the **None** list. Open another graph in that window, go back to Demo and at once ask
         Claude Desktop for that page. It answers that the page is hidden or not found, or that Logseq has not sent the
         privacy lists yet. It never shows the text.
-     - Offline: `node --test --test-timeout=60000 bridge/test/connected-window.test.ts bridge/test/graph-follow.test.ts plugin/test/bridge-window.test.ts plugin/test/bridge-service.test.ts plugin/test/panel-host.test.ts plugin/test/helper-app-link.test.ts`
+     - Offline: `node --test --test-timeout=60000 orchestrator/test/connected-window.test.ts orchestrator/test/graph-follow.test.ts plugin/test/orchestrator-window.test.ts plugin/test/orchestrator-service.test.ts plugin/test/panel-host.test.ts plugin/test/helper-app-link.test.ts`
        and, from `plugin/`, `npx playwright test -c playwright.config.ts -g "another window"`.
-   - Offline: `node --test --test-timeout=60000 bridge/test/connected-apps.test.ts bridge/test/chatgpt-tunnel.test.ts` and,
+   - Offline: `node --test --test-timeout=60000 orchestrator/test/connected-apps.test.ts orchestrator/test/chatgpt-tunnel.test.ts` and,
      from `plugin/`, `npx playwright test -c playwright.config.ts -g "connected apps card"`.
 7. Test the choice of system prompt with **Demo** open and a Claude, Codex, Ollama or API model.
    - Open **Settings → Plugins → Logseq AI**. **System prompt** is the first section, and **Thinking companion** is chosen
@@ -337,10 +337,10 @@ Only exercise integrations, installs and paid calls available for the test. Reco
    - In the panel open **Global prompt** and unfold **System prompt**. Its title names the chosen prompt. Add a line and
      save, then choose another prompt in the settings and open it again: your line is only in the first one. Go
      back and restore the built-in text.
-   - Stop the Bridge while the settings are open: the card says that it is not answering and hides the choices. Start it:
+   - Stop the Orchestrator while the settings are open: the card says that it is not answering and hides the choices. Start it:
      they come back within about five seconds.
    - Choose **Thinking companion** again when you are done.
-   - Offline: `node --test --test-timeout=60000 bridge/test/system-prompts.test.ts bridge/test/rules.test.ts` and, from
+   - Offline: `node --test --test-timeout=60000 orchestrator/test/system-prompts.test.ts orchestrator/test/rules.test.ts` and, from
      `plugin/`, `npx playwright test -c playwright.config.ts -g "system prompt"`.
 
 ### Projects, skills and memory
@@ -365,7 +365,7 @@ Only exercise integrations, installs and paid calls available for the test. Reco
    meeting notes and check the meeting date, source quotes and optional project chat.
 5. Start an investigation with **Count notes**, pause it, reload, then resume. Check every quoted
    block against its source. Repeat with a private source and with a graph mismatch.
-6. Use a disposable cloud-only Bridge chat and switch chats. Verify its archive, summary and
+6. Use a disposable cloud-only Orchestrator chat and switch chats. Verify its archive, summary and
    search by subject. Local and mixed chats should stay out by default. Check banned-word warnings,
    both deletion choices and retained archives. Test `/review-memory` and refuse a suggestion.
    Confirm a pending background suggestion survives restart and shortening requires review.
@@ -375,7 +375,7 @@ Only exercise integrations, installs and paid calls available for the test. Reco
 1. Write `@ai` in a block and a comment. Edit a request before completion and check that a stale
    answer is withheld. Claude and Codex quick replies should receive only the question. Check
    switching models and turning mentions off. For a local reply, inspect visibility and inert text.
-2. Run a one-time job and a note-triggered job. Restart the Bridge while idle and repeat the note
+2. Run a one-time job and a note-triggered job. Restart the Orchestrator while idle and repeat the note
    edit. Check for exactly one run. For **Custom rule**, generate a block rule and preview it without
    starting a job. Refine it to target a page. Check the summary and answer destination. Open
    **View or edit code** and verify a manual change clears the earlier preview. Undo a match before
@@ -386,11 +386,11 @@ Only exercise integrations, installs and paid calls available for the test. Reco
    Offline, from `plugin/`: `npx playwright test -c playwright.config.ts -g "scrolls with the wheel|prompt editor saves"`.
 3. Set a `#job` task to **Doing**. Check its own model, change permissions, web warning, daily
    cap and **Write results under the task** setting. Verify its chat remains available with
-   result posting off. Stop the Bridge and check no further work starts.
+   result posting off. Stop the Orchestrator and check no further work starts.
 4. With an installed speech model, dictate a short phrase. Verify it lands in the draft. Test
    denial of microphone access and model release. For the [helper app](GUIDE.md#the-logseq-ai-app),
    check both shortcuts, the optional voice combination, tray behavior and search with Logseq
-   open and closed. Confirm the helper cannot change keys or Bridge installation.
+   open and closed. Confirm the helper cannot change keys or Orchestrator installation.
 5. On an error, open **How to report** and check the time, versions and relevant log lines.
    Use an invented marker and verify the copied report excludes chat and note text. Test the
-   offline Bridge case and subsequent reconnect. See [local diagnostics](HANDOFF.md#local-diagnostics).
+   offline Orchestrator case and subsequent reconnect. See [local diagnostics](HANDOFF.md#local-diagnostics).

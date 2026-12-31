@@ -1,14 +1,14 @@
 import type { PanelState, PanelStateWriter, SharedLayout } from '../../../../core/src/contracts/panel-state.ts';
-import type { BridgeClient } from '../../transport/bridge-client/index.ts';
+import type { OrchestratorClient } from '../../transport/orchestrator-client/index.ts';
 import { LAYOUT_SAVE_DELAY_MS } from './panel-sync-constants.ts';
 import { sharedLayoutText } from './shared-layout.ts';
 
 export { sharedLayoutText, withLocalTabs } from './shared-layout.ts';
 
-export type PanelStateClient = Pick<BridgeClient, 'panelState' | 'savePanelState'>;
+export type PanelStateClient = Pick<OrchestratorClient, 'panelState' | 'savePanelState'>;
 
 /**
- * Keeps one panel's tabs in step with the other's through the Bridge. Each side saves its layout (without
+ * Keeps one panel's tabs in step with the other's through the Orchestrator. Each side saves its layout (without
  * browser-local tabs) after a change, and takes only layouts the other side saved since it last looked.
  */
 export class LayoutSync {

@@ -20,8 +20,8 @@ export const HELPER_CHANNEL = {
   combination: 'logseq-ai-helper:combination',
 } as const;
 
-/** How the window reaches the Bridge: the helper's own token, which reaches only its chats. */
-export type HelperWindowConfig = { bridgeUrl: string; token: string | null; platform: string };
+/** How the window reaches the Orchestrator: the helper's own token, which reaches only its chats. */
+export type HelperWindowConfig = { orchestratorUrl: string; token: string | null; platform: string };
 
 /** What the self-check page shows besides what it measures itself. */
 export type HelperChecks = {
@@ -33,7 +33,7 @@ export type HelperChecks = {
   voiceShortcutProblem: string | null;
   /** macOS and Windows: granted, denied, restricted, not-determined; on Linux: unknown. */
   microphone: string;
-  bridgeConnected: boolean;
+  orchestratorConnected: boolean;
   electronVersion: string;
 };
 

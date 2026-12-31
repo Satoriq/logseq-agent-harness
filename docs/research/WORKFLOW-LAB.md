@@ -4,7 +4,7 @@ A companion to [From finding notes to testing ideas in Logseq](../LOGSEQ-AGENT-R
 
 ## Five prompts for the current plugin
 
-Use a Bridge chat with the relevant page open or a few blocks pinned. Substitute your project or topic where appropriate. These prompts request analysis only. Existing history, memory, provider and archive settings still apply. A prompt cannot enforce a privacy boundary. Use settings and an appropriate model for the material.
+Use an Orchestrator chat with the relevant page open or a few blocks pinned. Substitute your project or topic where appropriate. These prompts request analysis only. Existing history, memory, provider and archive settings still apply. A prompt cannot enforce a privacy boundary. Use settings and an appropriate model for the material.
 
 **Recover a decision**
 
@@ -130,7 +130,7 @@ From the project root on Node 26, run the [offline checks](logseq-agent-probes.m
 node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON docs/research/logseq-agent-probes.mjs
 ```
 
-The script prints JSON. It uses the repository's in-memory fake CLI, the real reader, the ranking function, graph read tools and the Bridge source renderer. It calls read definitions directly, so it does not exercise every downstream review, provider and UI step. Synthetic vector scores isolate ranking behavior. The order of fake property rows is deliberate. Live DB result order may differ.
+The script prints JSON. It uses the repository's in-memory fake CLI, the real reader, the ranking function, graph read tools and the Orchestrator source renderer. It calls read definitions directly, so it does not exercise every downstream review, provider and UI step. Synthetic vector scores isolate ranking behavior. The order of fake property rows is deliberate. Live DB result order may differ.
 
 Compare the output with [the five observed behaviors](../LOGSEQ-AGENT-RESEARCH.md#five-checks-that-changed-the-priorities). Treat these as probes of the current code. After a fix, update the observations and add regression tests for the desired behavior alongside the affected module.
 
@@ -141,10 +141,10 @@ For macOS or Linux, use a fresh temporary Codex home and an environment that all
 ```sh
 CODEX_HOME="$(mktemp -d)" node --test --test-timeout=60000 \
   plugin/test/native-rag-hit-ranking.test.ts plugin/test/native-rag.test.ts \
-  plugin/test/sdk-graph-port.test.ts bridge/test/panel-note-search.test.ts \
-  bridge/test/privacy.test.ts bridge/test/properties.test.ts \
-  bridge/test/chat-memory.test.ts bridge/test/review-memory.test.ts \
-  bridge/test/subagent-privacy.test.ts bridge/test/turn-traces.test.ts
+  plugin/test/sdk-graph-port.test.ts orchestrator/test/panel-note-search.test.ts \
+  orchestrator/test/privacy.test.ts orchestrator/test/properties.test.ts \
+  orchestrator/test/chat-memory.test.ts orchestrator/test/review-memory.test.ts \
+  orchestrator/test/subagent-privacy.test.ts orchestrator/test/turn-traces.test.ts
 ```
 
-The 21 December 2026 run passed with an isolated home. An earlier run against the default environment produced `ABORT_ERR` in [Codex session enumeration](../../bridge/src/providers/codex-cli-provider/codex-session-files.ts) during chat deletion tests. Small synthetic plain and compressed session files did not reproduce that error. Its cause remains unresolved. Keep fake runtime tests isolated from the developer's provider history and test session enumeration separately. This run did not evaluate live Logseq, WebGPU, paid models, or real-user outcomes.
+The 21 December 2026 run passed with an isolated home. An earlier run against the default environment produced `ABORT_ERR` in [Codex session enumeration](../../orchestrator/src/providers/codex-cli-provider/codex-session-files.ts) during chat deletion tests. Small synthetic plain and compressed session files did not reproduce that error. Its cause remains unresolved. Keep fake runtime tests isolated from the developer's provider history and test session enumeration separately. This run did not evaluate live Logseq, WebGPU, paid models, or real-user outcomes.

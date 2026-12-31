@@ -4,17 +4,17 @@ import { mkdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as wait } from 'node:timers/promises';
-import { openWithSetupLink } from '../../src/app/bridge-service/linux-setup-link.ts';
+import { openWithSetupLink } from '../../src/app/orchestrator-service/linux-setup-link.ts';
 
 /**
- * CI only: it really installs the Bridge for this Linux user. It registers the setup link as the panel does and
+ * CI only: it really installs the Orchestrator for this Linux user. It registers the setup link as the panel does and
  * opens it with the program in the first argument, then waits for the result file.
  */
 
 const POLL_MS = 500;
 const MAX_POLLS = 120;
 const [opener = 'xdg-open', mode] = process.argv.slice(2);
-const resultFile = fileURLToPath(new URL('../../bridge/setup-result.txt', import.meta.url));
+const resultFile = fileURLToPath(new URL('../../orchestrator/setup-result.txt', import.meta.url));
 const script = fileURLToPath(new URL('../../scripts/logseq-ai-setup.sh', import.meta.url));
 
 const terminal = mode === 'terminal';

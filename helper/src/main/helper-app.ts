@@ -8,7 +8,7 @@ import type {
 } from '../../../core/src/contracts/helper-app.ts';
 import { HELPER_CHANNEL } from '../shared/helper-api.ts';
 import type { HelperChecks, HelperWindowConfig } from '../shared/helper-api.ts';
-import { BridgeLink } from './bridge-link.ts';
+import { OrchestratorLink } from './orchestrator-link.ts';
 import { ChatWindow } from './chat-window.ts';
 import { registerShortcuts } from './global-shortcut.ts';
 import { readSettings, readToken } from './helper-files.ts';
@@ -23,12 +23,12 @@ const IS_MAC = process.platform === 'darwin';
 /** Linux has no permission to ask about: Electron offers the call on macOS and Windows only. */
 const HAS_MICROPHONE_PERMISSION = IS_MAC || process.platform === 'win32';
 
-/** What runs while the app runs: the chat window, the tray icon, the shortcuts and the line to the Bridge. */
+/** What runs while the app runs: the chat window, the tray icon, the shortcuts and the line to the Orchestrator. */
 export class HelperApp {
   readonly #location: HelperLocation;
   readonly #chat: ChatWindow;
   readonly #selfCheck: SelfCheckWindow;
-  readonly #link: BridgeLink;
+  readonly #link: OrchestratorLink;
   #tray: Tray | null = null;
   #settings: HelperSettings | null = null;
   #report: HelperReport = { shortcut: 'none' };
@@ -39,7 +39,7 @@ export class HelperApp {
     this.#location = location;
     this.#chat = new ChatWindow({ preload });
     this.#selfCheck = new SelfCheckWindow({ preload });
-    this.#link = new BridgeLink({
+    this.#link = new OrchestratorLink({
       location,
       onEvent: (event) => void this.#onEvent(event),
       onConnection: (connected, token) => this.#onConnection(connected, token),
@@ -64,7 +64,7 @@ export class HelperApp {
     else if (action === 'show') await this.#chat.show();
   }
 
-  /** `byUser`: the Bridge keeps it stopped instead of starting it again. */
+  /** `byUser`: the Orchestrator keeps it stopped instead of starting it again. */
   async quit(byUser: boolean): Promise<void> {
     if (byUser) await this.#link.report({ ...this.#report, quitting: true });
 
@@ -146,7 +146,7 @@ export class HelperApp {
   async #windowConfig(): Promise<HelperWindowConfig> {
     const token = await readToken(this.#location);
     this.#windowToken = token;
-    return { bridgeUrl: this.#location.bridgeUrl, token, platform: process.platform };
+    return { orchestratorUrl: this.#location.orchestratorUrl, token, platform: process.platform };
   }
 
   #checks(): HelperChecks {
@@ -158,7 +158,7 @@ export class HelperApp {
       voiceShortcutText: this.#settings?.voiceShortcut ?? '',
       voiceShortcutProblem: this.#report.voiceShortcutProblem ?? null,
       microphone: HAS_MICROPHONE_PERMISSION ? systemPreferences.getMediaAccessStatus('microphone') : 'unknown',
-      bridgeConnected: this.#link.connected,
+      orchestratorConnected: this.#link.connected,
       electronVersion: process.versions.electron ?? '',
     };
   }

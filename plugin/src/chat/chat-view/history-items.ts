@@ -1,22 +1,22 @@
-import { BRIDGE_EVENT } from '../../../../core/src/contracts/bridge-events.ts';
-import type { BridgeEvent, ChatState, StoredMessage } from '../../contracts/plugin-contracts.ts';
+import { ORCHESTRATOR_EVENT } from '../../../../core/src/contracts/orchestrator-events.ts';
+import type { OrchestratorEvent, ChatState, StoredMessage } from '../../contracts/plugin-contracts.ts';
 
 /** One thing a stored chat shows, in order. */
 export type HistoryItem =
   | { kind: 'message'; message: StoredMessage; previous: StoredMessage | undefined }
-  | { kind: 'event'; event: BridgeEvent };
+  | { kind: 'event'; event: OrchestratorEvent };
 
 /**
  * The response cursor was captured before activity was read. A very new event can therefore
  * already be on disk, but must still arrive once through the active subscription.
  */
-function pastActivity({ activity = [], epoch, lastSeq }: ChatState): BridgeEvent[] {
+function pastActivity({ activity = [], epoch, lastSeq }: ChatState): OrchestratorEvent[] {
   return activity.filter((event) => event.epoch !== epoch || event.seq <= lastSeq);
 }
 
 /** Events without a turn are under the empty id. */
-function byTurn(events: readonly BridgeEvent[]): Map<string, BridgeEvent[]> {
-  const turns = new Map<string, BridgeEvent[]>();
+function byTurn(events: readonly OrchestratorEvent[]): Map<string, OrchestratorEvent[]> {
+  const turns = new Map<string, OrchestratorEvent[]>();
 
   for (const event of events) {
     const turnId = event.turnId ?? '';
@@ -58,8 +58,8 @@ export function abandonedApprovals(state: ChatState): string[] {
   const requested = new Set<string>();
 
   for (const event of pastActivity(state)) {
-    if (event.type === BRIDGE_EVENT.approvalRequest) requested.add(event.data.id);
-    if (event.type === BRIDGE_EVENT.approvalResolved) known.add(event.data.id);
+    if (event.type === ORCHESTRATOR_EVENT.approvalRequest) requested.add(event.data.id);
+    if (event.type === ORCHESTRATOR_EVENT.approvalResolved) known.add(event.data.id);
   }
 
   return [...requested].filter((id) => !known.has(id));

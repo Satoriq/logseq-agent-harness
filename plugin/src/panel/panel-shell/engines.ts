@@ -1,4 +1,4 @@
-import { setWarningBridgeVersion } from '../../shared/warning-log/index.ts';
+import { setWarningOrchestratorVersion } from '../../shared/warning-log/index.ts';
 import { showLimitPopup } from '../../chat/chat-view/limit-popup.ts';
 import { HANDOFF_TEXT, PANEL_TEXT } from './panel-shell-constants.ts';
 import type { ChatMeta, ProviderInfo } from '../../contracts/plugin-contracts.ts';
@@ -7,16 +7,16 @@ import type { Tab } from '../../workspace/tab-layout/index.ts';
 import { handOffMessages } from '../chat-handoff.ts';
 import type { PanelDeps } from './types.ts';
 
-/** `plugin` runs models in the browser; `bridge` reaches everything else. */
-export type Engine = 'plugin' | 'bridge';
+/** `plugin` runs models in the browser; `orchestrator` reaches everything else. */
+export type Engine = 'plugin' | 'orchestrator';
 export type EngineChat = { chat: ChatMeta; engine: Engine };
 /** Why an engine is not ready; null when it is, or when it isn't set up at all. */
-export type EngineFailures = { local: unknown; bridge: unknown };
+export type EngineFailures = { local: unknown; orchestrator: unknown };
 
-type EngineClients = Pick<PanelDeps, 'bridge' | 'pluginEngine' | 'doc'>;
+type EngineClients = Pick<PanelDeps, 'orchestrator' | 'pluginEngine' | 'doc'>;
 
 export function engineOf(tab: Tab): Engine {
-  return tab.engine === 'plugin' ? 'plugin' : 'bridge';
+  return tab.engine === 'plugin' ? 'plugin' : 'orchestrator';
 }
 
 export function showsChat(tab: Tab, chatId: string, engine: Engine): boolean {
@@ -42,28 +42,30 @@ export class Engines {
   readonly #clients: EngineClients;
   /** The default model, for a tab that has none of its own. */
   readonly #defaultProvider: () => string;
-  readonly #providers: Record<Engine, ProviderInfo[]> = { plugin: [], bridge: [] };
+  readonly #providers: Record<Engine, ProviderInfo[]> = { plugin: [], orchestrator: [] };
   /** Deliberately separate, even though both engines use UUIDs. */
-  readonly #chats: Record<Engine, ChatMeta[]> = { plugin: [], bridge: [] };
+  readonly #chats: Record<Engine, ChatMeta[]> = { plugin: [], orchestrator: [] };
   #catalogWarning = '';
-  #bridgeVersion = '?';
+  #orchestratorVersion = '?';
 
   constructor(clients: EngineClients, defaultProvider: () => string) {
     this.#clients = clients;
     this.#defaultProvider = defaultProvider;
   }
 
-  get bridgeVersion(): string {
-    return this.#bridgeVersion;
+  get orchestratorVersion(): string {
+    return this.#orchestratorVersion;
   }
 
   /** One menu, grouped by engine. Picking the other engine in a started chat continues it there. */
   get providers(): ProviderInfo[] {
-    return [...this.#providers.plugin, ...this.#providers.bridge];
+    return [...this.#providers.plugin, ...this.#providers.orchestrator];
   }
 
   get chats(): EngineChat[] {
-    return (['plugin', 'bridge'] as const).flatMap((engine) => this.#chats[engine].map((chat) => ({ chat, engine })));
+    return (['plugin', 'orchestrator'] as const).flatMap((engine) =>
+      this.#chats[engine].map((chat) => ({ chat, engine })),
+    );
   }
 
   isReady(engine: Engine): boolean {
@@ -83,10 +85,10 @@ export class Engines {
     const local = await failureOf(() => this.loadLocal());
     if (local !== null) this.#forget('plugin');
 
-    const bridge = await failureOf(() => this.loadBridge());
-    if (bridge !== null) this.#forget('bridge');
+    const orchestrator = await failureOf(() => this.loadOrchestrator());
+    if (orchestrator !== null) this.#forget('orchestrator');
 
-    return { local, bridge };
+    return { local, orchestrator };
   }
 
   async loadLocal(): Promise<void> {
@@ -97,23 +99,23 @@ export class Engines {
     [this.#providers.plugin, this.#chats.plugin] = await Promise.all([client.providers(), client.chats()]);
   }
 
-  async loadBridge(): Promise<void> {
-    const client = this.#clients.bridge;
+  async loadOrchestrator(): Promise<void> {
+    const client = this.#clients.orchestrator;
     if (!client) return;
 
     const [health, providers, chats] = await Promise.all([client.health(), client.providers(), client.chats()]);
-    this.#bridgeVersion = health.version ?? '?';
-    setWarningBridgeVersion(this.#bridgeVersion);
-    this.#providers.bridge = providers;
-    this.#chats.bridge = chats;
+    this.#orchestratorVersion = health.version ?? '?';
+    setWarningOrchestratorVersion(this.#orchestratorVersion);
+    this.#providers.orchestrator = providers;
+    this.#chats.orchestrator = chats;
   }
 
   /** Refresh only the menu data. A temporary failure must not clear chats or choices. */
   async refreshModels(): Promise<boolean> {
     const before = JSON.stringify(this.providers);
     await Promise.all(
-      (['bridge', 'plugin'] as const).map(async (engine) => {
-        const client = engine === 'bridge' ? this.#clients.bridge : this.#clients.pluginEngine;
+      (['orchestrator', 'plugin'] as const).map(async (engine) => {
+        const client = engine === 'orchestrator' ? this.#clients.orchestrator : this.#clients.pluginEngine;
         const providers = await client?.providers().catch(() => null);
         if (providers) this.#providers[engine] = providers;
       }),
@@ -145,28 +147,28 @@ export class Engines {
 
   /** An engine that doesn't answer keeps the list it had. */
   async refreshChats(engine: Engine): Promise<void> {
-    const client = engine === 'plugin' ? this.#clients.pluginEngine : this.#clients.bridge;
+    const client = engine === 'plugin' ? this.#clients.pluginEngine : this.#clients.orchestrator;
     const chats = await client?.chats().catch(() => null);
     if (chats) this.#chats[engine] = chats;
   }
 
   async deleteChat(chatId: string, engine: Engine, removeArchive = true): Promise<void> {
-    const client = engine === 'plugin' ? this.#clients.pluginEngine : this.#clients.bridge;
+    const client = engine === 'plugin' ? this.#clients.pluginEngine : this.#clients.orchestrator;
     await client?.deleteChat(chatId, removeArchive);
     this.#chats[engine] = this.#chats[engine].filter((chat) => chat.id !== chatId);
   }
 
   /**
    * Copies a chat's text and its project into a new chat on the other engine and gives its id. The original stays
-   * in History. Browser-local → Bridge: the copy is labeled local, so a cloud model sees it only
-   * after the share card's Yes. Bridge → browser-local: local models may read everything, so
+   * in History. Browser-local → Orchestrator: the copy is labeled local, so a cloud model sees it only
+   * after the share card's Yes. Orchestrator → browser-local: local models may read everything, so
    * nothing is asked.
    */
   async copyChat(chatId: string, target: Engine): Promise<string> {
-    const { bridge, pluginEngine } = this.#clients;
-    if (!bridge || !pluginEngine) throw new Error(HANDOFF_TEXT.unavailable[target]);
+    const { orchestrator, pluginEngine } = this.#clients;
+    if (!orchestrator || !pluginEngine) throw new Error(HANDOFF_TEXT.unavailable[target]);
 
-    const [source, copy] = target === 'bridge' ? [pluginEngine, bridge] : [bridge, pluginEngine];
+    const [source, copy] = target === 'orchestrator' ? [pluginEngine, orchestrator] : [orchestrator, pluginEngine];
     const state = await source.chat(chatId);
     const { title, project } = state.chat;
     const created = await copy.importChat(title || PANEL_TEXT.untitledChat, handOffMessages(state), project);
@@ -175,7 +177,7 @@ export class Engines {
 
   /** A new chat on the same engine, with this one's messages up to that reply. */
   async branchChat(chatId: string, engine: Engine, replyId: string): Promise<ChatMeta> {
-    const client = engine === 'plugin' ? this.#clients.pluginEngine : this.#clients.bridge;
+    const client = engine === 'plugin' ? this.#clients.pluginEngine : this.#clients.orchestrator;
     if (!client) throw new Error(HANDOFF_TEXT.unavailable[engine]);
 
     const chat = await client.branchChat(chatId, replyId);
@@ -185,14 +187,14 @@ export class Engines {
 
   engineFor(providerId: string): Engine | null {
     if (this.#providers.plugin.some((provider) => provider.id === providerId)) return 'plugin';
-    if (this.#providers.bridge.some((provider) => provider.id === providerId)) return 'bridge';
+    if (this.#providers.orchestrator.some((provider) => provider.id === providerId)) return 'orchestrator';
 
     return null;
   }
 
   /** A new tab follows the saved default model, then falls back to browser-local. */
   preferredEngine(): Engine {
-    return this.engineFor(this.#defaultProvider()) ?? (this.isReady('plugin') ? 'plugin' : 'bridge');
+    return this.engineFor(this.#defaultProvider()) ?? (this.isReady('plugin') ? 'plugin' : 'orchestrator');
   }
 
   /** The pre-unified browser-local provider was named `ollama`; its Qwen id is unambiguous. */
@@ -223,7 +225,7 @@ export class Engines {
     const isReady = this.isReady(engine);
     if (!isReady || !this.findChat(tab.chatId, engine)) Object.assign(tab, { chatId: null } satisfies Partial<Tab>);
 
-    const other = engine === 'plugin' ? 'bridge' : 'plugin';
+    const other = engine === 'plugin' ? 'orchestrator' : 'plugin';
     if (!isReady && this.isReady(other)) routeTab(tab, other);
 
     this.routeUnusedTab(tab);

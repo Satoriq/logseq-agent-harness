@@ -1,4 +1,4 @@
-import type { ClaudeSource, ClaudeStatus, ExtraSource } from '../../../core/src/contracts/bridge-api';
+import type { ClaudeSource, ClaudeStatus, ExtraSource } from '../../../core/src/contracts/orchestrator-api';
 import type { CodexSource, CodexStatus, ProviderInfo } from '../contracts/plugin-contracts';
 import type { StatusMessage } from '../shared/dom/status-line.ts';
 import {
@@ -15,10 +15,10 @@ export type NativeModelState = 'unavailable' | 'not-prepared' | 'preparing' | 'r
 /** One runtime's short status word and its explanation. */
 export type RuntimeStatus = { status: string; detail: string; isMissing?: boolean };
 
-/** The runtimes the Bridge serves, as the dialog last saw them. */
-export type BridgeRuntimes = { bridge: RuntimeStatus; ollama: RuntimeStatus; claude: RuntimeStatus };
+/** The runtimes the Orchestrator serves, as the dialog last saw them. */
+export type OrchestratorRuntimes = { orchestrator: RuntimeStatus; ollama: RuntimeStatus; claude: RuntimeStatus };
 
-/** What the Bridge said about Codex: nothing yet, nothing at all (an older Bridge), or its status. */
+/** What the Orchestrator said about Codex: nothing yet, nothing at all (an older Orchestrator), or its status. */
 export type CodexState = { kind: 'checking' } | { kind: 'unreported' } | { kind: 'reported'; status: CodexStatus };
 
 export type CodexChoice = {
@@ -36,20 +36,20 @@ const OLLAMA_PROVIDER_ID = 'ollama';
 const CLAUDE_VERSION_PATH = /\/claude\/versions\/([\w.-]+)$/u;
 const CHATGPT_APP_PATH = '/ChatGPT.app/Contents/Resources/codex-cli/';
 
-export const UNCONFIGURED_BRIDGE_RUNTIMES: BridgeRuntimes = {
-  bridge: { status: ENGINE_CONTROL_STATUS.notConfigured, detail: ENGINE_CONTROL_TEXT.bridgeNotConfigured },
-  ollama: { status: ENGINE_CONTROL_STATUS.notConfigured, detail: ENGINE_CONTROL_TEXT.requiresBridge },
-  claude: { status: ENGINE_CONTROL_STATUS.notConfigured, detail: ENGINE_CONTROL_TEXT.requiresBridge },
+export const UNCONFIGURED_ORCHESTRATOR_RUNTIMES: OrchestratorRuntimes = {
+  orchestrator: { status: ENGINE_CONTROL_STATUS.notConfigured, detail: ENGINE_CONTROL_TEXT.orchestratorNotConfigured },
+  ollama: { status: ENGINE_CONTROL_STATUS.notConfigured, detail: ENGINE_CONTROL_TEXT.requiresOrchestrator },
+  claude: { status: ENGINE_CONTROL_STATUS.notConfigured, detail: ENGINE_CONTROL_TEXT.requiresOrchestrator },
 };
 
-export const CHECKING_BRIDGE_RUNTIMES: BridgeRuntimes = {
-  bridge: { status: ENGINE_CONTROL_STATUS.checking, detail: ENGINE_CONTROL_TEXT.bridgeChecking },
-  ollama: { status: ENGINE_CONTROL_STATUS.checking, detail: ENGINE_CONTROL_TEXT.viaBridgeChecking },
-  claude: { status: ENGINE_CONTROL_STATUS.checking, detail: ENGINE_CONTROL_TEXT.viaBridgeChecking },
+export const CHECKING_ORCHESTRATOR_RUNTIMES: OrchestratorRuntimes = {
+  orchestrator: { status: ENGINE_CONTROL_STATUS.checking, detail: ENGINE_CONTROL_TEXT.orchestratorChecking },
+  ollama: { status: ENGINE_CONTROL_STATUS.checking, detail: ENGINE_CONTROL_TEXT.viaOrchestratorChecking },
+  claude: { status: ENGINE_CONTROL_STATUS.checking, detail: ENGINE_CONTROL_TEXT.viaOrchestratorChecking },
 };
 
-export const OFFLINE_BRIDGE_RUNTIMES: BridgeRuntimes = {
-  bridge: { status: ENGINE_CONTROL_STATUS.offline, detail: ENGINE_CONTROL_TEXT.bridgeOffline },
+export const OFFLINE_ORCHESTRATOR_RUNTIMES: OrchestratorRuntimes = {
+  orchestrator: { status: ENGINE_CONTROL_STATUS.offline, detail: ENGINE_CONTROL_TEXT.orchestratorOffline },
   ollama: { status: ENGINE_CONTROL_STATUS.unknown, detail: ENGINE_CONTROL_TEXT.ollamaOffline },
   claude: { status: ENGINE_CONTROL_STATUS.unknown, detail: ENGINE_CONTROL_TEXT.cliOffline },
 };
@@ -150,15 +150,17 @@ function sourceLabel(status: CodexStatus, source: CodexSource): string {
   return status[source]?.label ?? ENGINE_CONTROL_TEXT.otherInstallation;
 }
 
-/** The runtimes after a successful health check, from the Bridge's version and provider list. */
-export function connectedBridgeRuntimes(report: {
+/** The runtimes after a successful health check, from the Orchestrator's version and provider list. */
+export function connectedOrchestratorRuntimes(report: {
   version?: string;
   providers: readonly ProviderInfo[];
-}): BridgeRuntimes {
+}): OrchestratorRuntimes {
   return {
-    bridge: {
+    orchestrator: {
       status: ENGINE_CONTROL_STATUS.connected,
-      detail: ENGINE_CONTROL_TEXT.bridgeConnected(report.version ?? ENGINE_CONTROL_TEXT.bridgeRunningVersion),
+      detail: ENGINE_CONTROL_TEXT.orchestratorConnected(
+        report.version ?? ENGINE_CONTROL_TEXT.orchestratorRunningVersion,
+      ),
     },
     ollama: ollamaStatus(report.providers),
     claude: claudeStatus(report.providers),
@@ -176,7 +178,7 @@ export function isPickedCodexSource(codex: CodexState, source: CodexSource): boo
 
 export function codexSummary(codex: CodexState): RuntimeStatus {
   if (codex.kind === 'checking') {
-    return { status: ENGINE_CONTROL_STATUS.checking, detail: ENGINE_CONTROL_TEXT.viaBridgeChecking };
+    return { status: ENGINE_CONTROL_STATUS.checking, detail: ENGINE_CONTROL_TEXT.viaOrchestratorChecking };
   }
 
   if (codex.kind === 'unreported') {
@@ -254,7 +256,7 @@ export function shouldOfferCodexInstall(status: CodexStatus): boolean {
 
 /**
  * The notice after an action and the status reload that follows it. A failed action is the news; otherwise a
- * Bridge that stopped answering matters more than "finished".
+ * Orchestrator that stopped answering matters more than "finished".
  */
 export function noticeAfterAction(outcome: StatusMessage, reloadFailure: StatusMessage | null): StatusMessage {
   if (outcome.tone === 'bad') return outcome;

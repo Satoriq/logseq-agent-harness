@@ -321,7 +321,7 @@ export class NativeRag {
   }
 
   /**
-   * Block references only, for a Bridge chat: the bridge re-reads and
+   * Block references only, for an Orchestrator chat: the orchestrator re-reads and
    * re-renders them through its own privacy view. Hits not visible to the
    * requesting model's locality are already left out here.
    */

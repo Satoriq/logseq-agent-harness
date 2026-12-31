@@ -4,7 +4,7 @@ import type { DecisionSummary, ProjectOverview } from '../../../core/src/project
 import type { NewerNote, ProjectReviewPort } from '../chat/project-card/types.ts';
 import { FORGET_TEXT } from '../chat/forget-dialog/forget-dialog-constants.ts';
 import { log } from '../shared/logger.ts';
-import { currentBridgeClient } from './logseq-host.ts';
+import { currentOrchestratorClient } from './logseq-host.ts';
 import type { GraphNoteIndex, NoteIndex } from './browser-local/note-index.ts';
 
 /** For the panel's card of a project: what was decided, what is open, and newer notes about the same thing. */
@@ -21,7 +21,10 @@ export class ProjectReview implements ProjectReviewPort {
   }
 
   async markPrivate(project: string): Promise<unknown> {
-    return currentBridgeClient()?.projects.markPrivate(project) ?? Promise.reject(new Error(FORGET_TEXT.noBridge));
+    return (
+      currentOrchestratorClient()?.projects.markPrivate(project) ??
+      Promise.reject(new Error(FORGET_TEXT.noOrchestrator))
+    );
   }
 
   /** Null without a note index. The index ranks by meaning, and only notes written after the decision count. */

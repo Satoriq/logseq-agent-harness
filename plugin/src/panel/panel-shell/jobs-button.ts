@@ -66,7 +66,7 @@ export class JobsButton {
       return;
     }
 
-    // An older Bridge has no jobs, and one that is off is reported elsewhere.
+    // An older Orchestrator has no jobs, and one that is off is reported elsewhere.
     const { port } = this.#options.dialog;
     const [list, tagged] = await Promise.all([port?.list().catch(() => null), port?.tasks().catch(() => null)]);
     if (list) this.#show({ jobs: list.jobs, tasks: tagged?.tasks ?? [] });
@@ -103,15 +103,15 @@ export class JobsButton {
 }
 
 export function createJobsButton(
-  { doc, bridge, editor, prefs, projects }: PanelDeps,
+  { doc, orchestrator, editor, prefs, projects }: PanelDeps,
   { engines, signal, ...panel }: JobsButtonPanel,
 ): JobsButton {
   return new JobsButton({
     signal,
     dialog: {
-      prompts: editor.openGoals ? bridge : null,
-      ...{ ...panel, doc, port: bridge?.jobs ?? null, openBlock: editor.openBlock },
-      providers: () => engines.providers.filter(({ id }) => engines.engineFor(id) === 'bridge'),
+      prompts: editor.openGoals ? orchestrator : null,
+      ...{ ...panel, doc, port: orchestrator?.jobs ?? null, openBlock: editor.openBlock },
+      providers: () => engines.providers.filter(({ id }) => engines.engineFor(id) === 'orchestrator'),
       defaultModel: () => prefs.get(),
       projects: async () => (await projects?.list()) ?? [],
     },

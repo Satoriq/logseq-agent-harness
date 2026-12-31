@@ -3,10 +3,10 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** Everything that decides how the assistant works with notes: the Bridge, its prompts, its tools and the search. */
+/** Everything that decides how the assistant works with notes: the Orchestrator, its prompts, its tools and the search. */
 const PROGRAM_FOLDERS = [
-  '../../bridge/src',
-  '../../bridge/prompts',
+  '../../orchestrator/src',
+  '../../orchestrator/prompts',
   '../../core/src',
   '../src/engine/native-rag',
   '../src/engine/lexical',

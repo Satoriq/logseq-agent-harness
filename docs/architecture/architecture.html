@@ -63,7 +63,7 @@
         <section class="outside" id="mcp-out">
           <h3>Servers you connect</h3>
           <p>Tools of other services that chats can use through MCP.</p>
-          <code>bridge/src/mcp/<br />server-connections</code>
+          <code>orchestrator/src/mcp/<br />server-connections</code>
         </section>
         <section class="outside" id="mcp-in">
           <h3>Apps that connect in</h3>
@@ -71,7 +71,7 @@
             Claude Desktop, Codex and Claude Code are on your computer, but their models are online. In Settings you can
             allow some changes without a card.
           </p>
-          <code>bridge/src/mcp/mcp-endpoint</code>
+          <code>orchestrator/src/mcp/mcp-endpoint</code>
         </section>
       </div>
 
@@ -125,19 +125,19 @@
           <article>
             <h3>@ai in a note</h3>
             <p>Write @ai in a note, and the answer appears under it.</p>
-            <code>bridge/src/automation</code>
+            <code>orchestrator/src/automation</code>
           </article>
           <article>
             <h3>Jobs</h3>
             <p>Work that starts by itself, at a time or when a note changes.</p>
-            <code>bridge/src/automation/jobs</code>
+            <code>orchestrator/src/automation/jobs</code>
           </article>
         </section>
 
         <p class="answer">The answer comes back as it is written, with numbers that open the notes.</p>
 
-        <div class="band" id="bridge">
-          <h2>The Bridge</h2>
+        <div class="band" id="orchestrator">
+          <h2>The Orchestrator</h2>
           <p>A local program between Logseq and the models.</p>
         </div>
 
@@ -146,17 +146,17 @@
           <article>
             <h3>Door check</h3>
             <p>Only apps on this computer that have the right token get in.</p>
-            <code>bridge/src/http</code>
+            <code>orchestrator/src/http</code>
           </article>
           <article>
             <h3>Turn runner</h3>
             <p>Each chat gets one reply at a time, and later messages wait in line.</p>
-            <code>bridge/src/chats/turn-runner</code>
+            <code>orchestrator/src/chats/turn-runner</code>
           </article>
           <article>
             <h3>Chat history</h3>
             <p>Every message is saved on your computer.</p>
-            <code>bridge/src/chats/chat-store</code>
+            <code>orchestrator/src/chats/chat-store</code>
           </article>
         </section>
 
@@ -165,22 +165,22 @@
           <article>
             <h3>Chat context</h3>
             <p>The conversation so far. Your notes are searched later, by the tools.</p>
-            <code>bridge/src/chats</code>
+            <code>orchestrator/src/chats</code>
           </article>
           <article>
             <h3>Pages and files</h3>
             <p>The page you have open and anything you attach.</p>
-            <code>bridge/src/chats, pdf</code>
+            <code>orchestrator/src/chats, pdf</code>
           </article>
           <article>
             <h3>Projects, skills, goals</h3>
             <p>Your own rules and advice, written as Logseq pages.</p>
-            <code>bridge/src/projects</code>
+            <code>orchestrator/src/projects</code>
           </article>
           <article>
             <h3>Memory, instructions</h3>
             <p>What it should remember about you and how it should answer.</p>
-            <code>bridge/src/memory, prompts</code>
+            <code>orchestrator/src/memory, prompts</code>
           </article>
         </section>
 
@@ -197,7 +197,7 @@
           <article class="optional" id="kraken">
             <h3>Kraken</h3>
             <p>The same model follows links between your notes and writes a report.</p>
-            <code>bridge/src/chats/kraken</code>
+            <code>orchestrator/src/chats/kraken</code>
           </article>
           <h4>Then the model you picked</h4>
           <article class="sky" id="online">
@@ -238,7 +238,7 @@
           <article id="write">
             <h3>Write tools</h3>
             <p>Add, edit, move or delete notes, tasks and pages.</p>
-            <code>bridge/src/tools/graph-write-tools</code>
+            <code>orchestrator/src/tools/graph-write-tools</code>
           </article>
           <article class="guarded" id="card">
             <h3>Approval card</h3>
@@ -256,7 +256,7 @@
           </article>
           <article>
             <h3>The way in</h3>
-            <p>The Bridge uses Logseq’s own command-line tool and local server, with a fixed list of commands.</p>
+            <p>The Orchestrator uses Logseq’s own command-line tool and local server, with a fixed list of commands.</p>
             <code>tools/logseq-cli</code>
           </article>
           <article>
@@ -268,7 +268,7 @@
         <!-- The other engine -->
         <section class="lane" id="local">
           <header>
-            <h2>Or without the Bridge</h2>
+            <h2>Or without the Orchestrator</h2>
             <p>Pick a small model in the same menu. It runs inside Logseq, so nothing goes out.</p>
             <code>plugin/src/engine</code>
           </header>
@@ -291,7 +291,7 @@
         </section>
       </div>
 
-      <footer>Drawn from Bridge 0.28.181 and panel 0.30.231, December 2026.</footer>
+      <footer>Drawn from Orchestrator 0.28.181 and panel 0.30.231, December 2026.</footer>
     </main>
 
     <!-- The second picture: what stays and what goes out -->

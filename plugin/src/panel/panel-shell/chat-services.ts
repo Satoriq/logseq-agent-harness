@@ -7,16 +7,16 @@ type ChatServiceOptions = { engine: Engine; engines: Engines; credits: () => boo
 
 /** What every chat gets, whatever its engine. */
 export function chatServices(dependencies: PanelDeps, { engine, engines, credits }: ChatServiceOptions): ViewServices {
-  const { doc, bridge, bridgeSetup, bridgeProbe, editor, prefs, pluginEngine } = dependencies;
+  const { doc, orchestrator, orchestratorSetup, orchestratorProbe, editor, prefs, pluginEngine } = dependencies;
   const isLocal = engine === 'plugin';
   return {
     ...(isLocal ? { engine } : {}),
-    bridge: (isLocal ? pluginEngine?.asBridgeClient() : undefined) ?? bridge,
+    orchestrator: (isLocal ? pluginEngine?.asOrchestratorClient() : undefined) ?? orchestrator,
     credits,
     doc,
-    bridgeService: bridge,
-    bridgeSetup,
-    bridgeProbe,
+    orchestratorService: orchestrator,
+    orchestratorSetup,
+    orchestratorProbe,
     editor,
     prefs,
     ...optionalServices(dependencies),

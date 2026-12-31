@@ -8,7 +8,7 @@ import { ConnectedAppsCard } from '../../src/settings/connected-apps-card/index'
 export type ConnectedAppsFixture = {
   requests: { id: ConnectedAppId; request: ConnectedAppRequest }[];
   links: string[];
-  /** What the next answers say. An Error makes the Bridge refuse. */
+  /** What the next answers say. An Error makes the Orchestrator refuse. */
   reply: ConnectedAppsReply | Error;
   /** Holds the answer to a click until the test lets it go. */
   release: () => void;
@@ -28,7 +28,7 @@ const START: ConnectedAppsReply = {
 };
 
 /** The connected apps card over answers that the test sets. */
-export function openConnectedAppsCard(hasBridge: boolean): ConnectedAppsFixture {
+export function openConnectedAppsCard(hasOrchestrator: boolean): ConnectedAppsFixture {
   const fixture: ConnectedAppsFixture = { requests: [], links: [], reply: START, release: () => undefined };
 
   const answer = async (): Promise<ConnectedAppsReply> => {
@@ -47,7 +47,7 @@ export function openConnectedAppsCard(hasBridge: boolean): ConnectedAppsFixture 
 
   const card = new ConnectedAppsCard({
     doc: document,
-    client: () => (hasBridge ? client : null),
+    client: () => (hasOrchestrator ? client : null),
     openLink: (url) => fixture.links.push(url),
   });
   card.root.dataset.fixture = 'connected-apps-card';

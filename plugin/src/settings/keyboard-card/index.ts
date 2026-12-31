@@ -5,7 +5,7 @@ import { Component } from '../../shared/dom/component.ts';
 import { createElement, setChildren } from '../../shared/dom/element.ts';
 import { createStatusLine } from '../../shared/dom/status-line.ts';
 import { isMacOS } from '../../shared/dom/system.ts';
-import type { BridgeClient } from '../../transport/bridge-client/index.ts';
+import type { OrchestratorClient } from '../../transport/orchestrator-client/index.ts';
 import {
   cleanKeys,
   DEFAULT_KEYS,
@@ -34,8 +34,8 @@ import type { PanelShortcutSetting } from './keyboard-card-constants.ts';
 
 export type KeyboardCardOptions = {
   doc: Document;
-  /** Null when no Bridge is configured. */
-  bridge: () => Pick<BridgeClient, 'helperStatus' | 'saveHelperSettings'> | null;
+  /** Null when no Orchestrator is configured. */
+  orchestrator: () => Pick<OrchestratorClient, 'helperStatus' | 'saveHelperSettings'> | null;
   /** The panel's shortcuts as saved in the plugin's settings. */
   prefs: PrefStore;
   saveKey: (setting: PanelShortcutSetting, text: string) => void;
@@ -81,15 +81,23 @@ export class KeyboardCard extends Component {
     });
     select.value = chatTabModifier ?? DEFAULT_TAB_MODIFIER;
     select.disabled = !checkbox.checked;
-    checkbox.addEventListener('change', () => {
-      select.disabled = !checkbox.checked;
-      prefs.set({ numberedChatTabs: checkbox.checked });
-    }, { signal: this.signal });
+    checkbox.addEventListener(
+      'change',
+      () => {
+        select.disabled = !checkbox.checked;
+        prefs.set({ numberedChatTabs: checkbox.checked });
+      },
+      { signal: this.signal },
+    );
     select.addEventListener('change', () => prefs.set({ chatTabModifier: select.value }), { signal: this.signal });
     return createElement(doc, 'div', {
       className: CLASS.combination,
       children: [
-        createElement(doc, 'label', { className: CLASS.combination, children: [checkbox], text: TEXT.numberedChatTabs }),
+        createElement(doc, 'label', {
+          className: CLASS.combination,
+          children: [checkbox],
+          text: TEXT.numberedChatTabs,
+        }),
         select,
         createElement(doc, 'span', { text: '+ 1–9' }),
       ],
@@ -147,14 +155,14 @@ export class KeyboardCard extends Component {
   }
 
   async #loadGlobal(): Promise<void> {
-    const { doc, bridge } = this.#options;
-    const overview = await bridge()
+    const { doc, orchestrator } = this.#options;
+    const overview = await orchestrator()
       ?.helperStatus()
       .catch(() => undefined);
     if (this.signal.aborted) return;
 
     if (!overview?.installed) {
-      this.#showGlobal([createStatusLine(doc, overview ? TEXT.needsApp : TEXT.noBridge)]);
+      this.#showGlobal([createStatusLine(doc, overview ? TEXT.needsApp : TEXT.noOrchestrator)]);
       return;
     }
 
@@ -189,8 +197,8 @@ export class KeyboardCard extends Component {
   }
 
   async #saveGlobal(change: Partial<HelperSettings>): Promise<HelperOverview> {
-    const client = this.#options.bridge();
-    if (!client) throw new Error(TEXT.noBridge);
+    const client = this.#options.orchestrator();
+    if (!client) throw new Error(TEXT.noOrchestrator);
 
     // The app's own menu and the other field may have changed the rest while this page is open.
     const { settings } = await client.helperStatus();

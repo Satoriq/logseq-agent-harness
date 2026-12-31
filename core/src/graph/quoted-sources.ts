@@ -9,7 +9,7 @@ import { numberedSources } from './numbered-sources.ts';
  * when it may see each of those notes.
  */
 
-/** Blocks the Bridge writes under the question of an investigation. */
+/** Blocks the Orchestrator writes under the question of an investigation. */
 export const INVESTIGATION_LABEL = { hypotheses: 'Hypotheses', findings: 'Findings' } as const;
 /** How the lines start that say how it goes. They hold nothing from a note. */
 export const INVESTIGATION_LINE = { status: 'Status: ', notes: 'Notes: ' } as const;
@@ -87,21 +87,21 @@ function quotesUnder(block: GNode, outline: Outline): string[] {
   return own === null ? below : [own, ...below];
 }
 
-type Written = { block: GNode; quotes: readonly string[]; isByBridge: boolean };
+type Written = { block: GNode; quotes: readonly string[]; isByOrchestrator: boolean };
 
 /** The blocks of an investigation that hold what a model wrote. */
 function writtenBlocks(investigation: GNode, outline: Outline): Written[] {
   return childrenOf(investigation, outline).flatMap((part): Written[] => {
     if (LABELS.has(nameOf(part))) {
       return childrenOf(part, outline).map((block) => ({
-        ...{ block, isByBridge: true },
+        ...{ block, isByOrchestrator: true },
         quotes: quotesUnder(block, outline),
       }));
     }
 
     if (PLAIN_LINES.some((start) => part.title.startsWith(start))) return [];
 
-    return [{ block: part, quotes: [], isByBridge: part.title.startsWith(ANSWER_START) }];
+    return [{ block: part, quotes: [], isByOrchestrator: part.title.startsWith(ANSWER_START) }];
   });
 }
 
@@ -116,9 +116,9 @@ async function knownSources({ uuid }: GNode, writtenFrom: SourceReads['writtenFr
  * Text that isn't a finding can rest on any of them, unless it is known on which. When the record is lost, it can
  * also rest on a note that nothing here quotes.
  */
-function sourcesOf({ block, quotes, isByBridge }: Written, all: readonly string[], known: Known | null) {
+function sourcesOf({ block, quotes, isByOrchestrator }: Written, all: readonly string[], known: Known | null) {
   if (quotes.length > 0) return quotes;
-  if (known === null) return isByBridge ? [...all, UNKNOWN_SOURCE] : all;
+  if (known === null) return isByOrchestrator ? [...all, UNKNOWN_SOURCE] : all;
 
   return known.get(block.uuid?.toLowerCase() ?? '') ?? all;
 }

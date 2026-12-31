@@ -48,10 +48,10 @@ export class WarningLog {
 }
 let active: WarningLog | undefined;
 let environment: () => Environment = () => ({ settings: {} });
-let bridge: string | undefined;
+let orchestrator: string | undefined;
 
-export function setWarningBridgeVersion(version: string): void {
-  bridge = version;
+export function setWarningOrchestratorVersion(version: string): void {
+  orchestrator = version;
 }
 
 export function startWarningLog(log: WarningLog, info: () => Environment): void {
@@ -60,7 +60,7 @@ export function startWarningLog(log: WarningLog, info: () => Environment): void 
 }
 
 export function versionsText(): string {
-  return versionsLine({ ...environment(), bridge });
+  return versionsLine({ ...environment(), orchestrator });
 }
 
 export function recordWarning(message: string, context: WarningContext): void {
@@ -69,7 +69,7 @@ export function recordWarning(message: string, context: WarningContext): void {
   if (!active) return;
 
   try {
-    void active.record(warningLine(message, context, { ...environment(), bridge }));
+    void active.record(warningLine(message, context, { ...environment(), orchestrator }));
   } catch {
     active.reportFailure();
   }

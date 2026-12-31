@@ -23,7 +23,7 @@ const PROPERTY_LINE = /^\s*[^\s:#][^:\n]{0,80}::(?:\s|$)/mu;
  * card. Privacy is enforced here, never left to the prompt.
  */
 
-/** Pages and tags looked up per proposal (like the Bridge). */
+/** Pages and tags looked up per proposal (like the Orchestrator). */
 const MAX_LOOKUPS = 20;
 const MAX_BLOCK_TEXT = 10_000;
 

@@ -6,7 +6,7 @@ import {
   codexChoices,
   codexStateFromSettings,
   codexSummary,
-  connectedBridgeRuntimes,
+  connectedOrchestratorRuntimes,
   isPickedCodexSource,
   nativeModelStatus,
   noticeAfterAction,
@@ -53,8 +53,8 @@ test('the browser-local model status names the chosen model or the default one',
   });
 });
 
-test('a connected Bridge reports its version, up to three Ollama models, and its CLI programs', () => {
-  const runtimes = connectedBridgeRuntimes({
+test('a connected Orchestrator reports its version, up to three Ollama models, and its CLI programs', () => {
+  const runtimes = connectedOrchestratorRuntimes({
     version: '0.28.101',
     providers: [
       { ...provider('claude', 'Claude'), executablePath: '/bin/claude' },
@@ -63,35 +63,35 @@ test('a connected Bridge reports its version, up to three Ollama models, and its
     ],
   });
   assert.equal(
-    runtimes.bridge.detail,
-    'Bridge 0.28.101 is available. Its Ollama and CLI models appear in the same Model menu.',
+    runtimes.orchestrator.detail,
+    'Orchestrator 0.28.101 is available. Its Ollama and CLI models appear in the same Model menu.',
   );
-  assert.deepEqual(runtimes.ollama, { status: 'Connected', detail: '4 local models via Bridge: a · b · c.' });
+  assert.deepEqual(runtimes.ollama, { status: 'Connected', detail: '4 local models via Orchestrator: a · b · c.' });
   assert.deepEqual(runtimes.claude, { status: 'Unknown', detail: 'Claude Code CLI · /bin/claude' });
 });
 
-test('a connected Bridge without Ollama or CLI providers says what it did not report', () => {
-  const runtimes = connectedBridgeRuntimes({ providers: [provider('openai', 'OpenAI')] });
-  assert.match(runtimes.bridge.detail, /^Bridge running is available\./);
+test('a connected Orchestrator without Ollama or CLI providers says what it did not report', () => {
+  const runtimes = connectedOrchestratorRuntimes({ providers: [provider('openai', 'OpenAI')] });
+  assert.match(runtimes.orchestrator.detail, /^Orchestrator running is available\./);
   assert.deepEqual(runtimes.ollama, {
     status: 'Unavailable',
-    detail: 'Bridge did not report a usable Ollama connection.',
+    detail: 'Orchestrator did not report a usable Ollama connection.',
   });
-  assert.deepEqual(runtimes.claude, { status: 'Unavailable', detail: 'Bridge did not report Claude Code.' });
+  assert.deepEqual(runtimes.claude, { status: 'Unavailable', detail: 'Orchestrator did not report Claude Code.' });
 });
 
 test('an Ollama connection with one or no models uses the right wording', () => {
   assert.equal(
-    connectedBridgeRuntimes({ providers: [provider('ollama', 'Ollama', ['gemma4:12b'])] }).ollama.detail,
-    '1 local model via Bridge: gemma4:12b.',
+    connectedOrchestratorRuntimes({ providers: [provider('ollama', 'Ollama', ['gemma4:12b'])] }).ollama.detail,
+    '1 local model via Orchestrator: gemma4:12b.',
   );
   assert.equal(
-    connectedBridgeRuntimes({ providers: [provider('ollama', 'Ollama')] }).ollama.detail,
-    '0 local models via Bridge.',
+    connectedOrchestratorRuntimes({ providers: [provider('ollama', 'Ollama')] }).ollama.detail,
+    '0 local models via Orchestrator.',
   );
 });
 
-test('the Codex summary separates checking, an older Bridge, a missing program, and the running source', () => {
+test('the Codex summary separates checking, an older Orchestrator, a missing program, and the running source', () => {
   assert.equal(codexSummary({ kind: 'checking' }).status, 'Checking');
   assert.equal(codexSummary(codexStateFromSettings({})).status, 'Unknown');
   assert.deepEqual(codexSummary({ kind: 'reported', status: codex({ source: 'cli', path: null }) }), {
@@ -140,16 +140,16 @@ test('picking the explicitly chosen Codex source again is a no-op, but confirmin
   assert.equal(isPickedCodexSource({ kind: 'unreported' }, 'cli'), false);
 });
 
-test('Bridge settings without Codex information mean an older Bridge', () => {
+test('Orchestrator settings without Codex information mean an older Orchestrator', () => {
   assert.deepEqual(codexStateFromSettings(null), { kind: 'unreported' });
   assert.deepEqual(codexStateFromSettings({ codex: codex() }), { kind: 'reported', status: codex() });
 });
 
-test('an action result survives the status reload unless the Bridge then stops answering', () => {
+test('an action result survives the status reload unless the Orchestrator then stops answering', () => {
   const notice = (text: string, tone: StatusTone): StatusMessage => ({ text, tone });
-  const finished = notice('Restart Bridge finished.', 'neutral');
+  const finished = notice('Restart Orchestrator finished.', 'neutral');
   const failed = notice('Could not restart model: a chat is still running', 'bad');
-  const offline = notice('Could not refresh Bridge status: timeout', 'bad');
+  const offline = notice('Could not refresh Orchestrator status: timeout', 'bad');
   assert.deepEqual(noticeAfterAction(finished, null), finished);
   assert.deepEqual(noticeAfterAction(finished, offline), offline);
   assert.deepEqual(noticeAfterAction(failed, offline), failed);
@@ -171,7 +171,7 @@ test('ChatGPT login and bundled CLI are identified separately', () => {
 
 test('cached Claude aliases do not imply a working connection', () => {
   const claude = { ...provider('claude', 'Claude'), catalogError: 'Check failed' };
-  const result = connectedBridgeRuntimes({ providers: [claude] });
+  const result = connectedOrchestratorRuntimes({ providers: [claude] });
   assert.equal(result.claude.status, 'Unknown');
   assert.match(result.claude.detail, /Check failed/);
 });
@@ -183,7 +183,7 @@ test('Claude native launcher identifies the standalone version', () => {
     resolvedExecutable: '/home/.local/share/claude/versions/2.1.317',
   };
   assert.equal(
-    connectedBridgeRuntimes({ providers: [claude] }).claude.detail,
+    connectedOrchestratorRuntimes({ providers: [claude] }).claude.detail,
     'Standalone Claude Code 2.1.317 · /bin/claude',
   );
 });

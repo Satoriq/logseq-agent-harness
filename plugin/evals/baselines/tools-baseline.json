@@ -4,7 +4,7 @@
   "label": "baseline",
   "date": "2026-12-24",
   "search": "qwen",
-  "bridge": "0.28.164",
+  "orchestrator": "0.28.164",
   "program": "9ad6fdfc635c",
   "tasks and checks": "91a6c3da132e",
   "notes": "8c69415b29fa91cd"

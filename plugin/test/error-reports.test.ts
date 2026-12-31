@@ -7,45 +7,45 @@ import { ErrorReports } from '../src/shared/error-reports/index.ts';
 import { reportText, whenText } from '../src/chat/error-report-dialog/report-text.ts';
 import { versionsLine } from '../src/shared/warning-log/details.ts';
 
-test('what the Bridge gets has no text of the error, and repeats are one entry', async () => {
+test('what the Orchestrator gets has no text of the error, and repeats are one entry', async () => {
   const sent: PanelError[] = [];
   const reports = new ErrorReports(() => ({
     add: async (errors) => sent.push(...errors),
-    read: async () => 'bridge log',
+    read: async () => 'orchestrator log',
   }));
   const error = new TypeError('PRIVATE');
   error.stack = 'TypeError: PRIVATE\n    at send (/Users/PRIVATE/index.js:3:4)';
   for (let i = 0; i < 3; i++) reports.record({ source: 'send', message: 'timed out: PRIVATE', error });
-  assert.deepEqual(await reports.view(), { log: 'bridge log', hasBridgeLog: true });
+  assert.deepEqual(await reports.view(), { log: 'orchestrator log', hasOrchestratorLog: true });
   assert.equal(sent.length, 1);
   assert.deepEqual([sent[0]?.reason, sent[0]?.exception, sent[0]?.frames], ['timeout', 'TypeError', ['index.js:3:4']]);
   assert.doesNotMatch(JSON.stringify(sent), /PRIVATE/);
 });
 
-test('without a Bridge the errors are shown, and sent once it answers', async () => {
+test('without an Orchestrator the errors are shown, and sent once it answers', async () => {
   const sent: PanelError[] = [];
   let isOn = false;
   const answer = <T>(value: T) => (isOn ? Promise.resolve(value) : Promise.reject(new Error('off')));
   const reports = new ErrorReports(() => ({
     add: (errors) => answer(errors).then((taken) => sent.push(...taken)),
-    read: () => answer('bridge log'),
+    read: () => answer('orchestrator log'),
   }));
-  reports.record({ source: 'connection', message: 'cannot reach the bridge PRIVATE' });
+  reports.record({ source: 'connection', message: 'cannot reach the orchestrator PRIVATE' });
   const offline = await reports.view();
-  assert.equal(offline.hasBridgeLog, false);
+  assert.equal(offline.hasOrchestratorLog, false);
   assert.match(offline.log, /Not in Errors\.md · Panel [\d.]+ · connection · unreachable$/);
   isOn = true;
-  assert.equal((await reports.view()).log, 'bridge log');
+  assert.equal((await reports.view()).log, 'orchestrator log');
   assert.equal(sent.length, 1);
-  assert.equal((await new ErrorReports(() => null).view()).hasBridgeLog, false);
+  assert.equal((await new ErrorReports(() => null).view()).hasOrchestratorLog, false);
 });
 
 test('a report has the time, the steps, the versions and the log', () => {
   const at = Date.UTC(2026, 11, 25, 9, 5);
   assert.match(whenText(at), /\(2026-12-25 09:05 UTC\)$/);
-  const versions = versionsLine({ settings: { bridgeToken: 'PRIVATE' }, bridge: '1.2.3', host: 'PRIVATE' });
+  const versions = versionsLine({ settings: { orchestratorToken: 'PRIVATE' }, orchestrator: '1.2.3', host: 'PRIVATE' });
   const text = reportText({ when: whenText(at), steps: '', versions, log: '- entry' });
-  assert.match(text, /\(not filled in\)[\s\S]*Bridge 1\.2\.3[\s\S]*```\n- entry\n```$/);
+  assert.match(text, /\(not filled in\)[\s\S]*Orchestrator 1\.2\.3[\s\S]*```\n- entry\n```$/);
   assert.doesNotMatch(text, /PRIVATE/);
 });
 

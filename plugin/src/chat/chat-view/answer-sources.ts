@@ -23,7 +23,7 @@ export class AnswerSources {
 
   /** The cited notes with their numbers, then what was found but not cited. */
   createList(citedBlocks: CitedBlocks, rawSources: readonly RagSource[]): HTMLElement | null {
-    // Source labels come from the bridge, but validate ids at the UI boundary before navigation.
+    // Source labels come from the orchestrator, but validate ids at the UI boundary before navigation.
     const found = rawSources.filter((source) => isUuid(source.uuid) && typeof source.label === 'string');
     const cited = citedBlocks.list.map((block) => ({ ...block, place: this.#placeOf(block.uuid) }));
     const citedUuids = new Set(cited.map(({ uuid }) => uuid));

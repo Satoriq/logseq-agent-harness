@@ -14,7 +14,7 @@ export const FORGET_TEXT = {
   title: 'Forget this note',
   close: 'Close',
   loading: 'Looking for copies…',
-  noBridge: 'This needs the Bridge. Start it from the Engine menu, then try again.',
+  noOrchestrator: 'This needs the Orchestrator. Start it from the Engine menu, then try again.',
   goes: (children: number, suggestions: number) =>
     [
       'This block goes',
@@ -32,7 +32,7 @@ export const FORGET_TEXT = {
   cancel: 'Cancel',
   working: 'Forgetting…',
   done: 'Forgotten.',
-  failed: 'The Bridge did not answer.',
+  failed: 'The Orchestrator did not answer.',
 } as const;
 
 export const FORGET_COPY = {

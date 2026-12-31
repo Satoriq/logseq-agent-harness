@@ -64,7 +64,7 @@ test('a website, a normal API or a half address gets the right one', () => {
   assert.equal(fixed('mcp.linear.app/mcp')?.url, LINEAR);
   assert.equal(fixed('example.com/mcp')?.url, OWN);
   assert.equal(fixed('localhost:3000/mcp')?.url, 'http://localhost:3000/mcp');
-  assert.equal(check('not an address'), null, 'the Bridge says what is wrong with it');
+  assert.equal(check('not an address'), null, 'the Orchestrator says what is wrong with it');
 });
 
 test('known services say what they need', () => {

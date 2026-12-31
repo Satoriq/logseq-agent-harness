@@ -1,4 +1,4 @@
-// Pins one GitHub release for the Bridge: writes a manifest with the size and SHA-256 of its zip for every
+// Pins one GitHub release for the Orchestrator: writes a manifest with the size and SHA-256 of its zip for every
 // system. Used by pin-electron.mjs and pin-tunnel-client.mjs, which take the same arguments:
 //
 //   (none)              pin the newest stable release
@@ -6,7 +6,7 @@
 //   --check             compare with the committed manifest, write nothing
 //
 // It reads two independent records from github.com: the release's own checksum file and GitHub's digest of each
-// asset, and stops if they disagree. The Bridge never runs it: the fingerprints it checks downloads against come
+// asset, and stops if they disagree. The Orchestrator never runs it: the fingerprints it checks downloads against come
 // from the repo, not from the server that serves the files.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

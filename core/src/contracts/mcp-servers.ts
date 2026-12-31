@@ -1,4 +1,4 @@
-/** MCP servers the user connected, whose tools Bridge chats can use. Shared by the Bridge and the settings page. */
+/** MCP servers the user connected, whose tools Orchestrator chats can use. Shared by the Orchestrator and the settings page. */
 
 export const MCP_TOOL = { list: 'list_mcp_tools', call: 'call_mcp_tool' } as const;
 
@@ -9,13 +9,13 @@ export const MAX_MCP_TOKEN_CHARS = 4_000;
 
 /**
  * Where the browser returns to after a sign-in. Services without automatic registration ask for it when the
- * user registers an app there. The Bridge listens there only while it waits for one sign-in.
+ * user registers an app there. The Orchestrator listens there only while it waits for one sign-in.
  */
 export const MCP_SIGN_IN_PORT = 47616;
 export const MCP_SIGN_IN_PATH = '/callback';
 export const MCP_SIGN_IN_ADDRESS = `http://127.0.0.1:${MCP_SIGN_IN_PORT}${MCP_SIGN_IN_PATH}`;
 
-/** One connected server as the panel shows it. The token never leaves the Bridge. */
+/** One connected server as the panel shows it. The token never leaves the Orchestrator. */
 export type McpServerStatus = {
   id: string;
   name: string;
@@ -29,7 +29,7 @@ export type McpServerStatus = {
   needsSignIn?: boolean;
   /** The token is in a plain file, because the system's password store did not work. */
   unencrypted?: boolean;
-  /** The names of its tools. Absent until the Bridge asked the server since it started. */
+  /** The names of its tools. Absent until the Orchestrator asked the server since it started. */
   tools?: string[];
 };
 

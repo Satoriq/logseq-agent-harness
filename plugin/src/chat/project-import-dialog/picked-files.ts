@@ -28,7 +28,7 @@ async function readText(file: File): Promise<string> {
   return new TextDecoder().decode(bytes);
 }
 
-/** The Bridge reads the words of a PDF. */
+/** The Orchestrator reads the words of a PDF. */
 export async function readPicked(file: File, kind: ImportKind): Promise<PickedImport> {
   const name = friendlyName(file);
   const picked = { name, kind: likelyKind(name) ?? kind };

@@ -52,7 +52,7 @@ const REASONS = [
   /too large|larger than/i,
   /truncated|omitted/i,
   /resource warning/i,
-  /bridge RAM/i,
+  /orchestrator RAM/i,
   /chat storage/i,
   /disk space/i,
   /unauthorized|forbidden/i,
@@ -63,7 +63,7 @@ const REASONS = [
 ];
 // Only complete, known application messages may pass verbatim. Provider errors can echo prompts.
 const KNOWN = [
-  /^Request timed out after \d+ ms\. (?:Check the Bridge or increase the timeout in Settings\.|The Bridge may still be working\. Check the chat before resending\.)$/,
+  /^Request timed out after \d+ ms\. (?:Check the Orchestrator or increase the timeout in Settings\.|The Orchestrator may still be working\. Check the chat before resending\.)$/,
   /^Paid API limit reached after \d+ rounds\. Review completed tools before continuing\. Change Paid API rounds in Settings to allow more\.$/,
   /^Attached notes omitted because (?:the graph could not be read\. Check Logseq and the graph timeout|the context budget is zero\. Check Limits and timeouts)\.$/,
   /^Could not send: (?:Queue limit reached \(\d+\)\. Increase it under Limits and timeouts\.|Request too large\. The limit is [\d,]+ bytes including encoded attachments\.)$/,
@@ -71,20 +71,20 @@ const KNOWN = [
   /^Could not refresh the Ollama model list\. Check Ollama or increase the discovery timeout\.$/,
   /^New input may exceed the estimated [\d,]+ token window\. Automatic notes and memory were omitted\. If the CLI cannot compact, split the input\.$/,
   /^The context window limit was reached\. Reduce attachments\.$/,
-  /^The Codex model listing (?:timed out|exceeded the Bridge output limit)\. Retry shortly or choose Automatic with Auto effort\.$/,
+  /^The Codex model listing (?:timed out|exceeded the Orchestrator output limit)\. Retry shortly or choose Automatic with Auto effort\.$/,
   /^Cloud consultation timeout reached\. Still waiting for the same answer\. Use Stop to cancel\.$/,
   /^Graph read timed out\. Increase the Logseq CLI timeout in Limits and timeouts\.$/,
   /^The reply reached the length limit and was cut off\.$/,
   /^The reply could not be saved\. Copy it now and check disk space and file permissions\.$/,
-  /^Limits could not be saved to the Bridge\.$/,
+  /^Limits could not be saved to the Orchestrator\.$/,
   /^Paid API timeout warning$/,
   /^Claude plan limit$/,
-  /^Bridge read timed out after \d+ ms\. Retrying \d+ of \d+\.$/,
+  /^Orchestrator read timed out after \d+ ms\. Retrying \d+ of \d+\.$/,
   /^Graph read timed out\. Retrying \d+ of \d+\.$/,
   /^Paid API timeout reached\. The same request is still running and may incur charges\. Use Stop to cancel or change Limits and timeouts\.$/,
   /^Memory limit reached\. Only part of the page is in this prompt\. Use read_memory for more or adjust Memory in Settings\.$/,
   /^Context limit reached\. Selected notes were truncated at \d+ characters\. Ask for the remaining blocks or adjust the attached notes percentage\.$/,
-  /^Resource warning\. (?:Bridge RAM|Chat storage) reached \d+ GB\. Work continues\. Review usage in Settings or remove unneeded chats\.$/,
+  /^Resource warning\. (?:Orchestrator RAM|Chat storage) reached \d+ GB\. Work continues\. Review usage in Settings or remove unneeded chats\.$/,
   /^Queue limit reached \(\d+\)\. Increase it under Limits and timeouts\.$/,
 ];
 
@@ -125,17 +125,17 @@ function runtime(error: unknown) {
 export type Environment = {
   settings: unknown;
   host?: string | undefined;
-  bridge?: string | undefined;
+  orchestrator?: string | undefined;
   plugin?: string | undefined;
 };
 
 /** The versions and the system, for a report the user sends. */
-export function versionsLine({ plugin, bridge, host }: Environment): string {
+export function versionsLine({ plugin, orchestrator, host }: Environment): string {
   const version = (name: string, value: string | undefined) => value && VERSION.test(value) && `${name} ${value}`;
   return [
     version('Panel', PANEL_VERSION),
     version('Plugin', plugin),
-    version('Bridge', bridge),
+    version('Orchestrator', orchestrator),
     version('Logseq', host),
     runtime(undefined).platform,
   ]
@@ -156,7 +156,7 @@ export function warningLine(message: string, context: WarningContext, env: Envir
     inputCharacters: context.inputCharacters,
     attachments: context.attachments,
     plugin: env.plugin && VERSION.test(env.plugin) ? env.plugin : undefined,
-    bridge: env.bridge && VERSION.test(env.bridge) ? env.bridge : undefined,
+    orchestrator: env.orchestrator && VERSION.test(env.orchestrator) ? env.orchestrator : undefined,
     ...selection(context),
     catalogProviders: context.catalogProviders?.filter((id) => PROVIDER.test(id)),
     ...describe(message),

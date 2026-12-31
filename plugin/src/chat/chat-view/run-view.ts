@@ -2,7 +2,10 @@ import type { ImagePreferences } from '../../shared/markdown-renderer/types.ts';
 import { isStoppedTurn } from './chat-status.ts';
 import { PANEL_ROOT_ID } from '../../shared/dom/panel-root-constants.ts';
 import { setActivityOpen } from './activity-disclosure.ts';
-import type { BRIDGE_EVENT, BridgeEventPayloads } from '../../../../core/src/contracts/bridge-events.ts';
+import type {
+  ORCHESTRATOR_EVENT,
+  OrchestratorEventPayloads,
+} from '../../../../core/src/contracts/orchestrator-events.ts';
 import { MS_PER_SECOND } from '../../../../core/src/shared/units.ts';
 import type { ApiTimeoutWarning, EditorPort, TurnTrace } from '../../contracts/plugin-contracts.ts';
 import type { ContextUse } from '../../shared/context-ring/index.ts';
@@ -26,8 +29,8 @@ import { TimeoutWarning } from './timeout-warning.ts';
 import type { ContinueWithoutTimeout } from './timeout-warning.ts';
 
 type RunPhase = keyof typeof RUN_PHASE_CLASS;
-type TurnEnd = BridgeEventPayloads[typeof BRIDGE_EVENT.turnEnd];
-type RagContext = BridgeEventPayloads[typeof BRIDGE_EVENT.ragContext];
+type TurnEnd = OrchestratorEventPayloads[typeof ORCHESTRATOR_EVENT.turnEnd];
+type RagContext = OrchestratorEventPayloads[typeof ORCHESTRATOR_EVENT.ragContext];
 
 export type RunViewOptions = {
   doc: Document;
@@ -93,7 +96,7 @@ export class RunView {
   #isAction = false;
   #startedAt = Date.now();
   #text = '';
-  /** Cloud-safe source labels that the bridge actually supplied to this answer. */
+  /** Cloud-safe source labels that the orchestrator actually supplied to this answer. */
   #sources: RagContext['sources'] = [];
 
   constructor(options: RunViewOptions) {
@@ -287,7 +290,7 @@ export class RunView {
     }
   }
 
-  /** A run without turn.end belongs to a bridge process that no longer exists. */
+  /** A run without turn.end belongs to an orchestrator process that no longer exists. */
   interrupt(): void {
     this.#end('stopped');
     this.steps.settle();

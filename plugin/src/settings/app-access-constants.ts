@@ -1,4 +1,4 @@
-import type { AppAccess } from '../../../core/src/contracts/bridge-settings.ts';
+import type { AppAccess } from '../../../core/src/contracts/orchestrator-settings.ts';
 
 /** `oldSetting` was a list with "Ask" and "Allow" before 0.1.216. */
 export const APP_ACCESS_RULES = [

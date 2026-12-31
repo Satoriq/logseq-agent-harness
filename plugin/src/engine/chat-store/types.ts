@@ -47,7 +47,7 @@ export type EngineChat = {
 /**
  * The store receives only portable storage and locking contracts. Production
  * construction must pass the engine-v1 ScopedFileStorage and WebExclusiveLock
- * adapters, never Logseq settings or a bridge filesystem store.
+ * adapters, never Logseq settings or an orchestrator filesystem store.
  */
 export type EngineChatStoreOptions = {
   storage: KeyValueStore;

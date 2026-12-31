@@ -1,7 +1,10 @@
-import type { BRIDGE_EVENT, BridgeEventPayloads } from '../../../../core/src/contracts/bridge-events.ts';
-import type { BridgeClient } from '../../transport/bridge-client/index';
+import type {
+  ORCHESTRATOR_EVENT,
+  OrchestratorEventPayloads,
+} from '../../../../core/src/contracts/orchestrator-events.ts';
+import type { OrchestratorClient } from '../../transport/orchestrator-client/index';
 
-export type ApprovalResolution = BridgeEventPayloads[typeof BRIDGE_EVENT.approvalResolved];
+export type ApprovalResolution = OrchestratorEventPayloads[typeof ORCHESTRATOR_EVENT.approvalResolved];
 
 /** A presentation-only view of an unresolved approval. */
 export type PendingApproval = {
@@ -14,7 +17,7 @@ export type PendingApproval = {
 
 export type ChangeCardsOptions = {
   doc: Document;
-  bridge: () => BridgeClient | null;
+  orchestrator: () => OrchestratorClient | null;
   onChange: () => void;
   applyAllHint?: string;
   /** Called after the unresolved-card list changes. */

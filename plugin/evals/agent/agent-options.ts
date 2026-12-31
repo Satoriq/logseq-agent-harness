@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util';
-import { isEffort } from '../../../bridge/src/providers/provider-utils.ts';
+import { isEffort } from '../../../orchestrator/src/providers/provider-utils.ts';
 import { isSearchModel, SEARCH_MODELS } from '../eval-search.ts';
 import type { SearchModelName } from '../eval-search.ts';
 import { checkedValue, isModelName, numberUpTo } from '../option-values.ts';

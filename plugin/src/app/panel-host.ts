@@ -23,11 +23,11 @@ type HostDependency = 'doc' | 'onClose' | 'windowMove' | 'drafts';
 type PanelHostOptions = {
   /** Logseq's page. Its window opens the pop-out. */
   doc: Document;
-  /** What a new panel needs, read when it is made: a new URL or token means a new Bridge client. */
+  /** What a new panel needs, read when it is made: a new URL or token means a new Orchestrator client. */
   dependencies: () => Omit<PanelDeps, HostDependency>;
   onCreated: (panel: Panel) => void;
   /**
-   * The panel is about to open here, so the Bridge comes to this window first: for the user's click, at start and for
+   * The panel is about to open here, so the Orchestrator comes to this window first: for the user's click, at start and for
    * an approval card. Not called when an open panel is only built again.
    */
   onOpenHere: () => Promise<void>;
@@ -61,13 +61,13 @@ export class PanelHost {
     return this.#popout ? [this.#popout.root.ownerDocument, this.#options.doc] : [this.#options.doc];
   }
 
-  /** Opens the panel and brings the Bridge to this window. */
+  /** Opens the panel and brings the Orchestrator to this window. */
   async openHere(): Promise<Panel> {
     await this.#options.onOpenHere();
     return this.open();
   }
 
-  /** Leaves the Bridge where it is. A panel that is built again must not take it back from another window. */
+  /** Leaves the Orchestrator where it is. A panel that is built again must not take it back from another window. */
   async open(): Promise<Panel> {
     if (this.#popout) {
       this.#popout.focus();

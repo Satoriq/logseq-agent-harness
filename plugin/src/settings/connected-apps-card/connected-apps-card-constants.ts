@@ -28,8 +28,8 @@ export const CONNECTED_APPS_CLASS = {
 export const BUSY_POLL_MS = 3_000;
 export const IDLE_POLL_MS = 15_000;
 
-/** A Bridge without these routes answers 404. */
-export const OUTDATED_BRIDGE_ERROR = /not found|404/i;
+/** An Orchestrator without these routes answers 404. */
+export const OUTDATED_ORCHESTRATOR_ERROR = /not found|404/i;
 
 export const OPENAI_PAGE = {
   tunnels: 'https://platform.openai.com/settings/organization/tunnels',
@@ -40,7 +40,7 @@ export const OPENAI_PAGE = {
 type AppText = {
   name: string;
   about: string;
-  /** What finishes a connection the Bridge has not heard from yet. */
+  /** What finishes a connection the Orchestrator has not heard from yet. */
   waiting: string;
 };
 
@@ -59,7 +59,7 @@ export const APP_TEXT: Readonly<Record<ConnectedAppId, AppText>> = {
   chatgpt: {
     name: 'ChatGPT site',
     about:
-      "Goes through OpenAI's own tunnel program, which the Bridge runs while this is connected. One tunnel serves one graph.",
+      "Goes through OpenAI's own tunnel program, which the Orchestrator runs while this is connected. One tunnel serves one graph.",
     waiting: '',
   },
 };
@@ -80,30 +80,31 @@ export const CONNECTED_APPS_TEXT = {
   loading: 'Checking the connections…',
   off: 'Not connected.',
   notInstalled: 'Not connected. The app was not found on this computer.',
-  broken: 'Not working: its settings no longer start this Bridge. Press Repair, then quit the app and open it again.',
+  broken:
+    'Not working: its settings no longer start this Orchestrator. Press Repair, then quit the app and open it again.',
   running: 'Connected. The app is open.',
   otherGraph: (graph: string, openGraph: string | null) =>
     `Paused${openGraph ? ` while this window shows "${openGraph}"` : ''}. It answers when you open "${graph}" here.`,
   old: 'Made before each graph had its own connection, so it gives no notes any more. Connect a graph, then quit the app and open it again.',
   lastUsed: (time: string) => `Last used ${time}.`,
   lastRefused: (time: string, reason: string) => `The last request, ${time}, was refused: ${reason}`,
-  noBridge: 'Set up the Bridge first: these apps reach your notes through it.',
+  noOrchestrator: 'Set up the Orchestrator first: these apps reach your notes through it.',
   otherWindow: (graph: string | null) =>
-    `These apps work with ${graph ? `the window that shows "${graph}"` : 'another Logseq window'}. To use this window instead, move the Bridge here above, under Bridge service.`,
-  outdatedBridge: 'This Bridge is older than the panel. Restart it above, under Bridge service.',
-  offlineBridge: 'The Bridge is not answering. Start it above, under Bridge service.',
+    `These apps work with ${graph ? `the window that shows "${graph}"` : 'another Logseq window'}. To use this window instead, move the Orchestrator here above, under Orchestrator service.`,
+  outdatedOrchestrator: 'This Orchestrator is older than the panel. Restart it above, under Orchestrator service.',
+  offlineOrchestrator: 'The Orchestrator is not answering. Start it above, under Orchestrator service.',
   failed: 'That did not work.',
 } as const;
 
 /** What the user reads after "was refused:". */
 export const REFUSAL_TEXT: Readonly<Record<RefusalReason, (openGraph: string) => string>> = {
-  'other-graph': (openGraph) => `the window with the Bridge showed "${openGraph}".`,
-  'other-folder': (openGraph) => `the window with the Bridge showed the "${openGraph}" of another Logseq.`,
+  'other-graph': (openGraph) => `the window with the Orchestrator showed "${openGraph}".`,
+  'other-folder': (openGraph) => `the window with the Orchestrator showed the "${openGraph}" of another Logseq.`,
   'no-graph': () => 'no graph was open.',
   'graph-unavailable': () => 'Logseq did not find this graph. Check that Logseq is running.',
   'lists-pending': () => 'Logseq had not sent the privacy lists of this graph yet.',
   busy: () => 'Logseq took too long to answer.',
-  failed: () => 'the Bridge could not check the graph. Its log has the error.',
+  failed: () => 'the Orchestrator could not check the graph. Its log has the error.',
 };
 
 /** How OpenAI's keys start. */
@@ -138,7 +139,7 @@ export const TUNNEL_PROBLEM_TEXT: Readonly<Record<TunnelProblem, string>> = {
   'key-refused': 'OpenAI refused the key. Paste a new one.',
   'no-access': 'This key may not use this tunnel. It needs Tunnels: Read and Use, in the same organization.',
   'no-tunnel': 'OpenAI does not know this tunnel. A new one needs half a minute; otherwise check its id.',
-  offline: 'OpenAI cannot be reached. The Bridge keeps trying.',
-  'service-error': 'OpenAI answers with an error. The Bridge keeps trying.',
-  stopped: 'The tunnel program stopped. The Bridge starts it again by itself.',
+  offline: 'OpenAI cannot be reached. The Orchestrator keeps trying.',
+  'service-error': 'OpenAI answers with an error. The Orchestrator keeps trying.',
+  stopped: 'The tunnel program stopped. The Orchestrator starts it again by itself.',
 };

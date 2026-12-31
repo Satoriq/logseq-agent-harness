@@ -1,13 +1,13 @@
 import {
-  askForBridgeWindow,
-  createLogseqBridgeClient,
-  probeLogseqBridge,
-  requestBridgeToken,
-} from './logseq-bridge-client.ts';
-import type { BridgeProbe } from './logseq-bridge-client.ts';
-import { bridgeGraphName } from './bridge-privacy-sync.ts';
-import { BridgeWindow, readWindowId } from './bridge-window.ts';
-import type { BridgeWindowRequest } from './bridge-window.ts';
+  askForOrchestratorWindow,
+  createLogseqOrchestratorClient,
+  probeLogseqOrchestrator,
+  requestOrchestratorToken,
+} from './logseq-orchestrator-client.ts';
+import type { OrchestratorProbe } from './logseq-orchestrator-client.ts';
+import { orchestratorGraphName } from './orchestrator-privacy-sync.ts';
+import { OrchestratorWindow, readWindowId } from './orchestrator-window.ts';
+import type { OrchestratorWindowRequest } from './orchestrator-window.ts';
 import {
   errorDocumentPath,
   fileExists,
@@ -16,25 +16,28 @@ import {
   homeFolder,
   loginServiceFiles,
   readSetupResult,
-} from './bridge-service/desktop-api.ts';
-import { BRIDGE_SERVICE_LIMIT, BRIDGE_SERVICE_TEXT } from './bridge-service/bridge-service-constants.ts';
-import { BridgeService } from './bridge-service/index.ts';
-import { openWithSetupLink } from './bridge-service/linux-setup-link.ts';
+} from './orchestrator-service/desktop-api.ts';
+import {
+  ORCHESTRATOR_SERVICE_LIMIT,
+  ORCHESTRATOR_SERVICE_TEXT,
+} from './orchestrator-service/orchestrator-service-constants.ts';
+import { OrchestratorService } from './orchestrator-service/index.ts';
+import { openWithSetupLink } from './orchestrator-service/linux-setup-link.ts';
 import { errorMessage } from '../../../core/src/shared/errors.ts';
-import type { WindowReply } from '../../../core/src/contracts/bridge-window.ts';
-import type { BridgeReport, BridgeSelfAction } from './bridge-service/types.ts';
-import { BRIDGE_UPDATE_MESSAGE, BridgeUpdateNotice } from './bridge-update-notice.ts';
-import { bridgeSetupCommands, pluginResourceResolver, SETUP_RESULT_FILE } from './bridge-setup.ts';
-import type { BridgeSetupCommands } from './bridge-setup.ts';
+import type { WindowReply } from '../../../core/src/contracts/orchestrator-window.ts';
+import type { OrchestratorReport, OrchestratorSelfAction } from './orchestrator-service/types.ts';
+import { ORCHESTRATOR_UPDATE_MESSAGE, OrchestratorUpdateNotice } from './orchestrator-update-notice.ts';
+import { orchestratorSetupCommands, pluginResourceResolver, SETUP_RESULT_FILE } from './orchestrator-setup.ts';
+import type { OrchestratorSetupCommands } from './orchestrator-setup.ts';
 import { readPluginSettings } from './plugin-shell-settings/index.ts';
 import type { PluginSettings } from './plugin-shell-settings/index.ts';
 import { ensurePluginPrivacySnapshotForGraph } from '../engine/privacy-store/index.ts';
 import type { PluginPrivacySnapshot } from '../engine/privacy-store/index.ts';
 import { copyTextFromFocused } from '../shared/dom/clipboard.ts';
 import { wait } from '../shared/wait.ts';
-import { isTokenRefused } from '../transport/bridge-client/bridge-error.ts';
-import type { BridgeClient } from '../transport/bridge-client/index.ts';
-import type { BridgeClientOptions } from '../transport/bridge-client/types.ts';
+import { isTokenRefused } from '../transport/orchestrator-client/orchestrator-error.ts';
+import type { OrchestratorClient } from '../transport/orchestrator-client/index.ts';
+import type { OrchestratorClientOptions } from '../transport/orchestrator-client/types.ts';
 
 /** What the plugin reads from Logseq itself, always as it is now. */
 
@@ -42,58 +45,63 @@ export function currentSettings(): PluginSettings {
   return readPluginSettings(logseq.settings);
 }
 
-/** Whether the Bridge works for this window of Logseq. */
-export const bridgeWindow: BridgeWindow = new BridgeWindow({ id: readWindowId(), ask: askAboutThisWindow });
+/** Whether the Orchestrator works for this window of Logseq. */
+export const orchestratorWindow: OrchestratorWindow = new OrchestratorWindow({
+  id: readWindowId(),
+  ask: askAboutThisWindow,
+});
 
-async function askAboutThisWindow({ token, ...choice }: BridgeWindowRequest): Promise<WindowReply | null> {
+async function askAboutThisWindow({ token, ...choice }: OrchestratorWindowRequest): Promise<WindowReply | null> {
   const [graph, path] = await Promise.all([activeGraphName(), activeGraphFolder()]);
-  const settings = { ...currentSettings(), ...(token ? { bridgeToken: token } : {}) };
-  const place = graph ? { graph: bridgeGraphName(graph), ...(path ? { path } : {}) } : {};
-  return askForBridgeWindow(settings, bridgeWindow.id, { ...place, ...choice });
+  const settings = { ...currentSettings(), ...(token ? { orchestratorToken: token } : {}) };
+  const place = graph ? { graph: orchestratorGraphName(graph), ...(path ? { path } : {}) } : {};
+  return askForOrchestratorWindow(settings, orchestratorWindow.id, { ...place, ...choice });
 }
 
-/** The palette command, which works in every window, also where the settings page has no Bridge buttons. */
-export async function useBridgeHere(): Promise<void> {
+/** The palette command, which works in every window, also where the settings page has no Orchestrator buttons. */
+export async function useOrchestratorHere(): Promise<void> {
   try {
-    await bridgeWindow.take();
-    await logseq.UI.showMsg(BRIDGE_SERVICE_TEXT.finished.take, 'success');
+    await orchestratorWindow.take();
+    await logseq.UI.showMsg(ORCHESTRATOR_SERVICE_TEXT.finished.take, 'success');
   } catch (error) {
-    const reason = errorMessage(error, BRIDGE_SERVICE_TEXT.unknownError);
-    await logseq.UI.showMsg(`${BRIDGE_SERVICE_TEXT.failed.take}: ${reason}`, 'warning');
+    const reason = errorMessage(error, ORCHESTRATOR_SERVICE_TEXT.unknownError);
+    await logseq.UI.showMsg(`${ORCHESTRATOR_SERVICE_TEXT.failed.take}: ${reason}`, 'warning');
   }
 }
 
-/** A window without the Bridge asks often, so it notices soon when the user chose it in another window. */
-export function watchForBridge(signal: AbortSignal): void {
+/** A window without the Orchestrator asks often, so it notices soon when the user chose it in another window. */
+export function watchForOrchestrator(signal: AbortSignal): void {
   const timer = setInterval(() => {
-    if (bridgeWindow.other) void bridgeWindow.check();
-  }, BRIDGE_SERVICE_LIMIT.otherWindowPollMs);
+    if (orchestratorWindow.other) void orchestratorWindow.check();
+  }, ORCHESTRATOR_SERVICE_LIMIT.otherWindowPollMs);
   signal.addEventListener('abort', () => clearInterval(timer));
 }
 
 /**
- * The panel opens in this window, so the Bridge works for it from now on. A Bridge that does not answer is no
+ * The panel opens in this window, so the Orchestrator works for it from now on. An Orchestrator that does not answer is no
  * reason to keep the panel closed: the panel itself says so.
  */
-export async function bringBridgeHere(): Promise<void> {
-  await bridgeWindow.take().catch(() => undefined);
+export async function bringOrchestratorHere(): Promise<void> {
+  await orchestratorWindow.take().catch(() => undefined);
 }
 
-/** Null without a Bridge, and while the Bridge works for another window. */
-export function currentBridgeClient(
-  options: Pick<BridgeClientOptions, 'prepareSend' | 'prepareSave'> = {},
-): BridgeClient | null {
-  return bridgeWindow.other ? null : createLogseqBridgeClient(currentSettings(), { ...options, window: bridgeWindow });
+/** Null without an Orchestrator, and while the Orchestrator works for another window. */
+export function currentOrchestratorClient(
+  options: Pick<OrchestratorClientOptions, 'prepareSend' | 'prepareSave'> = {},
+): OrchestratorClient | null {
+  return orchestratorWindow.other
+    ? null
+    : createLogseqOrchestratorClient(currentSettings(), { ...options, window: orchestratorWindow });
 }
 
-export function currentBridgeProbe(): Promise<BridgeProbe> {
-  return probeLogseqBridge(currentSettings());
+export function currentOrchestratorProbe(): Promise<OrchestratorProbe> {
+  return probeLogseqOrchestrator(currentSettings());
 }
 
-export function currentBridgeSetup(): BridgeSetupCommands {
+export function currentOrchestratorSetup(): OrchestratorSetupCommands {
   // `url` is missing from the plugin API's types; Logseq 2.0.4 puts the plugin's local folder there.
   const { url } = logseq.baseInfo as { url?: unknown };
-  return bridgeSetupCommands(
+  return orchestratorSetupCommands(
     pluginResourceResolver(url, (resource) => logseq.resolveResourceFullUrl(resource)),
     globalThis.navigator?.platform,
     globalThis.navigator?.userAgent,
@@ -102,7 +110,7 @@ export function currentBridgeSetup(): BridgeSetupCommands {
 
 export async function openErrorLogs(): Promise<void> {
   const api = findDesktopApi(globalThis.parent);
-  const path = errorDocumentPath(globalThis.parent, currentBridgeSetup().platform);
+  const path = errorDocumentPath(globalThis.parent, currentOrchestratorSetup().platform);
 
   try {
     if (api && path && (await fileExists(api, path))) {
@@ -115,39 +123,43 @@ export async function openErrorLogs(): Promise<void> {
 
   void logseq.UI.showMsg(
     path
-      ? `Could not open Errors.md. Check that the updated Bridge has started and a Markdown editor is installed. File location · ${
+      ? `Could not open Errors.md. Check that the updated Orchestrator has started and a Markdown editor is installed. File location · ${
           path
         }`
-      : 'Open Errors.md in the logs folder of your Bridge data directory.',
+      : 'Open Errors.md in the logs folder of your Orchestrator data directory.',
     'warning',
   );
 }
 
-/** For the state of the Bridge itself, which every window may ask about. */
-function serviceClient(bridgeToken?: string): BridgeClient | null {
-  return createLogseqBridgeClient({ ...currentSettings(), ...(bridgeToken ? { bridgeToken } : {}) });
+/** For the state of the Orchestrator itself, which every window may ask about. */
+function serviceClient(orchestratorToken?: string): OrchestratorClient | null {
+  return createLogseqOrchestratorClient({ ...currentSettings(), ...(orchestratorToken ? { orchestratorToken } : {}) });
 }
 
-async function bridgeReport(bridgeToken?: string): Promise<BridgeReport> {
-  const bridge = serviceClient(bridgeToken);
-  if (!bridge) return 'refused';
+async function orchestratorReport(orchestratorToken?: string): Promise<OrchestratorReport> {
+  const orchestrator = serviceClient(orchestratorToken);
+  if (!orchestrator) return 'refused';
 
   try {
-    const [health, agent] = await Promise.all([bridge.health(), bridge.agentStatus(), bridgeWindow.check()]);
+    const [health, agent] = await Promise.all([
+      orchestrator.health(),
+      orchestrator.agentStatus(),
+      orchestratorWindow.check(),
+    ]);
     return {
       version: health.version ?? null,
       agent,
       ...(health.epoch ? { epoch: health.epoch } : {}),
-      windows: bridgeWindow.windows.map((window) => ({ ...window, isHere: window.id === bridgeWindow.id })),
-      ...(bridgeWindow.other ? { otherWindow: bridgeWindow.other } : {}),
+      windows: orchestratorWindow.windows.map((window) => ({ ...window, isHere: window.id === orchestratorWindow.id })),
+      ...(orchestratorWindow.other ? { otherWindow: orchestratorWindow.other } : {}),
     };
   } catch (error) {
-    // An older Bridge runs fine without this answer.
+    // An older Orchestrator runs fine without this answer.
     return isTokenRefused(error) ? 'refused' : { version: null, agent: null };
   }
 }
 
-async function controlBridge(action: BridgeSelfAction): Promise<void> {
+async function controlOrchestrator(action: OrchestratorSelfAction): Promise<void> {
   const isConfirmed = true;
   await serviceClient()?.agentAction(action, isConfirmed);
 }
@@ -161,11 +173,11 @@ async function readSetupResource(): Promise<string> {
  * The one-click buttons, where Logseq and this system can do them. Logseq's desktop API is on the parent page.
  * `documents` are the pages the panel can be on, for copying from the one in front.
  */
-export function createBridgeService(
+export function createOrchestratorService(
   onChanged: () => void,
   documents: () => readonly Document[],
-): BridgeService | undefined {
-  const { serviceFiles, start, install, uninstall, platform, terminal } = currentBridgeSetup();
+): OrchestratorService | undefined {
+  const { serviceFiles, start, install, uninstall, platform, terminal } = currentOrchestratorSetup();
   const desktopApi = findDesktopApi(globalThis.parent);
   if (!desktopApi || !serviceFiles || install === null) return undefined;
 
@@ -177,7 +189,7 @@ export function createBridgeService(
     openLink: (url: string) => void globalThis.parent.open(url),
     wait,
   };
-  return new BridgeService({
+  return new OrchestratorService({
     files: serviceFiles,
     setupCommand: { platform, terminal, text: install + (platform === 'windows' ? ' -NoToken' : ' --no-token') },
     commands: { ...(start ? { start } : {}), ...(uninstall ? { uninstall } : {}) },
@@ -191,36 +203,36 @@ export function createBridgeService(
     writeFile: (path, text) => desktopApi.writeFileBytes(path, new TextEncoder().encode(text)),
     readResult: () => readSetupResult(desktopApi, serviceFiles.apps.resultFile, readSetupResource),
     isInstalled: () => anyFileExists(desktopApi, loginServices),
-    probe: currentBridgeProbe,
-    report: bridgeReport,
-    control: controlBridge,
-    requestToken: (secret) => requestBridgeToken(currentSettings(), secret),
+    probe: currentOrchestratorProbe,
+    report: orchestratorReport,
+    control: controlOrchestrator,
+    requestToken: (secret) => requestOrchestratorToken(currentSettings(), secret),
     // A changed token rebuilds the panel with its new connection.
-    saveToken: (bridgeToken) => logseq.updateSettings({ bridgeToken }),
-    takeWindow: (token) => bridgeWindow.take(token),
-    moveToWindow: (id) => bridgeWindow.moveTo(id),
+    saveToken: (orchestratorToken) => logseq.updateSettings({ orchestratorToken }),
+    takeWindow: (token) => orchestratorWindow.take(token),
+    moveToWindow: (id) => orchestratorWindow.moveTo(id),
     notify: (message) => void logseq.UI.showMsg(message, 'success'),
     onChanged,
     wait,
   });
 }
 
-const UPDATE_NOTICE = { key: 'logseq-ai-bridge-update', timeoutMs: 0 } as const;
+const UPDATE_NOTICE = { key: 'logseq-ai-orchestrator-update', timeoutMs: 0 } as const;
 
 /**
- * Starts watching for a Bridge older than this plugin; returns how to stop. With the buttons it follows their
+ * Starts watching for an Orchestrator older than this plugin; returns how to stop. With the buttons it follows their
  * state, so a reinstall also ends the notice. Elsewhere it looks once, when the plugin starts.
  */
-export function watchBridgeUpdate(service: BridgeService | undefined): () => void {
+export function watchOrchestratorUpdate(service: OrchestratorService | undefined): () => void {
   const { key, timeoutMs: timeout } = UPDATE_NOTICE;
-  const notice = new BridgeUpdateNotice({
-    message: service ? BRIDGE_UPDATE_MESSAGE.withButtons : BRIDGE_UPDATE_MESSAGE.withCommands,
+  const notice = new OrchestratorUpdateNotice({
+    message: service ? ORCHESTRATOR_UPDATE_MESSAGE.withButtons : ORCHESTRATOR_UPDATE_MESSAGE.withCommands,
     show: (message) => void logseq.UI.showMsg(message, 'warning', { key, timeout }),
     close: () => logseq.UI.closeMsg(key),
   });
 
   if (!service) {
-    void bridgeReport().then((report) => notice.update(report === 'refused' ? null : report.version));
+    void orchestratorReport().then((report) => notice.update(report === 'refused' ? null : report.version));
     return () => notice.close();
   }
 
@@ -228,7 +240,7 @@ export function watchBridgeUpdate(service: BridgeService | undefined): () => voi
   // Each open Logseq window keeps a session alive, even when its panel is closed.
   const tick = () => void service.maintain().catch(() => undefined);
   tick();
-  const heartbeat = setInterval(tick, BRIDGE_SERVICE_LIMIT.heartbeatMs);
+  const heartbeat = setInterval(tick, ORCHESTRATOR_SERVICE_LIMIT.heartbeatMs);
 
   return () => {
     clearInterval(heartbeat);

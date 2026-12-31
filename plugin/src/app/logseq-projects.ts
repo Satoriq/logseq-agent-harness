@@ -11,10 +11,10 @@ import {
 import { PROJECT_APPS_TEXT } from '../chat/project-apps-dialog/project-apps-dialog-constants.ts';
 import type { ProjectsPort } from '../chat/project-picker/types.ts';
 import type { SdkGraphPort } from '../engine/sdk-graph/index.ts';
-import type { BridgeClient } from '../transport/bridge-client/index.ts';
+import type { OrchestratorClient } from '../transport/orchestrator-client/index.ts';
 import { sharedRead } from '../shared/shared-read.ts';
 import { addDefaultInstructions, projectInstructions, saveProjectInstructions } from './agent-instructions.ts';
-import { currentBridgeClient } from './logseq-host.ts';
+import { currentOrchestratorClient } from './logseq-host.ts';
 import { logseqEditor } from './logseq-editor-port.ts';
 import { activeGraph, ensureOwnPage } from './logseq-own-pages.ts';
 import { createNewPage, logseqWriteEditors } from './logseq-write-editors.ts';
@@ -112,17 +112,17 @@ async function remove({ uuid }: ProjectSummary): Promise<void> {
 
   for (const line of lines) if (line.uuid) await logseqWriteEditors.blockEditor.removeBlock(line.uuid);
 
-  // Without a Bridge nothing is connected. One that is only stopped refuses the project once it isn't listed.
-  await currentBridgeClient()
+  // Without an Orchestrator nothing is connected. One that is only stopped refuses the project once it isn't listed.
+  await currentOrchestratorClient()
     ?.projects.changeApps(uuid, { action: 'remove' })
     .catch(() => undefined);
 }
 
-function requireBridge(): BridgeClient {
-  const bridge = currentBridgeClient();
-  if (!bridge) throw new Error(PROJECT_APPS_TEXT.noBridge);
+function requireOrchestrator(): OrchestratorClient {
+  const orchestrator = currentOrchestratorClient();
+  if (!orchestrator) throw new Error(PROJECT_APPS_TEXT.noOrchestrator);
 
-  return bridge;
+  return orchestrator;
 }
 
 /** The "AI Projects" page of the open graph, for the + menu. The graph is written only when the user asks for it. */
@@ -135,14 +135,14 @@ export const logseqProjects: ProjectsPort = {
     save: async (uuid, text) => saveProjectInstructions(await activeGraph(), uuid, text),
   },
   apps: {
-    state: async (uuid) => requireBridge().projects.apps(uuid),
-    change: async (uuid, change) => requireBridge().projects.changeApps(uuid, change),
+    state: async (uuid) => requireOrchestrator().projects.apps(uuid),
+    change: async (uuid, change) => requireOrchestrator().projects.changeApps(uuid, change),
   },
   files: {
-    generate: async (uuid, request) => requireBridge().projects.generate(uuid, request),
+    generate: async (uuid, request) => requireOrchestrator().projects.generate(uuid, request),
     notify: (message, failed) => void logseq.UI.showMsg(message, failed ? 'error' : 'success', { timeout: 5000 }),
     importFile: async (uuid, file, apply) => {
-      const result = await requireBridge().projects.importFile(uuid, file, apply);
+      const result = await requireOrchestrator().projects.importFile(uuid, file, apply);
 
       if (apply && file.kind === 'meeting' && result.state === 'new' && result.uuid) {
         await logseq.Editor.setBlockCollapsed(result.uuid, { flag: true }).catch(() =>
@@ -152,14 +152,14 @@ export const logseqProjects: ProjectsPort = {
 
       return result;
     },
-    markPrivate: async (uuid) => requireBridge().projects.markPrivate(uuid),
+    markPrivate: async (uuid) => requireOrchestrator().projects.markPrivate(uuid),
   },
   investigations: {
-    list: async (project) => requireBridge().projects.investigations(project),
-    estimate: async (project, request) => requireBridge().projects.estimateInvestigation(project, request),
-    start: async (project, request) => requireBridge().projects.startInvestigation(project, request),
-    stop: async (uuid) => requireBridge().projects.stopInvestigation(uuid),
-    goOn: async (uuid, choice) => requireBridge().projects.continueInvestigation(uuid, choice),
+    list: async (project) => requireOrchestrator().projects.investigations(project),
+    estimate: async (project, request) => requireOrchestrator().projects.estimateInvestigation(project, request),
+    start: async (project, request) => requireOrchestrator().projects.startInvestigation(project, request),
+    stop: async (uuid) => requireOrchestrator().projects.stopInvestigation(uuid),
+    goOn: async (uuid, choice) => requireOrchestrator().projects.continueInvestigation(uuid, choice),
   },
   edit: { create, candidate, adopt, remove },
 };

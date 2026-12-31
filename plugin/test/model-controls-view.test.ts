@@ -84,7 +84,7 @@ test('the engine is named by what runs the model, and only Opus on Claude has fa
   assert.equal(engineLabel(true, 'claude'), TEXT.engine.browserLocal);
   assert.equal(engineLabel(false, 'ollama'), TEXT.engine.ollama);
   assert.equal(engineLabel(false, 'Codex'), TEXT.engine.cli);
-  assert.equal(engineLabel(false, 'openai'), TEXT.engine.bridge);
+  assert.equal(engineLabel(false, 'openai'), TEXT.engine.orchestrator);
   assert.equal(hasFastMode({ provider: 'claude', model: 'opus' }), true);
   assert.equal(hasFastMode({ provider: 'claude', model: 'haiku' }), false);
   assert.equal(hasFastMode(null), false);

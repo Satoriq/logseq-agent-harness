@@ -6,7 +6,7 @@ import { FastNote } from './fast-note.ts';
 import { saveChat } from './save-chat.ts';
 import { modelAction, handOffModel } from './model-route.ts';
 import { forgetChoices, visibilityAction, restoredChoices, shareSubject } from './view-decisions.ts';
-import type { BridgeEvent, ChatMeta, ChatState, Job } from '../../contracts/plugin-contracts.ts';
+import type { OrchestratorEvent, ChatMeta, ChatState, Job } from '../../contracts/plugin-contracts.ts';
 import { updateElement, createElement } from '../../shared/dom/element.ts';
 import type { ModelChoice } from '../../shared/popup-menu/index.ts';
 import type { Tab } from '../../workspace/tab-layout/index.ts';
@@ -281,7 +281,7 @@ export class ChatView {
 
     this.#setCancelling(true);
     const cancelled = await this.#stream.cancel(this.tab.chatId, () => this.#tell(CHAT_VIEW_TEXT.stopFailed));
-    // The bridge rejected the cancellation because that turn already ended. Restore the normal
+    // The orchestrator rejected the cancellation because that turn already ended. Restore the normal
     // control immediately; otherwise turn.end owns the transition back to idle.
     if (!cancelled) this.#setCancelling(false);
   }
@@ -331,7 +331,7 @@ export class ChatView {
     this.fillProviders();
   }
 
-  #onEvent(event: BridgeEvent): void {
+  #onEvent(event: OrchestratorEvent): void {
     if (isPanelCommand(event)) return obeyPanelCommand(event, this.#services);
 
     this.#status.receive(event);
@@ -343,13 +343,17 @@ export class ChatView {
 
   // A blank tab has no stored chat until its first send. Warm the CLI without creating one.
   #prepareFilter(): void {
-    const { bridge, providers } = this.#services;
-    if (!this.#isVisible || this.tab.chatId || !bridge || this.#isBrowserLocal) return;
+    const { orchestrator, providers } = this.#services;
+    if (!this.#isVisible || this.tab.chatId || !orchestrator || this.#isBrowserLocal) return;
 
     const { providerId, search } = this.#controls;
     const settings = search?.settings;
-    if (!search || !settings?.filterResults || !['codex', 'claude'].includes(settings.filterProvider) ||
-        !providers().some((provider) => provider.id === providerId && provider.locality === 'cloud')) {
+    if (
+      !search ||
+      !settings?.filterResults ||
+      !['codex', 'claude'].includes(settings.filterProvider) ||
+      !providers().some((provider) => provider.id === providerId && provider.locality === 'cloud')
+    ) {
       this.#preparedFilter = '';
       return;
     }
@@ -357,7 +361,7 @@ export class ChatView {
     const key = JSON.stringify([providerId, settings.filterProvider, settings.filterModel, settings.filterEffort]);
     if (key === this.#preparedFilter) return;
     this.#preparedFilter = key;
-    void bridge.prepareFilter(providerId, search).catch(() => {
+    void orchestrator.prepareFilter(providerId, search).catch(() => {
       if (this.#preparedFilter === key) this.#preparedFilter = '';
     });
   }
@@ -395,10 +399,10 @@ export class ChatView {
   }
 
   #createStream(): ChatStream {
-    const { bridge } = this.#services;
-    const { onConn, onError, onBridgeRestart } = this.#callbacks;
+    const { orchestrator } = this.#services;
+    const { onConn, onError, onOrchestratorRestart } = this.#callbacks;
     return new ChatStream({
-      ...{ bridge, onConn, onError, onBridgeRestart },
+      ...{ orchestrator, onConn, onError, onOrchestratorRestart },
       chatId: () => this.tab.chatId,
       isBusy: () => this.#isBusy,
       isVisible: () => this.#isVisible,
@@ -409,15 +413,15 @@ export class ChatView {
       },
       onEvent: (event) => this.#onEvent(event),
       onRelease: () => this.#feed.releaseRun(),
-      onReplyLost: () => this.#feed.transcript.addNotice(CHAT_VIEW_TEXT.bridgeRestarted),
+      onReplyLost: () => this.#feed.transcript.addNotice(CHAT_VIEW_TEXT.orchestratorRestarted),
     });
   }
 
   #createSender(): MessageSender {
-    const { bridge } = this.#services;
+    const { orchestrator } = this.#services;
     const { onChatCreated } = this.#callbacks;
     return new MessageSender({
-      bridge,
+      orchestrator,
       isBrowserLocal: this.#isBrowserLocal,
       controls: this.#controls,
       contextChips: this.#contextChips,
@@ -436,10 +440,10 @@ export class ChatView {
   }
 
   #createShareCheck(): ShareCheck {
-    const { doc, bridge, providers } = this.#services;
+    const { doc, orchestrator, providers } = this.#services;
     return new ShareCheck({
       doc,
-      bridge: () => bridge,
+      orchestrator: () => orchestrator,
       providers,
       subject: () => shareSubject(this.tab.chatId, this.#controls.providerId),
       isBusy: () => this.#isBusy,
@@ -451,7 +455,7 @@ export class ChatView {
   #composerOptions(): ComposerOptions {
     const [tab, controls, services] = [this.tab, this.#controls, this.#services];
     // The helper window can send messages but only Logseq can edit global prompts.
-    const prompts = services.editor.openGoals ? services.bridge : null;
+    const prompts = services.editor.openGoals ? services.orchestrator : null;
     return {
       doc: services.doc,
       isBrowserLocal: this.#isBrowserLocal,
@@ -476,7 +480,7 @@ export class ChatView {
           isPreviewDisabled: this.#isBusy || !this.#composer.isReady,
           isChatDisabled: !this.tab.chatId || this.#isBusy,
           preview: () => void this.#sender.preview(this.root),
-          saveChat: () => void saveChat(this.#services.bridge, this.tab.chatId, this.#feed.transcript),
+          saveChat: () => void saveChat(this.#services.orchestrator, this.tab.chatId, this.#feed.transcript),
         }),
     };
   }

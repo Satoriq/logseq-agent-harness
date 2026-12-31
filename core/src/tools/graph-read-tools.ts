@@ -22,7 +22,7 @@ export { tagSuffix, valueText } from './graph-read-rendering.ts';
  * - a hidden page answers exactly like a page that doesn't exist;
  * - property values that link to hidden pages/blocks become "[hidden]".
  *
- * Properties: the bridge always reads them (the privacy rules need them), but by default the
+ * Properties: the orchestrator always reads them (the privacy rules need them), but by default the
  * model only sees their names on each block, "(props: priority, deadline)". It asks for values
  * with properties:true, or uses find_by_property / list_properties. Config "readProperties".
  */

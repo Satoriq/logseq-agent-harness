@@ -13,13 +13,13 @@ const LOOK_AGAIN_MS = toMilliseconds({ minutes: 1 });
 /** The top bar's button that stops the journal summaries. It is there only while a model reads the journal. */
 export class SummariesBadge {
   readonly root: HTMLButtonElement;
-  readonly #bridge: PanelDeps['bridge'];
+  readonly #orchestrator: PanelDeps['orchestrator'];
   readonly #signal: AbortSignal;
   #lookedAt = 0;
   #timer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor({ doc, bridge }: Pick<PanelDeps, 'doc' | 'bridge'>, signal: AbortSignal) {
-    this.#bridge = bridge;
+  constructor({ doc, orchestrator }: Pick<PanelDeps, 'doc' | 'orchestrator'>, signal: AbortSignal) {
+    this.#orchestrator = orchestrator;
     this.#signal = signal;
     this.root = createButton(doc, {
       ...{ className: '', label: PANEL_TEXT.stopSummaries, title: PANEL_TEXT.stopSummariesTitle, signal },
@@ -46,8 +46,8 @@ export class SummariesBadge {
 
   async #look(): Promise<void> {
     this.#lookedAt = Date.now();
-    // An older Bridge has no summaries, and one that is off writes none.
-    const state = await this.#bridge?.journalSummaries.state().catch(() => null);
+    // An older Orchestrator has no summaries, and one that is off writes none.
+    const state = await this.#orchestrator?.journalSummaries.state().catch(() => null);
     this.show(state ?? { run: null });
   }
 
@@ -56,7 +56,7 @@ export class SummariesBadge {
     this.root.disabled = true;
 
     try {
-      const state = await this.#bridge?.journalSummaries.stop();
+      const state = await this.#orchestrator?.journalSummaries.stop();
       this.show(state ?? { run: null });
     } catch (error) {
       log.warn('could not stop the journal summaries', error);

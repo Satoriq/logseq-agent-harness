@@ -1,4 +1,4 @@
-import type { BridgeSetupPlatform } from '../../app/bridge-setup.ts';
+import type { OrchestratorSetupPlatform } from '../../app/orchestrator-setup.ts';
 import type { DictationPhase } from './types.ts';
 
 export const DICTATION_CLASS = {
@@ -27,7 +27,7 @@ const DESKTOP_SOUND_SETTINGS: SoundSettings = {
   input: "your desktop's sound settings",
 };
 
-export const SOUND_SETTINGS: Readonly<Record<BridgeSetupPlatform, SoundSettings>> = {
+export const SOUND_SETTINGS: Readonly<Record<OrchestratorSetupPlatform, SoundSettings>> = {
   macos: {
     access: 'System Settings → Privacy & Security → Microphone',
     input: 'System Settings → Sound → Input',
@@ -79,8 +79,8 @@ export const BLOCKED_MICROPHONE_CHECK_MS = 1500;
 
 export const VOICE_INPUT_GUIDE_URL = 'https://github.com/Satoriq/logseq-llm#voice-input';
 
-/** What the dialog offers: the Bridge's one click, the launcher already built, or the Terminal command. */
-export type LauncherOffer = 'bridge' | 'installed' | 'terminal';
+/** What the dialog offers: the Orchestrator's one click, the launcher already built, or the Terminal command. */
+export type LauncherOffer = 'orchestrator' | 'installed' | 'terminal';
 
 export const MICROPHONE_BLOCKED_DIALOG = {
   instanceKey: 'microphone-blocked',
@@ -96,7 +96,7 @@ export const MICROPHONE_BLOCKED_DIALOG = {
     close: 'Close',
     why: "Logseq's app signature lacks macOS's microphone permission. Opened from the Dock, Finder or Spotlight, Logseq is never asked and gets only silence. Your microphone and this plugin are fine.",
     offer: {
-      bridge:
+      orchestrator:
         'Logseq AI can fix this once: it builds "Logseq + Mic", a small app beside Logseq that opens Logseq with its own microphone permission, and puts it in the Dock in Logseq\'s place. Logseq itself is not changed.',
       installed:
         '"Logseq + Mic" is set up, but this Logseq was not opened by it. Quit Logseq (⌘Q) and open it from the Dock with Logseq + Mic. If it is gone from the Dock, set it up again.',
@@ -104,7 +104,7 @@ export const MICROPHONE_BLOCKED_DIALOG = {
         'Fix it once: run this in Terminal. It builds "Logseq + Mic", a small app beside Logseq that opens Logseq with its own microphone permission, and puts it in the Dock in Logseq\'s place.',
     } satisfies Record<LauncherOffer, string>,
     noCommand:
-      'Fix it once: in Terminal, run bridge/scripts/make-logseq-launcher-macos.sh from this plugin\'s folder. It builds "Logseq + Mic" and puts it in the Dock in Logseq\'s place.',
+      'Fix it once: in Terminal, run orchestrator/scripts/make-logseq-launcher-macos.sh from this plugin\'s folder. It builds "Logseq + Mic" and puts it in the Dock in Logseq\'s place.',
     relaunch:
       'Then quit Logseq (⌘Q) and open it again from the Dock. The first time you dictate, macOS asks once: click Allow.',
     setUp: 'Set up Logseq + Mic',
@@ -113,7 +113,7 @@ export const MICROPHONE_BLOCKED_DIALOG = {
     working: 'Setting up Logseq + Mic…',
     done: 'Done: "Logseq + Mic" is in the Dock where Logseq was. Now quit Logseq (⌘Q) and open it again from the Dock. The first time you dictate, macOS asks once: click Allow.',
     noReason: 'it gave no reason.',
-    failed: (reason: string) => `The Bridge could not set it up: ${reason} Run this in Terminal instead:`,
+    failed: (reason: string) => `The Orchestrator could not set it up: ${reason} Run this in Terminal instead:`,
     copy: 'Copy command',
     copyHint: 'Copy the command for Terminal',
     copied: 'Command copied. Paste it into Terminal and press Return.',

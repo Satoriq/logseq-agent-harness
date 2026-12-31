@@ -14,7 +14,7 @@ const PRINTABLE_ASCII = /^[\x20-\x7e]+$/u;
 export { PLUGIN_ENGINE_AUDIT_LOG_VERSION } from './types.ts';
 export type { PluginEngineAuditRecord, PluginEngineAuditStoreOptions } from './types.ts';
 
-/** One engine-owned JSONL file, deliberately separate from Bridge's audit.jsonl. */
+/** One engine-owned JSONL file, deliberately separate from Orchestrator's audit.jsonl. */
 export const PLUGIN_ENGINE_AUDIT_LOG_STORAGE_KEY = 'audit/receipts.jsonl';
 /** FileStorage is read-modify-write, so one lock covers the complete audit journal. */
 export const PLUGIN_ENGINE_AUDIT_LOG_LOCK_NAME = 'audit-receipts';
@@ -264,7 +264,7 @@ function serializeLog(records: readonly PluginEngineAuditRecord[]): string {
 }
 
 function isLineForChat(line: string, chatId: string, number: number): boolean {
-  // Preserve the Bridge deletion guarantee: a deleted chat ID must not remain
+  // Preserve the Orchestrator deletion guarantee: a deleted chat ID must not remain
   // anywhere in this journal, even if it was embedded in a valid metadata
   // field or a line is torn and cannot be decoded.
   if (line.includes(chatId)) return true;
@@ -278,7 +278,7 @@ function isLineForChat(line: string, chatId: string, number: number): boolean {
 
 /**
  * A dormant, content-free audit sink for a future plugin-engine composition.
- * It never reads Bridge state, Logseq settings, graph data, or a model. The
+ * It never reads Orchestrator state, Logseq settings, graph data, or a model. The
  * plugin entry deliberately constructs no instance yet.
  */
 export class PluginEngineAuditStore implements AuditPort {

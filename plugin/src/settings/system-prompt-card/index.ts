@@ -7,7 +7,7 @@ import { Component } from '../../shared/dom/component.ts';
 import { createElement, DOM_ATTRIBUTE, updateElement } from '../../shared/dom/element.ts';
 import { statusLineClassName } from '../../shared/dom/status-line.ts';
 import type { StatusTone } from '../../shared/dom/status-line.ts';
-import type { BridgeClient } from '../../transport/bridge-client/index.ts';
+import type { OrchestratorClient } from '../../transport/orchestrator-client/index.ts';
 import { SYSTEM_PROMPT_KEY } from '../plugin-settings-schema/index.ts';
 import { alwaysShown, watchSettingsSection } from '../settings-section/index.ts';
 import {
@@ -20,16 +20,16 @@ import {
 
 export type SystemPromptCardOptions = {
   doc: Document;
-  /** Null when no Bridge is configured. */
-  bridge: () => Pick<BridgeClient, 'settings' | 'saveSystemPrompt' | 'instructions'> | null;
-  /** The choice to show until the Bridge answers. */
+  /** Null when no Orchestrator is configured. */
+  orchestrator: () => Pick<OrchestratorClient, 'settings' | 'saveSystemPrompt' | 'instructions'> | null;
+  /** The choice to show until the Orchestrator answers. */
   lastChosen?: SystemPromptId | null;
-  /** Hears each choice that the Bridge confirmed. */
+  /** Hears each choice that the Orchestrator confirmed. */
   onConfirmed?: (chosen: SystemPromptId) => void;
 };
 
 /**
- * The system prompts on Logseq's settings page: pick one, and read the whole text of the one in use. The Bridge
+ * The system prompts on Logseq's settings page: pick one, and read the whole text of the one in use. The Orchestrator
  * keeps the choice, because it builds what is sent to the models.
  */
 export class SystemPromptCard extends Component {
@@ -40,7 +40,7 @@ export class SystemPromptCard extends Component {
   readonly #read: HTMLButtonElement;
   readonly #status: HTMLElement;
   #retryTimer: ReturnType<typeof setTimeout> | undefined;
-  /** What the Bridge last said is in use. */
+  /** What the Orchestrator last said is in use. */
   #chosen: SystemPromptId | null;
 
   constructor(options: SystemPromptCardOptions) {
@@ -61,7 +61,7 @@ export class SystemPromptCard extends Component {
       attributes: { [DOM_ATTRIBUTE.ariaLabel]: TEXT.group },
       children: [...this.#radios].map(([id, radio]) => createChoice(doc, id, radio)),
     });
-    // The whole card shows at once, so the page doesn't move when the Bridge answers. Until then it can't be changed.
+    // The whole card shows at once, so the page doesn't move when the Orchestrator answers. Until then it can't be changed.
     this.#choices.disabled = true;
     this.#markChosen();
     this.#read = createButton(doc, {
@@ -90,25 +90,25 @@ export class SystemPromptCard extends Component {
   }
 
   async #load(): Promise<void> {
-    const bridge = this.#options.bridge();
+    const orchestrator = this.#options.orchestrator();
 
-    if (!bridge) {
-      this.#showProblem(TEXT.noBridge);
+    if (!orchestrator) {
+      this.#showProblem(TEXT.noOrchestrator);
       return;
     }
 
     try {
-      const { systemPrompt } = await bridge.settings();
+      const { systemPrompt } = await orchestrator.settings();
       if (systemPrompt) this.#confirm(systemPrompt, '');
-      else this.#showProblem(TEXT.outdatedBridge);
+      else this.#showProblem(TEXT.outdatedOrchestrator);
     } catch {
-      this.#showProblem(TEXT.offlineBridge);
+      this.#showProblem(TEXT.offlineOrchestrator);
     }
   }
 
   async #choose(id: SystemPromptId): Promise<void> {
-    const bridge = this.#options.bridge();
-    if (!bridge) return;
+    const orchestrator = this.#options.orchestrator();
+    if (!orchestrator) return;
 
     // A locked radio button loses the focus, and the arrow keys with it.
     const hadFocus = this.#choices.contains(this.#options.doc.activeElement);
@@ -116,7 +116,7 @@ export class SystemPromptCard extends Component {
     this.#setStatus(TEXT.saving);
 
     try {
-      const { systemPrompt } = await bridge.saveSystemPrompt(id);
+      const { systemPrompt } = await orchestrator.saveSystemPrompt(id);
       this.#confirm(systemPrompt ?? id, TEXT.saved);
     } catch (error) {
       this.#show(this.#chosen, TEXT.saveFailed(errorMessage(error, TEXT.noAnswer)), 'bad');
@@ -125,13 +125,13 @@ export class SystemPromptCard extends Component {
     if (hadFocus && this.#chosen) this.#radios.get(this.#chosen)?.focus();
   }
 
-  /** The text comes from the Bridge at the click, so an edit made in the panel shows too. */
+  /** The text comes from the Orchestrator at the click, so an edit made in the panel shows too. */
   async #openPrompt(): Promise<void> {
-    const bridge = this.#options.bridge();
-    if (!bridge) return;
+    const orchestrator = this.#options.orchestrator();
+    if (!orchestrator) return;
 
     try {
-      const { rules, rulesEdited, systemPrompt } = await bridge.instructions();
+      const { rules, rulesEdited, systemPrompt } = await orchestrator.instructions();
       if (this.signal.aborted || !systemPrompt) return;
 
       const title = TEXT.dialogTitle(SYSTEM_PROMPT_NAMES[systemPrompt], rulesEdited);
@@ -161,7 +161,7 @@ export class SystemPromptCard extends Component {
     this.#setStatus(status, tone);
   }
 
-  /** Without an answer the choices could show one that isn't in use, so they are hidden until the Bridge answers. */
+  /** Without an answer the choices could show one that isn't in use, so they are hidden until the Orchestrator answers. */
   #showProblem(text: string): void {
     if (this.signal.aborted) return;
 

@@ -1,4 +1,4 @@
-/** The portable implementation lives in core so the bridge can use the same strict adapter. */
+/** The portable implementation lives in core so the orchestrator can use the same strict adapter. */
 export {
   SDK_DB_SCHEMA_QUERY,
   SDK_GRAPH_PAGE_SIZE,

@@ -60,14 +60,14 @@ class ErrorReportDialog {
 
   async open(): Promise<void> {
     this.#modal.open();
-    const { log, hasBridgeLog } = await errorLogView();
+    const { log, hasOrchestratorLog } = await errorLogView();
     if (this.#modal.isClosed) return;
 
-    const { empty, noBridge } = ERROR_REPORT_TEXT;
+    const { empty, noOrchestrator } = ERROR_REPORT_TEXT;
     this.#log.value = log || empty;
     this.#log.scrollTop = this.#log.scrollHeight;
     this.#copyButton.disabled = false;
-    setChildren(this.#modal.notice, [!hasBridgeLog && createStatusLine(this.#options.doc, noBridge)]);
+    setChildren(this.#modal.notice, [!hasOrchestratorLog && createStatusLine(this.#options.doc, noOrchestrator)]);
   }
 
   #createLog(): HTMLTextAreaElement {

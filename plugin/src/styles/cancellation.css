@@ -1,5 +1,5 @@
 /* A stop request is asynchronous. Keep the button in place and replace only its glyph while the
-   bridge confirms cancellation, so it cannot be sent twice. */
+   orchestrator confirms cancellation, so it cannot be sent twice. */
 #lsai-panel .lsai-stop.lsai-cancelling {
   position: relative;
   color: transparent;

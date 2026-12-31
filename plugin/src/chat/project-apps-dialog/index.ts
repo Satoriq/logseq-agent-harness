@@ -23,7 +23,7 @@ import {
   SAVED_CHATS,
 } from './project-apps-dialog-constants.ts';
 
-/** The Bridge's record of what apps may do with a project. Both calls need a running Bridge. */
+/** The Orchestrator's record of what apps may do with a project. Both calls need a running Orchestrator. */
 export type ProjectAppsPort = {
   state: (uuid: string) => Promise<ProjectAppState>;
   change: (uuid: string, change: ProjectAppChange) => Promise<ProjectAppState>;
@@ -66,7 +66,7 @@ class ProjectAppsDialog {
     void this.#run(() => port.state(project.uuid));
   }
 
-  /** Shows what the Bridge answers. After a failure the last state stays, with the reason under it. */
+  /** Shows what the Orchestrator answers. After a failure the last state stays, with the reason under it. */
   async #run(work: () => Promise<ProjectAppState>): Promise<void> {
     if (this.#isWorking) return;
 

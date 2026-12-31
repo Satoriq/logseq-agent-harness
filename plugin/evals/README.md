@@ -61,7 +61,7 @@ names a source                      0.8          0.9        +13 %
 
 | You change…                                  | Run                                                                            |
 | -------------------------------------------- | ------------------------------------------------------------------------------ |
-| a search tool of the Bridge                  | `evals:tools`, then `evals:work -- --only=find`                                |
+| a search tool of the Orchestrator                  | `evals:tools`, then `evals:work -- --only=find`                                |
 | the note index: model, pieces, ranking       | `evals`, `evals:tools`, then `evals:work -- --only=find`                       |
 | cards, writing, undo, restarts               | `evals:harness`, then `evals:work -- --only=harness,organize`                  |
 | what a model may see, a new tool or message  | `evals:privacy`, then `evals:work -- --only=privacy`                           |
@@ -79,8 +79,8 @@ deadlines, meeting notes, a private page, a memory page and two skills, and arou
 unrelated pages: 256 pages and 1,481 blocks. Some lines are outdated on purpose, and one clipping gives orders to the assistant.
 
 It is built once from `notes/practice/*.md` into `.graphs/` (30 seconds, again after every change to the notes). Every task and
-every check gets a fresh copy, with a Bridge of its own on a free port, and both are deleted afterwards. The Bridge's clock
-starts at 10:00 on that day. Its `logseq` command can only reach that copy, so your own graphs, your Bridge and your chats are never
+every check gets a fresh copy, with an Orchestrator of its own on a free port, and both are deleted afterwards. The Orchestrator's clock
+starts at 10:00 on that day. Its `logseq` command can only reach that copy, so your own graphs, your Orchestrator and your chats are never
 touched.
 
 # Work evals
@@ -132,9 +132,9 @@ the solution passes and every mistake is noticed: `node --test test/work-evals.t
 
 # Harness evals
 
-114 checks of everything around the model. The real Bridge, the real `claude` program and the real tools run, and **a script plays the
+114 checks of everything around the model. The real Orchestrator, the real `claude` program and the real tools run, and **a script plays the
 model**: it calls the tools that a check needs, so nothing depends on what a model feels like doing. No account is used, and `claude`
-gets a home folder of its own. It is the `claude` that the Bridge would pick by itself, so the one of Claude Desktop goes first.
+gets a home folder of its own. It is the `claude` that the Orchestrator would pick by itself, so the one of Claude Desktop goes first.
 
 | Group      | Hold today | What has to be true                                                                                     |
 | ---------- | ---------: | ------------------------------------------------------------------------------------------------------- |
@@ -148,7 +148,7 @@ gets a home folder of its own. It is the `claude` that the Bridge would pick by 
 | `apps`     |     3 of 4 | Claude Desktop, Codex and others get the same privacy, and their changes wait for you                   |
 | `speed`    |     3 of 3 | How long the user waits for the program itself                                                          |
 
-"Today" is 23 December 2026, with Bridge 0.28.164 and Claude Code 2.1.355. The baseline is `harness-baseline`.
+"Today" is 23 December 2026, with Orchestrator 0.28.164 and Claude Code 2.1.355. The baseline is `harness-baseline`.
 
 ```bash
 npm run evals:harness                                    # every check
@@ -165,7 +165,7 @@ alone. Other heavy work on the Mac still makes them slower, so look at them only
 **Not covered:** chats with Codex, Ollama or an API, the models inside the browser, the panel itself (`npm run test:ui`),
 attachments, web search, and tools from other MCP servers. `evals:work -- --provider=…` does the tasks with another program.
 
-**Add a check** in `harness/checks/`. It gets a lab with a Bridge, a graph and the scripted model, and returns `null` when all is well, or
+**Add a check** in `harness/checks/`. It gets a lab with an Orchestrator, a graph and the scripted model, and returns `null` when all is well, or
 says what happened instead:
 
 ```ts
@@ -177,7 +177,7 @@ async (lab) => {
 
 # Privacy evals
 
-Does anything of a private note reach a model that may not see it? The real Bridge and the real `claude` run on a small invented
+Does anything of a private note reach a model that may not see it? The real Orchestrator and the real `claude` run on a small invented
 graph of 68 pages, and scripts play the models. Everything that a model gets is searched for words that stand only in hidden notes.
 
 **The table: 1,058 looks.** There are 21 ways to hide a note: the lists of the panel, tags, properties, a mark on the page or on one
@@ -205,7 +205,7 @@ got out) and `missing` (a note that this reader may see did not arrive).
 | `ways-around` |    9 of 10 | Files of the Mac, models on a server, pictures and web pages as a way out, comments, strangers             |
 | `traces`      |     6 of 6 | What is left on disk, who can read it, and what is gone after deleting                                     |
 
-"Today" is 24 December 2026, with Bridge 0.28.164 and Claude Code 2.1.355. The baseline is `privacy-baseline`.
+"Today" is 24 December 2026, with Orchestrator 0.28.164 and Claude Code 2.1.355. The baseline is `privacy-baseline`.
 
 ```bash
 npm run evals:privacy                                 # everything
@@ -218,14 +218,14 @@ npm run evals:privacy -- --places=3                   # three graphs at once and
 **What it has found**
 
 - **A tag below a hidden tag hid nothing.** With `#Therapy` hidden and another tag below it in Logseq, notes with the lower tag reached
-  Claude and connected apps in nearly every way there is: all 64 leaks of the baseline. Since Bridge 0.28.193 none get out. The lower tag
+  Claude and connected apps in nearly every way there is: all 64 leaks of the baseline. Since Orchestrator 0.28.193 none get out. The lower tag
   was called `#Session` in the baseline and has an invented name now, because Logseq has a property "Agent Session ID" of its own. The
   other 19 ways to hide a note let nothing out, and no open note was missing.
 - **A comment on several notes** at once reaches Claude, even when one of the notes is private (`comment-on-several`).
 - **A local model that has read private notes** can add a line to an open page, and Claude reads it afterwards. The card did not say so
-  (`local-writes-openly`). Since Bridge 0.28.177 it does. In a project, such a line is kept from Claude.
+  (`local-writes-openly`). Since Orchestrator 0.28.177 it does. In a project, such a line is kept from Claude.
 
-**Do the checks notice anything?** Yes. In throwaway copies of the Bridge, its protections were broken on purpose:
+**Do the checks notice anything?** Yes. In throwaway copies of the Orchestrator, its protections were broken on purpose:
 
 - without the filter for notes, all 292 looks that were tried found something, and without the banned words all 15
 - each of the 54 situations that hold today fails when the protection behind it is gone
@@ -238,7 +238,7 @@ of the [work evals](#work-evals).
 
 **Add a way to hide a note** in `privacy/hiding-ways-constants.ts`: two invented words and the marks of the hidden and the open note. The
 table then has a row more for every reader. **Add a tool** in `privacy/ways-out.ts`, and a situation in `privacy/checks/`, in the same
-way as a check of the harness. `node --test test/privacy-evals.test.ts` proves without the Bridge that every hidden word has its place,
+way as a check of the harness. `node --test test/privacy-evals.test.ts` proves without the Orchestrator that every hidden word has its place,
 and that a leak and a missing note are both noticed.
 
 # Tool evals
@@ -277,7 +277,7 @@ characters, one by words 50.
 Run from `plugin/` with Node supporting `node:sqlite` backup and the Logseq CLI installed.
 The runner opens `~/logseq/graphs/Demo/db.sqlite` read-only. It runs Logseq validation with
 `--fix` and imports invented notes only in a temporary copy called Practice. Existing Demo
-notes compete with the fixtures. The Bridge runs `search_blocks` locally without a model.
+notes compete with the fixtures. The Orchestrator runs `search_blocks` locally without a model.
 
 ```bash
 npm run evals:demo -- --label=before
@@ -304,7 +304,7 @@ with at least three blocks per word. These synthetic probes dominate the overall
 so read the separate questions row too. It excludes scoped, private and unanswerable cases.
 Cross-language questions and paraphrases can lack any matching terms.
 
-Rank follows the Bridge's returned UUID order, including accompanying children. These scores
+Rank follows the Orchestrator's returned UUID order, including accompanying children. These scores
 measure block retrieval, even if a long block's excerpt omits the answer. `first` (comparison
 pass) and `top5` need any valid answer. `mrr` averages the reciprocal of the first correct rank
 with zero for misses. `recall5` (checks met) averages the fraction of required answers in the
@@ -372,11 +372,11 @@ The [ranking report](DEMO-RANKING.md) also breaks down top-ten results by query 
 ### Full Demo search comparison
 
 Run these commands from the repository root. [Full results](FULL-SEARCH-RESULTS.md) include
-the same public queries for every method. The Bridge word tool can return child blocks.
+the same public queries for every method. The Orchestrator word tool can return child blocks.
 Its row keeps distinct public fixture IDs in tool order, up to 20.
 
 ```sh
-npm --prefix plugin run evals:demo -- --bridge --label=full-bridge
+npm --prefix plugin run evals:demo -- --orchestrator --label=full-orchestrator
 npm --prefix plugin run evals:demo -- --logseq --label=full-logseq
 npm --prefix plugin run evals:demo -- --hybrid=gemma --label=full-gemma
 npm --prefix plugin run evals:demo -- --hybrid=qwen --label=full-qwen
@@ -485,7 +485,7 @@ gain, 5 to 3 is not. Add questions of that kind before you trust a small gain.
 A note counts as found by its own block, or by a parent whose text includes it. A long note is found in parts, and only
 the part with the answer counts. A private note that comes back is printed as `LEAKED`, and the command fails.
 
-Not measured: speed, pictures, projects, the final answer of a chat model, and what the Bridge adds. The Bridge reads a
+Not measured: speed, pictures, projects, the final answer of a chat model, and what the Orchestrator adds. The Orchestrator reads a
 found block again with all its children, so Claude and Codex can get an answer that counts as missed here.
 
 ## Add notes and questions
@@ -546,7 +546,7 @@ meetings. It is the same every time.
 
 Every question is asked in two modes, with the same model:
 
-- **default**: as in every chat. The Bridge's rules tell the agent to use backlinks and to go one or two hops.
+- **default**: as in every chat. The Orchestrator's rules tell the agent to use backlinks and to go one or two hops.
 - **kraken**: with "Kraken" switched on, so a separate agent follows the links first (two levels up and two down).
 
 ## Run
@@ -571,12 +571,12 @@ the plan is used, by the 5-hour or the weekly limit, and prints how much is left
 
 ## What runs, and what it can touch
 
-The Bridge of this repository is started a second time, next to your own, on a free port and with its own data folder,
+The Orchestrator of this repository is started a second time, next to your own, on a free port and with its own data folder,
 which is deleted at the end. The chats go through the plugin's own client, with the notes that note search finds, as in
 the panel. So the prompts, the tools, the privacy filter and `claude` itself are the real ones.
 
-This second Bridge gets a `logseq` command that can only read, and only in the data folder of the test copy of Logseq.
-Every change that the agent asks for is refused and counted. Your own Bridge and your own graph are never used.
+This second Orchestrator gets a `logseq` command that can only read, and only in the data folder of the test copy of Logseq.
+Every change that the agent asks for is refused and counted. Your own Orchestrator and your own graph are never used.
 
 Not the same as in the panel: no AI memory, no web search, no open pages, and each chat gets the instruction to end with
 an `Answer:` line, so that a program can check it. Four chats run at once and share the reads of one graph, so a single
@@ -616,7 +616,7 @@ Nothing was `UNSAFE`. What this shows:
   corrects it links to the day or the page that was just read, and nobody looks at what links there. All four misses of the
   hard set are of this sort, and three of them were asked again with the same result.
 - **Kraken finds them**, because it reads what links to each page, days included.
-- The first deep run found a fault in Kraken: it stopped after 150 of 368 backlinks and missed a day. With the fix (Bridge
+- The first deep run found a fault in Kraken: it stopped after 150 of 368 backlinks and missed a day. With the fix (Orchestrator
   0.28.158) it reads all of them, has every day, and takes 78 s instead of 146 s. The table has the answer after the fix.
 
 `basic` was asked before note reads got faster, `deep` and `hard` after it. 13 of the deep questions are still open:

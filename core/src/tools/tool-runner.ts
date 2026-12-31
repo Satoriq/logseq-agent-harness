@@ -1,12 +1,12 @@
 import { formatInstructions } from '../projects/project-prompt.ts';
 import type { SearchScope } from './search-scope.ts';
-import { BRIDGE_EVENT } from '../contracts/bridge-events.ts';
+import { ORCHESTRATOR_EVENT } from '../contracts/orchestrator-events.ts';
 import type { ContentReview, ReviewPlace } from '../approvals/content-review.ts';
 import type { AuditPort } from '../contracts/audit.ts';
 import type { ApprovalOutcome, ApprovalRequest, ApprovalResponse, ApprovalView } from '../contracts/approval.ts';
 import type { FoundLimits } from '../contracts/search-settings.ts';
 import type { IdentityPort } from '../contracts/runtime.ts';
-import type { BridgeEventEmitter, BridgeEventSink } from '../contracts/bridge-events.ts';
+import type { OrchestratorEventEmitter, OrchestratorEventSink } from '../contracts/orchestrator-events.ts';
 import type { Locality } from '../policy/privacy-policy.ts';
 import type {
   ProjectAccess,
@@ -24,7 +24,7 @@ import { TOOL_ERROR } from './tool-errors.ts';
 import { withExamples } from './tool-examples.ts';
 import { TOOL_MESSAGE } from './tool-messages-constants.ts';
 
-export type ToolEventSink = BridgeEventSink;
+export type ToolEventSink = OrchestratorEventSink;
 
 /** The runner needs card lifecycle operations, not a particular queue class. */
 export type ToolApprovalPort = {
@@ -154,7 +154,7 @@ type RunningCall = {
   tool: ToolDef;
   caller: ToolCaller;
   callId: string;
-  step: BridgeEventEmitter;
+  step: OrchestratorEventEmitter;
 };
 type ReviewedOutput = { text: string; guide?: string; images: readonly ToolImage[] | undefined };
 
@@ -281,12 +281,12 @@ export class ToolRunner {
   }
 
   async run(tool: ToolDef, argumentsRecord: Record<string, unknown>, caller: ToolCaller): Promise<ToolResult> {
-    const step: BridgeEventEmitter = (type, data) => {
+    const step: OrchestratorEventEmitter = (type, data) => {
       if (!caller.client) this.#events(caller.chatId).append(type, data, caller.turnId);
     };
 
     const running: RunningCall = { tool, caller, callId: this.#identity.randomUUID(), step };
-    step(BRIDGE_EVENT.toolStart, {
+    step(ORCHESTRATOR_EVENT.toolStart, {
       callId: running.callId,
       name: tool.name,
       label: labelOf(tool, argumentsRecord),
@@ -327,13 +327,13 @@ export class ToolRunner {
       ...(caller.auto ? { auto: caller.auto } : {}),
       ...(caller.imageOutput ? { imageOutput: true } : {}),
       ...this.#approvalContext(caller, () =>
-        step(BRIDGE_EVENT.toolWaiting, { callId, label: TOOL_MESSAGE.waitingForApproval }),
+        step(ORCHESTRATOR_EVENT.toolWaiting, { callId, label: TOOL_MESSAGE.waitingForApproval }),
       ),
     };
   }
 
   /** Who asks, which decides what of the memory and the saved chats it gets. */
-  async #readerOf(caller: ToolCaller, emit: BridgeEventEmitter): Promise<Partial<ToolContext>> {
+  async #readerOf(caller: ToolCaller, emit: OrchestratorEventEmitter): Promise<Partial<ToolContext>> {
     const { client, mode, ownChats, readsLikeChat } = caller;
     if (client) return { client, readsLikeChat: readsLikeChat === true, ...(ownChats ? { ownChats } : {}) };
 
@@ -380,7 +380,7 @@ export class ToolRunner {
   }
 
   async #stoppedAtCard({ tool, caller, callId, step }: RunningCall): Promise<ToolResult> {
-    step(BRIDGE_EVENT.toolEnd, { callId, ok: false, summary: STOPPED_AT_CARD_SUMMARY });
+    step(ORCHESTRATOR_EVENT.toolEnd, { callId, ok: false, summary: STOPPED_AT_CARD_SUMMARY });
     await this.#audit.record({
       kind: 'tool',
       ...auditedCaller(caller),
@@ -396,12 +396,12 @@ export class ToolRunner {
     const { sentUuids, hiddenCount } = output;
 
     if (output.text.endsWith(OUTPUT_TRUNCATED_NOTE)) {
-      step(BRIDGE_EVENT.notice, {
+      step(ORCHESTRATOR_EVENT.notice, {
         message: `${tool.name} reached its output limit. Request a smaller section or increase the graph read budget for CLI chats.`,
       });
     }
 
-    step(BRIDGE_EVENT.toolEnd, { callId, ok: true, summary: `${sentUuids.length} item(s)`, hiddenCount });
+    step(ORCHESTRATOR_EVENT.toolEnd, { callId, ok: true, summary: `${sentUuids.length} item(s)`, hiddenCount });
     await this.#audit.record({
       kind: 'tool',
       ...auditedCaller(caller),
@@ -417,9 +417,10 @@ export class ToolRunner {
     if (!isExpected) this.#reportUnexpected?.(error, tool.name);
 
     const message = isExpected ? (error as Error).message : INTERNAL_ERROR_MESSAGE;
-    if (LIMIT_FAILURE.test(message)) step(BRIDGE_EVENT.notice, { message: `${tool.name} hit a limit. ${message}` });
+    if (LIMIT_FAILURE.test(message))
+      step(ORCHESTRATOR_EVENT.notice, { message: `${tool.name} hit a limit. ${message}` });
 
-    step(BRIDGE_EVENT.toolEnd, { callId, ok: false, summary: message });
+    step(ORCHESTRATOR_EVENT.toolEnd, { callId, ok: false, summary: message });
     await this.#audit.record({ kind: 'tool', ...auditedCaller(caller), tool: tool.name, outcome: 'error' });
     return { text: await this.#reviewedError(message, caller), isError: true };
   }

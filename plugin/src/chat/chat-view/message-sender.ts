@@ -1,10 +1,10 @@
 import { chatCommand, supportsChatCommands } from '../../../../core/src/contracts/chat-commands.ts';
-import { isOlderVersion } from '../../../../core/src/contracts/bridge-version.ts';
+import { isOlderVersion } from '../../../../core/src/contracts/orchestrator-version.ts';
 import { MEMORY_REVIEW_COMMAND } from '../../../../core/src/contracts/chat-records.ts';
 import type { ChatMeta } from '../../contracts/plugin-contracts.ts';
-import type { BridgeClient } from '../../transport/bridge-client/index.ts';
+import type { OrchestratorClient } from '../../transport/orchestrator-client/index.ts';
 import type { ContextChips } from '../context-chips/index.ts';
-import { BridgeError } from '../../transport/bridge-client/bridge-error.ts';
+import { OrchestratorError } from '../../transport/orchestrator-client/orchestrator-error.ts';
 import type { ModelControls } from '../model-controls/index.ts';
 import type { ChatFeed } from './chat-feed.ts';
 import type { ChatStream } from './chat-stream.ts';
@@ -15,7 +15,7 @@ import { previewDraft } from './prompt-dialog.ts';
 
 const STEERING = /^\/steer(?:\s+|$)/u;
 export type MessageSenderOptions = {
-  bridge: BridgeClient | null;
+  orchestrator: OrchestratorClient | null;
   isBrowserLocal: boolean;
   controls: ModelControls;
   contextChips: ContextChips;
@@ -38,12 +38,12 @@ export class MessageSender {
 
   /** Shows what the message in the box would give the model, in a window over `root`. */
   async preview(root: HTMLElement): Promise<void> {
-    const { bridge, composer, contextChips, controls, chatId, isBrowserLocal, isBusy } = this.#options;
-    if (!bridge || isBusy() || !composer.isReady) return;
+    const { orchestrator, composer, contextChips, controls, chatId, isBrowserLocal, isBusy } = this.#options;
+    if (!orchestrator || isBusy() || !composer.isReady) return;
 
     await previewDraft(root, composer, async (draft) => {
       const items = isBrowserLocal ? [] : await contextChips.items();
-      return bridge.preview(chatId(), sendInput({ ...draft, scope: contextChips.scope }, controls, items));
+      return orchestrator.preview(chatId(), sendInput({ ...draft, scope: contextChips.scope }, controls, items));
     });
   }
 
@@ -51,8 +51,8 @@ export class MessageSender {
     return this.#options.controls.modelId && this.#options.composer.isReady;
   }
   async send(): Promise<void> {
-    const { bridge, composer, feed, isBusy, setBusy } = this.#options;
-    if (!bridge || !this.#ready()) return;
+    const { orchestrator, composer, feed, isBusy, setBusy } = this.#options;
+    if (!orchestrator || !this.#ready()) return;
 
     const { draft } = composer;
     if (!this.#acceptsFiles(draft)) return;
@@ -64,8 +64,8 @@ export class MessageSender {
     if (!isQueued) setBusy(true);
 
     try {
-      if (isQueued) await this.#deliver(bridge, prepared, true);
-      else await this.#options.stream.duringSend(() => this.#deliver(bridge, prepared, false));
+      if (isQueued) await this.#deliver(orchestrator, prepared, true);
+      else await this.#options.stream.duringSend(() => this.#deliver(orchestrator, prepared, false));
     } catch (error) {
       if (!isQueued) setBusy(false);
 
@@ -77,7 +77,7 @@ export class MessageSender {
         error,
         inputCharacters: draft.text.length,
         attachments: draft.attachments.length,
-        status: error instanceof BridgeError ? error.status : undefined,
+        status: error instanceof OrchestratorError ? error.status : undefined,
       });
       feed.transcript.addError(message);
       feed.transcript.scrollToEnd();
@@ -98,7 +98,7 @@ export class MessageSender {
     const { isBrowserLocal, controls } = this.#options;
     return !isBrowserLocal && controls.providerId === 'codex' && STEERING.test(draft.text);
   }
-  async #steer(bridge: BridgeClient, draft: Draft, isQueued: boolean) {
+  async #steer(orchestrator: OrchestratorClient, draft: Draft, isQueued: boolean) {
     const { feed, composer } = this.#options;
     const id = this.#options.chatId(),
       turnId = feed.currentTurnId;
@@ -109,7 +109,7 @@ export class MessageSender {
     }
 
     composer.clear();
-    await bridge.steer(id, turnId, text);
+    await orchestrator.steer(id, turnId, text);
     feed.transcript.addUser({ ...draft, text, ts: Date.now(), isFresh: true });
     feed.transcript.scrollToEnd();
   }
@@ -119,18 +119,18 @@ export class MessageSender {
 
     return { items: contextChips.items(), restoreText: contextChips.takeText() };
   }
-  async #deliver(bridge: BridgeClient, draft: Draft, isQueued: boolean): Promise<void> {
+  async #deliver(orchestrator: OrchestratorClient, draft: Draft, isQueued: boolean): Promise<void> {
     const review = draft.text === MEMORY_REVIEW_COMMAND && draft.attachments.length === 0;
     const { composer, controls, feed, stream } = this.#options;
 
     if (this.#isSteering(draft)) {
-      return this.#steer(bridge, draft, isQueued);
+      return this.#steer(orchestrator, draft, isQueued);
     }
 
-    await checkCommand(bridge, controls.providerId, draft.text);
+    await checkCommand(orchestrator, controls.providerId, draft.text);
     controls.keepSearch();
     const message = sendInput({ ...draft, scope: review ? undefined : this.#options.contextChips.scope }, controls, []);
-    const chatId = this.#options.chatId() ?? (await this.#createChat(bridge, draft));
+    const chatId = this.#options.chatId() ?? (await this.#createChat(orchestrator, draft));
     // Resolved at send time, so a page opened or closed after the popover was shown is accurate.
     // The browser engine's tools make their own policy-checked reads, so it gets no implicit context.
     if (review) Object.assign(message, { retrieved: [], continueMode: undefined, planner: undefined });
@@ -153,7 +153,7 @@ export class MessageSender {
 
     controls.saveChoicesToTab();
     message.context = { items: contextItems };
-    const started = await bridge.send(chatId, message).catch((error: unknown) => {
+    const started = await orchestrator.send(chatId, message).catch((error: unknown) => {
       restoreText?.();
       rollback?.();
       throw error;
@@ -170,24 +170,24 @@ export class MessageSender {
     if (isQueued) void stream.load();
   }
 
-  async #createChat(bridge: BridgeClient, draft: Draft): Promise<string> {
+  async #createChat(orchestrator: OrchestratorClient, draft: Draft): Promise<string> {
     const { feed, stream, onChatCreated } = this.#options;
-    const chat = await bridge.createChat(newChatTitle(draft));
+    const chat = await orchestrator.createChat(newChatTitle(draft));
     onChatCreated(chat);
     feed.transcript.clear();
-    stream.follow(bridge, chat.id, 0);
+    stream.follow(orchestrator, chat.id, 0);
     return chat.id;
   }
 }
 
-async function checkCommand(bridge: BridgeClient, provider: string, text: string) {
+async function checkCommand(orchestrator: OrchestratorClient, provider: string, text: string) {
   if (chatCommand(text)) {
     if (!supportsChatCommands(provider)) throw new Error('Choose Codex or Claude for this command.');
 
-    const { version } = await bridge.health();
+    const { version } = await orchestrator.health();
 
     if (!version || isOlderVersion(version, '0.28.194')) {
-      throw new Error('Update and restart the Bridge to use /plan and /goal.');
+      throw new Error('Update and restart the Orchestrator to use /plan and /goal.');
     }
   }
 }

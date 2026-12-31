@@ -16,7 +16,7 @@ export const CONTINUOUS_GROUPS: readonly { state: ContinueStatus['state']; name:
 export const CONTINUOUS_TEXT = {
   title: 'Continue activity',
   limited: 'Limits hit',
-  empty: 'No Continue chats in this Bridge session.',
+  empty: 'No Continue chats in this Orchestrator session.',
   sampleTitle: 'Demo · Read-only conversation',
   heading: (name: string, count: number) => `${name} · ${count}`,
   counter: (name: string, count: number) => `${name} ${count}`,

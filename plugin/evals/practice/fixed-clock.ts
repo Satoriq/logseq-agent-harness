@@ -1,6 +1,6 @@
 /**
- * Loaded before the Bridge with `node --import`: its clock starts at the time in PRACTICE_START, the day of the
- * practice notes, and runs on from there. Only the Bridge of the evals gets it.
+ * Loaded before the Orchestrator with `node --import`: its clock starts at the time in PRACTICE_START, the day of the
+ * practice notes, and runs on from there. Only the Orchestrator of the evals gets it.
  */
 import { CLOCK_VARIABLE } from './practice-constants.ts';
 

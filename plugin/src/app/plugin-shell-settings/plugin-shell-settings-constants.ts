@@ -1,13 +1,13 @@
 /** How each of the shell's settings reads on Logseq's settings page. */
 export const SHELL_SETTING_TEXT = {
-  bridgeUrl: {
-    title: 'Bridge URL',
-    description: 'Where the local bridge listens. Only http://127.0.0.1:<port> is accepted.',
+  orchestratorUrl: {
+    title: 'Orchestrator URL',
+    description: 'Where the local orchestrator listens. Only http://127.0.0.1:<port> is accepted.',
   },
-  bridgeToken: {
-    title: 'Bridge token',
+  orchestratorToken: {
+    title: 'Orchestrator token',
     description:
-      'The Bridge service buttons fill this in. If you set the Bridge up in a terminal, paste the token it prints.',
+      'The Orchestrator service buttons fill this in. If you set the Orchestrator up in a terminal, paste the token it prints.',
   },
   panelSide: {
     title: 'Panel side',

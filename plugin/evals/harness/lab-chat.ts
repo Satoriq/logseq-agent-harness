@@ -1,5 +1,5 @@
 import type { ApprovalView } from '../../../core/src/contracts/approval.ts';
-import type { SendInput } from '../../src/transport/bridge-client/index.ts';
+import type { SendInput } from '../../src/transport/orchestrator-client/index.ts';
 import type { TurnRecord } from '../agent/turn-record.ts';
 import { PracticePanel } from '../practice/practice-panel.ts';
 import type { CardDecision } from '../practice/practice-panel.ts';
@@ -10,7 +10,7 @@ import type { ModelRequest } from './model-request.ts';
 import type { ModelBlock, ModelFailure, OpenRequest, RequestSource } from './request-queue.ts';
 
 const SHORT_WAIT_MS = 50;
-/** The Bridge's tools have small letters. Those of Claude Code itself, such as WebFetch, begin with a capital one. */
+/** The Orchestrator's tools have small letters. Those of Claude Code itself, such as WebFetch, begin with a capital one. */
 const CLAUDE_TOOL = /^[A-Z]/u;
 
 /** What the user does with the cards of one call. Null leaves a card open. */
@@ -129,7 +129,7 @@ export class LabChat {
   }
 
   static async open(parts: ChatParts, engine: EngineName, id?: string): Promise<LabChat> {
-    const { client } = parts.place.bridge;
+    const { client } = parts.place.orchestrator;
     return new LabChat(id ?? (await client.createChat(LAB_TEXT.chat)).id, parts, engine);
   }
 
@@ -143,7 +143,7 @@ export class LabChat {
     return CLAUDE_TOOL.test(tool) ? tool : `${ENGINE[this.#engine].toolPrefix}${tool}`;
   }
 
-  /** Listens again, for example after the Bridge was started anew. */
+  /** Listens again, for example after the Orchestrator was started anew. */
   follow(): void {
     this.#panel.follow(this.id);
   }

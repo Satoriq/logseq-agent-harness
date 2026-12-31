@@ -6,10 +6,10 @@ export const HELPER_NAME = 'Logseq AI';
 /** Windows groups the tray icon and notifications under this id. */
 export const WINDOWS_APP_ID = 'local.logseq-ai.helper';
 
-/** Command-line switches; the Bridge passes them (`bridge/src/automation/helper-app/system-tools.ts`). */
+/** Command-line switches; the Orchestrator passes them (`orchestrator/src/automation/helper-app/system-tools.ts`). */
 export const HELPER_SWITCH = { background: '--background', toggle: '--toggle' } as const;
 
-/** Written by the Bridge into Electron's `resources/app/`, beside the loader. */
+/** Written by the Orchestrator into Electron's `resources/app/`, beside the loader. */
 export const LOADER_CONFIG_FILE = 'loader.json';
 /** The helper's own files, in Electron's per-app data folder. */
 export const WINDOW_BOUNDS_FILE = 'window-bounds.json';
@@ -43,7 +43,7 @@ export const CONTENT_TYPE: Readonly<Record<string, string>> = {
 };
 
 /** The window's content rules. Hugging Face serves model files from its own CDN (`*.hf.co`). */
-export function contentSecurityPolicy(bridgeUrl: string): string {
+export function contentSecurityPolicy(orchestratorUrl: string): string {
   return [
     "default-src 'self'",
     "script-src 'self' 'wasm-unsafe-eval'",
@@ -51,7 +51,7 @@ export function contentSecurityPolicy(bridgeUrl: string): string {
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
     "media-src 'self' blob: mediastream:",
-    `connect-src 'self' ${bridgeUrl} https://huggingface.co https://*.hf.co blob: data:`,
+    `connect-src 'self' ${orchestratorUrl} https://huggingface.co https://*.hf.co blob: data:`,
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'none'",
@@ -74,8 +74,8 @@ export const CHAT_WINDOW = {
 
 export const SELF_CHECK_WINDOW = { width: 460, height: 560 } as const;
 
-/** The Bridge's event stream: reconnects after this; the token file is read again each time. */
-export const BRIDGE_LINK = {
+/** The Orchestrator's event stream: reconnects after this; the token file is read again each time. */
+export const ORCHESTRATOR_LINK = {
   retryMs: 2_000,
   maxRetryMs: 30_000,
   reportTimeoutMs: 5_000,
@@ -108,7 +108,7 @@ export const HELPER_TEXT = {
   openLogseq: 'Open Logseq',
   selfCheck: 'Self-check…',
   quit: 'Quit Logseq AI',
-  noLocation: 'The Bridge has not set this app up yet. Install the helper app from the Logseq AI panel.',
+  noLocation: 'The Orchestrator has not set this app up yet. Install the helper app from the Logseq AI panel.',
   startFailed: 'Logseq AI could not start',
   shortcutTaken: 'Another app already uses this shortcut. Pick another one in the Logseq AI settings.',
 } as const;

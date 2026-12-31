@@ -1,5 +1,5 @@
-import { BRIDGE_EVENT } from '../../../../core/src/contracts/bridge-events.ts';
-import type { BridgeEvent, ChatState } from '../../contracts/plugin-contracts.ts';
+import { ORCHESTRATOR_EVENT } from '../../../../core/src/contracts/orchestrator-events.ts';
+import type { OrchestratorEvent, ChatState } from '../../contracts/plugin-contracts.ts';
 import type { PendingApproval } from '../approval-cards/types.ts';
 import { needsReview } from '../approval-cards/approval-card-view.ts';
 import { historyItems, type HistoryItem } from './history-items.ts';
@@ -22,11 +22,13 @@ function outcomeOf(stopReason = 'end'): TurnOutcome {
   return isStoppedTurn(stopReason) ? null : 'failed';
 }
 
-export function outcomeAfterEvent(previous: TurnOutcome, event: BridgeEvent): TurnOutcome {
-  if (event.type === BRIDGE_EVENT.turnStart) return null;
-  if (event.type === BRIDGE_EVENT.turnEnd) return outcomeOf(event.data.stopReason);
+export function outcomeAfterEvent(previous: TurnOutcome, event: OrchestratorEvent): TurnOutcome {
+  if (event.type === ORCHESTRATOR_EVENT.turnStart) return null;
+  if (event.type === ORCHESTRATOR_EVENT.turnEnd) return outcomeOf(event.data.stopReason);
 
-  return event.type === BRIDGE_EVENT.error || event.type === BRIDGE_EVENT.turnQueueFailed ? 'failed' : previous;
+  return event.type === ORCHESTRATOR_EVENT.error || event.type === ORCHESTRATOR_EVENT.turnQueueFailed
+    ? 'failed'
+    : previous;
 }
 
 function outcomeAfterItem(previous: TurnOutcome, item: HistoryItem): TurnOutcome {
@@ -35,7 +37,7 @@ function outcomeAfterItem(previous: TurnOutcome, item: HistoryItem): TurnOutcome
   return item.message.role === 'assistant' ? outcomeOf(item.message.meta?.stopReason) : null;
 }
 
-/** A turn that began and never ended was cut off by a restart of the Bridge. */
+/** A turn that began and never ended was cut off by a restart of the Orchestrator. */
 function wasCutOff(items: readonly HistoryItem[]): boolean {
   const last = [...items]
     .reverse()
@@ -43,9 +45,9 @@ function wasCutOff(items: readonly HistoryItem[]): boolean {
       (item) =>
         (item.kind === 'message' && item.message.role === 'assistant') ||
         (item.kind === 'event' &&
-          (item.event.type === BRIDGE_EVENT.turnStart || item.event.type === BRIDGE_EVENT.turnEnd)),
+          (item.event.type === ORCHESTRATOR_EVENT.turnStart || item.event.type === ORCHESTRATOR_EVENT.turnEnd)),
     );
-  return last?.kind === 'event' && last.event.type === BRIDGE_EVENT.turnStart;
+  return last?.kind === 'event' && last.event.type === ORCHESTRATOR_EVENT.turnStart;
 }
 
 /** How the newest reply of a stored chat ended. */

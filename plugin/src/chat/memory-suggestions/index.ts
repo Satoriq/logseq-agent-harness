@@ -1,11 +1,11 @@
 import { HOOK, POPUP_STYLE, CLOSE, HOME, labels } from './memory-suggestions-constants.ts';
 import type { MemoryCard } from '../../../../core/src/contracts/chat-memory.ts';
-import type { BridgeClient } from '../../transport/bridge-client/index.ts';
+import type { OrchestratorClient } from '../../transport/orchestrator-client/index.ts';
 import { createElement } from '../../shared/dom/element.ts';
 
 type Dependencies = {
   doc: Document;
-  client: () => Pick<BridgeClient, 'memorySuggestions' | 'decideMemory'> | null;
+  client: () => Pick<OrchestratorClient, 'memorySuggestions' | 'decideMemory'> | null;
   showsGraph: (name: string) => Promise<boolean>;
   badge: (count: number, open: () => void) => void;
 };

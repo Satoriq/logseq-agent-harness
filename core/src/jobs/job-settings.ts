@@ -1,4 +1,4 @@
-import type { ModelChoice } from '../contracts/bridge-settings.ts';
+import type { ModelChoice } from '../contracts/orchestrator-settings.ts';
 import { JOB_CHECK_SECONDS, JOB_LIMIT, JOB_PERMISSIONS, JOB_PLACES } from '../contracts/scheduled-jobs.ts';
 import type { DailyRunLimit, JobSettings, JobSource, JobStart, RepeatRule } from '../contracts/scheduled-jobs.ts';
 import type { TaskJobRules } from '../contracts/task-jobs.ts';

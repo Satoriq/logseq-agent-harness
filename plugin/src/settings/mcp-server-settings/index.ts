@@ -12,12 +12,12 @@ import { MCP_SERVER_CLASS, MCP_SERVER_TEXT } from './mcp-server-settings-constan
 import { serverDetail, serverListFailure } from './mcp-server-view.ts';
 
 export type McpServerSettingsOptions = {
-  /** Null when no Bridge is configured. */
+  /** Null when no Orchestrator is configured. */
   list: (() => Promise<McpServerStatus[]>) | null;
   change: (id: string, action: McpServerAction) => Promise<McpServerStatus[]>;
 };
 
-/** A change sent to the Bridge, and what to say about it. */
+/** A change sent to the Orchestrator, and what to say about it. */
 type ServerChange = {
   send: () => Promise<McpServerStatus[]>;
   pending?: string;
@@ -58,7 +58,7 @@ export class McpServerCard extends Component {
     const { list } = this.#options;
 
     if (!list) {
-      this.#setStatus(MCP_SERVER_TEXT.noBridge, 'bad');
+      this.#setStatus(MCP_SERVER_TEXT.noOrchestrator, 'bad');
       return;
     }
 
@@ -134,7 +134,7 @@ export class McpServerCard extends Component {
     ];
   }
 
-  /** One change at a time: a second click while the Bridge is still answering is ignored. */
+  /** One change at a time: a second click while the Orchestrator is still answering is ignored. */
   #submitChange({ send, pending, done }: ServerChange): void {
     if (this.#isBusy) return;
 

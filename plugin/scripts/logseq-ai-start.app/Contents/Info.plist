@@ -5,11 +5,11 @@
   <key>CFBundleIdentifier</key>
   <string>local.logseq-ai.start</string>
   <key>CFBundleName</key>
-  <string>Logseq AI Bridge</string>
+  <string>Logseq AI Orchestrator</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleExecutable</key>
-  <string>start-bridge</string>
+  <string>start-orchestrator</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleShortVersionString</key>

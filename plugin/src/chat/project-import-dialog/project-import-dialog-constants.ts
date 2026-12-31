@@ -33,7 +33,7 @@ export const IMPORT_TEXT = {
   confirm: (count: number) => `Import ${count} ${plural(count, 'file')}`,
   confirmTitle: 'Writes them into your graph',
   tooMany: (limit: number) => `Import at most ${limit} files at a time.`,
-  failed: 'The Bridge did not answer.',
+  failed: 'The Orchestrator did not answer.',
 } as const;
 
 export const MEETING_TEXT = {

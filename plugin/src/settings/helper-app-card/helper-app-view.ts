@@ -4,7 +4,7 @@ import { createElement } from '../../shared/dom/element.ts';
 import { createStatusLine } from '../../shared/dom/status-line.ts';
 import { BYTES_PER_MB, HELPER_APP_CLASS, HELPER_APP_TEXT as TEXT } from './helper-app-card-constants.ts';
 
-/** What the card's buttons and fields do; each goes to the Bridge. */
+/** What the card's buttons and fields do; each goes to the Orchestrator. */
 export type HelperAppActions = {
   install: () => void;
   remove: () => void;
@@ -106,7 +106,7 @@ function installedView(context: ViewContext, overview: HelperOverview): Node[] {
   ];
 }
 
-/** The card's content for what the Bridge said about the app. */
+/** The card's content for what the Orchestrator said about the app. */
 export function helperAppView(context: ViewContext, overview: HelperOverview): Node[] {
   const { doc } = context;
   if (!overview.supported) return [createStatusLine(doc, TEXT.unsupported)];

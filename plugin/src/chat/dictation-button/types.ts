@@ -1,5 +1,5 @@
-import type { BridgeSetupPlatform } from '../../app/bridge-setup.ts';
-import type { BridgeClient } from '../../transport/bridge-client/index.ts';
+import type { OrchestratorSetupPlatform } from '../../app/orchestrator-setup.ts';
+import type { OrchestratorClient } from '../../transport/orchestrator-client/index.ts';
 
 /**
  * What the mic button needs from the plugin: the chosen voice model in the GPU worker.
@@ -21,17 +21,20 @@ export type DictationPort = {
 
 export type DictationPhase = 'idle' | 'starting' | 'recording' | 'transcribing';
 
-/** The Bridge calls behind the one-click setup of the macOS "Logseq + Mic" launcher. */
-export type MicrophoneLauncherBridge = Pick<BridgeClient, 'microphoneLauncherStatus' | 'setUpMicrophoneLauncher'>;
+/** The Orchestrator calls behind the one-click setup of the macOS "Logseq + Mic" launcher. */
+export type MicrophoneLauncherOrchestrator = Pick<
+  OrchestratorClient,
+  'microphoneLauncherStatus' | 'setUpMicrophoneLauncher'
+>;
 
 /** How the mic button helps when the system hands Logseq a microphone that delivers no sound at all. */
 export type MicrophoneHelp = {
   /** On macOS that means Logseq was opened from the Dock: its signature lacks the microphone entitlement. */
-  system: BridgeSetupPlatform;
+  system: OrchestratorSetupPlatform;
   /** The Terminal command that builds the launcher app, when this plugin folder can give one. */
   launcherCommand: string | null;
-  /** The Bridge, when this panel has one: it can set the launcher up in one click. Read when needed. */
-  bridge: () => MicrophoneLauncherBridge | null;
+  /** The Orchestrator, when this panel has one: it can set the launcher up in one click. Read when needed. */
+  orchestrator: () => MicrophoneLauncherOrchestrator | null;
   /** Opens the README's voice-input guide in the browser. */
   openGuide: () => void;
   /** The panel element the explanation opens over. */

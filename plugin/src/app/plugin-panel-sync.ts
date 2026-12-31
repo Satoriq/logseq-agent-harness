@@ -16,7 +16,7 @@ export type PluginPanelSyncOptions = {
 };
 
 /**
- * The panel in Logseq's side of the sharing with the Logseq AI app: its chat preferences go to the Bridge
+ * The panel in Logseq's side of the sharing with the Logseq AI app: its chat preferences go to the Orchestrator
  * (the app follows them), and its tabs go both ways. Browser-local tabs stay in Logseq.
  */
 export class PluginPanelSync {

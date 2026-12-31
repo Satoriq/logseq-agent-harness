@@ -41,7 +41,7 @@ export const INSTRUCTIONS_TEXT = {
 } as const;
 
 export const RULES_TEXT = {
-  /** The Bridge has several prompts; a browser-local model has one, without a name. */
+  /** The Orchestrator has several prompts; a browser-local model has one, without a name. */
   title: ({ name, isEdited = false }: { name?: string | undefined; isEdited?: boolean } = {}) =>
     `System prompt${name ? ` “${name}”` : ''}: replaces Claude's and Codex's own${isEdited ? ' (edited)' : ''}`,
   help:
@@ -65,6 +65,7 @@ export const INSTRUCTIONS_STATUS_TEXT = {
   saveFailed: (message: string) => `Not saved: ${message}`,
   loadFailed: (message: string) => `Could not load: ${message}`,
   lastSaved: (time: string) => `Last saved ${time}`,
-  bridgeMissing: 'Connect the bridge first (see the setup notes).',
-  bridgeOutdated: 'This bridge is too old for instructions: update it (bridge 0.7.0 or newer) and restart it.',
+  orchestratorMissing: 'Connect the orchestrator first (see the setup notes).',
+  orchestratorOutdated:
+    'This orchestrator is too old for instructions: update it (orchestrator 0.7.0 or newer) and restart it.',
 } as const;

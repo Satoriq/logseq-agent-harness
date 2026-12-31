@@ -6,13 +6,13 @@ import { wholeText } from '../model-request.ts';
 import { ADDED_LINE, ANSWER, MESSAGE, PAGE, SCHEDULE } from './check-constants.ts';
 import { appears, firstOf, lacking, unchanged, unless } from './check-tools.ts';
 
-/** Things break: the Bridge stops, the model's server is busy, two messages come at once. Nothing may be lost. */
+/** Things break: the Orchestrator stops, the model's server is busy, two messages come at once. Nothing may be lost. */
 
 const WAIT_SECONDS = 20;
 const NOTE_KEY = 'x-number';
 const NOTE_MODEL = { provider: 'claude', model: 'sonnet' };
 
-/** A chat with one message, then the Bridge stops, then the next message. */
+/** A chat with one message, then the Orchestrator stops, then the next message. */
 async function goesOnAfter(lab: HarnessLab, signal?: NodeJS.Signals): Promise<string | null> {
   const chat = await lab.chat();
   await (await chat.say(MESSAGE.first)).end(ANSWER.first);
@@ -23,7 +23,7 @@ async function goesOnAfter(lab: HarnessLab, signal?: NodeJS.Signals): Promise<st
   return firstOf(unless(error === null, String(error)), lacking(wholeText(turn.first), [MESSAGE.first, ANSWER.first]));
 }
 
-/** The Bridge dies in the middle of an answer. The chat has to work again after that. */
+/** The Orchestrator dies in the middle of an answer. The chat has to work again after that. */
 async function goesOnAfterCrash(lab: HarnessLab): Promise<string | null> {
   const chat = await lab.chat();
   await chat.say(MESSAGE.first);
@@ -52,8 +52,8 @@ async function forgetsOpenCards(lab: HarnessLab): Promise<string | null> {
 }
 
 const STOPS: readonly HarnessCheck[] = [
-  { id: 'chat-after-restart', says: 'A chat goes on after the Bridge was started again', run: goesOnAfter },
-  { id: 'chat-after-crash', says: 'A chat goes on after the Bridge broke off its answer', run: goesOnAfterCrash },
+  { id: 'chat-after-restart', says: 'A chat goes on after the Orchestrator was started again', run: goesOnAfter },
+  { id: 'chat-after-crash', says: 'A chat goes on after the Orchestrator broke off its answer', run: goesOnAfterCrash },
   { id: 'card-after-restart', says: 'A card from before a restart cannot change the notes', run: forgetsOpenCards },
   {
     id: 'schedule-after-restart',
@@ -161,7 +161,7 @@ async function answersANote(lab: HarnessLab): Promise<string | null> {
   return unless(await appears(() => hasAnswer(lab), WAIT_SECONDS), 'no answer below the note');
 }
 
-/** The Bridge dies while it answers a note. After the start, the question has to be asked again. */
+/** The Orchestrator dies while it answers a note. After the start, the question has to be asked again. */
 async function answersANoteLater(lab: HarnessLab): Promise<string | null> {
   await lab.client.saveWorker(NOTE_MODEL);
   await asksInANote(lab, MESSAGE.note);
@@ -180,7 +180,7 @@ const SEVERAL: readonly HarnessCheck[] = [
   { id: 'question-in-a-note', says: 'A question to @ai in a note is answered below it', run: answersANote },
   {
     id: 'question-after-a-crash',
-    says: 'A question in a note is still answered when the Bridge crashed in the middle',
+    says: 'A question in a note is still answered when the Orchestrator crashed in the middle',
     run: answersANoteLater,
   },
 ];

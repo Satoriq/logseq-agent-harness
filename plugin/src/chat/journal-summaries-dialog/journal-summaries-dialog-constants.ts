@@ -10,7 +10,7 @@ export const SUMMARIES_CLASS = {
 } as const;
 
 export const SUMMARIES_KEY = 'journal-summaries';
-/** While it writes, the window asks the Bridge this often. */
+/** While it writes, the window asks the Orchestrator this often. */
 export const REFRESH_MS = 2_000;
 
 function amount(count: number, noun: string): string {
@@ -22,7 +22,7 @@ export const SUMMARIES_TEXT = {
   close: 'Close',
   about: `Every finished week of your journal in a few lines, and every finished month from its weeks. They go on the page “${JOURNAL_SUMMARIES_PAGE}”, and each line has numbered links to its notes. Search uses them for questions about a longer time.`,
   loading: 'Reading…',
-  failed: 'The Bridge did not answer.',
+  failed: 'The Orchestrator did not answer.',
   written: (weeks: number, months: number) => `Written: ${amount(weeks, 'week')}, ${amount(months, 'month')}`,
   running: (done: number, total: number, model: string) =>
     total === 0 ? `${model} is reading the journal…` : `${model}: ${done} of ${total} written`,

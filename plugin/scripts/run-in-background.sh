@@ -1,5 +1,5 @@
-# Shared by what the panel's Bridge buttons open on macOS and Linux. It runs the same scripts as the copyable
-# commands, without a terminal window. Nothing here prints or logs the Bridge token.
+# Shared by what the panel's Orchestrator buttons open on macOS and Linux. It runs the same scripts as the copyable
+# commands, without a terminal window. Nothing here prints or logs the Orchestrator token.
 #
 # Source this file, then: run_in_background <script> <alert title> [script arguments…]
 
@@ -13,7 +13,7 @@ scripts_directory="$(script_directory)"
 log_directory="$(logseq_ai_data_directory)/logs"
 log_file="$log_directory/setup.log"
 # The panel reads this one word to follow the progress: started, ok or failed.
-result_file="$scripts_directory/../bridge/setup-result.txt"
+result_file="$scripts_directory/../orchestrator/setup-result.txt"
 readonly scripts_directory log_directory log_file result_file
 readonly SHELL_TIMEOUT_SECONDS=10
 readonly SHOWN_LOG_LINES=4
@@ -88,7 +88,7 @@ run_from_link() {
   unset LD_LIBRARY_PATH APPDIR ARGV0 OWD
   if [[ "$terminal_mode" == '--terminal' ]]; then
     export LOGSEQ_AI_TERMINAL=1
-    echo 'Running Logseq AI Bridge setup…'
+    echo 'Running Logseq AI Orchestrator setup…'
   else
     silent=true
   fi

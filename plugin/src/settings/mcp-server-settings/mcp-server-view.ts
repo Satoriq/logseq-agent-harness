@@ -1,5 +1,5 @@
 import type { McpServerStatus } from '../../../../core/src/contracts/mcp-servers.ts';
-import { MCP_SERVER_TEXT, OUTDATED_BRIDGE_ERROR } from './mcp-server-settings-constants.ts';
+import { MCP_SERVER_TEXT, OUTDATED_ORCHESTRATOR_ERROR } from './mcp-server-settings-constants.ts';
 
 /** "On, 4 tools · signed in · https://example.com/mcp" */
 export function serverDetail(server: McpServerStatus): string {
@@ -22,6 +22,6 @@ function serverState(enabled: boolean, tools: readonly string[] | undefined): st
 
 /** Explains why the list of servers could not be read. */
 export function serverListFailure(error: unknown): string {
-  const isOutdated = error instanceof Error && OUTDATED_BRIDGE_ERROR.test(error.message);
-  return isOutdated ? MCP_SERVER_TEXT.outdatedBridge : MCP_SERVER_TEXT.offlineBridge;
+  const isOutdated = error instanceof Error && OUTDATED_ORCHESTRATOR_ERROR.test(error.message);
+  return isOutdated ? MCP_SERVER_TEXT.outdatedOrchestrator : MCP_SERVER_TEXT.offlineOrchestrator;
 }

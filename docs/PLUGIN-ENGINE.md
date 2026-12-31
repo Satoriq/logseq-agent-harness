@@ -2,7 +2,7 @@
 
 Use the [source map](../plugin/src/README.md) for file ownership and the [model guide](GUIDE.md#models)
 for installation. The Model menu selects an engine for each chat. The browser-local engine runs in
-Logseq without a Bridge. Claude, Codex, API providers and Ollama use the Bridge.
+Logseq without an Orchestrator. Claude, Codex, API providers and Ollama use the Orchestrator.
 
 ## What runs in Logseq
 
@@ -17,12 +17,12 @@ Logseq without a Bridge. Claude, Codex, API providers and Ollama use the Bridge.
   The model receives turn-scoped block handles. [Write registration](../plugin/src/engine/native-read-only-runtime/write-tools.ts)
   depends on available editor ports. Supported actions are `append_blocks`, `update_block`, `create_page`,
   `rename_page`, `remove_pages`, `move_blocks`, `remove_blocks` and `update_tags_and_properties`.
-  Each chat change requires a card. Browser-local tools do not inherit Bridge auto-approval settings.
+  Each chat change requires a card. Browser-local tools do not inherit Orchestrator auto-approval settings.
 - [Browser-local mentions](../plugin/src/engine/native-ai-automation/index.ts) use filtered context
   from the page containing the request and append a plain-text answer. They have no editing tools.
 - Browser-local chat has a [small context budget](PROJECT-LIMITS.md#browser-local-models-and-search).
-  The tokenizer determines what fits. Switching to the Bridge transfers conversation text to another chat.
-  Web search, personal memory, connected services and background jobs require the Bridge.
+  The tokenizer determines what fits. Switching to the Orchestrator transfers conversation text to another chat.
+  Web search, personal memory, connected services and background jobs require the Orchestrator.
 
 ## Note search
 
@@ -38,13 +38,13 @@ the page before scoring and renders no block of it. With a list of chats it scor
 the whole page. Later ones embed only what changed.
 
 [Automatic retrieval](../plugin/src/engine/automatic-note-search.ts) selects browser-local questions
-that benefit from notes. Ordinary Bridge chats call `search_knowledge` on demand. The
-[panel](../plugin/src/app/bridge-note-search.ts) returns references, and the Bridge reads the
+that benefit from notes. Ordinary Orchestrator chats call `search_knowledge` on demand. The
+[panel](../plugin/src/app/orchestrator-note-search.ts) returns references, and the Orchestrator reads the
 corresponding live content under the caller’s policy. The helper window has no separate index.
 
 ## Compatibility decisions
 
-The earlier direct Ollama transport, native HTTP reader and Bridge import commands were retired.
+The earlier direct Ollama transport, native HTTP reader and Orchestrator import commands were retired.
 The `engine/ollama/` directory still provides shared types and helpers. Keep API credentials and
-process management in the Bridge. See the [dated decisions](PLAN.md) for the migration history
+process management in the Orchestrator. See the [dated decisions](PLAN.md) for the migration history
 and [desktop checks](TESTING.md#desktop-checks) for live verification.

@@ -1,7 +1,7 @@
-/** Shapes shared with the bridge's HTTP API (see bridge/src/http/bridge-http-server.ts). */
+/** Shapes shared with the orchestrator's HTTP API (see orchestrator/src/http/orchestrator-http-server.ts). */
 import type { Effort as SharedEffort, ModelInfo as SharedModelInfo } from '../../../core/src/contracts/provider.ts';
 import type { ApprovalView as SharedApprovalView } from '../../../core/src/contracts/approval.ts';
-import type { BridgeEvent } from '../../../core/src/contracts/bridge-events.ts';
+import type { OrchestratorEvent } from '../../../core/src/contracts/orchestrator-events.ts';
 import type {
   ChatMeta as StoredChatMeta,
   ChatOptions,
@@ -15,8 +15,8 @@ import type {
   ModelChoice,
   SandboxChoice,
   AdvancedGraphTools,
-} from '../../../core/src/contracts/bridge-settings.ts';
-import type { CodexStatus } from '../../../core/src/contracts/bridge-api.ts';
+} from '../../../core/src/contracts/orchestrator-settings.ts';
+import type { CodexStatus } from '../../../core/src/contracts/orchestrator-api.ts';
 import type { Job as StoredJob } from '../../../core/src/contracts/inbox-jobs.ts';
 import type { SystemPromptId } from '../../../core/src/contracts/system-prompts.ts';
 import type { Locality } from '../../../core/src/policy/privacy-policy.ts';
@@ -39,17 +39,21 @@ export type {
   AutoApprove,
   ModelChoice,
   SandboxChoice,
-} from '../../../core/src/contracts/bridge-settings.ts';
-export type { ApiKeyStatus, CodexSource, CodexStatus } from '../../../core/src/contracts/bridge-api.ts';
+} from '../../../core/src/contracts/orchestrator-settings.ts';
+export type { ApiKeyStatus, CodexSource, CodexStatus } from '../../../core/src/contracts/orchestrator-api.ts';
 export type { Locality } from '../../../core/src/policy/privacy-policy.ts';
 
-/** The chat fields the panel reads; the Bridge's record also keeps its sessions and shares. */
+/** The chat fields the panel reads; the Orchestrator's record also keeps its sessions and shares. */
 export type ChatMeta = Pick<
   StoredChatMeta,
   'id' | 'title' | 'createdAt' | 'updatedAt' | 'provider' | 'model' | 'effort' | 'options' | 'saved' | 'project'
 >;
 
-export type { BridgeEvent, BridgeEventOf, RagSource } from '../../../core/src/contracts/bridge-events.ts';
+export type {
+  OrchestratorEvent,
+  OrchestratorEventOf,
+  RagSource,
+} from '../../../core/src/contracts/orchestrator-events.ts';
 export type {
   TraceCounts,
   TraceTokenUsage,
@@ -58,8 +62,8 @@ export type {
 } from '../../../core/src/observability/turn-traces.ts';
 
 export type Effort = SharedEffort;
-/** Safe facts about the fixed local bridge launcher; it never exposes commands or paths. */
-export type BridgeAgentStatus = {
+/** Safe facts about the fixed local orchestrator launcher; it never exposes commands or paths. */
+export type OrchestratorAgentStatus = {
   managed?: boolean;
   session?: boolean;
   busy?: boolean;
@@ -69,14 +73,14 @@ export type BridgeAgentStatus = {
   state: string | null;
   pid: number | null;
   lastExit: string | null;
-  bridgeHealthy: boolean;
+  orchestratorHealthy: boolean;
 };
-/** Result of a visible, fixed bridge-launcher action. */
-export type BridgeAgentAction = { status: BridgeAgentStatus; scheduled: boolean; message: string };
-/** Whether the Bridge can build the macOS "Logseq + Mic" launcher, and whether it exists. */
-export type BridgeMicrophoneLauncherStatus = { supported: boolean; installed: boolean };
+/** Result of a visible, fixed orchestrator-launcher action. */
+export type OrchestratorAgentAction = { status: OrchestratorAgentStatus; scheduled: boolean; message: string };
+/** Whether the Orchestrator can build the macOS "Logseq + Mic" launcher, and whether it exists. */
+export type OrchestratorMicrophoneLauncherStatus = { supported: boolean; installed: boolean };
 /** Where the launcher went in the Dock: Logseq's place, the end, already there, or untouched. */
-export type BridgeMicrophoneLauncherResult = { dock: 'replaced' | 'added' | 'already' | 'skipped'; app: string };
+export type OrchestratorMicrophoneLauncherResult = { dock: 'replaced' | 'added' | 'already' | 'skipped'; app: string };
 /** Whether a reply's steps fold when the model moves on, or all stay open. */
 export type ActivityDetail = 'summary' | 'detailed';
 /** Panel commands that can be rebound in the plugin settings. */
@@ -127,12 +131,12 @@ export type SidebarPage = { uuid: string; title: string; collapsed: boolean };
 /** A write waiting for Apply/Reject (see the shared approval contract). */
 export type ApprovalView = SharedApprovalView;
 
-/** Who may read what matches (see bridge/src/policy/privacy-levels.ts). */
+/** Who may read what matches (see orchestrator/src/policy/privacy-levels.ts). */
 export type PrivacyLevel = 'local' | 'cloud' | 'none';
 export type PrivacyLists = Record<PrivacyLevel, string[]>;
 
 export type SettingsState = {
-  /** `rules`: the Bridge's older single list; `syncedGraphs`: graphs whose lists came from the panel. */
+  /** `rules`: the Orchestrator's older single list; `syncedGraphs`: graphs whose lists came from the panel. */
   privacy?: {
     rules: PrivacyLists;
     fixed: number;
@@ -152,19 +156,19 @@ export type SettingsState = {
   consult?: ModelChoice | null;
   worker?: (ModelChoice & { effort?: Effort; fast?: boolean }) | null;
   workerAuto?: AutoApprove;
-  /** What connected apps may change without a card. Absent from older Bridges. */
+  /** What connected apps may change without a card. Absent from older Orchestrators. */
   appAccess?: AppAccess;
   aiTagEnabled?: boolean;
   workerWeb?: boolean;
-  /** Whether @ai and jobs may read the saved chats. Absent from older Bridges. */
+  /** Whether @ai and jobs may read the saved chats. Absent from older Orchestrators. */
   chatHistory?: ChatHistoryAccess;
-  /** Words of the AI Memory page sent with each message; 0 sends none. Absent from older Bridges. */
+  /** Words of the AI Memory page sent with each message; 0 sends none. Absent from older Orchestrators. */
   memoryWords?: number;
-  /** Memories from what you typed are saved without a card. Absent from older Bridges. */
+  /** Memories from what you typed are saved without a card. Absent from older Orchestrators. */
   memoryAuto?: boolean;
-  /** The system prompt in use. Absent from older Bridges. */
+  /** The system prompt in use. Absent from older Orchestrators. */
   systemPrompt?: SystemPromptId;
-  /** Which Codex the Bridge runs, and what it found. Absent from older Bridges. */
+  /** Which Codex the Orchestrator runs, and what it found. Absent from older Orchestrators. */
   codex?: CodexStatus;
 };
 
@@ -215,13 +219,13 @@ export type Prefs = {
   jobsSeenAt?: number;
 };
 
-/** Your own instructions for the AI, kept by the bridge. `rules` are the built-in ones in force, which you can edit. */
+/** Your own instructions for the AI, kept by the orchestrator. `rules` are the built-in ones in force, which you can edit. */
 export type InstructionsState = {
   text: string;
   updatedAt: number | null;
   maxChars: number;
   builtIn: string;
-  /** Which of the Bridge's system prompts `rules` is. Absent for browser-local models and older Bridges. */
+  /** Which of the Orchestrator's system prompts `rules` is. Absent for browser-local models and older Orchestrators. */
   systemPrompt?: SystemPromptId;
   rules: string;
   rulesEdited: boolean;
@@ -235,7 +239,7 @@ export type ChatState = {
   chat: ChatMeta;
   messages: StoredMessage[];
   /** Durable tool/change receipt for prior turns. Response prose remains in messages. */
-  activity?: BridgeEvent[];
+  activity?: OrchestratorEvent[];
   busy: boolean;
   queue: QueuedTurn[];
   lastSeq: number;
@@ -268,7 +272,7 @@ export type EditorPort = {
   citedBlock?: (uuid: string) => Promise<CitedBlockPlace | null>;
   /** Opens the user's page "AI Goals", made on this click when there is none. Absent outside Logseq. */
   openGoals?: () => Promise<void>;
-  /** SDK-only operation used after a bridge-side reviewed rename card. */
+  /** SDK-only operation used after an orchestrator-side reviewed rename card. */
   renamePage: (oldTitle: string, newTitle: string, expectedPageUuid: string) => Promise<void>;
   openExternal: (url: string) => void;
   /** Logseq's settings page for this plugin. */

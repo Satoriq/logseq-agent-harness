@@ -166,12 +166,12 @@ test('a saved layout comes back whole', () => {
   assert.deepEqual(parseLayout(JSON.stringify(l)), l);
 });
 
-test('an explicitly selected Plugin-engine tab persists while historical tabs stay Bridge by default', () => {
+test('an explicitly selected Plugin-engine tab persists while historical tabs stay Orchestrator by default', () => {
   const layout = newGroup('g', { id: 'plugin', chatId: 'engine-chat', engine: 'plugin' });
   assert.deepEqual(parseLayout(JSON.stringify(layout)), layout);
   assert.deepEqual(
-    parseLayout(JSON.stringify(newGroup('g', { id: 'legacy', chatId: 'bridge-chat' }))),
-    newGroup('g', { id: 'legacy', chatId: 'bridge-chat' }),
+    parseLayout(JSON.stringify(newGroup('g', { id: 'legacy', chatId: 'orchestrator-chat' }))),
+    newGroup('g', { id: 'legacy', chatId: 'orchestrator-chat' }),
   );
 });
 

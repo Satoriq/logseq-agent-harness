@@ -1,5 +1,5 @@
 import type { TriggerRule } from '../jobs/trigger-rule.ts';
-import type { ModelChoice } from './bridge-settings.ts';
+import type { ModelChoice } from './orchestrator-settings.ts';
 import type { Effort } from './provider.ts';
 import type { ToolAutoApprove } from './tool.ts';
 
@@ -118,6 +118,6 @@ export type ConditionTrial = {
 
 export type JobList = {
   jobs: ScheduledJob[];
-  /** Whether notes that change have to be reported to the Bridge. */
+  /** Whether notes that change have to be reported to the Orchestrator. */
   watchesNotes: boolean;
 };

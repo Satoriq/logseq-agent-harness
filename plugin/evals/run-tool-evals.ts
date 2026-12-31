@@ -1,5 +1,5 @@
 /**
- * Searches the practice graph once with each search tool of the Bridge, with the words that a model would write, and
+ * Searches the practice graph once with each search tool of the Orchestrator, with the words that a model would write, and
  * looks if the right note comes back. No model takes part, so this needs none of your Claude plan, and it shows
  * within seconds what a change to a search tool does.
  *
@@ -10,7 +10,7 @@
  *   npm run evals:tools -- --save             keep the result as the new baseline
  */
 import { parseArgs } from 'node:util';
-import { BRIDGE_VERSION } from '../../core/src/contracts/bridge-version.ts';
+import { ORCHESTRATOR_VERSION } from '../../core/src/contracts/orchestrator-version.ts';
 import { isSearchModel, SEARCH_MODELS } from './eval-search.ts';
 import type { SearchModelName } from './eval-search.ts';
 import { checkedValue, isLabel } from './option-values.ts';
@@ -76,7 +76,7 @@ const { search, label, save } = readOptions();
 const notes = await readPracticeNotes();
 const about = {
   ...{ eval: EVAL_NAME, label, date: new Date().toISOString().slice(0, ISO_DAY_CHARS), search: search ?? NO_SEARCH },
-  ...{ bridge: BRIDGE_VERSION, program: await programVersion() },
+  ...{ orchestrator: ORCHESTRATOR_VERSION, program: await programVersion() },
   ...{ 'tasks and checks': await checksVersion(EVAL_NAME), notes: practiceFingerprint(practiceImports(notes.pages)) },
 };
 const results = await runSearches(notes, search);

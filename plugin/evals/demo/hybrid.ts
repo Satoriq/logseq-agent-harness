@@ -147,7 +147,7 @@ function record(results: Map<string, SheetItem[]>, probe: Probe, rankings: Recor
 
 function poolSize(method: string) {
   if (method === 'filteredDefault') return 'unlimited';
-  if (method === 'bridge') return 'Bridge default';
+  if (method === 'orchestrator') return 'Orchestrator default';
   if (method === 'logseq') return 'Logseq default';
   if (method === 'fiveCombined' || method === 'five10') return FIVE_POOL;
 

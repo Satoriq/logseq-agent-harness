@@ -1,6 +1,6 @@
 /**
- * Rebuilds the plugin, the Bridge copy it carries and the Logseq AI app after a session changed their code.
- * It never reloads the plugin or restarts the Bridge: a restart interrupts replies, so the user picks the moment.
+ * Rebuilds the plugin, the Orchestrator copy it carries and the Logseq AI app after a session changed their code.
+ * It never reloads the plugin or restarts the Orchestrator: a restart interrupts replies, so the user picks the moment.
  */
 import { mkdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,10 +9,10 @@ import { listProjectFiles, runScript, STATE_FOLDER } from './hook-tools.mjs';
 import { findSessionChanges, saveSessionCheck } from './session-changes.mjs';
 
 const CHECKS_FILE = 'build-session-checks.json';
-const BUILT_CODE = /^(?:(?:plugin|core|helper)\/src|bridge\/(?:src|bin|prompts|scripts))\//;
+const BUILT_CODE = /^(?:(?:plugin|core|helper)\/src|orchestrator\/(?:src|bin|prompts|scripts))\//;
 const NOTES = /\/README\.md$/;
-/** `stage:bridge` copies the Bridge, `bundle` builds the rest. The type check already ran. */
-const BUILD_SCRIPTS = ['stage:bridge', 'bundle'];
+/** `stage:orchestrator` copies the Orchestrator, `bundle` builds the rest. The type check already ran. */
+const BUILD_SCRIPTS = ['stage:orchestrator', 'bundle'];
 const LOCK_FOLDER = join(STATE_FOLDER, 'build.lock');
 const ABANDONED_LOCK_MS = 10 * 60 * 1000;
 
@@ -54,7 +54,7 @@ export async function rebuildAfterChanges(hookInput, passesTypecheck) {
 
     saveSessionCheck(hookInput, startedAt, CHECKS_FILE);
     const built = Object.entries(versions).map(([name, version]) => `${name} ${version}`);
-    return `Rebuilt: ${built.join(', ')}. Reload the plugin in Logseq, then restart the Bridge if the panel asks.`;
+    return `Rebuilt: ${built.join(', ')}. Reload the plugin in Logseq, then restart the Orchestrator if the panel asks.`;
   } finally {
     rmSync(LOCK_FOLDER, { recursive: true, force: true });
   }

@@ -9,20 +9,25 @@ import { STATE_CLASS } from '../../shared/dom/state-classes.ts';
 import type { StatusTone } from '../../shared/dom/status-line.ts';
 import { API_KEYS_KEY } from '../plugin-settings-schema/index.ts';
 import { alwaysShown, watchSettingsSection } from '../settings-section/index.ts';
-import { API_KEY_CLASS, API_KEY_INPUT, API_KEY_TEXT, OUTDATED_BRIDGE_ERROR } from './api-key-settings-constants.ts';
+import {
+  API_KEY_CLASS,
+  API_KEY_INPUT,
+  API_KEY_TEXT,
+  OUTDATED_ORCHESTRATOR_ERROR,
+} from './api-key-settings-constants.ts';
 
 export type ApiKeySettingsOptions = {
-  /** Null when no Bridge is configured. */
+  /** Null when no Orchestrator is configured. */
   list: (() => Promise<ApiKeyStatus[]>) | null;
   save: (provider: string, key: string) => Promise<ApiKeyStatus[]>;
   remove: (provider: string) => Promise<ApiKeyStatus[]>;
   openLink: (url: string) => void;
 };
 
-/** The last list the Bridge sent. It outlives a card, so the next one has its rows at once. */
+/** The last list the Orchestrator sent. It outlives a card, so the next one has its rows at once. */
 export type KnownApiKeys = { current: readonly ApiKeyStatus[] };
 
-/** A Save or Remove sent to the Bridge, and what to say about it. */
+/** A Save or Remove sent to the Orchestrator, and what to say about it. */
 type KeyChange = {
   send: () => Promise<ApiKeyStatus[]>;
   pending?: string;
@@ -35,8 +40,8 @@ type KeyChange = {
 
 /** Explains why the list of saved keys could not be read. */
 export function apiKeyListFailure(error: unknown): string {
-  const isOutdated = error instanceof Error && OUTDATED_BRIDGE_ERROR.test(error.message);
-  return isOutdated ? API_KEY_TEXT.outdatedBridge : API_KEY_TEXT.offlineBridge;
+  const isOutdated = error instanceof Error && OUTDATED_ORCHESTRATOR_ERROR.test(error.message);
+  return isOutdated ? API_KEY_TEXT.outdatedOrchestrator : API_KEY_TEXT.offlineOrchestrator;
 }
 
 function isSameKeyList(first: readonly ApiKeyStatus[], second: readonly ApiKeyStatus[]): boolean {
@@ -51,7 +56,7 @@ function keyStateText({ set, unencrypted }: ApiKeyStatus): string {
 
 /**
  * API keys on Logseq's settings page, under the "API keys" heading. A key is typed into a password
- * field and sent once to the Bridge, which puts it in the system's password store. It is never a Logseq
+ * field and sent once to the Orchestrator, which puts it in the system's password store. It is never a Logseq
  * setting, never shown again, and the field is cleared after saving.
  */
 export class ApiKeyCard extends Component {
@@ -90,7 +95,7 @@ export class ApiKeyCard extends Component {
     const { list } = this.#options;
 
     if (!list) {
-      this.#setStatus(API_KEY_TEXT.noBridge, 'bad');
+      this.#setStatus(API_KEY_TEXT.noOrchestrator, 'bad');
       return;
     }
 
@@ -240,7 +245,7 @@ export class ApiKeyCard extends Component {
     });
   }
 
-  /** One change at a time: a second click while the Bridge is still answering is ignored. */
+  /** One change at a time: a second click while the Orchestrator is still answering is ignored. */
   #submitChange(change: KeyChange): void {
     if (this.#isBusy) return;
 

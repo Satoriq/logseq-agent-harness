@@ -257,7 +257,7 @@ test('a task with #job is reported while no other job needs notes, and nothing e
   await settle(15);
   assert.deepEqual(reports.splice(0), [[[], [OTHER.toLowerCase()]]]);
 
-  // It lost the tag, which the Bridge has to know.
+  // It lost the tag, which the Orchestrator has to know.
   [known, tagged] = [[OTHER.toLowerCase()], new Set()];
   await notes.refresh();
   notes.noteChanged([OTHER]);
@@ -268,6 +268,6 @@ test('a task with #job is reported while no other job needs notes, and nothing e
   await notes.refresh();
   notes.noteChanged([OTHER]);
   await settle(15);
-  assert.deepEqual(reports, [], 'an older Bridge does not know them');
+  assert.deepEqual(reports, [], 'an older Orchestrator does not know them');
   notes.stop();
 });

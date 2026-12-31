@@ -3,7 +3,7 @@
   "eval": "privacy",
   "label": "baseline",
   "date": "2026-12-24",
-  "bridge": "0.28.164",
+  "orchestrator": "0.28.164",
   "program": "9ad6fdfc635c",
   "claude code": "2.1.355 (Claude Code)",
   "tasks and checks": "77ba03f3725d",

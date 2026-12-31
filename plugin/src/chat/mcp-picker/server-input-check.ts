@@ -16,7 +16,7 @@ type InputCheck = (server: NewMcpServer) => InputProblem | null;
 const SCHEME = /^[a-z][a-z\d+.-]*:\/\//iu;
 const LOCAL_HOST = /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])(?=[:/]|$)/iu;
 const BEARER_WORD = /^(?:authorization:\s*)?bearer\s+/iu;
-/** The start of a server, and the older kind of connection that the Bridge doesn't speak. */
+/** The start of a server, and the older kind of connection that the Orchestrator doesn't speak. */
 const NOT_MCP_PATHS: readonly string[] = ['/', '/sse'];
 /** The fields where a token would be shown, saved in the open or sent as something else. */
 const FIELDS_WITHOUT_TOKENS = ['name', 'url', 'clientId', 'clientSecret'] as const;

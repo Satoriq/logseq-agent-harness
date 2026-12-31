@@ -2,6 +2,7 @@ node_modules/
 .DS_Store
 plugin/build/
 plugin/bridge/
+plugin/orchestrator/
 plugin/core/
 plugin/helper/
 plugin/release/

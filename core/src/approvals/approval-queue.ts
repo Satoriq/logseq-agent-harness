@@ -1,10 +1,10 @@
 import { isLimitAction } from '../contracts/approval.ts';
 import {
-  BRIDGE_EVENT,
-  type BridgeEventPayloads,
-  type BridgeEventSink,
-  type BridgeEventType,
-} from '../contracts/bridge-events.ts';
+  ORCHESTRATOR_EVENT,
+  type OrchestratorEventPayloads,
+  type OrchestratorEventSink,
+  type OrchestratorEventType,
+} from '../contracts/orchestrator-events.ts';
 import type {
   ApprovalDecision,
   ApprovalOutcome,
@@ -19,7 +19,7 @@ const DEFAULT_TIMEOUT_MS = toMilliseconds({ minutes: 10 });
 const PANEL_SEEN_MS = 45_000;
 const MAX_NOTE_CHARS = 2_000;
 
-export type ApprovalEventSink = BridgeEventSink;
+export type ApprovalEventSink = OrchestratorEventSink;
 
 export type ApprovalQueueEntry = {
   view: ApprovalView;
@@ -65,8 +65,8 @@ function defaultCreateId(): string {
 
 /**
  * Browser-safe approval state machine. It receives an event sink instead of
- * importing a Bridge event log, and is inactive until a runtime explicitly
- * constructs it. The Bridge's `Approvals` export is a compatibility alias.
+ * importing an Orchestrator event log, and is inactive until a runtime explicitly
+ * constructs it. The Orchestrator's `Approvals` export is a compatibility alias.
  */
 export class ApprovalQueue {
   readonly timeoutMs: number;
@@ -143,7 +143,7 @@ export class ApprovalQueue {
   }
 
   #applyAfterGrace(view: ApprovalView, gracePeriodMs: number): void {
-    this.#emit(view, BRIDGE_EVENT.approvalRequest, view);
+    this.#emit(view, ORCHESTRATOR_EVENT.approvalRequest, view);
     const apply = (): boolean => this.#start(view.id, { decision: 'apply', reason: 'auto' });
     if (gracePeriodMs === 0) apply();
     else this.#schedule(view.id, apply, gracePeriodMs);
@@ -152,7 +152,7 @@ export class ApprovalQueue {
   #waitForUser(view: ApprovalView): void {
     const rejectOnTimeout = (): boolean => this.#settle(view.id, { decision: 'reject', reason: 'timeout' });
     this.#schedule(view.id, rejectOnTimeout, this.timeoutMs);
-    this.#emit(view, BRIDGE_EVENT.approvalRequest, view);
+    this.#emit(view, ORCHESTRATOR_EVENT.approvalRequest, view);
   }
 
   #schedule(id: string, callback: () => void, delayMs: number): void {
@@ -162,7 +162,7 @@ export class ApprovalQueue {
 
   /** Nobody can see a card: do not hang for ten minutes. */
   #rejectWithoutPanel(view: ApprovalView): Promise<ApprovalCardDecision> {
-    this.#emit(view, BRIDGE_EVENT.notice, { message: NO_PANEL_NOTICE });
+    this.#emit(view, ORCHESTRATOR_EVENT.notice, { message: NO_PANEL_NOTICE });
     return Promise.resolve({ view, decision: { decision: 'reject', reason: 'no-panel' } });
   }
 
@@ -257,24 +257,24 @@ export class ApprovalQueue {
 
   /** Progress of an accepted batch (for example, "7 of 25"). */
   progress(view: { id: string; chatId: string; turnId: string }, completed: number, total: number): void {
-    this.#emit(view, BRIDGE_EVENT.approvalProgress, { id: view.id, done: completed, total });
+    this.#emit(view, ORCHESTRATOR_EVENT.approvalProgress, { id: view.id, done: completed, total });
   }
 
   /** How an accepted card ended (called by the write tool after it knows). */
   resolved(view: { id: string; chatId: string; turnId: string }, outcome: ApprovalOutcome, detail: string): void {
     this.#entries.delete(view.id);
-    this.#emit(view, BRIDGE_EVENT.approvalResolved, { id: view.id, outcome, detail });
+    this.#emit(view, ORCHESTRATOR_EVENT.approvalResolved, { id: view.id, outcome, detail });
   }
 
   /** The applied change of this card can be taken back. */
   undoable(view: { id: string; chatId: string; turnId: string }): void {
-    this.#emit(view, BRIDGE_EVENT.approvalUndoable, { id: view.id });
+    this.#emit(view, ORCHESTRATOR_EVENT.approvalUndoable, { id: view.id });
   }
 
-  #emit<Type extends BridgeEventType>(
+  #emit<Type extends OrchestratorEventType>(
     view: { chatId: string; turnId: string },
     type: Type,
-    data: BridgeEventPayloads[Type],
+    data: OrchestratorEventPayloads[Type],
   ): void {
     this.#events(view.chatId).append(type, data, view.turnId);
   }
@@ -288,7 +288,7 @@ export class ApprovalQueue {
     entry.phase = 'applying';
     const resolve = entry.resolve;
     delete entry.resolve;
-    this.#emit(entry.view, BRIDGE_EVENT.approvalApplying, { id });
+    this.#emit(entry.view, ORCHESTRATOR_EVENT.approvalApplying, { id });
     resolve({ ...decision, signal: entry.abort.signal });
     return true;
   }

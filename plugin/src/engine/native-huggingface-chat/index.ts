@@ -106,7 +106,7 @@ function asReply(generated: NativeChatGeneration): GeneratedReply {
 
 /**
  * Browser-worker Hugging Face transport. It intentionally has no Ollama or
- * Bridge fallback: an approved local model either answers or exposes its own
+ * Orchestrator fallback: an approved local model either answers or exposes its own
  * failure. The old type names are kept only so the reviewed shared tool loop
  * can be reused unchanged.
  */

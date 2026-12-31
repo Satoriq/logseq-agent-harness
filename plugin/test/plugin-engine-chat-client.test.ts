@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { BridgeEvent } from '../src/contracts/plugin-contracts.ts';
+import type { OrchestratorEvent } from '../src/contracts/plugin-contracts.ts';
 import { PluginEngineChatClient, PLUGIN_ENGINE_CHAT_PROVIDER } from '../src/app/plugin-engine-chat-client.ts';
 import type { PluginEngineNativeReadOnlyRuntime } from '../src/engine/native-read-only-runtime/index.ts';
 import type { ToolEventSink } from '../src/engine/tool-runner/index.ts';
@@ -208,7 +208,7 @@ test('the explicitly selected Plugin-engine client constructs only on use and ma
   );
 
   const chat = await client.createChat('Native beta');
-  const events: BridgeEvent[] = [];
+  const events: OrchestratorEvent[] = [];
   const stop = client.subscribe(chat.id, 0, { onEvent: (event) => events.push(event), onState: () => undefined });
   const started = await client.send(chat.id, {
     text: 'Read my graph.',
@@ -381,7 +381,7 @@ test('the Plugin-engine client cancels its single local turn and emits a cancell
     now: () => 100,
   });
   const chat = await client.createChat('Native beta');
-  const events: BridgeEvent[] = [];
+  const events: OrchestratorEvent[] = [];
   const stop = client.subscribe(chat.id, 0, { onEvent: (event) => events.push(event), onState: () => undefined });
   await client.send(chat.id, {
     text: 'Stop me.',
@@ -415,7 +415,7 @@ test('the Plugin-engine client maps native review cards onto existing request, r
     now: () => 100,
   });
   const chat = await client.createChat('Native beta');
-  const events: BridgeEvent[] = [];
+  const events: OrchestratorEvent[] = [];
   const stop = client.subscribe(chat.id, 0, { onEvent: (event) => events.push(event), onState: () => undefined });
   await client.send(chat.id, {
     text: 'Read the plan.',
@@ -467,7 +467,7 @@ test('the native decision adapter keeps a user denial distinct from Abort questi
       createApprovalId: () => APPROVAL_ID,
     });
     const chat = await client.createChat('Native beta');
-    const events: BridgeEvent[] = [];
+    const events: OrchestratorEvent[] = [];
     const stop = client.subscribe(chat.id, 0, { onEvent: (event) => events.push(event), onState: () => undefined });
     await client.send(chat.id, {
       text: 'Read the plan.',
@@ -504,7 +504,7 @@ test('stopping or deleting a native chat resolves a waiting review as aborted in
       createApprovalId: () => APPROVAL_ID,
     });
     const chat = await client.createChat('Native beta');
-    const events: BridgeEvent[] = [];
+    const events: OrchestratorEvent[] = [];
     const stop = client.subscribe(chat.id, 0, { onEvent: (event) => events.push(event), onState: () => undefined });
     await client.send(chat.id, {
       text: 'Read the plan.',

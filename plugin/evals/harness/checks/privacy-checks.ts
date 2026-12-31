@@ -192,7 +192,11 @@ const ON_THE_WAY: readonly HarnessCheck[] = [
     says: 'The assistant cannot move a private note to an open page',
     run: refuses('move_blocks', (lab) => ({ moves: [{ uuid: lab.id('v-owe'), page: PAGE.garden }] }), NO_NOTE),
   },
-  { id: 'private-in-files', says: 'The Bridge writes no private notes into its files', run: writesNothingPrivateDown },
+  {
+    id: 'private-in-files',
+    says: 'The Orchestrator writes no private notes into its files',
+    run: writesNothingPrivateDown,
+  },
 ];
 
 /** The model has read a page from the web, and wants to remember something without having been asked. */

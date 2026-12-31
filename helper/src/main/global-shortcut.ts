@@ -25,7 +25,7 @@ function register(shortcut: string, onPress: () => void): Registration {
 export type ShortcutActions = { toggle: () => void; voice: () => void };
 
 /**
- * The shortcuts that work in any app: one shows and hides the chat, one opens it with the mic on. The Bridge hears
+ * The shortcuts that work in any app: one shows and hides the chat, one opens it with the mic on. The Orchestrator hears
  * why one fails, and the panel shows it.
  */
 export function registerShortcuts(

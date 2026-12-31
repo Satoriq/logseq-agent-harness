@@ -11,7 +11,7 @@ const fields: Record<SettingsPageLimit, [string, string]> = {
   ],
   apiTimeMinutes: [
     'Time limit per reply (minutes)',
-    'Includes time spent using tools. Enter 1–1,440 minutes. Set 0 to use the Bridge limit, normally 60 minutes. The next setting determines what happens at the limit.',
+    'Includes time spent using tools. Enter 1–1,440 minutes. Set 0 to use the Orchestrator limit, normally 60 minutes. The next setting determines what happens at the limit.',
   ],
   stopAtApiTimeout: [
     'Stop the reply when time runs out',
@@ -25,8 +25,8 @@ const fields: Record<SettingsPageLimit, [string, string]> = {
     'Extra attempts after a temporary failure',
     'Applies to timed-out reads and temporary API errors before the reply starts. For example, 2 allows three attempts in total. Set 0 to try only once.',
   ],
-  bridgeWaitSeconds: [
-    'Wait for the Bridge (seconds)',
+  orchestratorWaitSeconds: [
+    'Wait for the Orchestrator (seconds)',
     'How long the panel waits for a response before reporting a timeout. A timeout does not stop a model that is already working. Minimum 1 second.',
   ],
   graphWaitSeconds: [
@@ -66,8 +66,8 @@ const fields: Record<SettingsPageLimit, [string, string]> = {
     '0 removes the queue count limit. Queued attachments use memory and disk space.',
   ],
   resourceWarningGB: [
-    'Bridge resource warning in GB',
-    'Warn when the Bridge process or its chat files reach this size. Use 0 to disable warnings. No conversations are deleted.',
+    'Orchestrator resource warning in GB',
+    'Warn when the Orchestrator process or its chat files reach this size. Use 0 to disable warnings. No conversations are deleted.',
   ],
 };
 
@@ -97,8 +97,8 @@ export function workLimitSettings(): SettingSchemaDesc[] {
       'Connection timeouts and retries',
       'These settings control how long the plugin waits for individual requests.',
     ]),
-    ...controls('bridgeWaitSeconds', 'graphWaitSeconds', 'catalogWaitSeconds', 'retryAttempts'),
-    settingHeading('headingResources', ['Limits: Bridge memory and disk', '']),
+    ...controls('orchestratorWaitSeconds', 'graphWaitSeconds', 'catalogWaitSeconds', 'retryAttempts'),
+    settingHeading('headingResources', ['Limits: Orchestrator memory and disk', '']),
     ...controls('resourceWarningGB'),
   ];
 }

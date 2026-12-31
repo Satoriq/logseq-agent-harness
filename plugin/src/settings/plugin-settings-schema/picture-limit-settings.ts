@@ -7,7 +7,7 @@ const PICTURE_LIMIT_KEY = 'maxFoundPictures';
 
 const PICTURE_LIMIT_TEXT: SettingText = [
   'Most pictures per search',
-  `How many matching pictures from your notes one search may add, besides the notes. 0 leaves pictures out. There is no maximum: only pictures that match well enough are added. The default is ${DEFAULT_FOUND_PICTURES}. New Bridge chats start with this number, up to 200, and each chat can change its own with the Search button.`,
+  `How many matching pictures from your notes one search may add, besides the notes. 0 leaves pictures out. There is no maximum: only pictures that match well enough are added. The default is ${DEFAULT_FOUND_PICTURES}. New Orchestrator chats start with this number, up to 200, and each chat can change its own with the Search button.`,
 ];
 
 /** Logseq saves a number field as a number, and an emptied one as text or null. */

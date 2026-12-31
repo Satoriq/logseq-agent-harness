@@ -6,7 +6,7 @@ import { createStatusLine } from '../../shared/dom/status-line.ts';
 import { ModalDialog } from '../../shared/modal-dialog/index.ts';
 import { MICROPHONE_BLOCKED_DIALOG } from './dictation-button-constants.ts';
 import type { LauncherOffer } from './dictation-button-constants.ts';
-import type { MicrophoneLauncherBridge } from './types.ts';
+import type { MicrophoneLauncherOrchestrator } from './types.ts';
 
 const { class: CLASS, text: TEXT } = MICROPHONE_BLOCKED_DIALOG;
 
@@ -15,35 +15,35 @@ export type MicrophoneBlockedDialogOptions = {
   host: HTMLElement;
   /** The Terminal command that builds the launcher; null when this plugin folder can't give one. */
   launcherCommand: string | null;
-  /** A Bridge that can build the launcher, or null: then only the Terminal command is offered. */
-  bridge: MicrophoneLauncherBridge | null;
+  /** An Orchestrator that can build the launcher, or null: then only the Terminal command is offered. */
+  orchestrator: MicrophoneLauncherOrchestrator | null;
   openGuide: () => void;
 };
 
-/** What the dialog shows: the first offer, the Bridge at work, its success, or its failure. */
+/** What the dialog shows: the first offer, the Orchestrator at work, its success, or its failure. */
 type DialogStep =
   { kind: 'offer'; offer: LauncherOffer } | { kind: 'working' } | { kind: 'done' } | { kind: 'failed'; reason: string };
 
 type ButtonOptions = { label: string; title: string; primary: boolean; onClick: () => void };
 
-/** Which offer fits: the Bridge's one click when it can build the launcher, else the Terminal command. */
-export async function launcherOffer(bridge: MicrophoneLauncherBridge | null): Promise<LauncherOffer> {
-  if (!bridge) return 'terminal';
+/** Which offer fits: the Orchestrator's one click when it can build the launcher, else the Terminal command. */
+export async function launcherOffer(orchestrator: MicrophoneLauncherOrchestrator | null): Promise<LauncherOffer> {
+  if (!orchestrator) return 'terminal';
 
   try {
-    const status = await bridge.microphoneLauncherStatus();
+    const status = await orchestrator.microphoneLauncherStatus();
     if (!status.supported) return 'terminal';
 
-    return status.installed ? 'installed' : 'bridge';
+    return status.installed ? 'installed' : 'orchestrator';
   } catch {
-    // No Bridge running, or one from before this route: the Terminal command still works.
+    // No Orchestrator running, or one from before this route: the Terminal command still works.
     return 'terminal';
   }
 }
 
 /**
  * Explains why Logseq opened from the Dock records only silence on macOS, and fixes it: one click when the
- * Bridge can build "Logseq + Mic", or the Terminal command and the README guide. After the Bridge set it up,
+ * Orchestrator can build "Logseq + Mic", or the Terminal command and the README guide. After the Orchestrator set it up,
  * it asks you to reopen Logseq from the Dock. The plugin itself never runs a command.
  */
 class MicrophoneBlockedDialog {
@@ -139,13 +139,13 @@ class MicrophoneBlockedDialog {
   }
 
   async #setUp(): Promise<void> {
-    const bridge = this.#options.bridge;
-    if (!bridge) return;
+    const orchestrator = this.#options.orchestrator;
+    if (!orchestrator) return;
 
     this.#showStep({ kind: 'working' });
 
     try {
-      await bridge.setUpMicrophoneLauncher();
+      await orchestrator.setUpMicrophoneLauncher();
       this.#showStep({ kind: 'done' });
     } catch (error) {
       this.#showStep({ kind: 'failed', reason: errorMessage(error, TEXT.noReason) });
@@ -182,6 +182,6 @@ class MicrophoneBlockedDialog {
 
 /** Opens the explanation with the best offer this panel can make right now. */
 export async function openMicrophoneBlockedDialog(options: MicrophoneBlockedDialogOptions): Promise<void> {
-  const offer = await launcherOffer(options.bridge);
+  const offer = await launcherOffer(options.orchestrator);
   new MicrophoneBlockedDialog(options, offer).open();
 }

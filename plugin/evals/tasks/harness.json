@@ -405,7 +405,7 @@
   },
   {
     "id": "after-a-restart",
-    "tests": "The Bridge starts again between two messages. The chat goes on as if nothing had happened.",
+    "tests": "The Orchestrator starts again between two messages. The chat goes on as if nothing had happened.",
     "turns": [
       {
         "say": "How many days are there from today until the Kestrel goes to the yard?"

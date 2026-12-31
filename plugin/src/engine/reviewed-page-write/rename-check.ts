@@ -11,7 +11,7 @@ type RenameRequest = { page: GNode; newTitle: string; locality: Locality };
 /**
  * A new title can change privacy: a page rule may stop matching it, and a
  * tag page is matched by its title wherever the tag is used. As in the
- * Bridge, every block of the page must be visible and none may become more
+ * Orchestrator, every block of the page must be visible and none may become more
  * visible; a privacy tag (or a name that would become one) is user-only.
  */
 export async function assertSafeRename(

@@ -34,7 +34,7 @@ export function requireWritableProperty(options: RequireWritablePropertyOptions)
   return property;
 }
 
-/** Normalizes the legacy Bridge text-property grammar without changing its accepted input. */
+/** Normalizes the legacy Orchestrator text-property grammar without changing its accepted input. */
 export function normalizeTextPropertyValue(value: unknown): string | null {
   if (typeof value !== 'string' && typeof value !== 'number') return null;
 
@@ -43,7 +43,7 @@ export function normalizeTextPropertyValue(value: unknown): string | null {
 }
 
 /**
- * Legacy Bridge compatibility: any non-whitespace URI scheme followed by `//` is accepted.
+ * Legacy Orchestrator compatibility: any non-whitespace URI scheme followed by `//` is accepted.
  * Keep this separate from the strict browser rule until an approved behaviour change removes it.
  */
 export function normalizeLegacyUrlPropertyValue(value: unknown): string | null {

@@ -2,6 +2,7 @@ node_modules/
 .claude/
 plugin/build/
 plugin/bridge/
+plugin/orchestrator/
 plugin/core/
 plugin/release/
 plugin/test-results/

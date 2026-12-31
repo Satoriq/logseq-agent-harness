@@ -3,18 +3,18 @@
 
 $minimumNodeMajor = 24
 $downloadNodeMajor = 26
-$bridgeTimeoutSeconds = 120
-$startupFile = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup\logseq-ai-bridge.cmd'
+$orchestratorTimeoutSeconds = 120
+$startupFile = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup\logseq-ai-orchestrator.cmd'
 $nodeRoot = Join-Path $env:LOCALAPPDATA 'LogseqAI\node'
 
-function Find-BridgeScript {
+function Find-OrchestratorScript {
   $pluginRoot = Split-Path -Parent $PSScriptRoot
-  # A release has the Bridge inside the plugin; a checked-out repository has it beside the plugin.
+  # A release has the Orchestrator inside the plugin; a checked-out repository has it beside the plugin.
   foreach ($root in @($pluginRoot, (Split-Path -Parent $pluginRoot))) {
-    $candidate = Join-Path $root 'bridge\bin\logseq-ai-bridge.ts'
+    $candidate = Join-Path $root 'orchestrator\bin\logseq-ai-orchestrator.ts'
     if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
   }
-  throw 'Logseq AI Bridge was not found next to this script. Reinstall the Logseq AI plugin, then try again.'
+  throw 'Logseq AI Orchestrator was not found next to this script. Reinstall the Logseq AI plugin, then try again.'
 }
 
 # Logseq.exe is a windowed program: PowerShell would not wait for it or see its output, so both go through files.
@@ -75,9 +75,9 @@ function Find-Runtime {
   return $null
 }
 
-# Prints what the Bridge says and returns its exit code.
-function Invoke-Bridge([string]$Runtime, [string]$Script, [string]$Arguments) {
-  $answer = Start-Runtime -Runtime $Runtime -ArgumentLine ('"{0}" {1}' -f $Script, $Arguments) -TimeoutSeconds $bridgeTimeoutSeconds
+# Prints what the Orchestrator says and returns its exit code.
+function Invoke-Orchestrator([string]$Runtime, [string]$Script, [string]$Arguments) {
+  $answer = Start-Runtime -Runtime $Runtime -ArgumentLine ('"{0}" {1}' -f $Script, $Arguments) -TimeoutSeconds $orchestratorTimeoutSeconds
   foreach ($line in $answer.Lines) { Write-Host $line }
   return $answer.ExitCode
 }
@@ -117,12 +117,12 @@ function Install-OfficialNode {
 
 # If the detached Node child cannot start, let Windows launch it directly.
 # Read the configured port, never stop another process and never change sign-in preferences here.
-function Start-BridgeWithFallback([string]$Runtime, [string]$Script, [string]$Operation) {
+function Start-OrchestratorWithFallback([string]$Runtime, [string]$Script, [string]$Operation) {
   try {
-    if ((Invoke-Bridge $Runtime $Script $Operation) -eq 0) { return }
+    if ((Invoke-Orchestrator $Runtime $Script $Operation) -eq 0) { return }
   } catch { Write-Host "First launch failed. $_" }
   $login = $Operation -eq 'agent install'
-  if ($login -and -not (Test-Path -LiteralPath $startupFile)) { throw 'Could not register the Bridge in Startup.' }
+  if ($login -and -not (Test-Path -LiteralPath $startupFile)) { throw 'Could not register the Orchestrator in Startup.' }
   $data = if ($env:LOGSEQ_AI_DATA_DIR) { $env:LOGSEQ_AI_DATA_DIR } else { Join-Path $env:USERPROFILE '.local\share\logseq-ai' }
   $config = Join-Path $data 'config.json'
   $port = 47615
@@ -133,26 +133,26 @@ function Start-BridgeWithFallback([string]$Runtime, [string]$Script, [string]$Op
   function Test-Listener {
     try {
       $health = Invoke-RestMethod -UseBasicParsing -Uri "http://127.0.0.1:$port/v1/health" -TimeoutSec 2 -MaximumRedirection 0
-      return $health.ok -and $health.name -eq 'logseq-ai-bridge'
+      return $health.ok -and $health.name -eq 'logseq-ai-orchestrator'
     } catch { return $false }
   }
-  if (Test-Listener) { throw "Another Bridge still answers on port $port. Stop it and try again." }
+  if (Test-Listener) { throw "Another Orchestrator still answers on port $port. Stop it and try again." }
   $logDir = Join-Path $data 'logs'
   New-Item -ItemType Directory -Path $logDir -Force | Out-Null
-  $log = Join-Path $logDir 'bridge-start.err.log'
+  $log = Join-Path $logDir 'orchestrator-start.err.log'
   $previous = $env:ELECTRON_RUN_AS_NODE
   $oldAgent = $env:LOGSEQ_AI_AGENT
   try {
     $env:ELECTRON_RUN_AS_NODE = '1'
     $env:LOGSEQ_AI_AGENT = if ($login) { '1' } else { $null }
     $arguments = if ($login) { '"{0}" start' -f $Script } else { '"{0}" start --session' -f $Script }
-    $process = Start-Process -FilePath $Runtime -ArgumentList $arguments -WorkingDirectory (Split-Path -Parent $Script) -WindowStyle Hidden -PassThru -RedirectStandardError $log -RedirectStandardOutput (Join-Path $logDir 'bridge-start.out.log')
+    $process = Start-Process -FilePath $Runtime -ArgumentList $arguments -WorkingDirectory (Split-Path -Parent $Script) -WindowStyle Hidden -PassThru -RedirectStandardError $log -RedirectStandardOutput (Join-Path $logDir 'orchestrator-start.out.log')
     foreach ($attempt in 1..60) {
       Start-Sleep -Milliseconds 500
       if ($process.HasExited) { break }
       if (Test-Listener) { return }
     }
-    throw "The Bridge did not start. Check $log"
+    throw "The Orchestrator did not start. Check $log"
   } finally {
     $env:ELECTRON_RUN_AS_NODE = $previous
     $env:LOGSEQ_AI_AGENT = $oldAgent

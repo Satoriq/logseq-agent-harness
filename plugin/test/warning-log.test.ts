@@ -9,7 +9,7 @@ test('support data includes the failing selection, measurements and stack locati
   const line = warningLine(
     'Could not send: unknown model "PRIVATE" HTTP 429 after 1200 ms. Authorization: Bearer PRIVATE https://PRIVATE',
     { source: 'send', error, provider: 'codex', model: 'gpt-6.2-sol', status: 429 },
-    { settings: { bridgeToken: 'PRIVATE', apiToolRounds: 0, graph: 'PRIVATE' }, bridge: '1.2.3' },
+    { settings: { orchestratorToken: 'PRIVATE', apiToolRounds: 0, graph: 'PRIVATE' }, orchestrator: '1.2.3' },
   );
   const data = JSON.parse(line);
   assert.equal(data.model, 'gpt-6.2-sol');
@@ -52,9 +52,9 @@ test('graph failures stay in the transcript even when translated wording contain
   assert.equal(JSON.parse(warningLine('PRIVATE', context, { settings: {} })).code, context.code);
 });
 
-import { errorDocumentPath } from '../src/app/bridge-service/desktop-api.ts';
+import { errorDocumentPath } from '../src/app/orchestrator-service/desktop-api.ts';
 
-test('Open Error logs uses the fixed local Bridge path on each desktop platform', () => {
+test('Open Error logs uses the fixed local Orchestrator path on each desktop platform', () => {
   const host = (dotConfigRoot: string) => ({ LSPluginCore: { options: { dotConfigRoot } } });
   assert.equal(
     errorDocumentPath(host('/Users/test/.logseq'), 'macos'),

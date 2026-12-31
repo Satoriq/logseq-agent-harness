@@ -28,7 +28,7 @@ const app = (id: ConnectedAppStatus['id'], ...connections: AppConnection[]): Con
   ...{ id, isInstalled: true, connections },
 });
 
-test('a graph is only shown as working while the Bridge hears from the app', () => {
+test('a graph is only shown as working while the Orchestrator hears from the app', () => {
   assert.equal(viewOf({}).tone, 'waiting');
   assert.equal(viewOf({ isRunning: true }).tone, 'online');
   assert.equal(viewOf({ isRunning: true, needsRepair: true }).tone, 'offline');
@@ -50,7 +50,7 @@ test('a line says why its last request was refused, in place of when it was used
   assert.doesNotMatch(refused('busy'), /Last used/);
   assert.match(refused('busy'), /took too long to answer/);
   assert.match(refused('lists-pending'), /privacy lists/);
-  assert.match(refused('from-a-newer-bridge'), /could not check the graph/);
+  assert.match(refused('from-a-newer-orchestrator'), /could not check the graph/);
 });
 
 test('an app offers to connect the open graph once, and to repair what an update broke', () => {
@@ -97,7 +97,7 @@ test('the card asks often only while something is about to change', () => {
   assert.equal(pollDelay(reply(running, { ...tunnel, state: 'starting' })), BUSY_POLL_MS);
 });
 
-test('an older Bridge is told apart from one that does not answer', () => {
-  assert.equal(connectionsFailure(new Error('not found')), CONNECTED_APPS_TEXT.outdatedBridge);
-  assert.equal(connectionsFailure(new TypeError('Failed to fetch')), CONNECTED_APPS_TEXT.offlineBridge);
+test('an older Orchestrator is told apart from one that does not answer', () => {
+  assert.equal(connectionsFailure(new Error('not found')), CONNECTED_APPS_TEXT.outdatedOrchestrator);
+  assert.equal(connectionsFailure(new TypeError('Failed to fetch')), CONNECTED_APPS_TEXT.offlineOrchestrator);
 });

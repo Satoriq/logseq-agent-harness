@@ -5,7 +5,7 @@ import { SkillError } from '../../../../core/src/skills/skill-page.ts';
 import { omitUndefined } from '../../../../core/src/shared/objects.ts';
 import type { PluginEngineNativeReadOnlyRuntime } from '../../engine/native-read-only-runtime/index.ts';
 import type { PluginEngineTurnInput } from '../../engine/turn-runner/index.ts';
-import type { SendInput } from '../../transport/bridge-client/index.ts';
+import type { SendInput } from '../../transport/orchestrator-client/index.ts';
 import type { ActiveTurn } from './types.ts';
 
 /** A preview runs in no turn: this only names its banned-words check. */

@@ -9,7 +9,7 @@ import {
 } from './found-notes.ts';
 import { KRAKEN_ALL_LEVELS, MAX_KRAKEN_LEVELS } from './work-limits.ts';
 
-/** How a chat looks for things. The panel sends these with each message, and the Bridge keeps them with the chat. */
+/** How a chat looks for things. The panel sends these with each message, and the Orchestrator keeps them with the chat. */
 
 /** What the search agent is told about the chat. */
 export const AGENT_CONTEXTS = ['chat', 'question'] as const;

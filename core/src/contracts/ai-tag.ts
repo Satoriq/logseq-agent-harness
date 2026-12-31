@@ -2,7 +2,7 @@ import { JOB_TAG } from '../jobs/task-jobs.ts';
 import { PRIVATE_TAG } from '../policy/privacy-policy.ts';
 import { LEADING_HASH } from '../shared/text-patterns.ts';
 
-/** The tag on what the Bridge writes into the notes. The user can give it another name. */
+/** The tag on what the Orchestrator writes into the notes. The user can give it another name. */
 export const DEFAULT_AI_TAG = 'ai';
 
 /** `known` has the current name and the earlier ones: notes that carry any of them were written by the AI. */
@@ -12,7 +12,7 @@ const AI_TAG_NAME = /^[\p{L}\p{N}][\p{L}\p{M}\p{N}_\-/]{0,59}$/u;
 /** These already mean something else on every note that has them. */
 const RESERVED_NAMES: ReadonlySet<string> = new Set([PRIVATE_TAG, JOB_TAG]);
 
-/** What the settings page and the Bridge say about a name that can't be used. */
+/** What the settings page and the Orchestrator say about a name that can't be used. */
 export const AI_TAG_NAME_PROBLEM =
   'The AI tag needs one word: letters, digits, - _ or /, and not "private" or "job", which already mean something else.';
 

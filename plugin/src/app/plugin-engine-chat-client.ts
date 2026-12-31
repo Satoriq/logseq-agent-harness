@@ -9,8 +9,17 @@ import type {
   SettingsState,
   ShareState,
 } from '../contracts/plugin-contracts.ts';
-import type { BridgeClient, CardAnswer, ChatSubscriber, SendInput } from '../transport/bridge-client/index.ts';
-import { BRIDGE_EVENT, eventBody, type BridgeEventBody } from '../../../core/src/contracts/bridge-events.ts';
+import type {
+  OrchestratorClient,
+  CardAnswer,
+  ChatSubscriber,
+  SendInput,
+} from '../transport/orchestrator-client/index.ts';
+import {
+  ORCHESTRATOR_EVENT,
+  eventBody,
+  type OrchestratorEventBody,
+} from '../../../core/src/contracts/orchestrator-events.ts';
 import { isEngineChatId } from '../engine/chat-store/index.ts';
 import type { EngineChatMetadata } from '../engine/chat-store/index.ts';
 import type { PluginEngineNativeReadOnlyRuntime } from '../engine/native-read-only-runtime/index.ts';
@@ -53,7 +62,7 @@ function nativeTurnId(): string {
 
 /**
  * In-process implementation of the panel contract for the DB-native plugin.
- * It never proxies a normal panel action through Bridge HTTP. Its append tool
+ * It never proxies a normal panel action through Orchestrator HTTP. Its append tool
  * is available only through the reviewed native runtime supplied by the host.
  */
 export class PluginEngineChatClient {
@@ -90,9 +99,9 @@ export class PluginEngineChatClient {
     });
   }
 
-  /** Lets the legacy panel consume this strictly limited adapter without changing its Bridge default. */
-  asBridgeClient(): BridgeClient {
-    return this as unknown as BridgeClient;
+  /** Lets the legacy panel consume this strictly limited adapter without changing its Orchestrator default. */
+  asOrchestratorClient(): OrchestratorClient {
+    return this as unknown as OrchestratorClient;
   }
 
   /** Explicit route preflight: policy/schema only, no chat and no model call. */
@@ -142,7 +151,7 @@ export class PluginEngineChatClient {
     return this.#toChatMeta(await runtime.chats.create(title));
   }
 
-  /** A Bridge chat continued with a local model, which may read all of it. Text only, and its project's id. */
+  /** An Orchestrator chat continued with a local model, which may read all of it. Text only, and its project's id. */
   async importChat(title: string, imported: readonly HandOffMessage[], project?: string): Promise<ChatMeta> {
     const runtime = await this.#runtimeFor();
     const created = await runtime.chats.create(title);
@@ -253,11 +262,11 @@ export class PluginEngineChatClient {
 
   #startTurn(runtime: PluginEngineNativeReadOnlyRuntime, turn: ActiveTurn): void {
     const { chatId, turnId, model, effort } = turn;
-    const emit = (body: BridgeEventBody): void => this.#events.emit(chatId, turnId, body);
+    const emit = (body: OrchestratorEventBody): void => this.#events.emit(chatId, turnId, body);
     this.#options.nativeQwen?.capture?.(turn.controller.signal, (view) => this.#prompts.save(chatId, turnId, view));
     this.#active.set(chatId, turn);
     this.#modelByChat.set(chatId, { model, effort });
-    emit({ type: BRIDGE_EVENT.turnStart, data: { provider: PLUGIN_ENGINE_CHAT_PROVIDER, model, local: true } });
+    emit({ type: ORCHESTRATOR_EVENT.turnStart, data: { provider: PLUGIN_ENGINE_CHAT_PROVIDER, model, local: true } });
     const completion = runLocalTurn(turn, {
       runtime,
       nativeQwen: this.#options.nativeQwen,
@@ -431,10 +440,10 @@ export class PluginEngineChatClient {
         void this.cancel(chatId);
       },
       notice: (chatId, turnId, message) =>
-        this.#events.emit(chatId, turnId, { type: BRIDGE_EVENT.notice, data: { message } }),
+        this.#events.emit(chatId, turnId, { type: ORCHESTRATOR_EVENT.notice, data: { message } }),
       progress: (view, completed, total) =>
         this.#events.emit(view.chatId, view.turnId, {
-          type: BRIDGE_EVENT.approvalProgress,
+          type: ORCHESTRATOR_EVENT.approvalProgress,
           data: { id: view.id, done: completed, total },
         }),
       endTurn: () => undefined,

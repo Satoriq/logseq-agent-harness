@@ -1,10 +1,10 @@
-import type { JobClient } from '../transport/bridge-client/job-client.ts';
+import type { JobClient } from '../transport/orchestrator-client/job-client.ts';
 import { log } from '../shared/logger.ts';
 import { SettledNotes } from './settled-notes.ts';
 import type { SettledNotesOptions } from './settled-notes.ts';
 import { taggedTaskIds } from './tagged-task-ids.ts';
 
-/** What the Bridge takes at once. */
+/** What the Orchestrator takes at once. */
 const MAX_NOTES_PER_REQUEST = 200;
 
 function warnOfFailure(error: unknown): void {
@@ -15,12 +15,12 @@ export type JobNotesOptions = Pick<SettledNotesOptions<never>, 'editingBlock' | 
   jobs: () => Pick<JobClient, 'list' | 'tasks' | 'notesChanged'> | null;
   /** The blocks with the tag #job now, by id in lower case. Logseq's own answer when left out. */
   taggedIds?: () => Promise<ReadonlySet<string>>;
-  /** The Bridge reads the notes for a model, so it needs the current privacy lists and the open graph first. */
+  /** The Orchestrator reads the notes for a model, so it needs the current privacy lists and the open graph first. */
   syncPrivacy: () => Promise<void>;
 };
 
 /**
- * Tells the Bridge which notes changed, by id only: tasks with the tag #job, and every note while a job starts
+ * Tells the Orchestrator which notes changed, by id only: tasks with the tag #job, and every note while a job starts
  * from a note. Nothing else is sent.
  */
 export class JobNotes {
@@ -28,7 +28,7 @@ export class JobNotes {
   readonly #notes: SettledNotes<{ uuid: string }>;
   /** A job starts from a note, or has a task of its own. */
   #isWatching = false;
-  /** The tagged tasks that the Bridge knows, to report one that lost its tag. Null for a Bridge without them. */
+  /** The tagged tasks that the Orchestrator knows, to report one that lost its tag. Null for an Orchestrator without them. */
   #knownTasks: ReadonlySet<string> | null = null;
 
   constructor(options: JobNotesOptions) {
@@ -40,7 +40,7 @@ export class JobNotes {
     });
   }
 
-  /** Asks the Bridge again what it needs. An older one has no jobs, or no tagged tasks. */
+  /** Asks the Orchestrator again what it needs. An older one has no jobs, or no tagged tasks. */
   async refresh(): Promise<void> {
     const jobs = this.#options.jobs();
     const [list, tagged] = await Promise.all([jobs?.list().catch(() => null), jobs?.tasks().catch(() => null)]);

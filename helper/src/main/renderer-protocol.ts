@@ -74,8 +74,8 @@ async function serve(request: Request, root: string, policy: string): Promise<Re
 }
 
 /** Serves the window's page from the helper's `renderer` folder, with its content rules on every reply. */
-export function serveRenderer(root: string, bridgeUrl: string): void {
-  const policy = contentSecurityPolicy(bridgeUrl);
+export function serveRenderer(root: string, orchestratorUrl: string): void {
+  const policy = contentSecurityPolicy(orchestratorUrl);
   const resolvedRoot = resolve(root);
   protocol.handle(HELPER_SCHEME, (request) => serve(request, resolvedRoot, policy));
 }

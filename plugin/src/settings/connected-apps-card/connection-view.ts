@@ -11,7 +11,7 @@ import {
   BUSY_POLL_MS,
   CONNECTED_APPS_TEXT as TEXT,
   IDLE_POLL_MS,
-  OUTDATED_BRIDGE_ERROR,
+  OUTDATED_ORCHESTRATOR_ERROR,
   REFUSAL_TEXT,
   TUNNEL_PROBLEM_TEXT,
   TUNNEL_TEXT,
@@ -41,7 +41,7 @@ function shownTime(at: number): string {
 function withLastUse(text: string, { lastUsedAt, lastRefusal }: AppConnection): string {
   if (lastRefusal) {
     const { at, reason, openGraph = '' } = lastRefusal;
-    // A newer Bridge can have reasons that this panel does not know.
+    // A newer Orchestrator can have reasons that this panel does not know.
     const explain = Object.hasOwn(REFUSAL_TEXT, reason) ? REFUSAL_TEXT[reason] : REFUSAL_TEXT.failed;
     return `${text} ${TEXT.lastRefused(shownTime(at), explain(openGraph))}`;
   }
@@ -131,6 +131,6 @@ export function pollDelay(reply: ConnectedAppsReply): number {
 
 /** Explains why the connections could not be read. */
 export function connectionsFailure(error: unknown): string {
-  const isOutdated = error instanceof Error && OUTDATED_BRIDGE_ERROR.test(error.message);
-  return isOutdated ? TEXT.outdatedBridge : TEXT.offlineBridge;
+  const isOutdated = error instanceof Error && OUTDATED_ORCHESTRATOR_ERROR.test(error.message);
+  return isOutdated ? TEXT.outdatedOrchestrator : TEXT.offlineOrchestrator;
 }

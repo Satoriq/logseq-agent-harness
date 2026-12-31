@@ -5,7 +5,7 @@ import type { ContentReviewOptions } from '../../engine/content-review/index.ts'
 import type { PluginEngineNativeReadOnlyRuntime } from '../../engine/native-read-only-runtime/index.ts';
 import type { PluginOllamaModel } from '../../engine/ollama/index.ts';
 import type { ToolApprovalPort, ToolEventSink } from '../../engine/tool-runner/index.ts';
-import type { SendInput } from '../../transport/bridge-client/index.ts';
+import type { SendInput } from '../../transport/orchestrator-client/index.ts';
 
 export type QuestionImage = { mediaType: string; data: string };
 

@@ -70,13 +70,13 @@ function exampleTasks(now: number): TaskJob[] {
   ];
 }
 
-/** `mode`: 'full', 'empty', 'slow' for one that has jobs and answers late, or 'old' for a Bridge from before jobs. */
+/** `mode`: 'full', 'empty', 'slow' for one that has jobs and answers late, or 'old' for an Orchestrator from before jobs. */
 export function fakeJobs(mode: string | null, calls: string[]): JobsPort {
   const hasJobs = mode === 'full' || mode === 'slow';
   let jobs = hasJobs ? exampleJobs(new Date(2020, 0, 3, 8).getTime()) : [];
   let tasks = hasJobs ? exampleTasks(new Date(2020, 0, 3, 8).getTime()) : [];
   let rules: TaskJobRules = { allow: common.allow, web: false, model: null, maxPerDay: 20, savesResult: true };
-  /** The Bridge looks for tasks in the graph, which takes a moment. */
+  /** The Orchestrator looks for tasks in the graph, which takes a moment. */
   const reading = mode === 'slow' ? new Promise<void>((resolve) => setTimeout(resolve, SLOW_MS)) : Promise.resolve();
   const taskList = (): TaskJobList => ({ tag: 'job', tasks, rules });
   const list = (): JobList => ({ jobs, watchesNotes: false });

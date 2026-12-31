@@ -32,7 +32,7 @@ export class JobsDialog {
   #jobs: ScheduledJob[] | null = null;
   /** Why there is no list of jobs. */
   #jobsProblem = '';
-  /** Null until they are found, and with a Bridge that is older than them. */
+  /** Null until they are found, and with an Orchestrator that is older than them. */
   #tasks: TaskJobList | null = null;
   #hasNoTasks = false;
   #areRulesOpen = false;
@@ -65,12 +65,12 @@ export class JobsDialog {
     void this.refresh();
   }
 
-  /** The Bridge reported a change. A form that is open stays as it is. */
+  /** The Orchestrator reported a change. A form that is open stays as it is. */
   async refresh(): Promise<void> {
     const { port } = this.#options;
     if (!port) return;
 
-    // Finding the tasks takes longer, because the Bridge looks for them in the graph.
+    // Finding the tasks takes longer, because the Orchestrator looks for them in the graph.
     const tasks = port.tasks().then(
       (list) => this.#takeTasks(list),
       () => this.#missTasks(),
@@ -131,7 +131,7 @@ export class JobsDialog {
       setChildren(this.#modal.body, [
         createStatusLine(doc, JOBS_TEXT.about),
         this.#options.prompts && promptButton(doc, this.#options.prompts, 'jobs'),
-        port ? this.#list(port) : createStatusLine(doc, JOBS_TEXT.noBridge, 'bad'),
+        port ? this.#list(port) : createStatusLine(doc, JOBS_TEXT.noOrchestrator, 'bad'),
         port && this.#taskList(port),
         port && this.#jobs?.length === 0 && this.#ideas(),
         createStatusLine(doc, JOBS_TEXT.onlyOpen),
@@ -295,7 +295,7 @@ export class JobsDialog {
     this.#openForm({ id: null, draft });
   }
 
-  /** The model of a new chat if the Bridge has it, else the Bridge's first one. */
+  /** The model of a new chat if the Orchestrator has it, else the Orchestrator's first one. */
   #startingModel(): Pick<JobDraft, 'model' | 'effort'> {
     const providers = this.#options.providers();
     const wanted = this.#options.defaultModel();

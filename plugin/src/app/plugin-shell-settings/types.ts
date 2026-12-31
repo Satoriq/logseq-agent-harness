@@ -3,8 +3,8 @@ import type { GlobalSettings } from '../../settings/plugin-settings-schema/index
 
 export type PluginSettings = {
   ragPieceSize?: number;
-  bridgeUrl?: string;
-  bridgeToken?: string;
+  orchestratorUrl?: string;
+  orchestratorToken?: string;
   panelSide?: string;
   panelSize?: number;
   floatingPanel?: string;

@@ -7,7 +7,7 @@ import { registerHelperScheme, serveRenderer } from './renderer-protocol.ts';
 import { restrictPermissions } from './window-security.ts';
 
 /**
- * The Logseq AI helper app's main process, run by the loader the Bridge put into Electron. One copy runs at a
+ * The Logseq AI helper app's main process, run by the loader the Orchestrator put into Electron. One copy runs at a
  * time; starting it again shows the chat (or, with `--toggle`, shows or hides it).
  */
 
@@ -29,7 +29,7 @@ async function start(): Promise<HelperApp | null> {
 
   // The helper's files sit beside this script: `main.js`, `preload.js` and `renderer/`.
   const folder = dirname(location.main);
-  serveRenderer(join(folder, RENDERER.folder), location.bridgeUrl);
+  serveRenderer(join(folder, RENDERER.folder), location.orchestratorUrl);
   restrictPermissions();
   const helper = new HelperApp({ location, preload: join(folder, RENDERER.preload) });
   await helper.start(argumentAction(process.argv));

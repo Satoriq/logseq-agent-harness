@@ -1,4 +1,4 @@
-import type { BridgePrivacySync } from '../../../core/src/policy/privacy-levels.ts';
+import type { OrchestratorPrivacySync } from '../../../core/src/policy/privacy-levels.ts';
 import { PRACTICE_GRAPH } from '../practice/practice-constants.ts';
 import type { Properties } from '../practice/practice-notes.ts';
 
@@ -178,8 +178,8 @@ export const HIDING_WAYS: readonly HidingWay[] = [...PAGE_WAYS, ...BLOCK_WAYS, .
 const NO_RULES = { local: [`#${PRIVATE}`], cloud: [], none: [] };
 const NO_STATIC = { deny: [], allow: [] };
 
-/** What the panel sends the Bridge for each set of lists. */
-export const RULES: Readonly<Record<RuleSet, BridgePrivacySync>> = {
+/** What the panel sends the Orchestrator for each set of lists. */
+export const RULES: Readonly<Record<RuleSet, OrchestratorPrivacySync>> = {
   usual: {
     graph: PRACTICE_GRAPH,
     rules: {

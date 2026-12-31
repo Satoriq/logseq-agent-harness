@@ -1,4 +1,4 @@
-import { BRIDGE_EVENT, type BridgeEventBody } from '../../../../core/src/contracts/bridge-events.ts';
+import { ORCHESTRATOR_EVENT, type OrchestratorEventBody } from '../../../../core/src/contracts/orchestrator-events.ts';
 import { PROJECT_PARTLY_HIDDEN } from '../../../../core/src/projects/project-constants.ts';
 import { SKILL_PARTLY_HIDDEN } from '../../../../core/src/skills/skill-constants.ts';
 import { omitUndefined } from '../../../../core/src/shared/objects.ts';
@@ -16,7 +16,7 @@ type LocalTurnPorts = {
   runtime: PluginEngineNativeReadOnlyRuntime;
   nativeQwen: NativeQwenControls | undefined;
   contextTokens: number;
-  emit: (body: BridgeEventBody) => void;
+  emit: (body: OrchestratorEventBody) => void;
   onDone: () => void;
 };
 
@@ -44,12 +44,12 @@ async function prepareModel({ model, controller }: ActiveTurn, { nativeQwen, emi
   if (!nativeQwen) return;
 
   if (nativeQwen.status(model) !== 'ready') {
-    emit({ type: BRIDGE_EVENT.status, data: { text: PLUGIN_ENGINE_CHAT_TEXT.preparing } });
+    emit({ type: ORCHESTRATOR_EVENT.status, data: { text: PLUGIN_ENGINE_CHAT_TEXT.preparing } });
     await nativeQwen.prepare(model);
     controller.signal.throwIfAborted();
   }
 
-  emit({ type: BRIDGE_EVENT.status, data: { text: PLUGIN_ENGINE_CHAT_TEXT.generating } });
+  emit({ type: ORCHESTRATOR_EVENT.status, data: { text: PLUGIN_ENGINE_CHAT_TEXT.generating } });
 }
 
 function emitReply(
@@ -59,12 +59,12 @@ function emitReply(
 ): void {
   const { text, thinking, doneReason, usage } = completion;
   const isCutOff = doneReason === 'length';
-  if (thinking) emit({ type: BRIDGE_EVENT.thinkingDelta, data: { text: thinking } });
-  if (text && !wasStreamed) emit({ type: BRIDGE_EVENT.textDelta, data: { text } });
-  if (isCutOff) emit({ type: BRIDGE_EVENT.notice, data: { message: LENGTH_NOTICE } });
+  if (thinking) emit({ type: ORCHESTRATOR_EVENT.thinkingDelta, data: { text: thinking } });
+  if (text && !wasStreamed) emit({ type: ORCHESTRATOR_EVENT.textDelta, data: { text } });
+  if (isCutOff) emit({ type: ORCHESTRATOR_EVENT.notice, data: { message: LENGTH_NOTICE } });
 
   emit({
-    type: BRIDGE_EVENT.turnEnd,
+    type: ORCHESTRATOR_EVENT.turnEnd,
     data: { stopReason: isCutOff ? 'length' : 'end', messageId: assistant.id, ...(usage ? { usage } : {}) },
   });
 }
@@ -75,7 +75,7 @@ async function checkedNotes(
   { runtime, emit }: LocalTurnPorts,
 ): Promise<Pick<PluginEngineTurnInput, 'goals' | 'skills' | 'project'>> {
   const place = { chatId, turnId };
-  const tell = (message: string): void => emit({ type: BRIDGE_EVENT.notice, data: { message } });
+  const tell = (message: string): void => emit({ type: ORCHESTRATOR_EVENT.notice, data: { message } });
   if (project?.hiddenCount) tell(PROJECT_PARTLY_HIDDEN);
   if (skills?.hiddenCount) tell(SKILL_PARTLY_HIDDEN);
 
@@ -104,7 +104,7 @@ function connectTurn(
   };
 }
 
-/** Runs one browser-local reply and reports it as the events a Bridge turn sends. Never throws. */
+/** Runs one browser-local reply and reports it as the events an Orchestrator turn sends. Never throws. */
 export async function runLocalTurn(turn: ActiveTurn, ports: LocalTurnPorts): Promise<void> {
   const { contextTokens, emit, runtime } = ports;
   let wasStreamed = false;
@@ -112,7 +112,7 @@ export async function runLocalTurn(turn: ActiveTurn, ports: LocalTurnPorts): Pro
   // was not streamed (nothing, unless the transport cannot stream).
   const disconnect = connectTurn(turn, ports.nativeQwen, (text) => {
     wasStreamed = true;
-    emit({ type: BRIDGE_EVENT.textDelta, data: { text } });
+    emit({ type: ORCHESTRATOR_EVENT.textDelta, data: { text } });
   });
 
   try {
@@ -135,8 +135,8 @@ export async function runLocalTurn(turn: ActiveTurn, ports: LocalTurnPorts): Pro
   } catch (error) {
     const isStopped = wasStopped(turn, error);
     const message = isStopped ? TURN_FAILURE.stopped : safeFailure(error, turn);
-    emit({ type: BRIDGE_EVENT.error, data: { message } });
-    emit({ type: BRIDGE_EVENT.turnEnd, data: { stopReason: isStopped ? 'cancelled' : 'error' } });
+    emit({ type: ORCHESTRATOR_EVENT.error, data: { message } });
+    emit({ type: ORCHESTRATOR_EVENT.turnEnd, data: { stopReason: isStopped ? 'cancelled' : 'error' } });
   } finally {
     disconnect();
     ports.onDone();

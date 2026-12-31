@@ -1,6 +1,6 @@
 /**
  * The small part of Electron's API the helper uses, written by hand so the repo needs no `electron` package
- * (which would download Electron on install). Checked against Electron 45's documentation; the Bridge pins the
+ * (which would download Electron on install). Checked against Electron 45's documentation; the Orchestrator pins the
  * Electron the helper runs on.
  */
 declare module 'electron' {

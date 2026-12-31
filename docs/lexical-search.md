@@ -60,7 +60,7 @@ pages and their dependants are refreshed. Policy changes replace both workers. U
 a fresh scan. A progress card in the open chat can be dismissed and a failed build retried.
 Switching graphs or unloading the plugin terminates the workers.
 
-The Bridge exchanges references with the plugin and renders the live blocks itself. The model receives no
+The Orchestrator exchanges references with the plugin and renders the live blocks itself. The model receives no
 index, vocabulary or numerical scores. During a worker rebuild, eligible hybrid searches use vector results alone.
 Standalone word searches can still use live lookup. Incompatible privacy policies and narrower project or date
 scopes use the existing restricted search paths. Word search remains available

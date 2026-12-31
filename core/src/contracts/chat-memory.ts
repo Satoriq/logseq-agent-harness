@@ -2,7 +2,7 @@ import { GOALS_PAGE } from './goals.ts';
 import { JOURNAL_SUMMARIES_PAGE } from './journal-summaries.ts';
 import { PROJECTS_PAGE } from './projects.ts';
 import { SKILLS_PAGE } from './skills.ts';
-import type { ModelChoice } from './bridge-settings.ts';
+import type { ModelChoice } from './orchestrator-settings.ts';
 /** Where lasting memories go unless config.json names another page. */
 export const DEFAULT_MEMORY_PAGE = 'AI Memory';
 export const CHAT_PAGE = 'AI chats memory';

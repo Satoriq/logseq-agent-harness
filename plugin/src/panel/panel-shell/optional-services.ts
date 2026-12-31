@@ -3,7 +3,7 @@ import type { PanelDeps } from './types.ts';
 
 /** The services a chat works without, as far as this panel's host has them. */
 export function optionalServices({
-  bridgeControls,
+  orchestratorControls,
   pluginEngine,
   searchNotes,
   prepareSearch,
@@ -14,7 +14,7 @@ export function optionalServices({
   projects,
 }: PanelDeps) {
   return omitUndefined({
-    bridgeControls,
+    orchestratorControls,
     pluginEngine,
     searchNotes,
     prepareSearch,

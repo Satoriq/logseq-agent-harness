@@ -1,4 +1,4 @@
-import type { AppAccess } from '../../../core/src/contracts/bridge-settings.ts';
+import type { AppAccess } from '../../../core/src/contracts/orchestrator-settings.ts';
 import { APP_ACCESS_RULES, OLD_APP_ACCESS_ALLOW } from './app-access-constants.ts';
 
 type AppAccessRule = (typeof APP_ACCESS_RULES)[number];

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ALL_NOTES, scopedQuestion } from '../../core/src/tools/search-scope.ts';
-import { BridgeNoteSearch } from '../src/app/bridge-note-search.ts';
+import { OrchestratorNoteSearch } from '../src/app/orchestrator-note-search.ts';
 import type { NoteIndex } from '../src/app/browser-local/note-index.ts';
 import { needsRag } from '../src/engine/automatic-note-search.ts';
-import { BridgeClient } from '../src/transport/bridge-client/index.ts';
+import { OrchestratorClient } from '../src/transport/orchestrator-client/index.ts';
 
 test('browser-local commands and acknowledgements skip automatic matches', () => {
   for (const text of [
@@ -35,7 +35,7 @@ test('browser-local questions, explicit lookups and scoped searches still use th
   }
 });
 
-test('Bridge previews and sends sync privacy without searching, even for scoped questions', async () => {
+test('Orchestrator previews and sends sync privacy without searching, even for scoped questions', async () => {
   const calls: string[] = [];
   const refs = [{ uuid: '00000000-0000-4000-8000-0000000000a1', ordinal: 0 }];
   const index = {
@@ -52,10 +52,10 @@ test('Bridge previews and sends sync privacy without searching, even for scoped 
       };
     },
   } as unknown as NoteIndex;
-  const search = new BridgeNoteSearch(index, async () => {
+  const search = new OrchestratorNoteSearch(index, async () => {
     calls.push('privacy');
   });
-  const client = new BridgeClient({
+  const client = new OrchestratorClient({
     baseUrl: 'http://127.0.0.1:47615',
     token: 'test-token',
     prepareSend: search.prepareSend,
@@ -89,8 +89,8 @@ test('Bridge previews and sends sync privacy without searching, even for scoped 
   assert.deepEqual(calls.slice(-2), ['index', 'requested: launch']);
 });
 
-test('Bridge send still stops when privacy sync fails', async () => {
-  const search = new BridgeNoteSearch({} as NoteIndex, async () => {
+test('Orchestrator send still stops when privacy sync fails', async () => {
+  const search = new OrchestratorNoteSearch({} as NoteIndex, async () => {
     throw new Error('sync failed');
   });
   await assert.rejects(

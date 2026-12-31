@@ -11,8 +11,8 @@ choices. The earlier file counts and migration checklists described intermediate
 - The [plugin](../plugin/src/README.md) uses shared DOM helpers, lifecycle-owned listeners and
   named CSS tokens. [The CSS contract](../plugin/test/css-contract.test.ts) checks selectors and
   known unstyled hooks. Review visual diffs for changes in either theme.
-- The [Bridge](../bridge/src/README.md) validates inputs at its boundaries. Keep approval policy
-  separate from graph execution. Preserve the compatibility decision on URL properties. The Bridge
+- The [Orchestrator](../orchestrator/src/README.md) validates inputs at its boundaries. Keep approval policy
+  separate from graph execution. Preserve the compatibility decision on URL properties. The Orchestrator
   accepts scheme-shaped values and the browser-local editor limits URLs to HTTP and HTTPS.
 - [Helper](../helper/README.md) main, preload and renderer code share types across a limited IPC
   interface. Type-check both the Node and browser targets.

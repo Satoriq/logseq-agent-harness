@@ -1,4 +1,4 @@
-import type { SendInput } from '../../../src/transport/bridge-client/index.ts';
+import type { SendInput } from '../../../src/transport/orchestrator-client/index.ts';
 import { pageUuid } from '../../practice/practice-notes.ts';
 import { OPEN_PAGE } from '../../work/work-constants.ts';
 import type { HarnessLab } from '../harness-lab.ts';

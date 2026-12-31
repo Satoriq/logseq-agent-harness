@@ -1,6 +1,6 @@
 export { DEFAULT_EFFORT_CHOICES } from '../../../../core/src/contracts/default-model-constants.ts';
 
-/** "Memory sent with each message": words of the AI Memory page; Off sends none. 1,000 is the Bridge's default. */
+/** "Memory sent with each message": words of the AI Memory page; Off sends none. 1,000 is the Orchestrator's default. */
 export const MEMORY_WORD_SETTINGS: { label: string; words: number }[] = [
   { label: 'Off', words: 0 },
   { label: '250 words', words: 250 },
@@ -15,7 +15,7 @@ export const MEMORY_SAVING_SETTINGS = { auto: 'Automatically', ask: 'Always ask'
 
 export const OFF = 'Off';
 
-/** The @ai settings were named for the Bridge's worker; these are their names on the settings page now. */
+/** The @ai settings were named for the Orchestrator's worker; these are their names on the settings page now. */
 export const AI_MODEL_KEY = 'aiModel';
 export const AI_WEB_KEY = 'aiWebSearch';
 

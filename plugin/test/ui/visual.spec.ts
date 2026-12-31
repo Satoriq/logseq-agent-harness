@@ -30,7 +30,7 @@ const at = (className: string): string => `.${className.split(' ').join('.')}`;
 
 /** Open the Engine dialog from the toolbar or the gear menu in a narrow pane. */
 async function openEngineControls(page: Page): Promise<void> {
-  const engine = page.getByRole('button', { name: /Engine: Bridge/ });
+  const engine = page.getByRole('button', { name: /Engine: Orchestrator/ });
   if (await engine.isVisible()) {
     await engine.click();
     return;
@@ -56,9 +56,9 @@ for (const theme of ['dark', 'light'] as const) {
         await page.goto(`/harness.html?state=${state}&theme=${theme}&width=${viewport.fixture}`);
         await expect(page.locator('html')).toHaveAttribute('data-ui-ready', 'true');
         if (state === 'empty') await expect(page.locator('.lsai-empty')).toBeVisible();
-        await expect(page.locator('.lsai-bridge-status')).toHaveCount(0);
+        await expect(page.locator('.lsai-orchestrator-status')).toHaveCount(0);
         // One row under the prompt: a narrow panel keeps the engine in the gear menu, not on the row.
-        const engine = page.getByRole('button', { name: /Engine: Bridge/, includeHidden: true });
+        const engine = page.getByRole('button', { name: /Engine: Orchestrator/, includeHidden: true });
         if (viewport.name === 'wide') await expect(engine).toBeVisible();
         else await expect(engine).toBeHidden();
         await expect(page.locator('.lsai-ctx .lsai-ring')).toBeVisible();
@@ -103,7 +103,7 @@ test('the composer shows Engine text, then an icon, then a Settings entry as it 
   await page.goto('/harness.html?state=working&theme=light&mic=blocked&versionedOpus');
   await expect(page.locator('html')).toHaveAttribute('data-ui-ready', 'true');
   await page.locator('#lsai-panel').evaluate((panel) => panel.style.setProperty('--lsai-user-font', 'monospace'));
-  const engine = page.getByRole('button', { name: 'Engine: Bridge CLI', includeHidden: true });
+  const engine = page.getByRole('button', { name: 'Engine: Orchestrator CLI', includeHidden: true });
   const context = page.getByRole('button', { name: 'Context', exact: true });
   const model = page.locator('.lsai-model');
   const gear = page.locator('.lsai-open-settings');
@@ -128,14 +128,17 @@ test('the composer shows Engine text, then an icon, then a Settings entry as it 
   }
 });
 
-test('clicking Engine opens Bridge status and restart controls', async ({ page }) => {
+test('clicking Engine opens Orchestrator status and restart controls', async ({ page }) => {
   await page.setViewportSize({ width: 420, height: 800 });
   await page.goto('/harness.html?state=empty&theme=dark&width=rail');
   await expect(page.locator('html')).toHaveAttribute('data-ui-ready', 'true');
   await openEngineControls(page);
   await expect(page.locator('.lsai-engine-modal')).toBeVisible();
-  await expect(page.locator('.lsai-engine-modal')).toContainText('Bridge service');
-  await expect(page.getByRole('button', { name: 'Restart Bridge' })).toBeVisible();
+  await expect(page.locator('.lsai-engine-modal')).toContainText('Orchestrator service');
+  await expect(page.getByRole('button', { name: 'Restart Orchestrator' })).toBeVisible();
+  await expect(page.locator('.lsai-engine-modal')).toHaveScreenshot('dark-orchestrator-service-dialog.png', {
+    animations: 'disabled',
+  });
 });
 
 test('the panel mount attaches, moves, hides, and cleans up its host state', async ({ page }) => {
@@ -458,17 +461,17 @@ test('the composer stages dropped text files and pasted images locally', async (
   await expect(page.locator(at(ATTACHMENT_CLASS.preview))).toHaveAttribute('src', /^data:image\/png;base64,/);
 });
 
-test('the single model picker labels Bridge Ollama and CLI choices by source', async ({ page }) => {
+test('the single model picker labels Orchestrator Ollama and CLI choices by source', async ({ page }) => {
   await page.setViewportSize({ width: 420, height: 800 });
   await page.goto('/harness.html?state=empty&theme=dark&width=rail');
   await expect(page.locator('html')).toHaveAttribute('data-ui-ready', 'true');
   await page.locator('.lsai-model').click();
-  await expect(page.locator('.lsai-pop-group').filter({ hasText: 'Bridge · Ollama' })).toHaveCount(1);
+  await expect(page.locator('.lsai-pop-group').filter({ hasText: 'Orchestrator · Ollama' })).toHaveCount(1);
   await page.locator('.lsai-pop-item[data-value="ollama/gemma4:12b"]').click();
-  await expect(page.getByRole('button', { name: 'Engine: Bridge · Ollama', includeHidden: true })).toBeAttached();
+  await expect(page.getByRole('button', { name: 'Engine: Orchestrator · Ollama', includeHidden: true })).toBeAttached();
   await page.locator('.lsai-model').click();
   await page.locator('.lsai-pop-item[data-value="claude/opus"]').click();
-  await expect(page.getByRole('button', { name: 'Engine: Bridge CLI', includeHidden: true })).toBeAttached();
+  await expect(page.getByRole('button', { name: 'Engine: Orchestrator CLI', includeHidden: true })).toBeAttached();
 });
 
 test('the model picker wraps enabled choices with arrows and restores focus on Escape', async ({ page }) => {
@@ -492,7 +495,7 @@ test('the model picker wraps enabled choices with arrows and restores focus on E
   await expect(picker).toBeFocused();
 });
 
-test('a new tab switches between browser-local and Bridge models from the same picker', async ({ page }) => {
+test('a new tab switches between browser-local and Orchestrator models from the same picker', async ({ page }) => {
   await page.setViewportSize({ width: 420, height: 800 });
   await page.goto('/harness.html?state=empty&theme=dark&width=rail');
   await expect(page.locator('html')).toHaveAttribute('data-ui-ready', 'true');
@@ -505,7 +508,7 @@ test('a new tab switches between browser-local and Bridge models from the same p
 
   await page.locator('.lsai-model').click();
   await page.locator('.lsai-pop-item[data-value="claude/opus"]').click();
-  await expect(page.getByRole('button', { name: 'Engine: Bridge CLI', includeHidden: true })).toBeAttached();
+  await expect(page.getByRole('button', { name: 'Engine: Orchestrator CLI', includeHidden: true })).toBeAttached();
   await expect(page.locator('.lsai-input')).toHaveAttribute('placeholder', 'Message Logseq AI…');
 });
 
@@ -602,7 +605,10 @@ test.describe('how a chat searches', () => {
       await expect(model).toContainText(codex ? 'GPT-6 Luna' : 'Haiku 5.5');
       await expect(effort).toContainText('medium');
       await model.click();
-      await page.locator('.lsai-pop-item').filter({ hasText: codex ? 'Haiku 5.5' : 'GPT-6 Luna' }).click();
+      await page
+        .locator('.lsai-pop-item')
+        .filter({ hasText: codex ? 'Haiku 5.5' : 'GPT-6 Luna' })
+        .click();
       await effort.click();
       await page.locator('.lsai-pop-item[data-value="high"]').click();
       await pickMode(page, /^Kraken/);
@@ -625,7 +631,11 @@ test.describe('how a chat searches', () => {
     await threshold.fill('37');
     await page.keyboard.press('Escape');
     expect((await sentSearch(page)).settings).toMatchObject({
-      filterResults: true, filterThreshold: 37, filterProvider: 'claude', filterModel: 'claude-haiku-5-5', filterEffort: 'medium',
+      filterResults: true,
+      filterThreshold: 37,
+      filterProvider: 'claude',
+      filterModel: 'claude-haiku-5-5',
+      filterEffort: 'medium',
     });
   });
 
@@ -638,7 +648,10 @@ test.describe('how a chat searches', () => {
     await page.locator('.lsai-pop-item[data-value="low"]').click();
     await page.keyboard.press('Escape');
     expect((await sentSearch(page)).settings).toMatchObject({
-      filterResults: true, filterProvider: 'ollama', filterModel: 'gemma4:12b', filterEffort: 'low',
+      filterResults: true,
+      filterProvider: 'ollama',
+      filterModel: 'gemma4:12b',
+      filterEffort: 'low',
     });
   });
 
@@ -663,7 +676,13 @@ test.describe('how a chat searches', () => {
     await expect(vectors).toHaveValue('7');
     await fusion.click();
     await page.keyboard.press('Escape');
-    expect((await sentSearch(page)).settings).toMatchObject({ rrf: true, hybridWords: 4, hybridVectors: 7, gemmaCutoff: 0.81, bm25Cutoff: 0.6 });
+    expect((await sentSearch(page)).settings).toMatchObject({
+      rrf: true,
+      hybridWords: 4,
+      hybridVectors: 7,
+      gemmaCutoff: 0.81,
+      bm25Cutoff: 0.6,
+    });
   });
 
   test('chat cutoffs accept decimal commas, preserve zero and clear back to plugin settings', async ({ page }) => {
@@ -1891,23 +1910,23 @@ test('Engine controls show every runtime and close with Escape, the close button
     - dialog "Engine status and controls":
       - strong: Engine
       - button "Close engine controls"
-      - text: "Current chat engine: Bridge CLI. Pick any available model from the single Model menu; this panel only shows engine status and controls."
+      - text: "Current chat engine: Orchestrator CLI. Pick any available model from the single Model menu; this panel only shows engine status and controls."
       - strong: Browser-local Hugging Face
       - text: Not loaded Install models in Logseq AI settings, then choose one from the Model menu.
       - strong: Ollama connection
-      - text: "Connected 1 local model via Bridge: gemma4:12b."
-      - strong: Bridge service
-      - text: Connected Bridge fixture is available. Its Ollama and CLI models appear in the same Model menu.
-      - button "Restart Bridge"
+      - text: "Connected 1 local model via Orchestrator: gemma4:12b."
+      - strong: Orchestrator service
+      - text: Connected Orchestrator fixture is available. Its Ollama and CLI models appear in the same Model menu.
+      - button "Restart Orchestrator"
       - strong: Claude
       - text: Signed in · Pro
-      - radiogroup "Which Claude the Bridge runs":
+      - radiogroup "Which Claude the Orchestrator runs":
         - radio "Claude Desktop 2.1.347" [checked]
         - radio "Standalone CLI 2.1.317"
       - text: /desktop/claude
       - strong: Codex
       - text: Program missing
-      - radiogroup "Which Codex the Bridge runs":
+      - radiogroup "Which Codex the Orchestrator runs":
         - radio "ChatGPT extension Found, 26.5.1"
         - radio "Standalone CLI Not found" [checked]
       - text: "No standalone Codex CLI was found. To install it, run one of these in a terminal, then press Refresh status:"
@@ -1915,7 +1934,7 @@ test('Engine controls show every runtime and close with Escape, the close button
       - button "Copy"
       - button "Refresh status"
   `);
-  const group = dialog.getByRole('radiogroup', { name: 'Which Claude the Bridge runs' });
+  const group = dialog.getByRole('radiogroup', { name: 'Which Claude the Orchestrator runs' });
   const columns = () => group.evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length);
   expect(await columns()).toBe(2);
   await page.keyboard.press('Escape');
@@ -1935,7 +1954,7 @@ test('Engine controls show every runtime and close with Escape, the close button
 test('Engine controls stack three installations and select an editor extension', async ({ page }) => {
   await page.goto('/harness.html?state=empty&theme=light&width=rail&extraSources=1');
   await openEngineControls(page);
-  const group = page.getByRole('radiogroup', { name: 'Which Claude the Bridge runs' });
+  const group = page.getByRole('radiogroup', { name: 'Which Claude the Orchestrator runs' });
   await expect(group.getByRole('radio')).toHaveCount(3);
   expect(await group.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(1);
   const editor = group.getByRole('radio', { name: /VS Code Insiders extension 2.1.348/ });
@@ -1944,7 +1963,7 @@ test('Engine controls stack three installations and select an editor extension',
   await expect(page.getByRole('dialog')).toContainText('/editor/claude');
 });
 
-test('Engine controls copy the Codex install command, switch Codex, and restart the Bridge', async ({ page }) => {
+test('Engine controls copy the Codex install command, switch Codex, and restart the Orchestrator', async ({ page }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.setViewportSize({ width: 420, height: 800 });
   await page.goto('/harness.html?state=empty&theme=dark&width=rail');
@@ -1953,7 +1972,7 @@ test('Engine controls copy the Codex install command, switch Codex, and restart 
   const dialog = page.getByRole('dialog', { name: 'Engine status and controls' });
   await expect(dialog).toContainText('Program missing');
 
-  const claude = dialog.getByRole('radiogroup', { name: 'Which Claude the Bridge runs' });
+  const claude = dialog.getByRole('radiogroup', { name: 'Which Claude the Orchestrator runs' });
   await claude.getByRole('radio', { name: /Standalone/ }).click();
   await expect(dialog).toContainText('Signed out');
   await expect(dialog.locator('.lsai-dot[data-state="offline"]')).toHaveCount(2);
@@ -1977,13 +1996,13 @@ test('Engine controls copy the Codex install command, switch Codex, and restart 
   );
   await expect(dialog.getByRole('button', { name: 'Copy' })).toHaveCount(0);
 
-  const restart = dialog.getByRole('button', { name: 'Restart Bridge' });
+  const restart = dialog.getByRole('button', { name: 'Restart Orchestrator' });
   await restart.click();
   await expect(restart).toBeDisabled();
   await expect(dialog.getByRole('button', { name: 'Refresh status' })).toBeDisabled();
   await expect(restart).toBeEnabled();
-  await expect(dialog).toContainText('Bridge fixture is available.');
-  await expect(dialog).toContainText('Restart Bridge finished.');
+  await expect(dialog).toContainText('Orchestrator fixture is available.');
+  await expect(dialog).toContainText('Restart Orchestrator finished.');
 });
 
 const SERVICE_BUTTONS = {
@@ -2001,11 +2020,11 @@ async function openWithService(page: Page, state: string): Promise<void> {
 }
 
 for (const [state, buttons] of Object.entries(SERVICE_BUTTONS)) {
-  test(`a ${state} Bridge shows Open Error logs only in settings`, async ({ page }) => {
+  test(`a ${state} Orchestrator shows Open Error logs only in settings`, async ({ page }) => {
     await openWithService(page, state);
     await openEngineControls(page);
     const dialog = page.getByRole('dialog', { name: 'Engine status and controls' });
-    const inEngine = dialog.getByRole('region', { name: 'Bridge service' });
+    const inEngine = dialog.getByRole('region', { name: 'Orchestrator service' });
     await expect(inEngine.getByRole('button')).toHaveText([...buttons]);
     await expect(inEngine.locator('strong > .lsai-dot[data-state="online"]')).toHaveCount(
       state === 'running' || state === 'session' ? 1 : 0,
@@ -2014,7 +2033,7 @@ for (const [state, buttons] of Object.entries(SERVICE_BUTTONS)) {
       await expect(inEngine.getByRole('button', { name: 'Reinstall' })).toHaveClass(/lsai-btn2/);
       await expect(dialog.locator('strong > .lsai-dot[data-state="online"]')).toHaveCount(3);
     }
-    await expect(dialog.getByRole('button', { name: 'Restart Bridge' })).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Restart Orchestrator' })).toHaveCount(0);
     const dialogBox = await dialog.boundingBox();
     for (const button of await inEngine.getByRole('button').all()) {
       const box = await button.boundingBox();
@@ -2024,11 +2043,11 @@ for (const [state, buttons] of Object.entries(SERVICE_BUTTONS)) {
       );
     }
 
-    await page.evaluate(() => window.__lsaiFixture?.openBridgeServiceCard());
-    const settings = page.locator('[data-fixture="bridge-service-card"]');
-    await expect(settings.getByRole('link', { name: 'How the Bridge starts' })).toHaveAttribute(
+    await page.evaluate(() => window.__lsaiFixture?.openOrchestratorServiceCard());
+    const settings = page.locator('[data-fixture="orchestrator-service-card"]');
+    await expect(settings.getByRole('link', { name: 'How the Orchestrator starts' })).toHaveAttribute(
       'href',
-      'https://github.com/Satoriq/logseq-llm#how-the-bridge-starts',
+      'https://github.com/Satoriq/logseq-llm#how-the-orchestrator-starts',
     );
     await expect(settings.getByRole('button')).toHaveText([...buttons, 'Open Error logs']);
     await settings.getByRole('button', { name: 'Open Error logs' }).click();
@@ -2039,7 +2058,7 @@ for (const [state, buttons] of Object.entries(SERVICE_BUTTONS)) {
 test('on Linux Install shows that it is working, and only a failure brings the setup command', async ({ page }) => {
   await openWithService(page, 'missing&system=linux');
   await openEngineControls(page);
-  const card = page.getByRole('region', { name: 'Bridge service' });
+  const card = page.getByRole('region', { name: 'Orchestrator service' });
   await expect(card.getByRole('button')).toHaveText(['Start', 'Install']);
   await card.getByRole('button', { name: 'Install' }).click();
   await expect(card).toContainText('Installing…');
@@ -2047,7 +2066,7 @@ test('on Linux Install shows that it is working, and only a failure brings the s
   await expect(card.getByRole('button')).toHaveText(['Start', 'Install']);
   await page.evaluate(() =>
     window.__lsaiFixture?.finishService({
-      error: 'Could not install the Bridge: this system did not start the setup program.',
+      error: 'Could not install the Orchestrator: this system did not start the setup program.',
       actions: ['install', 'command'],
     }),
   );
@@ -2063,15 +2082,15 @@ test('on Linux Install shows that it is working, and only a failure brings the s
 test('Install shows its progress, explains a failure, and turns into Reinstall when done', async ({ page }) => {
   await openWithService(page, 'missing');
   await openEngineControls(page);
-  const card = page.getByRole('region', { name: 'Bridge service' });
+  const card = page.getByRole('region', { name: 'Orchestrator service' });
   const install = card.getByRole('button', { name: 'Install' });
   await expect(card).toContainText('nothing is downloaded');
 
   await install.click();
   await expect(card).toContainText('Installing…');
   await expect(install).toBeDisabled();
-  await page.evaluate(() => window.__lsaiFixture?.finishService({ error: 'Could not install the Bridge: no.' }));
-  await expect(card).toContainText('Could not install the Bridge: no.');
+  await page.evaluate(() => window.__lsaiFixture?.finishService({ error: 'Could not install the Orchestrator: no.' }));
+  await expect(card).toContainText('Could not install the Orchestrator: no.');
 
   await install.click();
   await page.evaluate(() => window.__lsaiFixture?.finishService({ state: 'running', version: '1.2.3' }));
@@ -2080,62 +2099,64 @@ test('Install shows its progress, explains a failure, and turns into Reinstall w
   expect(await page.evaluate(() => window.__lsaiFixture?.serviceActions)).toEqual(['install', 'install']);
 });
 
-test('Bridge settings highlight an outdated version until the update finishes', async ({ page }) => {
+test('Orchestrator settings highlight an outdated version until the update finishes', async ({ page }) => {
   await openWithService(page, 'running');
-  await page.evaluate(() => window.__lsaiFixture?.openBridgeServiceCard());
-  const card = page.locator('[data-fixture="bridge-service-card"]');
+  await page.evaluate(() => window.__lsaiFixture?.openOrchestratorServiceCard());
+  const card = page.locator('[data-fixture="orchestrator-service-card"]');
   const background = () => card.evaluate((element) => getComputedStyle(element).backgroundColor);
   const normal = await background();
   await page.evaluate(() => window.__lsaiFixture?.finishService({ version: '0.1.0', isOutdated: true }));
-  await expect(card).toContainText('Bridge is out of date · Running · 0.1.0 · Available version');
+  await expect(card).toContainText('Orchestrator is out of date · Running · 0.1.0 · Available version');
   expect(await background()).not.toBe(normal);
   await page.evaluate(() => window.__lsaiFixture?.finishService({ version: '1.2.3', isOutdated: false }));
   await expect(card).not.toContainText('out of date');
   expect(await background()).toBe(normal);
 });
 
-test('after a plugin update the card asks to reinstall the old Bridge', async ({ page }) => {
+test('after a plugin update the card asks to reinstall the old Orchestrator', async ({ page }) => {
   await openWithService(page, 'running');
   await openEngineControls(page);
-  const card = page.getByRole('region', { name: 'Bridge service' });
+  const card = page.getByRole('region', { name: 'Orchestrator service' });
   await page.evaluate(() => window.__lsaiFixture?.finishService({ version: '0.1.0', isOutdated: true }));
   await expect(card).toContainText('On, but it needs an update · 0.1.0');
-  await expect(card).toContainText('An older Bridge is still running');
+  await expect(card).toContainText('An older Orchestrator is still running');
   await card.getByRole('button', { name: 'Reinstall' }).click();
   await expect(card).toContainText('Reinstalling…');
   await page.evaluate(() => window.__lsaiFixture?.finishService({ version: '1.2.3', isOutdated: false }));
   await expect(card).toContainText('Running · 1.2.3');
 });
 
-test('a Bridge that works with another window says which graph has it and moves here on a click', async ({ page }) => {
+test('an Orchestrator that works with another window says which graph has it and moves here on a click', async ({
+  page,
+}) => {
   await openWithService(page, 'running');
   await openEngineControls(page);
-  const card = page.getByRole('region', { name: 'Bridge service' });
+  const card = page.getByRole('region', { name: 'Orchestrator service' });
   await page.evaluate(() =>
     window.__lsaiFixture?.finishService({ state: 'elsewhere', version: '1.2.3', otherWindow: { graph: 'Demo' } }),
   );
   await expect(card).toContainText('On, but it works with the window that shows "Demo" · 1.2.3');
   await expect(card.getByRole('button')).toHaveText(['Use in this window']);
   await card.getByRole('button', { name: 'Use in this window' }).click();
-  await expect(card).toContainText('Moving the Bridge…');
+  await expect(card).toContainText('Moving the Orchestrator…');
   await page.evaluate(() => window.__lsaiFixture?.finishService({ state: 'running' }));
   await expect(card).toContainText('Works with this window and the graph it shows');
   expect(await page.evaluate(() => window.__lsaiFixture?.serviceActions)).toEqual(['take']);
 });
 
-test('the graph of the Bridge is shown in Engine and on the settings page, and another open one can be chosen', async ({
+test('the graph of the Orchestrator is shown in Engine and on the settings page, and another open one can be chosen', async ({
   page,
 }) => {
   await openWithService(page, 'running');
   await openEngineControls(page);
-  const engine = page.getByRole('region', { name: 'Bridge service' });
+  const engine = page.getByRole('region', { name: 'Orchestrator service' });
   const demo = { id: 'demo', graph: 'Demo', isConnected: true, isHere: true };
   const notes = { id: 'notes', graph: 'Notes', isConnected: false, isHere: false };
   const show = (change: object) => page.evaluate((next) => window.__lsaiFixture?.finishService(next), change);
-  await expect(engine.getByLabel('Graph of the Bridge')).toHaveCount(0);
+  await expect(engine.getByLabel('Graph of the Orchestrator')).toHaveCount(0);
 
   await show({ state: 'running', windows: [demo] });
-  const choice = engine.getByLabel('Graph of the Bridge');
+  const choice = engine.getByLabel('Graph of the Orchestrator');
   await expect(choice.getByRole('option')).toHaveText(['Demo (this window)']);
   await expect(choice).toBeDisabled();
   await expect(engine).toContainText('To choose another graph, open it here');
@@ -2143,7 +2164,7 @@ test('the graph of the Bridge is shown in Engine and on the settings page, and a
   await show({ windows: [demo, notes] });
   await expect(choice).toHaveValue('demo');
   await choice.selectOption({ label: 'Notes (another window)' });
-  await expect(engine).toContainText('Moving the Bridge…');
+  await expect(engine).toContainText('Moving the Orchestrator…');
   expect(await page.evaluate(() => window.__lsaiFixture?.serviceActions)).toEqual(['window notes']);
 
   const moved = [
@@ -2152,16 +2173,16 @@ test('the graph of the Bridge is shown in Engine and on the settings page, and a
   ];
   await show({ state: 'elsewhere', running: null, otherWindow: { graph: 'Notes' }, windows: moved });
   await expect(choice).toHaveValue('notes');
-  await page.evaluate(() => window.__lsaiFixture?.openBridgeServiceCard());
-  await expect(page.locator('[data-fixture="bridge-service-card"]').getByLabel('Graph of the Bridge')).toHaveValue(
-    'notes',
-  );
+  await page.evaluate(() => window.__lsaiFixture?.openOrchestratorServiceCard());
+  await expect(
+    page.locator('[data-fixture="orchestrator-service-card"]').getByLabel('Graph of the Orchestrator'),
+  ).toHaveValue('notes');
 });
 
 test('Uninstall asks first in Engine', async ({ page }) => {
   await openWithService(page, 'running');
   await openEngineControls(page);
-  const dialog = page.getByRole('region', { name: 'Bridge service' });
+  const dialog = page.getByRole('region', { name: 'Orchestrator service' });
   const actions = (): Promise<unknown> => page.evaluate(() => window.__lsaiFixture?.serviceActions);
 
   page.once('dialog', (question) => void question.dismiss());
@@ -2185,12 +2206,12 @@ test('on macOS a microphone of exact zeros stops dictation and explains the laun
 
   await mic.click();
   await expect(dialog).toBeVisible();
-  await expect(dialog.locator('code')).toHaveText("bash '/plugin/bridge/scripts/make-logseq-launcher-macos.sh'");
+  await expect(dialog.locator('code')).toHaveText("bash '/plugin/orchestrator/scripts/make-logseq-launcher-macos.sh'");
   await expect(dialog).toHaveScreenshot('dark-microphone-blocked-dialog.png', { animations: 'disabled' });
   await dialog.getByRole('button', { name: 'Copy command' }).click();
   await expect(dialog).toContainText('Command copied.');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-    "bash '/plugin/bridge/scripts/make-logseq-launcher-macos.sh'",
+    "bash '/plugin/orchestrator/scripts/make-logseq-launcher-macos.sh'",
   );
   await dialog.getByRole('button', { name: 'Open the guide' }).click();
   expect(await page.evaluate(() => window.__lsaiFixture?.editorCalls.at(-1))).toBe(
@@ -2203,16 +2224,18 @@ test('on macOS a microphone of exact zeros stops dictation and explains the laun
   await expect(mic).toBeEnabled();
 });
 
-test('with a Bridge, one click sets up Logseq + Mic and asks to reopen Logseq from the Dock', async ({ page }) => {
+test('with an Orchestrator, one click sets up Logseq + Mic and asks to reopen Logseq from the Dock', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 420, height: 800 });
-  await page.goto('/harness.html?state=empty&theme=dark&width=rail&mic=blocked&launcher=bridge');
+  await page.goto('/harness.html?state=empty&theme=dark&width=rail&mic=blocked&launcher=orchestrator');
   await expect(page.locator('html')).toHaveAttribute('data-ui-ready', 'true');
   const dialog = page.getByRole('dialog', { name: "macOS is blocking Logseq's microphone" });
 
   await page.getByRole('button', { name: /^Dictate/u }).click();
   await expect(dialog.getByRole('button', { name: 'Set up Logseq + Mic' })).toBeVisible();
   await expect(dialog.locator('code')).toHaveCount(0);
-  await expect(dialog).toHaveScreenshot('dark-microphone-blocked-bridge-dialog.png', { animations: 'disabled' });
+  await expect(dialog).toHaveScreenshot('dark-microphone-blocked-orchestrator-dialog.png', { animations: 'disabled' });
 
   await dialog.getByRole('button', { name: 'Set up Logseq + Mic' }).click();
   await expect(dialog).toContainText('Now quit Logseq (⌘Q) and open it again from the Dock.');
@@ -2221,7 +2244,9 @@ test('with a Bridge, one click sets up Logseq + Mic and asks to reopen Logseq fr
   await expect(dialog).toHaveCount(0);
 });
 
-test('when the Bridge cannot set up Logseq + Mic, the dialog falls back to the Terminal command', async ({ page }) => {
+test('when the Orchestrator cannot set up Logseq + Mic, the dialog falls back to the Terminal command', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 420, height: 800 });
   await page.goto('/harness.html?state=empty&theme=dark&width=rail&mic=blocked&launcher=failing');
   await expect(page.locator('html')).toHaveAttribute('data-ui-ready', 'true');
@@ -2230,9 +2255,9 @@ test('when the Bridge cannot set up Logseq + Mic, the dialog falls back to the T
   await page.getByRole('button', { name: /^Dictate/u }).click();
   await dialog.getByRole('button', { name: 'Set up Logseq + Mic' }).click();
   await expect(dialog).toContainText(
-    'The Bridge could not set it up: Logseq was not found at /Applications/Logseq.app.',
+    'The Orchestrator could not set it up: Logseq was not found at /Applications/Logseq.app.',
   );
-  await expect(dialog.locator('code')).toHaveText("bash '/plugin/bridge/scripts/make-logseq-launcher-macos.sh'");
+  await expect(dialog.locator('code')).toHaveText("bash '/plugin/orchestrator/scripts/make-logseq-launcher-macos.sh'");
   await expect(dialog.getByRole('button', { name: 'Copy command' })).toBeVisible();
 });
 
@@ -2644,7 +2669,11 @@ test('web searches show early and late query labels together', async ({ page }) 
     await send('tool.end', { callId, ok: callId !== 'three' });
   }
   const rows = page.locator('.lsai-step:not([hidden])');
-  await expect(rows.locator('.lsai-step-text')).toHaveText([queries, 'example.org/one, example.org/two', 'example.org/three: failed']);
+  await expect(rows.locator('.lsai-step-text')).toHaveText([
+    queries,
+    'example.org/one, example.org/two',
+    'example.org/three: failed',
+  ]);
   await expect(rows.nth(1)).toHaveAttribute('title', /example.org\/one/);
 });
 
@@ -2944,7 +2973,11 @@ test('weekly usage dismissal follows the last close in this chat across reloads'
     page.evaluate(
       (event) => window.__lsaiFixture!.dispatch(event as Parameters<typeof window.__lsaiFixture.dispatch>[0]),
       {
-        seq, epoch: 'fixture-epoch', type: 'plan.usage', ts: 1_794_000_000_000 + seq, turnId: 'fixture-turn',
+        seq,
+        epoch: 'fixture-epoch',
+        type: 'plan.usage',
+        ts: 1_794_000_000_000 + seq,
+        turnId: 'fixture-turn',
         data: { window: 'seven_day', status: 'allowed_warning', used, resetsAt: 2_000_000_000 },
       },
     );
@@ -2953,7 +2986,7 @@ test('weekly usage dismissal follows the last close in this chat across reloads'
   await close.click({ timeout: 3000 });
   await page.reload();
   await ready();
-  await usage(2, 0.90);
+  await usage(2, 0.9);
   await expect(close).toBeHidden();
   await usage(3, 0.91);
   await close.click({ timeout: 3000 });
@@ -3164,13 +3197,15 @@ test('API keys card saves a key on Enter and explains each failure', async ({ pa
   await expect(card.getByRole('status')).toHaveText('The Keychain is locked.');
   await expect(anthropicKey).toHaveValue('sk-test');
 
-  await page.evaluate(() => window.__lsaiFixture?.openApiKeyCard('outdated-bridge'));
-  await expect(card.getByRole('status')).toContainText('This Bridge is older than the panel.');
-  await page.evaluate(() => window.__lsaiFixture?.openApiKeyCard('no-bridge'));
-  await expect(card.getByRole('status')).toHaveText('Set up the Bridge first: it keeps your keys.');
+  await page.evaluate(() => window.__lsaiFixture?.openApiKeyCard('outdated-orchestrator'));
+  await expect(card.getByRole('status')).toContainText('This Orchestrator is older than the panel.');
+  await page.evaluate(() => window.__lsaiFixture?.openApiKeyCard('no-orchestrator'));
+  await expect(card.getByRole('status')).toHaveText('Set up the Orchestrator first: it keeps your keys.');
 });
 
-test('a new API keys card shows the last known rows at once, also while the Bridge is offline', async ({ page }) => {
+test('a new API keys card shows the last known rows at once, also while the Orchestrator is offline', async ({
+  page,
+}) => {
   await openSettingsFixture(page);
   const card = page.locator('[data-fixture="api-key-card"]');
   const openAiKey = card.getByRole('textbox', { name: 'OpenAI API key' });
@@ -3183,8 +3218,8 @@ test('a new API keys card shows the last known rows at once, also while the Brid
   await page.evaluate(() => window.__lsaiFixture?.answerApiKeyList());
   await expect(openAiKey, 'an unchanged list leaves typed text alone').toHaveValue('sk-half');
 
-  await page.evaluate(() => window.__lsaiFixture?.openApiKeyCard('offline-bridge'));
-  await expect(card.getByRole('status')).toContainText('The Bridge is not answering.');
+  await page.evaluate(() => window.__lsaiFixture?.openApiKeyCard('offline-orchestrator'));
+  await expect(card.getByRole('status')).toContainText('The Orchestrator is not answering.');
   await expect(openAiKey).toBeVisible();
 });
 
@@ -3207,7 +3242,7 @@ test('MCP servers card turns off and removes servers, and says where to add them
   await page.evaluate(() => window.__lsaiFixture?.openMcpServerCard(true));
   await expect(status).toHaveText('No servers yet. Add one from the + menu of a chat.');
   await page.evaluate(() => window.__lsaiFixture?.openMcpServerCard(false));
-  await expect(status).toHaveText('Set up the Bridge first: it connects to the servers.');
+  await expect(status).toHaveText('Set up the Orchestrator first: it connects to the servers.');
 });
 
 test('system prompt card: one is picked, saved at once and can be read', async ({ page }) => {
@@ -3256,7 +3291,7 @@ test('system prompt card: one is picked, saved at once and can be read', async (
   await expect(page.getByRole('dialog', { name: 'Task assistant (edited)' })).toBeVisible();
 });
 
-test('system prompt card: the choices show before the Bridge answers', async ({ page }) => {
+test('system prompt card: the choices show before the Orchestrator answers', async ({ page }) => {
   await openSettingsFixture(page);
   const card = page.locator('[data-fixture="system-prompt-card"]');
   await page.evaluate(() => window.__lsaiFixture?.openSystemPromptCard());
@@ -3271,7 +3306,9 @@ test('system prompt card: the choices show before the Bridge answers', async ({ 
   expect((await card.boundingBox())?.height).toBe(answered?.height);
 });
 
-test('system prompt card: a refused save keeps the choice, and the card waits for a Bridge', async ({ page }) => {
+test('system prompt card: a refused save keeps the choice, and the card waits for an Orchestrator', async ({
+  page,
+}) => {
   await openSettingsFixture(page);
   const card = page.locator('[data-fixture="system-prompt-card"]');
   const setOnline = (isOnline: boolean) =>
@@ -3289,7 +3326,7 @@ test('system prompt card: a refused save keeps the choice, and the card waits fo
   await expect(card.getByRole('status')).toHaveText('Could not load it: Failed to fetch');
 
   await page.evaluate(() => window.__lsaiFixture?.openSystemPromptCard({ isOnline: false }));
-  await expect(card.getByRole('status')).toContainText('The Bridge is not answering.');
+  await expect(card.getByRole('status')).toContainText('The Orchestrator is not answering.');
   await expect(card.getByRole('radio')).toHaveCount(0);
   await setOnline(true);
   await expect(card.getByRole('radio')).toHaveCount(3, { timeout: 7_000 });
@@ -3316,7 +3353,7 @@ test('connected apps card: a line for each graph, live statuses, and typed text 
   await openSettingsFixture(page);
   const card = page.locator('[data-fixture="connected-apps-card"]');
   await page.evaluate(() => window.__lsaiFixture?.openConnectedAppsCard(false));
-  await expect(card).toContainText('Set up the Bridge first: these apps reach your notes through it.');
+  await expect(card).toContainText('Set up the Orchestrator first: these apps reach your notes through it.');
   await expect(card.getByRole('group')).toHaveCount(0);
   await page.evaluate(() => window.__lsaiFixture?.openConnectedAppsCard(true));
 
@@ -3419,7 +3456,7 @@ test('connected apps card: a line for each graph, live statuses, and typed text 
   });
   await demoLine.getByRole('button', { name: 'Disconnect' }).click();
   await release();
-  await expect(card).toContainText('The Bridge is not answering.');
+  await expect(card).toContainText('The Orchestrator is not answering.');
 });
 
 test('browser-local models card shows each model state and asks before deleting', async ({ page }) => {
@@ -3595,7 +3632,11 @@ test('model Markdown renders without links, images or markup, and chips open onl
   await expect(output).toContainText('[bad](javascript:alert(1))');
   await expect(output).toContainText('[image: a cat]');
   await expect(output.locator('svg[role="img"]')).toHaveCount(2);
-  for (const chip of await output.getByRole('button').filter({ hasNotText: /Load image|Open in browser/ }).all()) await chip.click();
+  for (const chip of await output
+    .getByRole('button')
+    .filter({ hasNotText: /Load image|Open in browser/ })
+    .all())
+    await chip.click();
   expect(await page.evaluate(() => window.__lsaiFixture?.editorCalls)).toEqual([
     'external https://example.com/a?b=1',
     'page Project Alpha',
@@ -3637,11 +3678,16 @@ test('graph pictures load automatically and web pictures require a click', async
   await output.getByRole('button', { name: '[2]' }).click();
   await expect.poll(() => page.evaluate(() => window.__lsaiFixture?.editorCalls)).toEqual([`block ${PICTURE.second}`]);
   expect(requests.filter((url) => url.includes('img.example'))).toEqual([]);
-  await page.route('https://img.example/cat.png', (route) => route.fulfill({
-    contentType: 'image/png',
-    headers: { 'access-control-allow-origin': '*' },
-    body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64'),
-  }));
+  await page.route('https://img.example/cat.png', (route) =>
+    route.fulfill({
+      contentType: 'image/png',
+      headers: { 'access-control-allow-origin': '*' },
+      body: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
+        'base64',
+      ),
+    }),
+  );
   await output.getByRole('button', { name: 'Load image from img.example' }).click();
   await expect(output.getByAltText('Web')).toHaveJSProperty('naturalWidth', 1);
 });
@@ -3654,15 +3700,21 @@ test('internet previews respect reply, chat and global permissions', async ({ pa
     return route.fulfill({
       contentType: 'image/png',
       headers: { 'access-control-allow-origin': '*' },
-      body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64'),
+      body: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
+        'base64',
+      ),
     });
   });
   let id = 0;
   const show = async (chatId: string, allowInternetImages = false) => {
-    await page.evaluate(({ chatId, allowInternetImages, id }) => {
-      const text = ['a', 'b'].map((name) => `![${name}](https://img.example/${id}/${name}.png)`).join('\n\n');
-      window.__lsaiFixture!.showMarkdown(text, undefined, { chatId, allowInternetImages });
-    }, { chatId, allowInternetImages, id: ++id });
+    await page.evaluate(
+      ({ chatId, allowInternetImages, id }) => {
+        const text = ['a', 'b'].map((name) => `![${name}](https://img.example/${id}/${name}.png)`).join('\n\n');
+        window.__lsaiFixture!.showMarkdown(text, undefined, { chatId, allowInternetImages });
+      },
+      { chatId, allowInternetImages, id: ++id },
+    );
   };
   const output = page.locator('[data-fixture="markdown"]');
   const click = (name: string) => output.getByRole('button', { name }).click();
@@ -3750,7 +3802,9 @@ test('the Inbox shows each request state, keeps a failed decision retryable, and
   await job('job-04').locator(at(INBOX_CLASS.jobText)).click();
 
   await job('job-07').locator(at(INBOX_CLASS.apply)).click();
-  await expect(job('job-07').locator(at(INBOX_CLASS.status)).last()).toHaveText('The Bridge could not save the reply.');
+  await expect(job('job-07').locator(at(INBOX_CLASS.status)).last()).toHaveText(
+    'The Orchestrator could not save the reply.',
+  );
   await expect(job('job-07').locator(at(INBOX_CLASS.apply))).toBeEnabled();
 
   await job('job-06').locator(at(INBOX_CLASS.reject)).click();
@@ -3792,7 +3846,7 @@ test('change cards answer, count and fold by kind, and a failed answer can be se
   const failing = card('Update a failing block');
   await failing.locator(at(APPROVAL_CLASS.apply)).click();
   await expect(failing.locator(at(APPROVAL_CLASS.status))).toHaveText(
-    APPROVAL_TEXT.sendFailed('The Bridge went away.'),
+    APPROVAL_TEXT.sendFailed('The Orchestrator went away.'),
   );
   await expect(failing.locator(at(APPROVAL_CLASS.apply))).toBeEnabled();
 
@@ -3973,7 +4027,7 @@ test('a model that has not seen the chat asks first, holds Send, and keeps a fai
   const no = share.getByRole('button', { name: SHARE_TEXT.no, exact: true });
   await expect(no).toHaveAttribute('title', /^Keep the earlier messages from /u);
   await no.click();
-  await expect(share.locator(at(SHARE_CLASS.text))).toHaveText(SHARE_TEXT.saveFailed('The bridge is offline.'));
+  await expect(share.locator(at(SHARE_CLASS.text))).toHaveText(SHARE_TEXT.saveFailed('The orchestrator is offline.'));
   await expect(no).toBeEnabled();
   await page.locator('textarea').first().press('Enter');
   expect(await sent()).toBe(0);
@@ -4554,11 +4608,11 @@ test('How to report copies a report with the log, the time and the steps, and ne
   await expect(dialog).toBeHidden();
 });
 
-test('How to report still has the errors the panel kept when the Bridge is off', async ({ page }) => {
+test('How to report still has the errors the panel kept when the Orchestrator is off', async ({ page }) => {
   await page.goto('/harness.html?state=error&errorLog=off');
   await page.locator('.lsai-error').getByRole('button', { name: 'How to report' }).click();
   const dialog = page.getByRole('dialog', { name: 'Report an error' });
-  await expect(dialog).toContainText('The Bridge did not answer');
+  await expect(dialog).toContainText('The Orchestrator did not answer');
   await expect(dialog.getByLabel('Error log')).toHaveValue(/Not in Errors\.md · Panel [\d.]+ · chat/);
 });
 
@@ -4853,7 +4907,9 @@ test('numbered chat tabs follow the keyboard checkbox while the panel is focused
   const toggle = settings.getByRole('checkbox', { name: /first nine chat tabs/ });
   await expect(toggle).not.toBeChecked();
   await toggle.check();
-  await settings.evaluate((element) => { element.hidden = true; });
+  await settings.evaluate((element) => {
+    element.hidden = true;
+  });
   await page.locator('.lsai-head-new').click();
   const tabs = page.getByRole('tab');
   await page.locator('.lsai-input:visible').focus();
@@ -4861,20 +4917,28 @@ test('numbered chat tabs follow the keyboard checkbox while the panel is focused
   await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Control+2');
   await expect(tabs.last()).toHaveAttribute('aria-selected', 'true');
-  await settings.evaluate((element) => { element.hidden = false; });
+  await settings.evaluate((element) => {
+    element.hidden = false;
+  });
   const modifier = settings.getByRole('combobox', { name: 'Chat tab modifier' });
   await modifier.selectOption('Alt+Shift');
-  await settings.evaluate((element) => { element.hidden = true; });
+  await settings.evaluate((element) => {
+    element.hidden = true;
+  });
   await page.locator('.lsai-input:visible').focus();
   await page.keyboard.press('Control+1');
   await expect(tabs.last()).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Alt+Shift+1');
   await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
-  await settings.evaluate((element) => { element.hidden = false; });
+  await settings.evaluate((element) => {
+    element.hidden = false;
+  });
   await toggle.uncheck();
   await expect(modifier).toBeDisabled();
   await expect(modifier).toHaveValue('Alt+Shift');
-  await settings.evaluate((element) => { element.hidden = true; });
+  await settings.evaluate((element) => {
+    element.hidden = true;
+  });
   await page.locator('.lsai-input:visible').focus();
   await page.keyboard.press('Alt+Shift+2');
   await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
@@ -5403,7 +5467,7 @@ test.describe('Jobs', () => {
     await expect(dialog).toContainText('You have no jobs yet.');
   });
 
-  test('a Bridge from before jobs is named as the reason', async ({ page }) => {
+  test('an Orchestrator from before jobs is named as the reason', async ({ page }) => {
     await openJobs(page, 'old');
     await expect(dialogOf(page)).toContainText('Not found');
     await expect(dialogOf(page)).toContainText('Your tasks could not be read.');
@@ -5535,7 +5599,7 @@ test('Save anyway stays available if review fails and closes when the review ope
 });
 
 for (const choice of ['Yes', 'No', 'Ask']) {
-  test(`deleting a Bridge chat in the sidebar respects the archive choice (${choice})`, async ({ page }) => {
+  test(`deleting an Orchestrator chat in the sidebar respects the archive choice (${choice})`, async ({ page }) => {
     await page.goto('/harness.html?state=complete&deleteArchive=' + choice);
     const html = page.locator('html');
     await expect(html).toHaveAttribute('data-ui-ready', 'true');
@@ -5767,7 +5831,10 @@ test('Continue activity keeps the icon and all four counts visible', async ({ pa
   await expect(button.locator('span')).toHaveText(['0', '0', '1', '0']);
   await expect(button.locator('[data-state="running"]')).toHaveCSS('animation-name', 'none');
   await expect(button).toHaveCSS('padding-left', '7px');
-  await expect(button).toHaveAttribute('title', 'Continue activity · Needs attention 0 · Errors and banned words 0 · Running 1 · Finished 0');
+  await expect(button).toHaveAttribute(
+    'title',
+    'Continue activity · Needs attention 0 · Errors and banned words 0 · Running 1 · Finished 0',
+  );
   await expect(header).toHaveJSProperty('offsetHeight', height);
   await button.click();
   const list = page.locator('.lsai-continuous-list');

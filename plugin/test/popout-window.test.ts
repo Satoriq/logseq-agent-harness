@@ -97,7 +97,7 @@ test('a carried draft goes into its own tab once', () => {
 test('a draft keeps its first unsaved tab across a window rebuild and survives a newer layout', () => {
   const tab = { id: 'first', chatId: null };
   const drafts = collectDrafts(new Map([[tab.id, { tab, draft: DRAFT }]]));
-  const engines = { adoptTab: () => undefined, preferredEngine: () => 'bridge' as const };
+  const engines = { adoptTab: () => undefined, preferredEngine: () => 'orchestrator' as const };
   const first = restoreLayout(undefined, engines, drafts);
   assert.equal(first.kind, 'group');
   assert.deepEqual(first, { kind: 'group', id: first.id, tabs: [tab], active: tab.id });

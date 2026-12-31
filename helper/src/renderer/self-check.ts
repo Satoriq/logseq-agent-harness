@@ -136,17 +136,17 @@ function voiceSection(doc: Document, voice: VoiceServices): HTMLElement {
   return section(doc, TEXT.voice, status, install);
 }
 
-/** What the app can do here: the Bridge, its shortcut, the microphone, WebGPU and the voice model. */
+/** What the app can do here: the Orchestrator, its shortcut, the microphone, WebGPU and the voice model. */
 export async function showSelfCheck(doc: Document, api: HelperWindowApi): Promise<void> {
   prepareWindow(doc, []);
   const checks = await api.checks();
-  const bridge = checks.bridgeConnected ? TEXT.bridgeConnected : TEXT.bridgeMissing;
+  const orchestrator = checks.orchestratorConnected ? TEXT.orchestratorConnected : TEXT.orchestratorMissing;
   doc.body.append(
     createElement(doc, 'div', {
       className: SELF_CHECK_CLASS,
       children: [
         createElement(doc, 'h1', { text: TEXT.title }),
-        section(doc, TEXT.bridge, paragraph(doc, bridge)),
+        section(doc, TEXT.orchestrator, paragraph(doc, orchestrator)),
         section(doc, TEXT.shortcut, paragraph(doc, shortcutText(checks)), paragraph(doc, voiceShortcutText(checks))),
         microphoneSection(doc, checks),
         await gpuSection(doc),

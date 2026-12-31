@@ -70,7 +70,7 @@ export const POPUP_MENU_TEXT = {
   installLocal: 'Install your first local model in Settings…',
   installLocalTitle: 'Opens plugin settings → Chat models on this computer',
   browserLocalSource: 'Browser-local · Hugging Face',
-  ollamaSource: 'Bridge · Ollama',
-  cliSource: (provider: string) => `Bridge CLI · ${provider}`,
-  bridgeSource: (provider: string) => `Bridge · ${provider}`,
+  ollamaSource: 'Orchestrator · Ollama',
+  cliSource: (provider: string) => `Orchestrator CLI · ${provider}`,
+  orchestratorSource: (provider: string) => `Orchestrator · ${provider}`,
 } as const;

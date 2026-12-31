@@ -5,18 +5,24 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
- * A run takes minutes, and you may go on working meanwhile. So its Bridges start from a copy of the program that is
+ * A run takes minutes, and you may go on working meanwhile. So its Orchestrators start from a copy of the program that is
  * made at the beginning. Otherwise the last ones would run other code than the first ones.
  */
 
 const REPOSITORY = fileURLToPath(new URL('../../../', import.meta.url));
 const COPY_NAME = 'logseq-ai-practice-program-';
 const PROGRAM_PARTS = [
-  ...['bridge/bin', 'bridge/src', 'bridge/prompts', 'bridge/scripts', 'bridge/package.json'],
+  ...[
+    'orchestrator/bin',
+    'orchestrator/src',
+    'orchestrator/prompts',
+    'orchestrator/scripts',
+    'orchestrator/package.json',
+  ],
   ...['core/src', 'core/package.json'],
 ];
-const BRIDGE_PROGRAM = 'bridge/bin/logseq-ai-bridge.ts';
-/** The Bridge takes its PDF reader from here. It never changes while a run goes on. */
+const ORCHESTRATOR_PROGRAM = 'orchestrator/bin/logseq-ai-orchestrator.ts';
+/** The Orchestrator takes its PDF reader from here. It never changes while a run goes on. */
 const PLUGIN_FOLDER = 'plugin';
 const PACKAGES = 'node_modules';
 
@@ -37,7 +43,7 @@ export async function copyProgram(): Promise<ProgramCopy> {
 
     await mkdir(join(folder, PLUGIN_FOLDER));
     await symlink(join(REPOSITORY, PLUGIN_FOLDER, PACKAGES), join(folder, PLUGIN_FOLDER, PACKAGES), 'junction');
-    return { program: join(folder, BRIDGE_PROGRAM), close };
+    return { program: join(folder, ORCHESTRATOR_PROGRAM), close };
   } catch (error) {
     await close();
     throw error;

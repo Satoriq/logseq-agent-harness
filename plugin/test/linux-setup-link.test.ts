@@ -6,12 +6,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import type { DesktopApi } from '../src/app/bridge-service/desktop-api.ts';
+import type { DesktopApi } from '../src/app/orchestrator-service/desktop-api.ts';
 import {
   openWithSetupLink,
   SETUP_LINK_ASSOCIATION,
   setupLinkEntry,
-} from '../src/app/bridge-service/linux-setup-link.ts';
+} from '../src/app/orchestrator-service/linux-setup-link.ts';
 
 /** What the panel writes and what the scripts clean up have to match, so both run here together. */
 
@@ -49,15 +49,15 @@ async function runLink(
   const plugin = join(root, 'my $plugin 100%');
   const tools = join(root, 'tools');
   const commandsFile = join(root, 'commands.txt');
-  const resultFile = join(plugin, 'bridge/setup-result.txt');
+  const resultFile = join(plugin, 'orchestrator/setup-result.txt');
 
   try {
     await cp(SCRIPTS, join(plugin, 'scripts'), { recursive: true });
-    for (const folder of [home, ...(lists.length ? [applications] : []), tools, join(plugin, 'bridge/bin')])
+    for (const folder of [home, ...(lists.length ? [applications] : []), tools, join(plugin, 'orchestrator/bin')])
       await mkdir(folder, { recursive: true });
     for (const name of lists) await writeFile(join(applications, name), OWN_CHOICES);
     await writeFile(
-      join(plugin, 'bridge/bin/logseq-ai-bridge.ts'),
+      join(plugin, 'orchestrator/bin/logseq-ai-orchestrator.ts'),
       `import { appendFileSync } from 'node:fs';
 appendFileSync(${JSON.stringify(commandsFile)}, [...process.argv.slice(2), process.env.LD_LIBRARY_PATH ?? 'clean'].join(' '));`,
     );
@@ -110,7 +110,7 @@ appendFileSync(${JSON.stringify(commandsFile)}, [...process.argv.slice(2), proce
   }
 }
 
-test('the setup link installs the Bridge and leaves nothing of itself behind', canRunBash, async () => {
+test('the setup link installs the Orchestrator and leaves nothing of itself behind', canRunBash, async () => {
   const run = await runLink('setup', 'pending');
   assert.deepEqual(run.links, ['logseq-ai-setup://open']);
   assert.deepEqual(run.registered, [ENTRY, 'mimeapps.list']);
@@ -134,7 +134,7 @@ test('the terminal retry recognizes Logseq’s wrapped setup entry and preserves
   assert.deepEqual(written, [`/home/test/.local/share/applications/${ENTRY}`]);
 });
 
-test('the uninstall link asks the Bridge to remove itself', canRunBash, async () => {
+test('the uninstall link asks the Orchestrator to remove itself', canRunBash, async () => {
   const run = await runLink('uninstall', 'pending');
   assert.equal(run.result, 'ok', run.log);
   assert.equal(run.commands, 'agent uninstall clean');

@@ -9,7 +9,7 @@ test('model selection moves empty tabs and hands off only idle chats across engi
   assert.equal(modelAction({ ...state, hasChat: false, isBusy: true }), 'move');
   assert.equal(modelAction({ ...state, engine: 'plugin' }), 'select');
   assert.equal(modelAction({ ...state, route: null }), 'select');
-  assert.equal(modelAction({ ...state, route: 'bridge', engine: 'plugin' }), 'handoff');
+  assert.equal(modelAction({ ...state, route: 'orchestrator', engine: 'plugin' }), 'handoff');
 });
 
 test('failed handoff displays the reason', async () => {

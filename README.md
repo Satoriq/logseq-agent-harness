@@ -8,7 +8,7 @@ and reorganize pages, turn a meeting into tasks, fix tags and properties across 
 each change to your notes waits on a card until you accept it. You don't have to sit in a chat for this. Write `@ai` in
 a note, set a `#job` task to **Doing**, or give it a schedule, and the agent works in the background while Logseq is open.
 
-Bridge chats start with the conversation and the context you provide. When you ask to search or the model needs
+Orchestrator chats start with the conversation and the context you provide. When you ask to search or the model needs
 more information from your graph, it looks for both related ideas and matching words. EmbeddingGemma 2 runs locally
 to find notes by meaning. Word search finds names, codes and phrases even without an index. The model compares the
 results and follows links and backlinks when it needs more detail.
@@ -53,7 +53,7 @@ with links to the code.
 
 Green is your computer and blue is the internet. Follow the numbers from 1 to 7.
 
-[![The whole app in two zones. On your computer: you ask in the panel, by voice, in the Logseq AI app, with @ai or with a job. The Bridge checks the message in, gathers the supplied context, and applies the privacy rules. The model you picked answers. When needed, its tools search notes by meaning and words, with another privacy check, or propose a change, which waits on an approval card. A small model inside Logseq can answer without the Bridge. On the internet: online models, web search, connected MCP servers, the models of connected apps, and downloads.](docs/architecture/architecture.png)](docs/architecture/architecture.png?raw=true)
+[![The whole app in two zones. On your computer: you ask in the panel, by voice, in the Logseq AI app, with @ai or with a job. The Orchestrator checks the message in, gathers the supplied context, and applies the privacy rules. The model you picked answers. When needed, its tools search notes by meaning and words, with another privacy check, or propose a change, which waits on an approval card. A small model inside Logseq can answer without the Orchestrator. On the internet: online models, web search, connected MCP servers, the models of connected apps, and downloads.](docs/architecture/architecture.png)](docs/architecture/architecture.png?raw=true)
 
 ### What stays on your computer
 
@@ -61,7 +61,7 @@ Green is your computer and blue is the internet. Follow the numbers from 1 to 7.
 
 ### Note search
 
-Bridge chats search on demand. When the model needs your notes, it starts with both `search_knowledge` for meaning
+Orchestrator chats search on demand. When the model needs your notes, it starts with both `search_knowledge` for meaning
 and `search_blocks` for words. Browser-local chats can get automatic matches. Claude and Codex quick replies to `@ai` receive only the question.
 
 When a graph opens, two background workers build independent BM25F word indexes in RAM for local and cloud models.
@@ -77,22 +77,22 @@ until the graph closes or changes. Each hit is checked against the live graph be
 <a href="docs/images/search-light.svg?raw=true">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/search-dark.svg">
-    <img alt="Bridge chat checks the conversation first. If it has enough context, it answers directly. When notes are needed, search_knowledge searches the local index by meaning and search_blocks searches the graph by words. The Bridge checks privacy and the model compares both results before continuing." src="docs/images/search-light.svg">
+    <img alt="Orchestrator chat checks the conversation first. If it has enough context, it answers directly. When notes are needed, search_knowledge searches the local index by meaning and search_blocks searches the graph by words. The Orchestrator checks privacy and the model compares both results before continuing." src="docs/images/search-light.svg">
   </picture>
 </a>
 
-### The Bridge
+### The Orchestrator
 
-The Bridge is a local program bundled with the plugin. It runs outside the Logseq plugin sandbox. It runs Claude Code and Codex, calls Ollama and API models, and gives them tools for your graph.
+The Orchestrator is a local program bundled with the plugin. It runs outside the Logseq plugin sandbox. It runs Claude Code and Codex, calls Ollama and API models, and gives them tools for your graph.
 
-[![How the Bridge works. On your computer, a message goes from Logseq through the door check to the chat manager, and then to the model. The model asks for notes or a change, the Bridge's tools read your graph, and every result passes the privacy guard before the chat manager or the MCP server gets it. Changes wait on an approval card. An example below follows one question through Claude Code, a connected app, an API model and Ollama.](docs/bridge-diagram/bridge.png)](docs/bridge-diagram/bridge.png)
+[![How the Orchestrator works. On your computer, a message goes from Logseq through the door check to the chat manager, and then to the model. The model asks for notes or a change, the Orchestrator's tools read your graph, and every result passes the privacy guard before the chat manager or the MCP server gets it. Changes wait on an approval card. An example below follows one question through Claude Code, a connected app, an API model and Ollama.](docs/orchestrator-diagram/orchestrator.png)](docs/orchestrator-diagram/orchestrator.png)
 
-Click the picture to open it at full size. The dark outline is the Bridge. Purple arrows go out to
+Click the picture to open it at full size. The dark outline is the Orchestrator. Purple arrows go out to
 the internet, teal arrows come in, and yellow protects your notes.
 
-A model never opens your graph itself. It asks the Bridge, and the two yellow parts decide what happens:
+A model never opens your graph itself. It asks the Orchestrator, and the two yellow parts decide what happens:
 
-- **Notes** pass the privacy guard right after the Bridge reads them, before they go into a prompt, a tool result or
+- **Notes** pass the privacy guard right after the Orchestrator reads them, before they go into a prompt, a tool result or
   an MCP app. It takes out notes your privacy rules hide, and text with your banned words unless you accept it on a
   card. Claude, Codex, API models and MCP apps get the cloud rules, and Ollama gets the local rules. Raw graph tools,
   off until you turn them on, skip the rules but not the banned words. What you type in a chat is sent as you wrote
@@ -100,18 +100,18 @@ A model never opens your graph itself. It asks the Bridge, and the two yellow pa
 - **Writes** wait on an approval card in the panel. By default three things skip it: a memory saved from what you
   typed, an `@ai` answer written under its note, and progress on a plan you already approved.
   [Automatic approval](#what-you-can-do) is off until you turn it on.
-- **MCP** is how Claude Code and Codex (CLI) run the Bridge's tools themselves during a chat, with a token that ends
+- **MCP** is how Claude Code and Codex (CLI) run the Orchestrator's tools themselves during a chat, with a token that ends
   with the reply. Claude Desktop and ChatGPT (App) can also connect from outside, each with its own token and always
   under the cloud rules. Ollama and API models put a tool call (the tool's name and its input) in their reply, and the
-  chat manager runs that tool for them. These are the Bridge's own tools, not the Logseq CLI itself, and notes are
+  chat manager runs that tool for them. These are the Orchestrator's own tools, not the Logseq CLI itself, and notes are
   filtered inside them, before a result goes back.
 
-The code is in [`bridge/src/`](bridge/src/README.md), starting from
-[`bridge-runtime/index.ts`](bridge/src/application/bridge-runtime/index.ts). The chat manager in the picture is
-[`turn-runner/`](bridge/src/chats/turn-runner/index.ts).
+The code is in [`orchestrator/src/`](orchestrator/src/README.md), starting from
+[`orchestrator-runtime/index.ts`](orchestrator/src/application/orchestrator-runtime/index.ts). The chat manager in the picture is
+[`turn-runner/`](orchestrator/src/chats/turn-runner/index.ts).
 
 The **browser-local** engine needs none of this. It runs small models on WebGPU inside Logseq, reads your graph through Logseq's own
-API, and shares the privacy and approval code with the Bridge.
+API, and shares the privacy and approval code with the Orchestrator.
 
 ## What you can do
 
@@ -128,8 +128,8 @@ API, and shares the privacy and approval code with the Bridge.
 
 - Create, edit, move, rename and delete blocks, pages and tasks, and set tags and properties.
 - Review each change on a card. **Undo** takes an applied change back.
-- In Codex and Claude chats, choose **+ → Plan mode** or type `/plan Sort my trip notes`. The Bridge allows reads only and turns off web search. Review the plan, then send a normal message to carry it out.
-- Choose **+ → Goal** or type `/goal Sort my trip notes and verify the result`. The Bridge starts another run only when the model reports progress and requests more work. Runs share one reply and the usual approvals. Codex allows five runs. Under **Settings → Claude Code goal mode**, enter any positive whole number for the run limit (default 10), then choose how often to report progress and whether to stop at the first verified milestone or finish the full goal. Optional completion criteria are sent to Claude for every `/goal` request. Additional runs use tokens. Press **Stop** to cancel. Both commands skip Kraken for that message.
+- In Codex and Claude chats, choose **+ → Plan mode** or type `/plan Sort my trip notes`. The Orchestrator allows reads only and turns off web search. Review the plan, then send a normal message to carry it out.
+- Choose **+ → Goal** or type `/goal Sort my trip notes and verify the result`. The Orchestrator starts another run only when the model reports progress and requests more work. Runs share one reply and the usual approvals. Codex allows five runs. Under **Settings → Claude Code goal mode**, enter any positive whole number for the run limit (default 10), then choose how often to report progress and whether to stop at the first verified milestone or finish the full goal. Optional completion criteria are sent to Claude for every `/goal` request. Additional runs use tokens. Press **Stop** to cancel. Both commands skip Kraken for that message.
 
 **Let it work by itself**
 
@@ -160,25 +160,25 @@ Install **Logseq AI** from Logseq's Marketplace when it is available there. Unti
 Logseq's Developer mode, and choose **Plugins → Load unpacked plugin**. Select the unpacked folder containing
 `package.json`. Review the first-run terms. The panel, commands and background work require acceptance.
 
-### 2. Start the Bridge
+### 2. Start the Orchestrator
 
 Skip this step if you only want the small models inside Logseq.
 
-#### How the Bridge starts
+#### How the Orchestrator starts
 
-Open **Plugin settings → Bridge service**, or **Engine** in the panel.
+Open **Plugin settings → Orchestrator service**, or **Engine** in the panel.
 
-- **Start** runs the Bridge for this session. It stops after three idle minutes once clients disconnect and active work finishes.
+- **Start** runs the Orchestrator for this session. It stops after three idle minutes once clients disconnect and active work finishes.
 - **Install** also starts it at every login. **Uninstall** removes that and keeps your chats and settings.
-- **Connect** joins a Bridge that is already running.
-- The Bridge works with one Logseq window at a time and with the graph that window shows. Open the panel or the Logseq AI
-  app from a window, and the Bridge moves there. **Graph of the Bridge** under **Bridge service** and in the
+- **Connect** joins an Orchestrator that is already running.
+- The Orchestrator works with one Logseq window at a time and with the graph that window shows. Open the panel or the Logseq AI
+  app from a window, and the Orchestrator moves there. **Graph of the Orchestrator** under **Orchestrator service** and in the
   **Engine** window shows its graph and lets you choose another open one. A connection of Claude Desktop, Codex or ChatGPT answers only while that is its graph.
 - **Copy setup command** is for when the buttons fail. Check the path, paste the command into Terminal or PowerShell, and
   press Enter.
 
-The Bridge runs on Logseq's own Node runtime or on Node 24 or newer. No administrator password is needed. The guide has
-[the steps on each system, the log files and what to do when setup fails](docs/GUIDE.md#starting-the-bridge).
+The Orchestrator runs on Logseq's own Node runtime or on Node 24 or newer. No administrator password is needed. The guide has
+[the steps on each system, the log files and what to do when setup fails](docs/GUIDE.md#starting-the-orchestrator).
 
 ### 3. Pick a model
 
@@ -199,7 +199,7 @@ research. [More about each model](docs/GUIDE.md#models).
 
 In **Plugin settings → Note search (RAG)**, press **Download & build the index**.
 This downloads EmbeddingGemma 2 once (316 MB) and reads your graph on your own graphics chip. You can go on working, and a build that
-stops goes on later. After that, edited notes are updated by themselves. It needs WebGPU, but not the Bridge.
+stops goes on later. After that, edited notes are updated by themselves. It needs WebGPU, but not the Orchestrator.
 
 Now ask something. [Pictures, search scope and similarity thresholds](docs/GUIDE.md#note-search) are optional.
 
@@ -213,7 +213,7 @@ These apps can use the same tools through MCP, with the same privacy rules and a
 4. Name the graph when you ask: "Find my trip notes in Demo."
 
 To add another graph, open it in the same window and connect it too. A connection never reads or changes another graph. It answers
-while the window that has the Bridge shows its graph. At any other time it refuses and says why, and the settings show it as **Paused**.
+while the window that has the Orchestrator shows its graph. At any other time it refuses and says why, and the settings show it as **Paused**.
 
 ChatGPT's site also needs OpenAI's tunnel program and a key: [the steps](docs/GUIDE.md#chatgpt-through-openais-tunnel).
 [What connecting changes](docs/GUIDE.md#claude-desktop-through-mcp).
@@ -227,7 +227,7 @@ Cohere Transcribe 2 Nano knows 14 and is smaller.
 **On macOS, Logseq records only silence** when you open it from the Dock, because it is signed without the microphone
 permission (checked with 2.0.4). The fix is **Logseq + Mic**, a small app that opens Logseq with that permission:
 
-1. Click **Set up Logseq + Mic** in the panel's microphone dialog. Without the Bridge, click **Copy command** and run it in Terminal.
+1. Click **Set up Logseq + Mic** in the panel's microphone dialog. Without the Orchestrator, click **Copy command** and run it in Terminal.
 2. Quit Logseq (⌘Q) and open it again from the Dock.
 3. Click **Allow** when macOS asks about the microphone.
 
@@ -242,7 +242,7 @@ they work on parts of your question at the same time.
 We have looked into this mode only briefly. **We can't promise that these agents always stay within their limits.** We can't rule out
 that one changes something on your computer or gets access to private notes.
 
-- **What our tests showed.** The agents had no terminal and no access to files. They should use only the Bridge's own tools, and calls to
+- **What our tests showed.** The agents had no terminal and no access to files. They should use only the Orchestrator's own tools, and calls to
   tools that were not allowed were refused. A page hidden by a privacy rule stayed hidden, and a change to a note waited for approval.
 - **What is still open.** These were a few short tests, with one small model and one version of Claude Code. The mode needs
   more investigation, and an update of Claude Code can change how it works.
@@ -270,15 +270,15 @@ If that is a risk for you, use **Extra high** or a lower level, which don't use 
   banned-words list (words, phrases or `/regex/`) checks the words in note results, attached notes,
   memory and attached files before a model gets them. A match waits on a card: Deny or Accept each
   block, or Abort the question. An Accept counts for that exact text and that one model provider or app.
-- **Attached files are checked for banned words too, as a help and not a guarantee.** The Bridge
+- **Attached files are checked for banned words too, as a help and not a guarantee.** The Orchestrator
   checks the file name, and the text of PDF, `.txt` and `.md` files. It cannot check text inside pictures. PDF pages without
   text you can select, such as scans, cannot be checked either: a card names them, and the PDF stays back unless you accept it.
-  The Bridge also withholds the entire PDF if its text can't be read, reaches the limit or has a match you deny.
-  The Bridge checks chat instructions. Messages you type directly are sent as written.
-- **Review changes.** Bridge chat edits ask by default. **Changes made in chats**, **Connected apps**,
+  The Orchestrator also withholds the entire PDF if its text can't be read, reaches the limit or has a match you deny.
+  The Orchestrator checks chat instructions. Messages you type directly are sent as written.
+- **Review changes.** Orchestrator chat edits ask by default. **Changes made in chats**, **Connected apps**,
   `@ai` and jobs have separate permissions. Browser-local chat edits always require review. Enabling a graph
-  for Bridge writes is separate from the approval settings. An `@ai` reply itself appears under the request.
-- **Check both memory settings.** In **Chat memory**, finished cloud-only Bridge chats are saved to
+  for Orchestrator writes is separate from the approval settings. An `@ai` reply itself appears under the request.
+- **Check both memory settings.** In **Chat memory**, finished cloud-only Orchestrator chats are saved to
   **AI chats memory** by default. Local and mixed chats are opt-in. Saved project chats can be available to
   connected apps through **Saved chats** in the project connection settings. Claude Desktop, Codex and
   ChatGPT, when connected to a whole graph, can read **AI Memory** and all saved chats that cloud models may read.
@@ -286,9 +286,9 @@ If that is a risk for you, use **Extra high** or a lower level, which don't use 
   **Always ask** to review new details and edits to **AI Memory**. Deletions always ask.
   See [Memory and saved chats](docs/GUIDE.md#memory-and-saved-chats) for sharing and deletion controls.
 - **A local model warns before it writes where cloud models can read.** It may have used private notes, so the card says so
-  and offers **Deny**, **Allow for this chat** and **Allow**. **Allow for this chat** hides only this warning, until the Bridge or
+  and offers **Deny**, **Allow for this chat** and **Allow**. **Allow for this chat** hides only this warning, until the Orchestrator or
   Logseq restarts. Your approval settings still decide whether a change needs a card.
-- **The local endpoint is not public.** The Bridge listens on loopback (`127.0.0.1`). Chat and graph access require a token.
+- **The local endpoint is not public.** The Orchestrator listens on loopback (`127.0.0.1`). Chat and graph access require a token.
 
 ## Requirements
 
@@ -296,16 +296,16 @@ If that is a risk for you, use **Extra high** or a lower level, which don't use 
 - One model from [step 3](#3-pick-a-model).
 - For note search, voice input and small local models: WebGPU. Run **Logseq AI: Check GPU readiness** from the Command
   Palette to check.
-- For the Bridge: macOS, Windows or Linux, and the local Logseq CLI, which it uses to read and change your graph. It is used
+- For the Orchestrator: macOS, Windows or Linux, and the local Logseq CLI, which it uses to read and change your graph. It is used
   on macOS. Windows and Linux are supported, but not yet tested on real computers.
 
 ## Troubleshooting
 
 | Problem                                             | What to try                                                                                                                                                         |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The panel says the Bridge is offline                | Open **Bridge service** and press **Start** or **Turn on**. If both launchers fail, use **Copy setup command**.                                                     |
-| The Bridge is running but the panel cannot connect  | Press **Connect** in **Bridge service**. Check the local Bridge URL and that the running Bridge belongs to this plugin folder.                                      |
-| Claude or Codex is not listed                       | In a normal terminal, start the CLI and finish its sign-in first. Then open **Engine** in the panel, or run Bridge `doctor` to check the CLI path.                  |
+| The panel says the Orchestrator is offline                | Open **Orchestrator service** and press **Start** or **Turn on**. If both launchers fail, use **Copy setup command**.                                                     |
+| The Orchestrator is running but the panel cannot connect  | Press **Connect** in **Orchestrator service**. Check the local Orchestrator URL and that the running Orchestrator belongs to this plugin folder.                                      |
+| Claude or Codex is not listed                       | In a normal terminal, start the CLI and finish its sign-in first. Then open **Engine** in the panel, or run Orchestrator `doctor` to check the CLI path.                  |
 | Claude Desktop has no Logseq AI tools               | Look at its row in **Plugin settings → Connected apps**, press **Repair** if it is there, then fully quit and reopen Claude Desktop.                                |
 | An app says its request was refused                 | The message says why, and so does the line of that graph under **Connected apps**. If another graph is open, open the panel in the window that shows the right one. |
 | No browser-local models, or note search won't build | Run **Logseq AI: Check GPU readiness**: both need WebGPU. Then install a model or build the index from **Plugin settings → Note search**.                           |
@@ -318,7 +318,7 @@ If that is a risk for you, use **Extra high** or a lower level, which don't use 
 | Folder                                    | What is in it                                                     |
 | ----------------------------------------- | ----------------------------------------------------------------- |
 | [`plugin/`](plugin/README.md)             | Panel, settings, note index and browser-local engine              |
-| [`bridge/`](bridge/src/README.md)         | Local service for chats, models, graph tools, jobs and MCP        |
+| [`orchestrator/`](orchestrator/src/README.md)         | Local service for chats, models, graph tools, jobs and MCP        |
 | [`core/`](core/README.md)                 | Shared privacy, approval, tool and graph-reading code             |
 | [`helper/`](helper/README.md)             | Optional Electron app around the same panel                       |
 | [`plugin/evals/`](plugin/evals/README.md) | Tests with known answers for search, tools, privacy and the agent |
@@ -330,12 +330,12 @@ npm ci --ignore-scripts
 npm --prefix plugin ci --ignore-scripts
 npm run verify
 npm run test:core
-npm --prefix bridge test
+npm --prefix orchestrator test
 npm --prefix plugin run build
 npm --prefix plugin test
 ```
 
-The packaged Bridge runs on Node 24+ without a separate npm install. The plugin build stages the Bridge,
+The packaged Orchestrator runs on Node 24+ without a separate npm install. The plugin build stages the Orchestrator,
 PDFium and shared core, bundles the panel and helper, and generates third-party notices.
 
 See the [developer handoff](docs/HANDOFF.md) for architecture and troubleshooting, [testing guide](docs/TESTING.md)

@@ -7,7 +7,7 @@ import { isBounds } from '../../../plugin/src/panel/floating-panel/geometry.ts';
 import type { Bounds } from '../../../plugin/src/panel/floating-panel/geometry.ts';
 import { LOADER_CONFIG_FILE, WINDOW_BOUNDS_FILE } from './helper-main-constants.ts';
 
-/** What the Bridge wrote for this app. The loader already checked that `main` is this script. */
+/** What the Orchestrator wrote for this app. The loader already checked that `main` is this script. */
 
 async function readJson(file: string): Promise<unknown> {
   try {
@@ -17,7 +17,7 @@ async function readJson(file: string): Promise<unknown> {
   }
 }
 
-/** `resources/app/loader.json` names the location file in the Bridge data folder. */
+/** `resources/app/loader.json` names the location file in the Orchestrator data folder. */
 export async function readLocation(): Promise<HelperLocation | null> {
   const loader = (await readJson(join(app.getAppPath(), LOADER_CONFIG_FILE))) as { locationFile?: unknown } | null;
   const locationFile = loader?.locationFile;

@@ -13,7 +13,7 @@ import {
   unitKey,
 } from '../src/engine/content-review/index.ts';
 
-test('plugin engine shares the Companion banned-word grammar without a Bridge runtime', () => {
+test('plugin engine shares the Companion banned-word grammar without an Orchestrator runtime', () => {
   const terms = compileBannedTerms(cleanBannedWords([' bank ', 'BANK', 'паспорт', '/card\\s+pin/']));
   assert.deepEqual(
     terms.map((term) => term.source),

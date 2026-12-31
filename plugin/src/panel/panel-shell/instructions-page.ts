@@ -11,11 +11,11 @@ type InstructionsPageOptions = {
 
 /** Your instructions, shown in place of the chat. */
 export class InstructionsPage {
-  readonly #dependencies: Pick<PanelDeps, 'doc' | 'bridge' | 'editor'>;
+  readonly #dependencies: Pick<PanelDeps, 'doc' | 'orchestrator' | 'editor'>;
   readonly #options: InstructionsPageOptions;
   #editor: InstructionsEditor | null = null;
 
-  constructor(dependencies: Pick<PanelDeps, 'doc' | 'bridge' | 'editor'>, options: InstructionsPageOptions) {
+  constructor(dependencies: Pick<PanelDeps, 'doc' | 'orchestrator' | 'editor'>, options: InstructionsPageOptions) {
     this.#dependencies = dependencies;
     this.#options = options;
   }
@@ -40,8 +40,8 @@ export class InstructionsPage {
       return;
     }
 
-    const { doc, bridge, editor } = this.#dependencies;
-    const page = new InstructionsEditor({ doc, bridge, editor, onClosed: () => this.#closed() });
+    const { doc, orchestrator, editor } = this.#dependencies;
+    const page = new InstructionsEditor({ doc, orchestrator, editor, onClosed: () => this.#closed() });
     this.#editor = page;
     this.#options.markOpen(true);
     updateElement(this.#options.workspaceRoot, { hidden: true });

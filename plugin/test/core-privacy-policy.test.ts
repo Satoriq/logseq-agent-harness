@@ -39,7 +39,7 @@ function node(overrides: Partial<GNode> = {}): GNode {
   };
 }
 
-test('plugin engine consumes the shared privacy grammar without a Bridge runtime', () => {
+test('plugin engine consumes the shared privacy grammar without an Orchestrator runtime', () => {
   assert.deepEqual(parseRule('tag:#Private'), { kind: 'tag', tag: 'private', source: 'tag:#Private' });
   assert.deepEqual(parsePill('Project:: Local'), {
     kind: 'property',
@@ -71,7 +71,7 @@ test('plugin engine shares the Companion fail-closed visibility order', () => {
   });
 });
 
-test('plugin engine shares the Bridge privacy-list normalizer without owning persistence', () => {
+test('plugin engine shares the Orchestrator privacy-list normalizer without owning persistence', () => {
   assert.deepEqual(defaultPrivacyPills(), { local: ['#private'], cloud: [], none: [] });
   const lists = normalizePrivacyPills({ local: [' #Private ', '#private'], cloud: ['Project'], none: [] });
   assert.deepEqual(lists, { local: ['#Private'], cloud: ['Project'], none: [] });
@@ -85,7 +85,7 @@ test('plugin engine shares the Bridge privacy-list normalizer without owning per
   assert.equal(policy.evaluate({ node: other, chain: [] }).visibility, 'local');
 });
 
-test('plugin engine shares the Bridge hidden-reference redactor without a graph caller', () => {
+test('plugin engine shares the Orchestrator hidden-reference redactor without a graph caller', () => {
   const ref = { id: 2, title: 'Secret', uuid: '00000000-0000-4000-8000-000000000002', isPage: true };
   assert.deepEqual(redactRefs(`[[Secret]] #[[Secret]] #Secret ((${ref.uuid})) [[${ref.uuid}]] plain Secret`, [ref]), {
     text: `${HIDDEN_MARK} ${HIDDEN_MARK} ${HIDDEN_MARK} ${HIDDEN_MARK} ${HIDDEN_MARK} plain Secret`,

@@ -16,7 +16,7 @@ export type ShareQuestionOptions = {
 export type ShareAnswer = (share: boolean) => Promise<void>;
 
 /**
- * Asks before a model sees messages it wasn't part of. The Bridge keeps them from the model until
+ * Asks before a model sees messages it wasn't part of. The Orchestrator keeps them from the model until
  * you say yes, so the question holds Send until it's answered.
  */
 export class ShareQuestion extends Component {

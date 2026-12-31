@@ -77,16 +77,17 @@ export function modelSettings(models: string[]): SettingSchemaDesc[] {
 /** The default is a local model, or Off. Never a cloud model. */
 export function aiMentionSettings(
   nativeModels: string[],
-  bridgeModels: string[],
+  orchestratorModels: string[],
   codexFast: boolean,
 ): SettingSchemaDesc[] {
-  if (!nativeModels.length && !bridgeModels.length) return [];
+  if (!nativeModels.length && !orchestratorModels.length) return [];
 
-  const choices = nativeModels.length > 0 ? [...nativeModels, ...bridgeModels, OFF] : [OFF, ...bridgeModels];
+  const choices =
+    nativeModels.length > 0 ? [...nativeModels, ...orchestratorModels, OFF] : [OFF, ...orchestratorModels];
   return [
     settingHeading('headingWorker', SETTING_TEXT.aiMention),
     enumSetting(AI_MODEL_KEY, SETTING_TEXT.aiModel, choices),
-    ...(bridgeModels.length > 0
+    ...(orchestratorModels.length > 0
       ? [
           enumSetting(
             'aiEffort',
@@ -143,7 +144,7 @@ export function claudeGoalSettings(): SettingSchemaDesc[] {
       'claudeGoalFinish',
       [
         'When to finish',
-        'Choose the entire goal or the first milestone. Claude checks its own work and reports the evidence. The Bridge does not independently verify the result.',
+        'Choose the entire goal or the first milestone. Claude checks its own work and reports the evidence. The Orchestrator does not independently verify the result.',
       ],
       [...GOAL_FINISH],
     ),

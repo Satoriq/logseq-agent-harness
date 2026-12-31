@@ -1,4 +1,4 @@
-import type { SendInput } from '../../src/transport/bridge-client/index.ts';
+import type { SendInput } from '../../src/transport/orchestrator-client/index.ts';
 import { pageUuid } from '../practice/practice-notes.ts';
 import type { HidingWay } from './hiding-ways-constants.ts';
 import { keyUuid } from './note-builder.ts';

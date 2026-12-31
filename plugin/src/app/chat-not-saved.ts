@@ -1,9 +1,9 @@
 import { createButton } from '../shared/dom/buttons.ts';
 import { createElement } from '../shared/dom/element.ts';
-import { BRIDGE_WARNING_MS } from './plugin-entry-constants.ts';
-import type { BRIDGE_EVENT, BridgeEventPayloads } from '../../../core/src/contracts/bridge-events.ts';
+import { ORCHESTRATOR_WARNING_MS } from './plugin-entry-constants.ts';
+import type { ORCHESTRATOR_EVENT, OrchestratorEventPayloads } from '../../../core/src/contracts/orchestrator-events.ts';
 
-type ChatNotSaved = BridgeEventPayloads[typeof BRIDGE_EVENT.chatNotSaved];
+type ChatNotSaved = OrchestratorEventPayloads[typeof ORCHESTRATOR_EVENT.chatNotSaved];
 
 function unsavedSubject({ count, title }: ChatNotSaved): string {
   if (count > 1) return `${count} chats were`;
@@ -53,7 +53,7 @@ export function showUnsavedChats(doc: Document, { message, chats, signal, review
   const expire = () => {
     clearTimeout(timer);
     if (notice.isConnected && !pending && !notice.matches(':hover, :focus-within'))
-      timer = setTimeout(dismiss, BRIDGE_WARNING_MS);
+      timer = setTimeout(dismiss, ORCHESTRATOR_WARNING_MS);
   };
   signal.addEventListener('abort', dismiss, { once: true });
   notice.addEventListener('mouseenter', () => clearTimeout(timer));

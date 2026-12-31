@@ -8,7 +8,7 @@ import type { ModelBlock, ModelFailure } from './request-queue.ts';
 
 /**
  * Stands in for Claude's servers on this Mac. The real `claude` program talks to it as to the real ones, and a
- * check says what the model answers. So the whole way from the panel through the Bridge, Claude Code and the
+ * check says what the model answers. So the whole way from the panel through the Orchestrator, Claude Code and the
  * tools runs as it does for the user, without a model and without your Claude plan.
  */
 

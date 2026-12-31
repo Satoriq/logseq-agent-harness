@@ -13,7 +13,7 @@ import { formatAgentChanges, formatKinds, formatModeChange, toAgentBaseline } fr
 import { cameWithQuestion, scoreRun } from '../evals/agent/agent-scores.ts';
 import { answerOf } from '../evals/fact-matching.ts';
 import type { AgentRun } from '../evals/agent/agent-scores.ts';
-import { readOnlyLogseq } from '../evals/agent/eval-bridge.ts';
+import { readOnlyLogseq } from '../evals/agent/eval-orchestrator.ts';
 import { readDeepNotes } from '../evals/deep-notes.ts';
 import { dayTitle, flattenBlocks, parseNotes, readEvalNotes, readLinkedNotes } from '../evals/eval-notes.ts';
 import type { EvalNotes } from '../evals/eval-notes.ts';
@@ -199,7 +199,7 @@ test('the options of the agent evals are checked before anything starts', () => 
 const NEEDS_SHELL = { skip: process.platform === 'win32' && 'the evals run on macOS and Linux' };
 
 test(
-  'the second Bridge gets a logseq command that only reads, and only in the example folder',
+  'the second Orchestrator gets a logseq command that only reads, and only in the example folder',
   NEEDS_SHELL,
   async () => {
     const folder = await mkdtemp(join(tmpdir(), 'agent-evals-'));

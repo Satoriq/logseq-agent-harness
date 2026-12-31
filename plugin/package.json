@@ -1,6 +1,6 @@
 {
   "name": "logseq-ai-panel",
-  "version": "0.1.307",
+  "version": "0.1.310",
   "private": true,
   "description": "Local-first AI chat, private graph search, and reviewed AI actions for Logseq DB graphs.",
   "author": "Satoriq",
@@ -26,8 +26,8 @@
   },
   "scripts": {
     "dev": "webpack --mode=development --watch",
-    "stage:bridge": "node scripts/stage-bridge.mjs",
-    "build": "npm run stage:bridge && npm run typecheck && npm run bundle",
+    "stage:orchestrator": "node scripts/stage-orchestrator.mjs",
+    "build": "npm run stage:orchestrator && npm run typecheck && npm run bundle",
     "bundle": "webpack --mode=production && node scripts/third-party-notices.mjs && npm run build:helper",
     "build:helper": "webpack --config webpack.helper.config.js --mode=production",
     "build:ui": "tsc --noEmit -p tsconfig.ui.json && webpack --config webpack.ui.config.js --mode=development",

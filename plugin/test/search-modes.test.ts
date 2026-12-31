@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { copySearchLimits, KRAKEN_SEARCH, NORMAL_SEARCH, SEARCH_MODE } from '../../core/src/contracts/search-settings.ts';
+import {
+  copySearchLimits,
+  KRAKEN_SEARCH,
+  NORMAL_SEARCH,
+  SEARCH_MODE,
+} from '../../core/src/contracts/search-settings.ts';
 import { parseSharedPreferences } from '../../core/src/contracts/panel-state.ts';
 import { KRAKEN_ALL_LEVELS } from '../../core/src/contracts/work-limits.ts';
 import { searchButton, searchChoiceOf } from '../src/chat/model-controls/search-choice.ts';
@@ -149,7 +154,7 @@ test('a new chat takes the default mode, an old one goes on as it was, and a cho
 
 test('another model keeps the search, and so does a chat that is opened again', () => {
   const tab: Tab = { id: 't', chatId: 'c', provider: 'claude', options: { search: mine, fast: true } };
-  routeTab(tab, 'bridge', { provider: 'codex', model: 'gpt' });
+  routeTab(tab, 'orchestrator', { provider: 'codex', model: 'gpt' });
   assert.deepEqual(tab.options, { search: mine });
 
   const chat = { id: 'c', title: 'Chat', createdAt: 1, updatedAt: 1, provider: 'claude', options: { search: mine } };

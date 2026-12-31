@@ -10,7 +10,7 @@ import { toBytes } from '../../../../core/src/shared/units.ts';
 export { PLUGIN_ENGINE_RULE_OVERRIDE_VERSION } from './types.ts';
 export type { PluginEngineRuleOverride, PluginEngineRuleOverrideStoreOptions } from './types.ts';
 
-/** One user-authored prompt override below engine-v1/, never a copied Bridge built-in prompt. */
+/** One user-authored prompt override below engine-v1/, never a copied Orchestrator built-in prompt. */
 export const PLUGIN_ENGINE_RULE_OVERRIDE_STORAGE_KEY = 'instructions/rules.json';
 /** One lock covers read/replace/removal across Logseq windows. */
 export const PLUGIN_ENGINE_RULE_OVERRIDE_LOCK_NAME = 'prompt-rules';
@@ -94,7 +94,7 @@ function cloneSnapshot(snapshot: PluginEngineRuleOverride): PluginEngineRuleOver
 /**
  * Durable custom prompt rules for a future explicit plugin-engine settings
  * flow. Absence always means the caller-supplied built-in prompt rather than
- * a copied Bridge default.
+ * a copied Orchestrator default.
  */
 export class PluginEngineRuleOverrideStore {
   readonly #storage: KeyValueStore;

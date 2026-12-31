@@ -8,16 +8,16 @@ export const MCP_DIALOG_CLASS = {
 } as const;
 
 export const MCP_DIALOG_KEY = 'mcp-server';
-/** While the browser page is open, the panel asks the Bridge this often. */
+/** While the browser page is open, the panel asks the Orchestrator this often. */
 export const SIGN_IN_POLL_MS = 1_500;
 
 export const MCP_MENU_TEXT = {
   heading: 'MCP servers',
-  title: 'Tools of other services, for all Bridge chats. Every call asks you first.',
+  title: 'Tools of other services, for all Orchestrator chats. Every call asks you first.',
   note: (count: number) => (count === 0 ? '' : `${count} on`),
   loading: 'Reading the servers…',
-  none: 'No servers yet. Add one to use its tools in Bridge chats.',
-  browserLocal: 'The browser-local models can’t use these. Choose a Bridge model for that.',
+  none: 'No servers yet. Add one to use its tools in Orchestrator chats.',
+  browserLocal: 'The browser-local models can’t use these. Choose an Orchestrator model for that.',
   add: 'Add server…',
   addTitle: 'Connect a service by its address',
   manage: 'Manage servers…',
@@ -67,7 +67,7 @@ export const MCP_DIALOG_TEXT = {
   openPage: (host: string) => `Open ${host}`,
   openAgain: 'Open the page again',
   waiting: 'Waiting for your browser…',
-  failed: 'The Bridge did not answer.',
+  failed: 'The Orchestrator did not answer.',
 } as const;
 
 /** Likely mistakes in the window, found before anything is sent. */

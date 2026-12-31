@@ -32,5 +32,5 @@ export type TaskJobRules = {
 
 export const DEFAULT_TASK_RUNS_PER_DAY = 20;
 
-/** An older Bridge sends no `rules`. */
+/** An older Orchestrator sends no `rules`. */
 export type TaskJobList = { tag: string; tasks: TaskJob[]; rules?: TaskJobRules };

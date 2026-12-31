@@ -41,9 +41,9 @@ The first two rows below use the same candidates. Keeping BM25F first gained 184
 
 On the 355 original questions the unfused list found an answer for 268 within ten results and 323 within twenty. On the 96 additional questions it found 85 and 94 respectively.
 
-## Historical Bridge search
+## Historical Orchestrator search
 
-The 1,152 common queries exclude one private target and the 96 later additions. The old Bridge counted accompanying children and had a different candidate corpus. Use the matched BM25 control below to isolate the change in lexical ranking.
+The 1,152 common queries exclude one private target and the 96 later additions. The old Orchestrator counted accompanying children and had a different candidate corpus. Use the matched BM25 control below to isolate the change in lexical ranking.
 
 | Method | Queries | First | Top 5 | Top 10 | Top 10 % | MRR |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

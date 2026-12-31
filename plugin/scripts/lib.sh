@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Shared helpers for the user-invoked macOS/Linux bridge installers.
-# On macOS Logseq itself runs the Bridge, so nothing is downloaded. On Linux, Node is downloaded into the
+# Shared helpers for the user-invoked macOS/Linux orchestrator installers.
+# On macOS Logseq itself runs the Orchestrator, so nothing is downloaded. On Linux, Node is downloaded into the
 # current user's data directory only when there is no other.
 
 set -euo pipefail
@@ -16,24 +16,24 @@ plugin_directory() {
   cd -- "$(script_directory)/.." && pwd -P
 }
 
-bridge_root=""
-bridge_script=""
+orchestrator_root=""
+orchestrator_script=""
 
-find_bridge() {
+find_orchestrator() {
   local plugin_root candidate
   plugin_root="$(plugin_directory)"
   # A release has the staged runtime inside the plugin. The sibling fallback makes this work
   # unchanged from a checked-out development repository too.
   for candidate in \
-    "$plugin_root/bridge/bin/logseq-ai-bridge.ts" \
-    "$(dirname -- "$plugin_root")/bridge/bin/logseq-ai-bridge.ts"; do
+    "$plugin_root/orchestrator/bin/logseq-ai-orchestrator.ts" \
+    "$(dirname -- "$plugin_root")/orchestrator/bin/logseq-ai-orchestrator.ts"; do
     if [[ -f "$candidate" ]]; then
-      bridge_script="$(cd -- "$(dirname -- "$candidate")" && pwd -P)/$(basename -- "$candidate")"
-      bridge_root="$(cd -- "$(dirname -- "$bridge_script")/.." && pwd -P)"
+      orchestrator_script="$(cd -- "$(dirname -- "$candidate")" && pwd -P)/$(basename -- "$candidate")"
+      orchestrator_root="$(cd -- "$(dirname -- "$orchestrator_script")/.." && pwd -P)"
       return 0
     fi
   done
-  printf '%s\n' 'Logseq AI Bridge was not found next to this installer.' >&2
+  printf '%s\n' 'Logseq AI Orchestrator was not found next to this installer.' >&2
   printf '%s\n' 'Reinstall the complete Logseq AI plugin package, then run this command again.' >&2
   return 1
 }
@@ -184,7 +184,7 @@ use_logseq_runtime() {
   export ELECTRON_RUN_AS_NODE=1
 }
 
-# The helper and not the main program, so the Bridge never looks like a second open Logseq.
+# The helper and not the main program, so the Orchestrator never looks like a second open Logseq.
 find_macos_logseq() {
   local app
   for app in "${LOGSEQ_APP:-/Applications/Logseq.app}" "$HOME/Applications/Logseq.app"; do
@@ -234,7 +234,7 @@ ensure_macos_node() {
 # An installed Node first: its path stays the same when a new Logseq AppImage replaces the old one.
 ensure_linux_node() {
   local may_download="${1:-}"
-  # An executable that passed the version check may still fail to run the Bridge.
+  # An executable that passed the version check may still fail to run the Orchestrator.
   if [[ "${LOGSEQ_AI_TERMINAL:-}" == 1 ]] && find_linux_logseq; then
     report_node "Logseq's built-in Node"
     return 0
@@ -254,7 +254,7 @@ ensure_node() {
   if [[ "$(uname -s)" == 'Darwin' ]]; then ensure_macos_node; else ensure_linux_node "$@"; fi
 }
 
-# Exactly what the panel writes (src/app/bridge-service/linux-setup-link.ts).
+# Exactly what the panel writes (src/app/orchestrator-service/linux-setup-link.ts).
 readonly SETUP_LINK_ASSOCIATION='[Default Applications]
 x-scheme-handler/logseq-ai-setup=logseq-ai-setup.desktop'
 

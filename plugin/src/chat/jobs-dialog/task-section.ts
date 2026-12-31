@@ -13,7 +13,7 @@ import type { TaskRulesOptions } from './task-rules.ts';
 
 export type TaskItemOptions = RunLineOptions & { act: (action: TaskJobAction) => void };
 type TaskSectionOptions = Omit<TaskRulesOptions, 'save'> & {
-  /** Null while the Bridge looks for them, and when it could not. */
+  /** Null while the Orchestrator looks for them, and when it could not. */
   list: TaskJobList | null;
   hasFailed: boolean;
   areRulesOpen: boolean;
@@ -37,7 +37,7 @@ export function taskSection(options: TaskSectionOptions): HTMLElement {
   });
 }
 
-/** A Bridge that is older than the settings has no button for them. */
+/** An Orchestrator that is older than the settings has no button for them. */
 function titleRow({ doc, signal, list, hasFailed, areRulesOpen, toggleRules }: TaskSectionOptions): HTMLElement {
   const hasSettings = list ? list.rules !== undefined : !hasFailed;
   const button = createButton(doc, {

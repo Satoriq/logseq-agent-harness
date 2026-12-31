@@ -40,7 +40,7 @@ function modelSourceLabel(provider: ProviderInfo): string {
   if (provider.id === 'ollama') return POPUP_MENU_TEXT.ollamaSource;
   if (CLI_PROVIDER_ID.test(provider.id)) return POPUP_MENU_TEXT.cliSource(shortLabel(provider));
 
-  return POPUP_MENU_TEXT.bridgeSource(shortLabel(provider));
+  return POPUP_MENU_TEXT.orchestratorSource(shortLabel(provider));
 }
 
 export type ModelRowOptions = {

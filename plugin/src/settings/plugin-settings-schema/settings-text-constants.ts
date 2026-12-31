@@ -37,13 +37,13 @@ export const SETTING_TEXT = {
     'System prompt',
     'How the AI works with you: in chats, @ai replies and jobs. For Claude, Codex, Ollama and API models. Browser-local models have a short prompt of their own.',
   ],
-  bridgeService: [
-    'Bridge service',
-    '**WARNING:** the Bridge is a separate server that runs outside the plugin sandbox, like any other program you run on this computer. It uses about 50–80 MB of memory.\n\nA small background program on this computer that connects the panel to Claude, Codex, Ollama and API models. Browser-local models work without it. Start runs it for this session. Install adds it to your login.',
+  orchestratorService: [
+    'Orchestrator service',
+    '**WARNING:** the Orchestrator is a separate server that runs outside the plugin sandbox, like any other program you run on this computer. It uses about 50–80 MB of memory.\n\nA small background program on this computer that connects the panel to Claude, Codex, Ollama and API models. Browser-local models work without it. Start runs it for this session. Install adds it to your login.',
   ],
   helperApp: [
     'Logseq AI app',
-    '**WARNING:** this is a separate program that runs outside the plugin sandbox, like any other program you run on this computer. It uses about 150 MB of memory.\n\nThe chat in its own small app, above every other app, shown and hidden with a shortcut from anywhere. The Bridge builds it from the official Electron release and keeps it running.',
+    '**WARNING:** this is a separate program that runs outside the plugin sandbox, like any other program you run on this computer. It uses about 150 MB of memory.\n\nThe chat in its own small app, above every other app, shown and hidden with a shortcut from anywhere. The Orchestrator builds it from the official Electron release and keeps it running.',
   ],
   models: ['New chats', ''],
   defaultModel: [
@@ -56,7 +56,7 @@ export const SETTING_TEXT = {
   ],
   nativeModels: [
     'Chat models on this computer',
-    'These models run inside Logseq, without the Bridge. Tick one to download it from Hugging Face and add it to the Model menu; after that it works offline. Untick it to delete its files.',
+    'These models run inside Logseq, without the Orchestrator. Tick one to download it from Hugging Face and add it to the Model menu; after that it works offline. Untick it to delete its files.',
   ],
   noteSearch: [
     'Note search (RAG)',
@@ -89,16 +89,16 @@ export const SETTING_TEXT = {
   ],
   connectedApps: [
     'Connected apps',
-    'Let your other AI apps use your notes through the Bridge. They get the notes that cloud models may read. An app that is connected to a whole graph also reads your saved AI Memory and past chats. An app that is connected to a project finds the past chats that you pick there. Each graph is connected by itself and has its own name in the app, such as logseq-Demo.\n\nClaude Code is connected per project, and Codex can be too: choose + → Project…, pick the project, then Connect Claude Code… or Connect Codex…. That makes a key for this project and this app only. Run the shown command once, for Claude Code in the folder of your repo. The VS Code extension then has the connection in that folder too. Your privacy rules count for every note it asks for, and Disconnect cancels the key at once.\n\nThe switches below set what these apps may change without a card in the panel. Some changes always show one: web links and images, pages made by a new link, things the app cannot see, tags and properties of the whole graph, the pages "AI skills" and "AI Projects", and the AI instructions of a project. An app can never remove #private.',
+    'Let your other AI apps use your notes through the Orchestrator. They get the notes that cloud models may read. An app that is connected to a whole graph also reads your saved AI Memory and past chats. An app that is connected to a project finds the past chats that you pick there. Each graph is connected by itself and has its own name in the app, such as logseq-Demo.\n\nClaude Code is connected per project, and Codex can be too: choose + → Project…, pick the project, then Connect Claude Code… or Connect Codex…. That makes a key for this project and this app only. Run the shown command once, for Claude Code in the folder of your repo. The VS Code extension then has the connection in that folder too. Your privacy rules count for every note it asks for, and Disconnect cancels the key at once.\n\nThe switches below set what these apps may change without a card in the panel. Some changes always show one: web links and images, pages made by a new link, things the app cannot see, tags and properties of the whole graph, the pages "AI skills" and "AI Projects", and the AI instructions of a project. An app can never remove #private.',
   ],
   chatApprovals: [
     'Changes made in chats',
-    'What Bridge models may change in your notes without a card. Counts for every chat. A change with a warning always shows one, and edits and deletes wait 2 seconds so you can stop them. Browser-local chats always ask.',
+    'What Orchestrator models may change in your notes without a card. Counts for every chat. A change with a warning always shows one, and edits and deletes wait 2 seconds so you can stop them. Browser-local chats always ask.',
   ],
   aiTag: ['Tag on AI-written notes', 'Use a dedicated tag to find notes the AI added.'],
   aiTagEnabled: [
     'Tag what the AI writes',
-    'Bridge models tag new pages and top-level blocks. Child blocks inherit the tag. Turning this off keeps existing tags.',
+    'Orchestrator models tag new pages and top-level blocks. Child blocks inherit the tag. Turning this off keeps existing tags.',
   ],
   aiTagName: [
     'Tag name',
@@ -114,15 +114,15 @@ export const SETTING_TEXT = {
   ],
   aiEffort: [
     'Default @ai effort',
-    'Bridge models use Auto if they don’t support your choice. Browser-local models ignore this setting.',
+    'Orchestrator models use Auto if they don’t support your choice. Browser-local models ignore this setting.',
   ],
   aiModel: [
     'Default @ai model',
-    'Choose Off to disable @ai. Bridge models skip local-only notes and explain why in the Inbox.',
+    'Choose Off to disable @ai. Orchestrator models skip local-only notes and explain why in the Inbox.',
   ],
   memory: [
     'Personal memory',
-    'Bridge models use details from "AI Memory" in future chats. You can edit this Logseq page directly. Browser-local models don’t use it.',
+    'Orchestrator models use details from "AI Memory" in future chats. You can edit this Logseq page directly. Browser-local models don’t use it.',
   ],
   memorySaving: [
     'Saving personal details',
@@ -138,7 +138,7 @@ export const SETTING_TEXT = {
   ],
   chatMemory: [
     'Chats memory',
-    'The Logseq page "AI chats memory" stores transcripts and summaries of finished Bridge chats. Bridge models can look up past conversations there. Saved chats can also lead to suggestions for personal memory. Chats with banned words are skipped and you get a warning.',
+    'The Logseq page "AI chats memory" stores transcripts and summaries of finished Orchestrator chats. Orchestrator models can look up past conversations there. Saved chats can also lead to suggestions for personal memory. Chats with banned words are skipped and you get a warning.',
   ],
   summarizeCloud: [
     'Save chats that use only cloud models',
@@ -150,7 +150,7 @@ export const SETTING_TEXT = {
   ],
   deleteChatArchive: [
     'Delete the saved copy with the chat',
-    'When you delete a Bridge chat in the plugin, also remove its summary and transcript from "AI chats memory". Uninstalling the plugin leaves saved chats in Logseq.',
+    'When you delete an Orchestrator chat in the plugin, also remove its summary and transcript from "AI chats memory". Uninstalling the plugin leaves saved chats in Logseq.',
   ],
   memoryModel: [
     'Model for chat summaries and personal memory suggestions',
@@ -158,11 +158,11 @@ export const SETTING_TEXT = {
   ],
   apiKeys: [
     'API keys',
-    '**WARNING: API support is pre-alpha. We can’t guarantee your privacy or that API features will work correctly.**\n\nAdd a provider to the Model menu. API usage is billed separately from subscriptions. The Bridge stores keys in your system password store or, if unavailable, in a private file outside your graph.',
+    '**WARNING: API support is pre-alpha. We can’t guarantee your privacy or that API features will work correctly.**\n\nAdd a provider to the Model menu. API usage is billed separately from subscriptions. The Orchestrator stores keys in your system password store or, if unavailable, in a private file outside your graph.',
   ],
   mcpServers: [
     'MCP servers',
-    'Let Bridge chats use tools of other services. Every call shows a card with the exact text before anything is sent. Add only servers you trust: they see what you approve. Add them from the + menu of a chat, by address (Streamable HTTP). Tokens and sign-ins are kept in your system password store or, if unavailable, in a private file outside your graph.',
+    'Let Orchestrator chats use tools of other services. Every call shows a card with the exact text before anything is sent. Add only servers you trust: they see what you approve. Add them from the + menu of a chat, by address (Streamable HTTP). Tokens and sign-ins are kept in your system password store or, if unavailable, in a private file outside your graph.',
   ],
   privacy: [
     'Privacy rules',
@@ -174,6 +174,6 @@ export const SETTING_TEXT = {
   ],
   aiWebSearch: [
     '@ai web search',
-    'Available for supported Bridge models. Claude and Codex skip search for quick replies. Browser-local models never search the web.',
+    'Available for supported Orchestrator models. Claude and Codex skip search for quick replies. Browser-local models never search the web.',
   ],
 } as const satisfies Record<string, SettingText>;

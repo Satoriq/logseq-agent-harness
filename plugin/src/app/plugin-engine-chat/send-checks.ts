@@ -1,5 +1,5 @@
 import type { ChatAttachment } from '../../contracts/plugin-contracts.ts';
-import type { SendInput } from '../../transport/bridge-client/index.ts';
+import type { SendInput } from '../../transport/orchestrator-client/index.ts';
 import { MAX_QUESTION_IMAGES, PLUGIN_ENGINE_CHAT_PROVIDER } from '../plugin-engine-chat-client-constants.ts';
 import type { NativeQwenControls, QuestionImage } from './types.ts';
 
@@ -19,7 +19,9 @@ function imagesOf(attachments: readonly ChatAttachment[]): QuestionImage[] {
 /** The question's images. Throws for a message a browser-local model cannot take. */
 export function checkedQuestionImages(input: SendInput, nativeQwen: NativeQwenControls | undefined): QuestionImage[] {
   if (input.provider !== PLUGIN_ENGINE_CHAT_PROVIDER) {
-    throw new Error('This is a browser-local Hugging Face chat. Choose a browser-local model or start a Bridge chat.');
+    throw new Error(
+      'This is a browser-local Hugging Face chat. Choose a browser-local model or start an Orchestrator chat.',
+    );
   }
 
   const images = imagesOf(input.attachments ?? []);

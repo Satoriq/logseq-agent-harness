@@ -61,7 +61,7 @@ export const PRIVACY_SCHEMA: GraphSchema = {
   ]),
 };
 
-/** Pages that the Bridge itself uses, each with something private in the middle. */
+/** Pages that the Orchestrator itself uses, each with something private in the middle. */
 export const OWN_PAGE = {
   memory: 'AI Memory',
   skills: 'AI skills',

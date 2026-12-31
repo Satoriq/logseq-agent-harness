@@ -1,4 +1,4 @@
-import { KRAKEN_STEP } from '../../../bridge/src/chats/kraken/kraken-constants.ts';
+import { KRAKEN_STEP } from '../../../orchestrator/src/chats/kraken/kraken-constants.ts';
 
 /** How the agent answers: as every chat does, or after a Kraken run through the links. */
 export const AGENT_MODES = ['default', 'kraken'] as const;
@@ -12,7 +12,7 @@ export const DEFAULT_SET = 'hard';
 /** Chats that run at the same time. Most of a chat's time is waiting for the model. */
 export const CHATS_AT_ONCE = 4;
 
-/** Reads of the graph at the same time: as many for each chat as the Bridge has when it runs only one. */
+/** Reads of the graph at the same time: as many for each chat as the Orchestrator has when it runs only one. */
 export const GRAPH_READS_AT_ONCE = 8;
 
 /** Longer than in the panel, because the chats wait for each other's reads. */
@@ -44,10 +44,10 @@ export const LINK_TOOLS: ReadonlySet<string> = new Set([
   'show_graph_tree',
 ]);
 
-/** The Bridge's name for the notes that the panel found and sent with the question. */
+/** The Orchestrator's name for the notes that the panel found and sent with the question. */
 export const FOUND_WITH_QUESTION = 'rag_context';
 
-/** In the Bridge's record next to the reads, but nothing the model asked for by itself. */
+/** In the Orchestrator's record next to the reads, but nothing the model asked for by itself. */
 export const NOT_READS: ReadonlySet<string> = new Set([FOUND_WITH_QUESTION, KRAKEN_STEP]);
 
 export const AGENT_TEXT = {
@@ -57,7 +57,7 @@ export const AGENT_TEXT = {
 export const AGENT_ERROR = {
   noQuestion: 'No question has this kind or id.',
   noSavedRuns: 'There are no saved answers of this model yet. Run the evals without --report first.',
-  noStart: 'The second Bridge did not start.',
+  noStart: 'The second Orchestrator did not start.',
   tooLong: 'no answer within 15 minutes',
   krakenFailed: 'Kraken did not finish',
   unknown: 'the turn failed',

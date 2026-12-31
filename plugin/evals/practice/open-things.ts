@@ -2,7 +2,7 @@ import { PRACTICE_TEXT } from './practice-constants.ts';
 
 type Closable = { close(): Promise<void> };
 
-/** Closes everything that is open when the user stops a run, so that no Bridge and no graph is left behind. */
+/** Closes everything that is open when the user stops a run, so that no Orchestrator and no graph is left behind. */
 export class OpenThings {
   readonly #closers = new Set<() => Promise<void>>();
   #isStopping = false;

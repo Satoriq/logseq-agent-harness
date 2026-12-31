@@ -151,8 +151,8 @@ function normalizeInput(raw: unknown): PluginPrivacySnapshotInput {
 /**
  * The first native DB run starts with the same conservative policy baseline
  * used by the shared Policy: #private stays local, and nothing is silently
- * made available to a cloud model. This is plugin-owned state, not a Bridge
- * import or a guessed copy of Bridge configuration.
+ * made available to a cloud model. This is plugin-owned state, not an Orchestrator
+ * import or a guessed copy of Orchestrator configuration.
  */
 export function defaultPluginPrivacySnapshotInput(graph: string): PluginPrivacySnapshotInput {
   return {
@@ -227,8 +227,8 @@ export function bannedWordsFromPluginPrivacySnapshot(snapshot: PluginPrivacySnap
 }
 
 /**
- * Durable state for an explicit Bridge export/import or a later native
- * settings flow. It never reads Bridge files, Logseq settings, or graph data
+ * Durable state for an explicit Orchestrator export/import or a later native
+ * settings flow. It never reads Orchestrator files, Logseq settings, or graph data
  * on its own.
  */
 export class PluginPrivacySnapshotStore {
@@ -389,7 +389,7 @@ export type PluginPrivacySnapshotUpdater = (
 /**
  * Applies one complete, validated DB-policy replacement for the named graph.
  * The callback receives a defensive copy and cannot redirect a policy to a
- * different graph. This is the plugin-owned replacement for Bridge settings
+ * different graph. This is the plugin-owned replacement for Orchestrator settings
  * writes; callers still decide when a live runtime is safe to rebuild.
  */
 export async function updatePluginPrivacySnapshotForGraph(

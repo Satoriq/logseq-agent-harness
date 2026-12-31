@@ -17,7 +17,7 @@ import { continuousSections } from './continuous-list.ts';
 import { DEMO_CHATS } from './demo-activity-constants.ts';
 import type { PanelDeps } from './types.ts';
 
-type ContinuousDependencies = Pick<PanelDeps, 'doc' | 'bridge' | 'showsGraph'>;
+type ContinuousDependencies = Pick<PanelDeps, 'doc' | 'orchestrator' | 'showsGraph'>;
 
 /** The top bar's cycle: counts the chats in Continue mode by state, and opens their list. */
 class ContinuousButton {
@@ -85,11 +85,11 @@ class ContinuousButton {
     this.#repaint?.();
   }
 
-  /** The Bridge may be off or older than this button. The last list then stays. */
+  /** The Orchestrator may be off or older than this button. The last list then stays. */
   async #read(): Promise<ContinueStatus[]> {
-    const { bridge, showsGraph } = this.#dependencies;
+    const { orchestrator, showsGraph } = this.#dependencies;
     const [live, hasSamples] = await Promise.all([
-      bridge?.continuous?.().catch(() => null),
+      orchestrator?.continuous?.().catch(() => null),
       showsGraph?.(SAMPLE_GRAPH).catch(() => false),
     ]);
     if (live) this.#live = live;

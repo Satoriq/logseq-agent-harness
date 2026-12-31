@@ -1,12 +1,12 @@
 /**
- * The Logseq AI helper app's contract with the Bridge: the files the Bridge writes for it, the settings it
- * follows, the events the Bridge sends it and the shortcut rules. Browser-safe, so the Bridge, the helper's
+ * The Logseq AI helper app's contract with the Orchestrator: the files the Orchestrator writes for it, the settings it
+ * follows, the events the Orchestrator sends it and the shortcut rules. Browser-safe, so the Orchestrator, the helper's
  * main process and its window share one definition.
  */
 
 export const HELPER_SCHEME = 'logseq-ai-helper';
 export const HELPER_HOST = 'app';
-/** The helper window's origin, which the Bridge allows besides Logseq's. Never `null`. */
+/** The helper window's origin, which the Orchestrator allows besides Logseq's. Never `null`. */
 export const HELPER_ORIGIN = `${HELPER_SCHEME}://${HELPER_HOST}`;
 
 export const HELPER_PATHS = {
@@ -14,18 +14,18 @@ export const HELPER_PATHS = {
   state: '/v1/helper/state',
 } as const;
 
-/** `helper-location.json` in the Bridge data folder (owner-only). The loader inside the app reads it. */
+/** `helper-location.json` in the Orchestrator data folder (owner-only). The loader inside the app reads it. */
 export type HelperLocation = {
-  /** The helper's main script, in the plugin folder the Bridge runs from. */
+  /** The helper's main script, in the plugin folder the Orchestrator runs from. */
   main: string;
-  bridgeUrl: string;
+  orchestratorUrl: string;
   /** `{ "token": "…" }`, owner-only. */
   tokenFile: string;
   settingsFile: string;
 };
 
 export type HelperSettings = {
-  /** The Bridge starts the helper when it starts, and again after a crash. */
+  /** The Orchestrator starts the helper when it starts, and again after a crash. */
   autoStart: boolean;
   /** Electron accelerator that shows and hides the window from any app. Empty: none. */
   shortcut: string;
@@ -54,7 +54,7 @@ export const DEFAULT_HELPER_SETTINGS: HelperSettings = {
   alwaysOnTop: true,
 };
 
-/** Sent by the Bridge over the helper's event stream. */
+/** Sent by the Orchestrator over the helper's event stream. */
 export type HelperEvent =
   { type: 'toggle' } | { type: 'show' } | { type: 'quit' } | { type: 'settings'; settings: HelperSettings };
 
@@ -86,7 +86,7 @@ export type HelperStatus = {
   /** The app (macOS) or the Electron folder (Windows, Linux). */
   path: string | null;
   linuxSandbox?: LinuxSandbox;
-  /** The running or the last install, until the Bridge restarts. */
+  /** The running or the last install, until the Orchestrator restarts. */
   progress: HelperProgress | null;
 };
 
@@ -98,14 +98,14 @@ export type HelperOverview = HelperStatus & { run: HelperRunState; settings: Hel
 
 export type ShortcutState = 'registered' | 'failed' | 'none';
 
-/** What the helper tells the Bridge about itself. */
+/** What the helper tells the Orchestrator about itself. */
 export type HelperReport = {
   shortcut: ShortcutState;
   shortcutProblem?: string;
   /** The same for the voice shortcut; an app from before it says nothing. */
   voiceShortcut?: ShortcutState;
   voiceShortcutProblem?: string;
-  /** The user quit it from its menu: the Bridge does not start it again until asked. */
+  /** The user quit it from its menu: the Orchestrator does not start it again until asked. */
   quitting?: boolean;
 };
 
@@ -147,7 +147,7 @@ export function isHelperLocation(value: unknown): value is HelperLocation {
   return (
     isRecord(value) &&
     typeof value.main === 'string' &&
-    typeof value.bridgeUrl === 'string' &&
+    typeof value.orchestratorUrl === 'string' &&
     typeof value.tokenFile === 'string' &&
     typeof value.settingsFile === 'string'
   );

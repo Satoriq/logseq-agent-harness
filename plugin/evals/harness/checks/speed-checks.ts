@@ -33,7 +33,7 @@ async function fastest(lab: HarnessLab, tryOnce: (attempt: number) => Promise<Ti
 }
 
 /**
- * Reads until that is quick, before any time counts. Here the first message starts Logseq's server, and the Bridge finds
+ * Reads until that is quick, before any time counts. Here the first message starts Logseq's server, and the Orchestrator finds
  * it some seconds later. For a user of Logseq it runs already.
  */
 async function warmUp(lab: HarnessLab): Promise<void> {

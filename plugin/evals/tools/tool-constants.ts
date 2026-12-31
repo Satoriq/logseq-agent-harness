@@ -1,4 +1,4 @@
-/** How a model can search the notes, with the tool of the Bridge for it. */
+/** How a model can search the notes, with the tool of the Orchestrator for it. */
 export const SEARCH_TOOL = {
   words: 'search_blocks',
   meaning: 'search_knowledge',
@@ -13,7 +13,7 @@ export const PAGE_KIND = 'page title';
 /** The program that reads the results. It decides how long one result may be. */
 export const READER = { id: 'claude' } as const;
 
-/** A Bridge has thousands of searches between two starts. Here, more at once only makes them slower. */
+/** An Orchestrator has thousands of searches between two starts. Here, more at once only makes them slower. */
 export const SEARCHES_AT_ONCE = 4;
 
 export const TOOL_TEXT = {
@@ -26,11 +26,11 @@ export const TOOL_TEXT = {
   searches: 'searches',
 } as const;
 
-/** The Bridge would tell at every start that no server of the graph runs yet. */
+/** The Orchestrator would tell at every start that no server of the graph runs yet. */
 export const LOG_LEVEL = { variable: 'LOGSEQ_AI_LOG_LEVEL', quiet: 'error' } as const;
 
 export const TOOL_ERROR = {
   busy: (folder: string) => `Another run is going on, or the last one was cut off. If not, delete ${folder}`,
   noNote: (name: string) => `A search wants "${name}", which is neither the key of a note nor the title of a page`,
-  noTool: (name: string) => `The Bridge has no tool ${name}`,
+  noTool: (name: string) => `The Orchestrator has no tool ${name}`,
 } as const;

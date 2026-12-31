@@ -52,7 +52,7 @@ function previewBody(value: unknown): ApprovalPreviewBody | null {
   return BODY_READERS[value.kind as BodyKind](value);
 }
 
-/** An approval card: a malformed one is never shown, so the Bridge's own timeout rejects it. */
+/** An approval card: a malformed one is never shown, so the Orchestrator's own timeout rejects it. */
 export function readApprovalView(data: unknown): ApprovalView | null {
   if (!isRecord(data)) return null;
 

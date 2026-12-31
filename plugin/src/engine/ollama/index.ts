@@ -26,7 +26,7 @@ const MAX_CALL_ID_CHARS = 200;
  * Shared provider-event helpers for the plugin engine's turn runner. The
  * dormant direct-Ollama network client that used to live here was removed:
  * browser-local chat runs on the Hugging Face WebGPU worker, and Ollama is
- * reached through the optional Bridge. The `PluginOllama*` type names remain
+ * reached through the optional Orchestrator. The `PluginOllama*` type names remain
  * the engine's provider-neutral request/response vocabulary.
  */
 const MAX_MODEL_ID_LENGTH = 256;
@@ -65,7 +65,7 @@ function assertEventContext(value: PluginOllamaEventContext): void {
   assertContextTokens(value.contextTokens);
 }
 
-/** Cloud tags are never offered by the existing bridge and stay refused in the plugin. */
+/** Cloud tags are never offered by the existing orchestrator and stay refused in the plugin. */
 export function isPluginOllamaCloudModel(name: string): boolean {
   return CLOUD_MODEL_SUFFIX.test(name);
 }

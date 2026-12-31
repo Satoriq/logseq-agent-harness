@@ -53,12 +53,12 @@ export const MODEL_CONTROLS_TEXT = {
   engineTitle: 'Status and restart controls',
   engine: {
     browserLocal: 'Engine: Browser local',
-    ollama: 'Engine: Bridge · Ollama',
-    cli: 'Engine: Bridge CLI',
-    bridge: 'Engine: Bridge',
+    ollama: 'Engine: Orchestrator · Ollama',
+    cli: 'Engine: Orchestrator CLI',
+    orchestrator: 'Engine: Orchestrator',
   },
   web: {
-    unavailable: (provider: string) => `Web search is unavailable for ${provider} in this bridge.`,
+    unavailable: (provider: string) => `Web search is unavailable for ${provider} in this orchestrator.`,
   },
   search: {
     label: (mode: string) => `Search: ${mode}`,

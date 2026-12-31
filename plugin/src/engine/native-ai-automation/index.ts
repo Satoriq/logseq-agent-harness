@@ -73,7 +73,7 @@ function extractQuestion(text: string): string | null {
  * answered only after the user has left it and it has been quiet, so the
  * autosaves of a half-typed question never start their own runs. It reads only
  * local-policy-visible source text and appends one inert plain-text reply below
- * that source. It has no Bridge, web, or graph-tool capability.
+ * that source. It has no Orchestrator, web, or graph-tool capability.
  */
 export class NativeAiAutomation {
   readonly #options: NativeAiAutomationOptions;

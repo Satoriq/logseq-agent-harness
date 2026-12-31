@@ -1,0 +1,351 @@
+import { deniedCapability } from '../../../../core/src/contracts/capability-policy.ts';
+import { EventPolicy } from '../event-policy.ts';
+import { CHAT_ACTIONS, namedToolKind, codexItemKind } from './codex-protocol.ts';
+import { searchLabel, WebSearchEvents } from '../web-search-events.ts';
+import { readList, readRecord, readText } from '../../../../core/src/shared/field-readers.ts';
+import { MCP_SERVER_NAME } from '../../mcp/mcp-endpoint/index.ts';
+import type { ModelCallReporter } from '../model-call-reporter.ts';
+import type { TurnRequest } from '../provider-types.ts';
+import { isSessionId, readNumericUsage } from '../provider-utils.ts';
+import { CodexText } from './codex-text.ts';
+import { IMAGE_STEP_LABEL } from './codex-cli-provider-constants.ts';
+import type { CodexEvent, CodexItem } from './types.ts';
+
+const MAX_BATCH_QUERIES = 20;
+const FAILED_TURN = 'Codex could not finish this turn.';
+
+export type CodexEventOptions = {
+  version?: string | null;
+  request: TurnRequest;
+  reporter: ModelCallReporter;
+  allowedToolNames: readonly string[];
+  /** The session this turn runs in, named before any work starts. */
+  sessionStarted: (sessionId: string) => void;
+  turnStarted: (sessionId: string) => void;
+  /** Records the first reason the turn failed. */
+  fail: (reason: string) => void;
+  /** Ends the turn at once: Codex did something this orchestrator never allows. */
+  stop: (reason: string) => void;
+};
+
+/** Render activity and stop explicit policy violations. MCP authorization happens at the endpoint. */
+export class CodexEventReader {
+  readonly #policy: EventPolicy;
+  invalidJson(): void {
+    this.#policy.begin('jsonl');
+    this.#policy.report('malformed', 'envelope', 'Invalid JSON line');
+  }
+
+  readonly #options: CodexEventOptions;
+  readonly #text: CodexText;
+  // Codex may group native searches and Logseq MCP calls under a name-only exec event.
+  readonly #wrappers = new Set<string>();
+  readonly #images = new Set<string>();
+  readonly #updatedSearches = new Map<string, string>();
+  readonly #searches: WebSearchEvents;
+  readonly #helpers = new Map<string, { name: string; callId: string; done: boolean }>();
+  contextChanged = false;
+  isComplete = false;
+  sessionId: string | undefined;
+  /** Counted over the whole session, not only this turn. */
+  usage: Record<string, number> | undefined;
+
+  constructor(options: CodexEventOptions) {
+    this.#policy = new EventPolicy('codex', options.stop, options.version);
+    this.#options = options;
+    const { request, reporter } = options;
+    this.#text = new CodexText({ emit: request.emit, firstToken: () => reporter.firstToken() });
+    this.#searches = new WebSearchEvents(options.request.emit);
+  }
+
+  readonly #itemEvent = ({ item, type }: CodexEvent): void => {
+    if (item) this.#receiveItem(item, type);
+    else this.#policy.report('malformed', 'envelope', 'Empty item');
+  };
+
+  readonly #failedEvent = (event: CodexEvent): void => this.#options.fail(`codex: ${errorText(event)}`);
+
+  readonly #handlers = new Map<unknown, (event: CodexEvent) => void>([
+    [
+      'turn.started',
+      () => {
+        if (this.sessionId) this.#options.turnStarted(this.sessionId);
+      },
+    ],
+    ['item.started', this.#itemEvent],
+    ['item.updated', this.#itemEvent],
+    ['item.completed', this.#itemEvent],
+    ['thread.started', (event) => this.#receiveSession(readText(event.thread_id))],
+    [
+      'turn.completed',
+      (event) => {
+        if (this.#wrappers.size) this.#policy.report('malformed', 'wrapper', 'Missing exec completion');
+
+        if (this.#images.size || [...this.#helpers.values()].some((step) => !step.done)) {
+          this.#policy.report('malformed', 'tool', 'Missing activity completion');
+        }
+
+        this.isComplete = true;
+        this.usage = readNumericUsage(event.usage);
+      },
+    ],
+    ['turn.failed', this.#failedEvent],
+    ['error', this.#failedEvent],
+  ]);
+
+  receive(event: CodexEvent): void {
+    if (!this.#policy.begin(event?.type)) return;
+
+    // Unrecognized envelope events are informational. Unknown executable items still stop the turn.
+    const denied = deniedCapability(event.type);
+    if (denied) return this.#policy.report('prohibited', denied, 'Prohibited Codex operation');
+
+    const handler = this.#handlers.get(event.type);
+    if (handler) handler(event);
+    else if (
+      event.item !== undefined ||
+      event.tool !== undefined ||
+      event.type === 'tool_call' ||
+      String(event.type).startsWith('item.')
+    ) {
+      this.#policy.report('unknown_executable', 'tool', 'Codex emitted an unknown item event');
+    } else this.#policy.report('unknown_informational', 'envelope', 'Unrecognized event');
+  }
+
+  /** Codex has ended, well or not. */
+  finishText(): void {
+    this.#text.finish();
+  }
+
+  #receiveSession(sessionId: string | undefined): void {
+    if (!isSessionId(sessionId)) return;
+
+    this.sessionId = sessionId;
+    this.#options.sessionStarted(sessionId);
+  }
+
+  #receiveItem(item: CodexItem, eventType: unknown): void {
+    const denied = deniedCapability(item.type) ?? deniedCapability(item.tool);
+
+    if (denied) {
+      return this.#policy.report(
+        'prohibited',
+        denied,
+        `Codex started an unexpected built-in item (${denied}); stopped it`,
+      );
+    }
+
+    if (typeof item.type !== 'string' || !item.type.trim()) {
+      return this.#policy.report('malformed', 'content', 'Missing item type');
+    }
+
+    if (item.type === 'tool_call') return this.#namedItem(item, eventType);
+
+    if (item.type === 'agent_message' && typeof item.text !== 'string' && !item.summary) {
+      return this.#policy.report('malformed', 'content', 'Missing message text');
+    }
+
+    this.#dispatch(item, eventType);
+  }
+
+  #namedItem(item: CodexItem, eventType: unknown) {
+    if (['command', 'arguments', 'input'].some((key) => key in item)) {
+      return this.#policy.report('unknown_executable', 'tool', 'Unsupported executable payload');
+    }
+
+    if (typeof item.tool !== 'string' || !item.tool.trim()) {
+      return this.#policy.report('malformed', 'tool', 'Missing tool name');
+    }
+
+    const named = namedToolKind(item.tool);
+
+    if (named === 'web' && !this.#options.request.web) {
+      return this.#policy.report('prohibited', 'web', 'Codex tried to use web search while it was turned off');
+    }
+
+    if (named !== 'unknown' && !readText(item.id)?.trim()) {
+      return this.#policy.report('malformed', 'tool', 'Missing call ID');
+    }
+
+    this.#dispatch(item, eventType);
+  }
+
+  #dispatch(item: CodexItem, eventType: unknown) {
+    const kind = codexItemKind(item);
+
+    if (kind === 'info') return;
+
+    this.#route(kind, item, eventType);
+  }
+
+  #route(kind: string, item: CodexItem, eventType: unknown) {
+    switch (kind) {
+      case 'text':
+        this.#text.receiveMessage(item);
+        break;
+      case 'reasoning':
+        this.#text.receiveReasoning(item);
+        break;
+      case 'web':
+        this.#receiveWebSearch(item, eventType);
+        break;
+      case 'chat':
+      case 'discovery':
+        this.#receiveHelper(item, eventType);
+        break;
+      case 'agent':
+        this.#policy.report('prohibited', 'agent', 'Codex requested an unavailable subagent action');
+        break;
+      case 'image':
+        this.#receiveImage(item, eventType);
+        break;
+      case 'wrapper':
+        this.#receiveWrapper(item, eventType);
+        break;
+      case 'mcp':
+        this.#checkToolCall(item);
+        break;
+      default:
+        // A tool not in this short allowlist could read files, browse or change the computer.
+        this.#policy.report(
+          'unknown_executable',
+          'tool',
+          `Codex started an unexpected built-in item (${kind}); stopped it`,
+        );
+    }
+  }
+
+  #receiveHelper(item: CodexItem, eventType: unknown): void {
+    const { request } = this.#options;
+    const id = readText(item.id);
+    const name = readText(item.tool);
+
+    if (!id || !name || (request.mode && name !== 'tool_search')) {
+      return this.#policy.report('prohibited', 'tool', 'Codex requested an unavailable chat tool');
+    }
+
+    const label = name === 'tool_search' ? 'Find available tools' : CHAT_ACTIONS.get(name);
+    if (!label) return this.#policy.report('unknown_executable', 'tool', 'Unknown Codex helper');
+
+    this.#helperStep({ id, name, label }, eventType);
+  }
+  #helperStep({ id, name, label }: { id: string; name: string; label: string }, eventType: unknown) {
+    const { request } = this.#options;
+    let step = this.#helpers.get(id);
+
+    if (step && step.name !== name) {
+      return this.#policy.report('unknown_executable', 'tool', 'Codex changed the tool during a call');
+    }
+
+    if (!step) {
+      step = { name, callId: `helper-${this.#helpers.size + 1}`, done: false };
+      this.#helpers.set(id, step);
+      request.emit({ type: 'tool.start', name, callId: step.callId, label });
+    }
+
+    if (eventType === 'item.completed' && !step.done) {
+      step.done = true;
+      if (name === 'new_context' || name === 'new_context_window') this.contextChanged = true;
+
+      // Exec reports the attempt only, not the question, response or tool result.
+      request.emit({ type: 'tool.end', callId: step.callId, ok: true, summary: 'Call finished' });
+    }
+  }
+
+  #receiveImage(item: CodexItem, eventType: unknown): void {
+    const { request } = this.#options;
+    const id = readText(item.id);
+
+    if (request.mode) {
+      return this.#policy.report('prohibited', 'image', 'Codex image generation unavailable for this turn');
+    }
+
+    if (!id?.trim()) return this.#policy.report('malformed', 'image', 'Missing image ID');
+
+    this.#imageStep(id, item, eventType);
+  }
+  #imageStep(id: string, item: CodexItem, eventType: unknown) {
+    const { request } = this.#options;
+    const callId = `image-${id}`;
+
+    if (eventType === 'item.started' && !this.#images.has(id)) {
+      this.#images.add(id);
+      request.emit({ type: 'tool.start', callId, name: 'image_generation', label: IMAGE_STEP_LABEL });
+    }
+
+    if (eventType === 'item.completed' && this.#images.delete(id)) {
+      const ok = item.status !== 'failed' && item.status !== 'cancelled' && !item.error;
+      request.emit({
+        type: 'tool.end',
+        callId,
+        ok,
+        summary: ok ? 'Image generation finished' : 'Image generation failed',
+      });
+    }
+  }
+
+  // A name-only exec can contain discovery, computation or several tools.
+  // Track its lifecycle without granting permissions or inventing a tool step.
+  #receiveWrapper(item: CodexItem, eventType: unknown): void {
+    const id = readText(item.id);
+    if (!id) return;
+    if (eventType === 'item.started') this.#wrappers.add(id);
+
+    if (eventType === 'item.completed' && !this.#wrappers.delete(id)) {
+      this.#policy.report('malformed', 'wrapper', 'Unmatched exec completion');
+    }
+  }
+
+  /**
+   * `codex exec --json` reports native searches as items. Keep their activity visible,
+   * audit it through the normal router, and reject one if the globe was turned off.
+   */
+  #receiveWebSearch(item: CodexItem, eventType: unknown): void {
+    const { request } = this.#options;
+
+    if (!request.web) {
+      this.#policy.report('prohibited', 'web', 'Codex tried to use web search while it was turned off');
+      return;
+    }
+
+    const callId = readText(item.id) ?? 'web-search';
+
+    // Exec supplies query directly. App-server can fill in the search action only at completion.
+    const action = readRecord(item.action);
+    const batch = readList(action.queries).filter((q): q is string => typeof q === 'string' && !!q.trim());
+    const query = readText(action.query)?.trim() || readText(item.query)?.trim();
+    const queries = batch.length ? batch.slice(0, MAX_BATCH_QUERIES) : query ? [query] : [];
+    const label = queries.length ? searchLabel(...queries) : undefined;
+
+    if (eventType === 'item.started') this.#searches.start(callId, label ?? searchLabel());
+    if (eventType === 'item.updated' && label) this.#updatedSearches.set(callId, label);
+    if (eventType === 'item.completed') {
+      const final = label ?? this.#updatedSearches.get(callId);
+      this.#updatedSearches.delete(callId);
+      this.#searches.finish(callId, true, 'search complete', final);
+    }
+  }
+
+  #checkToolCall(item: CodexItem): void {
+    const serverName = readText(item.server ?? item.server_name);
+    const toolName = readText(item.tool ?? item.name);
+
+    if (
+      (serverName && serverName !== MCP_SERVER_NAME) ||
+      (toolName && !this.#options.allowedToolNames.includes(toolName))
+    ) {
+      return this.#policy.report(
+        'prohibited',
+        'mcp',
+        'Codex tried to use a tool the orchestrator did not allow (MCP); stopped it',
+      );
+    }
+
+    if (!serverName || !toolName) return this.#policy.report('malformed', 'mcp', 'Missing MCP server or tool');
+  }
+}
+
+function errorText({ error, message }: CodexEvent): string {
+  const reasons = [error, readRecord(error).message, message];
+  return reasons.map(readText).find((reason) => reason !== undefined && reason !== '') ?? FAILED_TURN;
+}

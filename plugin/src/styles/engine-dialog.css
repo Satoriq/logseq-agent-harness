@@ -30,7 +30,7 @@
 #lsai-panel .lsai-engine-status.lsai-bad {
   color: var(--lsai-bad);
 }
-/* "Restart Bridge" stays one line instead of breaking mid-word in a narrow dialog. */
+/* "Restart Orchestrator" stays one line instead of breaking mid-word in a narrow dialog. */
 #lsai-panel .lsai-engine-row > button {
   flex: 0 0 auto;
   white-space: nowrap;

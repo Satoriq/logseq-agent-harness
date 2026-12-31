@@ -3,8 +3,8 @@ import { HTTP_STATUS } from '../../../../core/src/contracts/http-status.ts';
 import { errorMessage } from '../../../../core/src/shared/errors.ts';
 import { setChildren, createElement, updateElement } from '../../shared/dom/element.ts';
 import { createReportLink } from '../../chat/error-report-dialog/index.ts';
-import { BridgeError } from '../../transport/bridge-client/index.ts';
-import type { ConnState } from '../../transport/bridge-client/index.ts';
+import { OrchestratorError } from '../../transport/orchestrator-client/index.ts';
+import type { ConnState } from '../../transport/orchestrator-client/index.ts';
 import type { Engine, EngineFailures, Engines } from './engines.ts';
 import { CONNECTION_STATUS_CLASS, CONNECTION_TEXT, PANEL_CLASS, SETUP_TEXT } from './panel-shell-constants.ts';
 
@@ -51,7 +51,7 @@ export class ConnectionStatus {
 
   #showWarning(message: string, error?: unknown): void {
     if (message && message !== this.#warning) {
-      const status = error instanceof BridgeError ? error.status : undefined;
+      const status = error instanceof OrchestratorError ? error.status : undefined;
       recordWarning(message, { source: 'connection', error, status });
     }
 
@@ -68,26 +68,26 @@ export class ConnectionStatus {
   }
 
   /** At least one engine is ready. */
-  showReady({ bridge }: EngineFailures): void {
-    const { bridgeVersion } = this.#engines;
+  showReady({ orchestrator }: EngineFailures): void {
+    const { orchestratorVersion } = this.#engines;
     const hasLocal = this.#engines.isReady('plugin');
-    const bridgeStatus = hasLocal ? CONNECTION_TEXT.readyBoth : CONNECTION_TEXT.connected(bridgeVersion);
-    this.warn(bridge !== null && hasLocal ? CONNECTION_TEXT.browserLocalStillReady : '');
-    this.#paint(this.#engines.isReady('bridge') ? bridgeStatus : CONNECTION_TEXT.readyBrowserLocal, 'good');
+    const orchestratorStatus = hasLocal ? CONNECTION_TEXT.readyBoth : CONNECTION_TEXT.connected(orchestratorVersion);
+    this.warn(orchestrator !== null && hasLocal ? CONNECTION_TEXT.browserLocalStillReady : '');
+    this.#paint(this.#engines.isReady('orchestrator') ? orchestratorStatus : CONNECTION_TEXT.readyBrowserLocal, 'good');
   }
 
-  showNoEngine(failures: EngineFailures, hasBridge: boolean): void {
+  showNoEngine(failures: EngineFailures, hasOrchestrator: boolean): void {
     const lines = [errorMessage(failures.local, SETUP_TEXT.openGraph)];
-    if (failures.bridge !== null) {
-      lines.push(errorMessage(failures.bridge, SETUP_TEXT.bridgeNoAnswer), SETUP_TEXT.repairEngine);
-    } else if (!hasBridge) lines.push(SETUP_TEXT.addToken);
+    if (failures.orchestrator !== null) {
+      lines.push(errorMessage(failures.orchestrator, SETUP_TEXT.orchestratorNoAnswer), SETUP_TEXT.repairEngine);
+    } else if (!hasOrchestrator) lines.push(SETUP_TEXT.addToken);
 
     this.#showSetup(SETUP_TEXT.noEngine, lines);
   }
 
   showEngineError(engine: Engine, error: unknown): void {
     if (engine === 'plugin') this.showLocalError(error);
-    else this.showBridgeError(error);
+    else this.showOrchestratorError(error);
   }
 
   showLocalError(error: unknown): void {
@@ -96,12 +96,12 @@ export class ConnectionStatus {
     this.warn(message, error);
   }
 
-  showBridgeError(error: unknown): void {
+  showOrchestratorError(error: unknown): void {
     const message = error instanceof Error ? error.message : String(error);
-    const status = error instanceof BridgeError ? error.status : 0;
+    const status = error instanceof OrchestratorError ? error.status : 0;
 
     if (this.#engines.isReady('plugin')) {
-      this.warn(CONNECTION_TEXT.bridgeUnavailable(message), error);
+      this.warn(CONNECTION_TEXT.orchestratorUnavailable(message), error);
       this.#paint(CONNECTION_TEXT.readyBrowserLocal, 'good');
     } else if (status === HTTP_STATUS.unauthorized) {
       this.#showSetup(SETUP_TEXT.tokenRejected, [SETUP_TEXT.findToken, SETUP_TEXT.pasteToken]);
@@ -115,7 +115,7 @@ export class ConnectionStatus {
     this.warn(state === 'retrying' ? CONNECTION_TEXT.reconnecting(error) : '');
 
     if (state === 'live') {
-      const connected = CONNECTION_TEXT.connected(this.#engines.bridgeVersion, mode === 'proxy');
+      const connected = CONNECTION_TEXT.connected(this.#engines.orchestratorVersion, mode === 'proxy');
       this.hideSetup();
       this.#paint(this.#engines.isReady('plugin') ? CONNECTION_TEXT.readyBoth : connected, 'good');
     } else if (state === 'retrying') this.#paint(CONNECTION_TEXT.reconnecting(error), 'bad');

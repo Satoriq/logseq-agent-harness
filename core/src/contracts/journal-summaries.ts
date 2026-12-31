@@ -1,4 +1,4 @@
-import type { ModelChoice } from './bridge-settings.ts';
+import type { ModelChoice } from './orchestrator-settings.ts';
 
 /** Finished weeks and months of the journal in a few lines each, on a page of their own. */
 export const JOURNAL_SUMMARIES_PAGE = 'AI Journal Summaries';

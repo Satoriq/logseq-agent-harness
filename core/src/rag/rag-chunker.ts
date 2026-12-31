@@ -19,7 +19,7 @@ import { LINE_BREAK, WHITESPACE_RUN } from '../shared/text-patterns.ts';
 import { compareByOrder } from '../graph/block-order.ts';
 
 /**
- * Browser-safe RAG chunking shared by the Bridge (cloud view, SQLite store)
+ * Browser-safe RAG chunking shared by the Orchestrator (cloud view, SQLite store)
  * and the plugin's native index (local view). Every chunk is rendered through
  * the same privacy filter and reference redaction as graph reads, and
  * `render` re-renders sources at retrieval time so a stale index can never
@@ -67,7 +67,7 @@ export type RagChunk = {
 export type RagChunkerOptions = {
   /** Hex digest of a string (SHA-256 in both runtimes). */
   hash: (text: string) => string;
-  /** Which privacy view chunks are rendered for. The Bridge indexes the cloud view. */
+  /** Which privacy view chunks are rendered for. The Orchestrator indexes the cloud view. */
   locality?: Locality;
   /** Pages this reader never gets, on top of the privacy lists. */
   withheldPages?: readonly string[];

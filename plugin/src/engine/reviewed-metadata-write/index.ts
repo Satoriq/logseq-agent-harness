@@ -232,7 +232,7 @@ class MetadataWrites {
 
 /**
  * One reviewed card that adds or removes tags and sets or removes properties on many blocks
- * and pages at once (the browser twin of the Bridge's update_blocks and update_page). It
+ * and pages at once (the browser twin of the Orchestrator's update_blocks and update_page). It
  * replaces four single-block tools, so a small model with a 1,536-token prompt pays for one
  * schema. Privacy: privacy tags only as the policy allows (#private add-only), privacy
  * properties and publishing settings never, and only blocks and pages this model may see.

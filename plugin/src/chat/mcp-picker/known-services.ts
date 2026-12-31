@@ -1,5 +1,5 @@
 /**
- * How the Bridge gets in. `sign-in`: in the browser, with nothing to fill in. `token`: the service registers no
+ * How the Orchestrator gets in. `sign-in`: in the browser, with nothing to fill in. `token`: the service registers no
  * apps by itself. `open`: for everyone. Checked against each server on 2026-12-24.
  */
 type ServiceAccess = 'sign-in' | 'token' | 'open';

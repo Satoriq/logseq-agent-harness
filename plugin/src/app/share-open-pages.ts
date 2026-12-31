@@ -1,5 +1,5 @@
-import { bridgeGraphName } from './bridge-privacy-sync.ts';
-import { activeGraphName, currentBridgeClient } from './logseq-host.ts';
+import { orchestratorGraphName } from './orchestrator-privacy-sync.ts';
+import { activeGraphName, currentOrchestratorClient } from './logseq-host.ts';
 import { logseqEditor } from './logseq-editor-port.ts';
 
 const REFRESH_MS = 10_000;
@@ -12,14 +12,14 @@ export function shareOpenPages(doc: Document, signal: AbortSignal, installed: ()
     if (signal.aborted || !installed()) return;
 
     const current = ++generation;
-    const bridge = currentBridgeClient();
+    const orchestrator = currentOrchestratorClient();
     const graph = await activeGraphName();
-    if (!bridge || !graph) return;
+    if (!orchestrator || !graph) return;
 
     const [page, sidebar] = await Promise.all([logseqEditor.currentPage(), logseqEditor.rightSidebarPages()]);
     if ((await activeGraphName()) !== graph || generation !== current || signal.aborted) return;
 
-    await bridge.publishPages(bridgeGraphName(graph), {
+    await orchestrator.publishPages(orchestratorGraphName(graph), {
       main: page?.uuid ?? null,
       sidebar: sidebar.map(({ uuid, collapsed }) => ({ uuid, collapsed })),
     });

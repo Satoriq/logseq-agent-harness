@@ -14,7 +14,7 @@ export const SYSTEM_PROMPT_CLASS = {
 /** The radio buttons of one card belong together through this name. */
 export const SYSTEM_PROMPT_RADIO_NAME = 'lsai-system-prompt';
 
-/** How soon the card asks again while the Bridge doesn't answer. */
+/** How soon the card asks again while the Orchestrator doesn't answer. */
 export const RETRY_MS = 5_000;
 
 export const SYSTEM_PROMPT_ABOUT: Readonly<Record<SystemPromptId, string>> = {
@@ -34,10 +34,10 @@ export const SYSTEM_PROMPT_TEXT = {
   saved: 'Saved. Used from your next message.',
   saveFailed: (message: string) => `Not saved: ${message}`,
   readFailed: (message: string) => `Could not load it: ${message}`,
-  noAnswer: 'the Bridge did not answer.',
-  noBridge: 'Set up the Bridge first: it sends the system prompt to the models.',
-  offlineBridge: 'The Bridge is not answering. Start it below, under Bridge service.',
-  outdatedBridge: 'This Bridge is older than the panel. Restart it below, under Bridge service.',
+  noAnswer: 'the Orchestrator did not answer.',
+  noOrchestrator: 'Set up the Orchestrator first: it sends the system prompt to the models.',
+  offlineOrchestrator: 'The Orchestrator is not answering. Start it below, under Orchestrator service.',
+  outdatedOrchestrator: 'This Orchestrator is older than the panel. Restart it below, under Orchestrator service.',
   editHint: 'To change it, open Global prompt in the chat panel and unfold System prompt.',
   dialogTitle: (name: string, isEdited: boolean) => (isEdited ? `${name} (edited)` : name),
 } as const;

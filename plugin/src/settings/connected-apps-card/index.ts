@@ -9,7 +9,7 @@ import { Component } from '../../shared/dom/component.ts';
 import { createElement, updateElement } from '../../shared/dom/element.ts';
 import { createStatusLine, statusLineClassName } from '../../shared/dom/status-line.ts';
 import type { StatusTone } from '../../shared/dom/status-line.ts';
-import type { ConnectedAppClient } from '../../transport/bridge-client/connected-app-client.ts';
+import type { ConnectedAppClient } from '../../transport/orchestrator-client/connected-app-client.ts';
 import { CONNECTED_APPS_KEY } from '../plugin-settings-schema/index.ts';
 import { alwaysShown, watchSettingsSection } from '../settings-section/index.ts';
 import { CONNECTED_APPS_CLASS, CONNECTED_APPS_TEXT as TEXT, IDLE_POLL_MS } from './connected-apps-card-constants.ts';
@@ -18,16 +18,16 @@ import { connectionsFailure, pollDelay } from './connection-view.ts';
 
 export type ConnectedAppsCardOptions = {
   doc: Document;
-  /** Another Logseq window has the Bridge, and the apps with it. Null when none has. */
+  /** Another Logseq window has the Orchestrator, and the apps with it. Null when none has. */
   otherWindow?: () => { graph: string | null } | null;
-  /** Null when no Bridge is configured. */
+  /** Null when no Orchestrator is configured. */
   client: () => Pick<ConnectedAppClient, 'list' | 'change'> | null;
   openLink: (url: string) => void;
 };
 
 /**
- * The apps that use the notes through the Bridge, on Logseq's settings page: connect the open graph to one,
- * disconnect a graph, and see how each connection is. The card asks the Bridge again while it is open, so the states stay true.
+ * The apps that use the notes through the Orchestrator, on Logseq's settings page: connect the open graph to one,
+ * disconnect a graph, and see how each connection is. The card asks the Orchestrator again while it is open, so the states stay true.
  */
 export class ConnectedAppsCard extends Component {
   readonly #options: ConnectedAppsCardOptions;
@@ -77,7 +77,7 @@ export class ConnectedAppsCard extends Component {
 
     if (!client) {
       const other = this.#options.otherWindow?.();
-      this.#showProblem(other ? TEXT.otherWindow(other.graph) : TEXT.noBridge);
+      this.#showProblem(other ? TEXT.otherWindow(other.graph) : TEXT.noOrchestrator);
       return;
     }
 

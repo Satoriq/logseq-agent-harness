@@ -9,7 +9,7 @@ import type {
 } from './approval.ts';
 import type { Locality } from '../policy/privacy-policy.ts';
 import type { FoundLimits } from './search-settings.ts';
-import type { BridgeEventEmitter } from './bridge-events.ts';
+import type { OrchestratorEventEmitter } from './orchestrator-events.ts';
 
 /** The project a request is about. */
 export type ProjectAccess = {
@@ -83,7 +83,7 @@ export type ToolContext = {
   /** Records reviewed batch progress. */
   progress?: ApprovalProgressPort;
   /** Requests a UI-only event. Never available to an external connected app. */
-  emit?: BridgeEventEmitter;
+  emit?: OrchestratorEventEmitter;
   /** The caller accepts structured image content alongside text. */
   imageOutput?: boolean;
 };

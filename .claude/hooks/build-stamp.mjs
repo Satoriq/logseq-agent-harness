@@ -1,6 +1,6 @@
 /**
  * Gives each automatic build version numbers of its own. Logseq loads a new bundle only when the version in its address
- * changes, and the panel offers to restart the Bridge only when the Bridge's version went up.
+ * changes, and the panel offers to restart the Orchestrator only when the Orchestrator's version went up.
  */
 import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,14 +9,14 @@ import { PROJECT_ROOT, readState, saveState } from './hook-tools.mjs';
 const STATE_FILE = 'last-build.json';
 const SHARED_CODE = /^core\/src\//;
 const PANEL_CODE = /^plugin\/src\//;
-const BRIDGE_CODE = /^bridge\//;
+const ORCHESTRATOR_CODE = /^orchestrator\//;
 const LAST_NUMBER = /\d+$/;
 
 /** In each file the pattern's first match is the version. The first file of a part is the one that is read. */
 const PARTS = {
-  Bridge: {
-    isChangedBy: (path) => BRIDGE_CODE.test(path) || SHARED_CODE.test(path),
-    files: [['core/src/contracts/bridge-version.ts', /(?<=BRIDGE_VERSION = ')[\d.]+/]],
+  Orchestrator: {
+    isChangedBy: (path) => ORCHESTRATOR_CODE.test(path) || SHARED_CODE.test(path),
+    files: [['core/src/contracts/orchestrator-version.ts', /(?<=ORCHESTRATOR_VERSION = ')[\d.]+/]],
   },
   panel: {
     isChangedBy: (path) => PANEL_CODE.test(path) || SHARED_CODE.test(path),

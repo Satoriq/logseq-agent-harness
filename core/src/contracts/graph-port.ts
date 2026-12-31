@@ -50,7 +50,7 @@ export interface GraphPort<TNode, TPropertyInfo> {
   listPages(options: { journalOnly: boolean; limit: number; offset?: number }): Promise<number[]>;
 }
 
-/** Reads about several pages with one query. Only the Bridge needs them: each of its queries starts a program. */
+/** Reads about several pages with one query. Only the Orchestrator needs them: each of its queries starts a program. */
 export interface PageBatchPort<TNode> {
   pagesByTitles(titles: readonly string[]): Promise<TNode[]>;
   /** Flat, and without parent chains, like `pageBlocks`. */

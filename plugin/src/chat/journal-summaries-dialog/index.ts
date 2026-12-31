@@ -1,4 +1,4 @@
-import type { ModelChoice } from '../../../../core/src/contracts/bridge-settings.ts';
+import type { ModelChoice } from '../../../../core/src/contracts/orchestrator-settings.ts';
 import type {
   SummaryEstimate,
   SummaryRange,

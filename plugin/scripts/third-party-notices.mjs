@@ -1,7 +1,7 @@
 /**
  * Writes `build/THIRD_PARTY_NOTICES.txt`: the licences of the packages inside the built bundles. Webpack only keeps
  * the notices that a package has as a comment in its code. Runs after webpack, which empties `build/`.
- * PDFium has its own notices beside its files in `bridge/src/pdf/vendor/`.
+ * PDFium has its own notices beside its files in `orchestrator/src/pdf/vendor/`.
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';

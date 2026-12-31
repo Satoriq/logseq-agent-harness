@@ -14,7 +14,7 @@ export const PANEL_ERROR_SOURCES = [
   'catalog',
   'connection',
   'settings',
-  'bridge-read',
+  'orchestrator-read',
   'api-watchdog',
   'plan',
   'gpu',
@@ -30,7 +30,7 @@ export const PANEL_ERROR_SOURCES = [
 export type PanelErrorSource = (typeof PANEL_ERROR_SOURCES)[number];
 
 /**
- * An error of the panel for the Bridge's Errors.md. Every field is a fixed word, a number or a version: there is
+ * An error of the panel for the Orchestrator's Errors.md. Every field is a fixed word, a number or a version: there is
  * no field for an error's own text, which can quote a message or a note.
  */
 export type PanelError = {

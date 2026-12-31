@@ -1,9 +1,9 @@
-import type { ClaudeSource, ClaudeStatus } from '../../../core/src/contracts/bridge-api';
+import type { ClaudeSource, ClaudeStatus } from '../../../core/src/contracts/orchestrator-api';
 import { errorMessage } from '../../../core/src/shared/errors.ts';
 import type { PluginEngineChatClient } from '../app/plugin-engine-chat-client';
 import type { CodexSource, CodexStatus } from '../contracts/plugin-contracts';
-import type { BridgeServiceControls } from '../app/bridge-service/types';
-import { BridgeServiceCard } from '../settings/bridge-service-card/index.ts';
+import type { OrchestratorServiceControls } from '../app/orchestrator-service/types';
+import { OrchestratorServiceCard } from '../settings/orchestrator-service-card/index.ts';
 import { createButton, flashButtonLabel } from '../shared/dom/buttons.ts';
 import { classNames } from '../shared/dom/class-names.ts';
 import { copyText } from '../shared/dom/clipboard.ts';
@@ -13,8 +13,8 @@ import { STATE_CLASS } from '../shared/dom/state-classes.ts';
 import { createStatusLine, serviceHeading } from '../shared/dom/status-line.ts';
 import type { StatusMessage } from '../shared/dom/status-line.ts';
 import { ModalDialog } from '../shared/modal-dialog/index.ts';
-import type { BridgeClient } from '../transport/bridge-client/index';
-import { waitForRestartedBridge } from './bridge-restart.ts';
+import type { OrchestratorClient } from '../transport/orchestrator-client/index';
+import { waitForRestartedOrchestrator } from './orchestrator-restart.ts';
 import {
   ENGINE_CONTROL_CLASS,
   ENGINE_CONTROL_INSTANCE_KEY,
@@ -24,22 +24,22 @@ import {
   ENGINE_CONTROL_TEXT,
 } from './engine-control-dialog-constants.ts';
 import {
-  CHECKING_BRIDGE_RUNTIMES,
+  CHECKING_ORCHESTRATOR_RUNTIMES,
   claudeChoices,
   claudeSummary,
   codexChoices,
   codexStateFromSettings,
   codexSummary,
   isCodexSignedIn,
-  connectedBridgeRuntimes,
+  connectedOrchestratorRuntimes,
   isPickedCodexSource,
   nativeModelStatus,
   noticeAfterAction,
-  OFFLINE_BRIDGE_RUNTIMES,
+  OFFLINE_ORCHESTRATOR_RUNTIMES,
   shouldOfferCodexInstall,
-  UNCONFIGURED_BRIDGE_RUNTIMES,
+  UNCONFIGURED_ORCHESTRATOR_RUNTIMES,
 } from './engine-control-status.ts';
-import type { BridgeRuntimes, CodexChoice, CodexState, RuntimeStatus } from './engine-control-status.ts';
+import type { OrchestratorRuntimes, CodexChoice, CodexState, RuntimeStatus } from './engine-control-status.ts';
 
 export type EngineControlOptions = {
   doc: Document;
@@ -48,10 +48,10 @@ export type EngineControlOptions = {
   nativeQwen?: PluginEngineChatClient;
   nativeModel?: string;
   nativeModelLabel?: string;
-  bridge: BridgeClient | null;
-  /** The Bridge's one-click buttons; without them its row only restarts it. */
-  service?: BridgeServiceControls | undefined;
-  /** Reloads the Model menu after the Bridge starts running a different program. */
+  orchestrator: OrchestratorClient | null;
+  /** The Orchestrator's one-click buttons; without them its row only restarts it. */
+  service?: OrchestratorServiceControls | undefined;
+  /** Reloads the Model menu after the Orchestrator starts running a different program. */
   onProvidersChanged?: () => void;
 };
 
@@ -68,8 +68,8 @@ class EngineControlDialog {
   readonly #options: EngineControlOptions;
   readonly #document: Document;
   readonly #modal: ModalDialog;
-  #serviceCard: BridgeServiceCard | null = null;
-  #runtimes: BridgeRuntimes;
+  #serviceCard: OrchestratorServiceCard | null = null;
+  #runtimes: OrchestratorRuntimes;
   #claude: ClaudeStatus | null = null;
   #codex: CodexState = { kind: 'checking' };
   #notice: StatusMessage | null = null;
@@ -78,7 +78,7 @@ class EngineControlDialog {
   constructor(options: EngineControlOptions) {
     this.#options = options;
     this.#document = options.doc;
-    this.#runtimes = options.bridge ? CHECKING_BRIDGE_RUNTIMES : UNCONFIGURED_BRIDGE_RUNTIMES;
+    this.#runtimes = options.orchestrator ? CHECKING_ORCHESTRATOR_RUNTIMES : UNCONFIGURED_ORCHESTRATOR_RUNTIMES;
     this.#modal = new ModalDialog({
       size: 'wide',
       document: options.doc,
@@ -100,9 +100,9 @@ class EngineControlDialog {
     void this.#refreshStatus();
   }
 
-  /** The card takes the place of the Bridge's row. The other rows depend on the Bridge, so they follow it. */
-  #addServiceCard(service: BridgeServiceControls): void {
-    const card = new BridgeServiceCard({ doc: this.#document, service, look: 'panel', hasTitle: true });
+  /** The card takes the place of the Orchestrator's row. The other rows depend on the Orchestrator, so they follow it. */
+  #addServiceCard(service: OrchestratorServiceControls): void {
+    const card = new OrchestratorServiceCard({ doc: this.#document, service, look: 'panel', hasTitle: true });
     let wasRunning = false;
     const unsubscribe = service.subscribe(({ running }) => {
       if (wasRunning && running === null) void this.#refreshStatus();
@@ -144,23 +144,30 @@ class EngineControlDialog {
   }
 
   #runtimeRows(): RuntimeRow[] {
-    const { bridge, nativeQwen, nativeModel } = this.#options;
+    const { orchestrator, nativeQwen, nativeModel } = this.#options;
     const state = nativeQwen?.nativeQwenStatus(nativeModel) ?? 'unavailable';
     const native = nativeModelStatus(state, this.#options.nativeModelLabel);
     const restartModel =
       state === 'ready' && nativeQwen
         ? { label: ENGINE_CONTROL_TEXT.restartModel, run: () => nativeQwen.restartNativeQwen(nativeModel) }
         : null;
-    const restartBridge: EngineAction = { label: ENGINE_CONTROL_TEXT.restartBridge, run: () => this.#restartBridge() };
+    const restartOrchestrator: EngineAction = {
+      label: ENGINE_CONTROL_TEXT.restartOrchestrator,
+      run: () => this.#restartOrchestrator(),
+    };
     return [
       { name: ENGINE_CONTROL_TEXT.nativeName, ...native, action: restartModel },
       { name: ENGINE_CONTROL_TEXT.ollamaName, ...this.#runtimes.ollama, action: null },
-      { name: ENGINE_CONTROL_TEXT.bridgeName, ...this.#runtimes.bridge, action: bridge ? restartBridge : null },
+      {
+        name: ENGINE_CONTROL_TEXT.orchestratorName,
+        ...this.#runtimes.orchestrator,
+        action: orchestrator ? restartOrchestrator : null,
+      },
     ];
   }
 
   #createRuntimeRow(row: RuntimeRow): HTMLElement {
-    if (this.#serviceCard && row.name === ENGINE_CONTROL_TEXT.bridgeName) return this.#serviceCard.root;
+    if (this.#serviceCard && row.name === ENGINE_CONTROL_TEXT.orchestratorName) return this.#serviceCard.root;
 
     const { action } = row;
     return createElement(this.#document, 'section', {
@@ -219,21 +226,21 @@ class EngineControlDialog {
   }
 
   async #pickClaude(source: ClaudeSource): Promise<void> {
-    const { bridge } = this.#options;
-    if (!bridge || this.#busy || this.#claude?.source === source) return;
+    const { orchestrator } = this.#options;
+    if (!orchestrator || this.#busy || this.#claude?.source === source) return;
 
     await this.#runAction({
       label: ENGINE_CONTROL_TEXT.claudeSwitch,
       run: async () => {
-        await bridge.saveClaudeSource(source);
+        await orchestrator.saveClaudeSource(source);
         this.#options.onProvidersChanged?.();
       },
     });
   }
 
-  /** Codex: which of its two programs the Bridge runs, what it found, and how to get the CLI. */
+  /** Codex: which of its two programs the Orchestrator runs, what it found, and how to get the CLI. */
   #createCodexSection(): HTMLElement | null {
-    if (!this.#options.bridge) return null;
+    if (!this.#options.orchestrator) return null;
 
     const status = this.#codex.kind === 'reported' ? this.#codex.status : null;
     const summary = codexSummary(this.#codex);
@@ -356,26 +363,26 @@ class EngineControlDialog {
     this.#render();
   }
 
-  /** Reloads the Bridge's runtimes; returns the error to show when the Bridge did not answer. */
+  /** Reloads the Orchestrator's runtimes; returns the error to show when the Orchestrator did not answer. */
   async #loadStatus(): Promise<StatusMessage | null> {
-    const { bridge } = this.#options;
-    if (!bridge) return null;
+    const { orchestrator } = this.#options;
+    if (!orchestrator) return null;
 
     try {
       const [health, providers, codex, claude] = await Promise.all([
-        bridge.health(ENGINE_CONTROL_LIMIT.refreshHealthTimeoutMs),
-        bridge.providers(),
-        bridge.codexStatus().catch(async () => (await bridge.settings().catch(() => null))?.codex),
-        bridge.claudeStatus?.().catch(() => null),
+        orchestrator.health(ENGINE_CONTROL_LIMIT.refreshHealthTimeoutMs),
+        orchestrator.providers(),
+        orchestrator.codexStatus().catch(async () => (await orchestrator.settings().catch(() => null))?.codex),
+        orchestrator.claudeStatus?.().catch(() => null),
       ]);
       this.#claude = claude ?? null;
       this.#codex = codexStateFromSettings(codex ? { codex } : null);
-      this.#runtimes = connectedBridgeRuntimes({ version: health.version, providers });
+      this.#runtimes = connectedOrchestratorRuntimes({ version: health.version, providers });
       return null;
     } catch (error) {
       this.#codex = { kind: 'unreported' };
       this.#claude = null;
-      this.#runtimes = OFFLINE_BRIDGE_RUNTIMES;
+      this.#runtimes = OFFLINE_ORCHESTRATOR_RUNTIMES;
       return { text: ENGINE_CONTROL_TEXT.refreshFailed(failureText(error)), tone: 'bad' };
     }
   }
@@ -400,20 +407,20 @@ class EngineControlDialog {
   }
 
   async #pickCodex(source: CodexSource): Promise<void> {
-    const { bridge } = this.#options;
-    if (!bridge || this.#busy || isPickedCodexSource(this.#codex, source)) return;
+    const { orchestrator } = this.#options;
+    if (!orchestrator || this.#busy || isPickedCodexSource(this.#codex, source)) return;
 
     this.#startWork(null);
-    const switched = await this.#saveCodexSource(bridge, source);
+    const switched = await this.#saveCodexSource(orchestrator, source);
     this.#busy = false;
     // A refresh clears the notice, so a failed switch only redraws to keep its message.
     if (switched) await this.#refreshStatus();
     else this.#render();
   }
 
-  async #saveCodexSource(bridge: BridgeClient, source: CodexSource): Promise<boolean> {
+  async #saveCodexSource(orchestrator: OrchestratorClient, source: CodexSource): Promise<boolean> {
     try {
-      const settings = await bridge.saveCodexSource(source);
+      const settings = await orchestrator.saveCodexSource(source);
       if (settings.codex) this.#codex = { kind: 'reported', status: settings.codex };
     } catch (error) {
       this.#notice = { text: ENGINE_CONTROL_TEXT.codexSwitchFailed(failureText(error)), tone: 'bad' };
@@ -424,12 +431,12 @@ class EngineControlDialog {
     return true;
   }
 
-  async #restartBridge(): Promise<void> {
-    const { bridge } = this.#options;
-    if (!bridge) throw new Error(ENGINE_CONTROL_TEXT.bridgeMissingError);
+  async #restartOrchestrator(): Promise<void> {
+    const { orchestrator } = this.#options;
+    if (!orchestrator) throw new Error(ENGINE_CONTROL_TEXT.orchestratorMissingError);
 
-    await bridge.agentAction('restart');
-    await waitForRestartedBridge(bridge);
+    await orchestrator.agentAction('restart');
+    await waitForRestartedOrchestrator(orchestrator);
   }
 }
 

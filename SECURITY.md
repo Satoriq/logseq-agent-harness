@@ -31,5 +31,5 @@ Only the newest release gets fixes.
 
 ## If your notes were exposed
 
-Update or turn off the plugin, stop the Bridge, replace any key or password that was in the notes, and delete the chat at
+Update or turn off the plugin, stop the Orchestrator, replace any key or password that was in the notes, and delete the chat at
 the model provider if it offers that.

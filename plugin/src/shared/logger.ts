@@ -3,7 +3,7 @@ import { reportError } from './error-reports/index.ts';
 /**
  * The plugin's one logger: every line starts with "[Logseq AI]", plus a scope such as "[native]" for one
  * subsystem, so DevTools can filter on either. Details go as a separate argument, never into the message.
- * Warnings and errors also go to the Bridge's Errors.md, with the message as their label. So it must be a constant.
+ * Warnings and errors also go to the Orchestrator's Errors.md, with the message as their label. So it must be a constant.
  */
 
 const LOG_PREFIX = '[Logseq AI]';

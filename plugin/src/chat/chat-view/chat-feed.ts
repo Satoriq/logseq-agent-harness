@@ -4,11 +4,11 @@ import type { ApprovalView } from '../../../../core/src/contracts/approval.ts';
 import { recordWarning, type WarningContext } from '../../shared/warning-log/index.ts';
 import { isMutedNotice, showLimitPopup } from './limit-popup.ts';
 import { isLimitAction, UNDONE_DETAIL } from '../../../../core/src/contracts/approval.ts';
-import { BRIDGE_EVENT } from '../../../../core/src/contracts/bridge-events.ts';
-import type { BridgeEventOf } from '../../../../core/src/contracts/bridge-events.ts';
+import { ORCHESTRATOR_EVENT } from '../../../../core/src/contracts/orchestrator-events.ts';
+import type { OrchestratorEventOf } from '../../../../core/src/contracts/orchestrator-events.ts';
 import type {
   ApiTimeoutWarning,
-  BridgeEvent,
+  OrchestratorEvent,
   ChatMeta,
   ChatState,
   ProviderInfo,
@@ -33,7 +33,7 @@ import type { ViewServices, ViewCallbacks } from './types.ts';
 const SAVE_CHAT_TOOL = 'save_chat';
 
 export type ChatFeedOptions = {
-  dependencies: Pick<ViewServices, 'doc' | 'editor' | 'bridge' | 'prefs' | 'providers'> &
+  dependencies: Pick<ViewServices, 'doc' | 'editor' | 'orchestrator' | 'prefs' | 'providers'> &
     Pick<ViewCallbacks, 'onUsage' | 'onActivityPrefs'>;
   controls: ModelControls;
   contextChips: ContextChips;
@@ -65,7 +65,7 @@ export class ChatFeed {
   #contextRun: RunView | null = null;
 
   constructor(options: ChatFeedOptions) {
-    const { doc, editor, bridge } = options.dependencies;
+    const { doc, editor, orchestrator } = options.dependencies;
     this.#options = options;
     this.transcript = new Transcript({
       doc,
@@ -79,7 +79,7 @@ export class ChatFeed {
     this.queue = new QueueView(doc);
     this.changes = new ChangeCards({
       doc,
-      bridge: () => bridge,
+      orchestrator: () => orchestrator,
       onChange: () => {
         if (!this.#isReplaying) this.transcript.scrollToEnd();
       },
@@ -109,17 +109,17 @@ export class ChatFeed {
   }
 
   /** Draws one event, and follows it when the newest text was in view. */
-  draw(event: BridgeEvent): void {
+  draw(event: OrchestratorEvent): void {
     const isFollowing = this.transcript.isNearBottom;
 
     // A change card is the next visible thing after its tool actions.
-    if (event.type === BRIDGE_EVENT.approvalRequest) {
+    if (event.type === ORCHESTRATOR_EVENT.approvalRequest) {
       this.#run?.steps.fold();
       this.#logQuestion(event.data);
     }
 
     if (this.changes.onEvent(event, () => this.#cardSlot(event), this.#isReplaying ? 'history' : 'live')) {
-      const isAnswer = event.type === BRIDGE_EVENT.approvalResolved && event.data.detail !== UNDONE_DETAIL;
+      const isAnswer = event.type === ORCHESTRATOR_EVENT.approvalResolved && event.data.detail !== UNDONE_DETAIL;
       if (isAnswer) this.#run?.setWord(RUN_TEXT.working);
     } else handleEvent(this.#handlers, event);
 
@@ -226,14 +226,14 @@ export class ChatFeed {
   }
 
   /**
-   * A bridge restart cannot resume an old provider process. Keep its useful receipt, but never
+   * An orchestrator restart cannot resume an old provider process. Keep its useful receipt, but never
    * leave a dead approval button or an endlessly "Working" card behind.
    */
   #settleHistory(state: ChatState): void {
     for (const id of abandonedApprovals(state)) {
       const data = { id, outcome: 'rejected', detail: RUN_TEXT.interrupted } as const;
       this.changes.onEvent(
-        { seq: 0, epoch: '', type: BRIDGE_EVENT.approvalResolved, ts: Date.now(), data },
+        { seq: 0, epoch: '', type: ORCHESTRATOR_EVENT.approvalResolved, ts: Date.now(), data },
         () => this.transcript.log,
         'history',
       );
@@ -255,16 +255,16 @@ export class ChatFeed {
   }
 
   /** Saving a chat is no reply, so its card goes in the chat itself. */
-  #cardSlot(event: BridgeEvent): HTMLElement {
-    const isSavedChat = event.type === BRIDGE_EVENT.approvalRequest && event.data.tool === SAVE_CHAT_TOOL;
+  #cardSlot(event: OrchestratorEvent): HTMLElement {
+    const isSavedChat = event.type === ORCHESTRATOR_EVENT.approvalRequest && event.data.tool === SAVE_CHAT_TOOL;
     return isSavedChat ? this.transcript.log : this.#runOf(event.turnId).slot;
   }
 
   #runOf(turnId: string | undefined): RunView {
     if (this.#run?.claims(turnId)) return this.#run;
 
-    // One chat can only have one active turn. This can occur while replaying an older bridge's
-    // unfinished receipt just before a queued request starts on the new bridge.
+    // One chat can only have one active turn. This can occur while replaying an older orchestrator's
+    // unfinished receipt just before a queued request starts on the new orchestrator.
     this.#interruptRun();
     const run = this.#createRun(turnId);
     this.#run = run;
@@ -288,13 +288,13 @@ export class ChatFeed {
   #createRun(turnId: string | undefined): RunView {
     const { controls, contextChips, dependencies } = this.#options;
     const { doc, editor, prefs } = dependencies;
-    const bridge = dependencies.bridge;
+    const orchestrator = dependencies.orchestrator;
     const chatId = this.#options.chatId();
     return new RunView({
-      ...(bridge?.prompt && chatId
+      ...(orchestrator?.prompt && chatId
         ? {
             inspect: (root: HTMLElement, id: string, usage: string) =>
-              void showPrompt(root, () => bridge.prompt(chatId, id), usage),
+              void showPrompt(root, () => orchestrator.prompt(chatId, id), usage),
           }
         : {}),
       doc,
@@ -332,22 +332,22 @@ export class ChatFeed {
   #createHandlers(): EventHandlers {
     return {
       ...runEventHandlers({ run: (event) => this.#runOf(event.turnId), isLocalModel: () => this.#isLocalModel() }),
-      [BRIDGE_EVENT.turnQueued]: (event) => this.#addQueued(event),
-      [BRIDGE_EVENT.turnDequeued]: (event) => this.queue.remove(event.data.id),
-      [BRIDGE_EVENT.turnQueueFailed]: (event) => {
+      [ORCHESTRATOR_EVENT.turnQueued]: (event) => this.#addQueued(event),
+      [ORCHESTRATOR_EVENT.turnDequeued]: (event) => this.queue.remove(event.data.id),
+      [ORCHESTRATOR_EVENT.turnQueueFailed]: (event) => {
         this.queue.remove(event.data.id);
         this.alert(event.data.message ?? CHAT_VIEW_TEXT.unknownError, {
           ...{ source: 'queue', turnId: event.turnId, isError: true },
         });
         this.transcript.addError(CHAT_VIEW_TEXT.queuedTaskFailed(event.data.message), event.ts);
       },
-      [BRIDGE_EVENT.turnStart]: (event) => this.#startTurn(event),
-      [BRIDGE_EVENT.turnEnd]: (event) => {
+      [ORCHESTRATOR_EVENT.turnStart]: (event) => this.#startTurn(event),
+      [ORCHESTRATOR_EVENT.turnEnd]: (event) => {
         this.#run?.finish(event.data, event.ts);
         this.#run = null;
         this.#options.onTurnEnd();
       },
-      [BRIDGE_EVENT.turnTimeoutWarning]: (event) => {
+      [ORCHESTRATOR_EVENT.turnTimeoutWarning]: (event) => {
         if (!this.#isReplaying) {
           recordWarning('Paid API timeout warning', {
             source: 'api-watchdog',
@@ -359,8 +359,8 @@ export class ChatFeed {
 
         if (event.turnId !== undefined) this.#showTimeoutWarning({ turnId: event.turnId, ...event.data });
       },
-      [BRIDGE_EVENT.planUsage]: (event) => this.#options.dependencies.onUsage(event.data),
-      [BRIDGE_EVENT.notice]: (event) => {
+      [ORCHESTRATOR_EVENT.planUsage]: (event) => this.#options.dependencies.onUsage(event.data),
+      [ORCHESTRATOR_EVENT.notice]: (event) => {
         this.alert(event.data.message, { source: 'chat', code: event.data.code, turnId: event.turnId });
 
         // Log live repeats above, but keep them out of the run card and transcript.
@@ -374,7 +374,7 @@ export class ChatFeed {
         if (this.#run) this.#run.insertNotice(this.transcript.createNotice(event.data.message));
         else this.transcript.addNotice(event.data.message);
       },
-      [BRIDGE_EVENT.error]: (event) => {
+      [ORCHESTRATOR_EVENT.error]: (event) => {
         const message = event.data.message ?? CHAT_VIEW_TEXT.unknownError;
         this.alert(message, { source: 'chat', turnId: event.turnId, isError: true });
         if (this.#run) this.#run.insertNotice(this.transcript.createError(message, event.ts), { isFailure: true });
@@ -383,14 +383,14 @@ export class ChatFeed {
     };
   }
 
-  #startTurn({ turnId, ts, data }: BridgeEventOf<typeof BRIDGE_EVENT.turnStart>): void {
+  #startTurn({ turnId, ts, data }: OrchestratorEventOf<typeof ORCHESTRATOR_EVENT.turnStart>): void {
     this.#options.onBusyChange(true);
     const run = this.#runOf(turnId);
     run.begin(this.#modelLabel(data.provider, data.model), Number.isFinite(ts) ? ts : undefined);
     run.setWord(RUN_TEXT.startingTask);
   }
 
-  #addQueued({ data }: BridgeEventOf<typeof BRIDGE_EVENT.turnQueued>): void {
+  #addQueued({ data }: OrchestratorEventOf<typeof ORCHESTRATOR_EVENT.turnQueued>): void {
     const { id, queuedAt = Date.now(), text, provider, model, position = this.queue.size + 1 } = data;
     this.queue.add({ id, queuedAt, text, providerId: provider, model, effort: '', contextUuids: [] }, position);
   }
@@ -398,11 +398,11 @@ export class ChatFeed {
   #showTimeoutWarning(warning: ApiTimeoutWarning): void {
     const { turnId } = warning;
     this.#runOf(turnId).showTimeoutWarning(warning, async () => {
-      const { bridge } = this.#options.dependencies;
+      const { orchestrator } = this.#options.dependencies;
       const chatId = this.#options.chatId();
-      if (!bridge || !chatId || !turnId) return false;
+      if (!orchestrator || !chatId || !turnId) return false;
 
-      return (await bridge.continueWithoutTimeout(chatId, turnId)).continued;
+      return (await orchestrator.continueWithoutTimeout(chatId, turnId)).continued;
     });
   }
 }

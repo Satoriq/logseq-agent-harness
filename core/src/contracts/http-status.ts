@@ -1,4 +1,4 @@
-/** The HTTP statuses the Bridge answers with, and the ones both sides react to. */
+/** The HTTP statuses the Orchestrator answers with, and the ones both sides react to. */
 export const HTTP_STATUS = {
   ok: 200,
   created: 201,
@@ -14,7 +14,7 @@ export const HTTP_STATUS = {
   conflict: 409,
   payloadTooLarge: 413,
   unsupportedMediaType: 415,
-  /** The Bridge works for another Logseq window. */
+  /** The Orchestrator works for another Logseq window. */
   locked: 423,
   tooManyRequests: 429,
   internalServerError: 500,

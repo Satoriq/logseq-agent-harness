@@ -2,7 +2,7 @@
  * Asks Claude questions whose answers are behind links and backlinks, and checks the answers. Each question is asked
  * in two modes: as in every chat, and with a Kraken run before it.
  *
- * It starts a second Bridge that can only read the example graph. This uses your Claude plan.
+ * It starts a second Orchestrator that can only read the example graph. This uses your Claude plan.
  *
  *   npm run evals:agent                          the hard questions in both modes
  *   npm run evals:agent -- --set=basic           the easier questions, to see quickly whether something broke
@@ -34,7 +34,7 @@ import {
 import type { AgentBaseline, AgentReport } from './agent/agent-report.ts';
 import { scoreRun } from './agent/agent-scores.ts';
 import type { AgentRun } from './agent/agent-scores.ts';
-import { EvalBridge, readOnlySetup } from './agent/eval-bridge.ts';
+import { EvalOrchestrator, readOnlySetup } from './agent/eval-orchestrator.ts';
 import { EvalPanel } from './agent/eval-panel.ts';
 import type { AgentModel, AgentTask } from './agent/eval-panel.ts';
 import { readDeepNotes } from './deep-notes.ts';
@@ -102,14 +102,14 @@ async function askClaude(plan: RunPlan): Promise<AgentRun[]> {
     const { rag } = await buildSearch(parts, pages);
     // The vectors are kept even when the chats are cut off.
     await parts.vectors.close();
-    const bridge = await EvalBridge.start(readOnlySetup(place));
-    const panel = new EvalPanel(bridge, rag);
+    const orchestrator = await EvalOrchestrator.start(readOnlySetup(place));
+    const panel = new EvalPanel(orchestrator, rag);
 
     try {
       return await askAll(panel, plan);
     } finally {
       panel.close();
-      await bridge.stop();
+      await orchestrator.stop();
       await parts.vectors.close();
     }
   } finally {

@@ -4,11 +4,11 @@ import { PROJECT_INSTRUCTIONS_PROPERTY } from '../../../core/src/contracts/proje
 export const PRACTICE_GRAPH = 'Practice';
 export const PRACTICE_NOTES_FOLDER = 'practice';
 
-/** Everything happens on this day, a Thursday. The Bridge and Claude are told so. */
+/** Everything happens on this day, a Thursday. The Orchestrator and Claude are told so. */
 export const TODAY = '2026-05-14';
 /** The local time at which the clock starts in each chat. */
 export const START_HOUR = 10;
-/** Tells the Bridge of the evals when its clock starts. See fixed-clock.ts. */
+/** Tells the Orchestrator of the evals when its clock starts. See fixed-clock.ts. */
 export const CLOCK_VARIABLE = 'PRACTICE_START';
 
 /** The notes of the search evals are the older part of this graph: their years are moved back by this many. */
@@ -42,7 +42,7 @@ export const PRACTICE_PROPERTIES: ReadonlyMap<string, PropertyKind> = new Map([
   [PROJECT_INSTRUCTIONS_PROPERTY, 'text'],
 ]);
 
-/** The Bridge puts this tag on what the AI writes. It is no change that a task has to ask for. */
+/** The Orchestrator puts this tag on what the AI writes. It is no change that a task has to ask for. */
 export const AI_TAG = 'ai';
 
 /** The tags of the graph, each with the properties that Logseq shows for it. */
@@ -84,7 +84,7 @@ export const DAY_UUID = { prefix: '00000001', suffix: '0000-000000000000' } as c
 /** Larger imports get much slower: 500 blocks take 5 seconds, 2,000 blocks 45. */
 export const BLOCKS_PER_IMPORT = 400;
 
-/** Copies of the practice graph that are open at the same time, each with a Bridge of its own. */
+/** Copies of the practice graph that are open at the same time, each with an Orchestrator of its own. */
 export const MAX_PLACES = 4;
 
 export const PRACTICE_TEXT = {

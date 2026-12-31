@@ -9,7 +9,7 @@ export type HarnessCheck = {
   isTimed?: boolean;
   /** It goes through very many notes, and gets more time for that than others. */
   isLong?: boolean;
-  /** More for the config.json of the Bridge, which the user can write by hand. */
+  /** More for the config.json of the Orchestrator, which the user can write by hand. */
   config?: Record<string, unknown>;
   /** Null when it is true, or what happened instead. */
   run: (lab: HarnessLab) => Promise<string | null>;

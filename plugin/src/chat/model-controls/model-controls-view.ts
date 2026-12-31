@@ -49,7 +49,7 @@ export function engineLabel(isBrowserLocal: boolean, providerId: string): string
   if (isBrowserLocal) return TEXT.engine.browserLocal;
   if (providerId === 'ollama') return TEXT.engine.ollama;
 
-  return CLI_PROVIDER.test(providerId) ? TEXT.engine.cli : TEXT.engine.bridge;
+  return CLI_PROVIDER.test(providerId) ? TEXT.engine.cli : TEXT.engine.orchestrator;
 }
 
 export type WebSearchState = { isAvailable: true; isOn: boolean } | { isAvailable: false; isOn: false; title: string };
@@ -60,7 +60,7 @@ export function webSearchState(provider: ProviderInfo | undefined, isWanted: boo
   return { isAvailable: false, isOn: false, title: TEXT.web.unavailable(provider?.label ?? TEXT.unknownModel) };
 }
 
-/** The one model with a fast mode, as in bridge/src/providers/claude-cli-provider.ts. */
+/** The one model with a fast mode, as in orchestrator/src/providers/claude-cli-provider.ts. */
 export function hasFastMode(choice: ModelChoice | null): boolean {
   return choice?.provider === 'claude' && choice.model === 'opus';
 }

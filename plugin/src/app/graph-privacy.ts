@@ -2,12 +2,12 @@ import { updatePluginPrivacySnapshotForGraph } from '../engine/privacy-store/ind
 import type { PluginPrivacySnapshot, PluginPrivacySnapshotUpdater } from '../engine/privacy-store/index.ts';
 import type { NativePrivacySettingsOptions } from '../settings/native-privacy-settings/index.ts';
 import { log } from '../shared/logger.ts';
-import { bridgeGraphName, syncBridgePrivacy } from './bridge-privacy-sync.ts';
+import { orchestratorGraphName, syncOrchestratorPrivacy } from './orchestrator-privacy-sync.ts';
 import {
   activeGraphFolder,
   activeGraphName,
-  bridgeWindow,
-  currentBridgeClient,
+  orchestratorWindow,
+  currentOrchestratorClient,
   loadPrivacySnapshot,
 } from './logseq-host.ts';
 
@@ -25,22 +25,22 @@ export class GraphPrivacy {
   constructor(options: GraphPrivacyOptions) {
     this.#options = options;
     // Also repairs a sync that failed because Logseq was too slow to confirm the graph: the window asks again regularly.
-    bridgeWindow.onListsNeeded(() => this.syncQuietly());
+    orchestratorWindow.onListsNeeded(() => this.syncQuietly());
   }
 
   /**
-   * The Bridge enforces the panel's lists, so it gets them before any note
-   * can reach a Bridge model. Throws when it can't take them: the caller must
-   * stop. Without a Bridge or an open graph there is nothing to protect.
+   * The Orchestrator enforces the panel's lists, so it gets them before any note
+   * can reach an Orchestrator model. Throws when it can't take them: the caller must
+   * stop. Without an Orchestrator or an open graph there is nothing to protect.
    */
-  readonly syncToBridge = async (): Promise<void> => {
-    const bridge = currentBridgeClient();
+  readonly syncToOrchestrator = async (): Promise<void> => {
+    const orchestrator = currentOrchestratorClient();
     const graph = await activeGraphName();
-    if (!bridge || !graph) return;
+    if (!orchestrator || !graph) return;
 
-    await syncBridgePrivacy({
-      bridge,
-      openGraph: async () => bridge.selectGraph(bridgeGraphName(graph), await activeGraphFolder()),
+    await syncOrchestratorPrivacy({
+      orchestrator,
+      openGraph: async () => orchestrator.selectGraph(orchestratorGraphName(graph), await activeGraphFolder()),
       graph,
       load: loadPrivacySnapshot,
       update: (name, update) => this.#save(name, update),
@@ -52,15 +52,18 @@ export class GraphPrivacy {
     const graph = await activeGraphName();
     if (!graph) throw new Error('Open a Logseq database before saving this chat.');
 
-    await this.syncToBridge();
+    await this.syncToOrchestrator();
     if ((await activeGraphName()) !== graph) throw new Error('Logseq switched graphs. Please retry.');
 
-    return bridgeGraphName(graph);
+    return orchestratorGraphName(graph);
   };
 
   syncQuietly(): void {
-    void this.syncToBridge().catch((error) =>
-      log.warn('could not send the privacy lists to the Bridge; it gets them before the next Bridge chat', error),
+    void this.syncToOrchestrator().catch((error) =>
+      log.warn(
+        'could not send the privacy lists to the Orchestrator; it gets them before the next Orchestrator chat',
+        error,
+      ),
     );
   }
 

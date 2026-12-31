@@ -1,7 +1,7 @@
 import { isRecord } from '../shared/guards.ts';
 
 /**
- * What the chat panel in Logseq and the one in the Logseq AI app share through the Bridge: the open tabs
+ * What the chat panel in Logseq and the one in the Logseq AI app share through the Orchestrator: the open tabs
  * (both ways) and the plugin's chat preferences (Logseq to the app only; the app has no settings page and
  * must not change approval rules). What a reply shows is not among them: each panel has a gear for that.
  */
@@ -58,7 +58,7 @@ export type SharedLayout = {
 
 export type PanelState = { layout: SharedLayout | null; preferences: SharedPreferences };
 
-/** A layout is a few kilobytes; this keeps a bad client from filling the Bridge's disk. */
+/** A layout is a few kilobytes; this keeps a bad client from filling the Orchestrator's disk. */
 export const MAX_SHARED_LAYOUT_CHARS = 200_000;
 /** The longest is the list of the user's search modes. */
 const MAX_PREFERENCE_CHARS = 16_000;
@@ -101,5 +101,5 @@ export function parsePanelState(value: unknown): PanelState {
   return { layout: parseSharedLayout(record.layout), preferences: parseSharedPreferences(record.preferences) };
 }
 
-/** Transient references only. The Bridge resolves them through the same privacy checks as chat pins. */
+/** Transient references only. The Orchestrator resolves them through the same privacy checks as chat pins. */
 export type PageRefs = { main: string | null; sidebar: { uuid: string; collapsed: boolean }[] };

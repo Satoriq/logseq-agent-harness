@@ -6,7 +6,7 @@ import { ChatView } from '../../chat/chat-view/index.ts';
 import type { ViewDeps } from '../../chat/chat-view/index.ts';
 import type { CurrentContextPage } from '../../chat/context-chips/index.ts';
 import { Inbox } from '../../chat/inbox-view/index.ts';
-import type { Appearance, BridgeEvent } from '../../contracts/plugin-contracts.ts';
+import type { Appearance, OrchestratorEvent } from '../../contracts/plugin-contracts.ts';
 import { applyAppearance } from '../../settings/appearance-settings/index.ts';
 import { createElement } from '../../shared/dom/element.ts';
 import type { ModelChoice } from '../../shared/popup-menu/index.ts';
@@ -71,7 +71,7 @@ export class Panel {
     this.#sidebar = this.#createSidebar();
     this.#usage = new UsageWarning(() => this.#workspace.views);
     this.#inbox = this.#createInbox();
-    this.#appCards = new AppCards(doc, dependencies.bridge);
+    this.#appCards = new AppCards(doc, dependencies.orchestrator);
     this.#badges = new HeadBadges(dependencies, {
       signal: this.#listeners.signal,
       openPinned: () => this.#workspace.focusedView?.openPinnedAnswers(),
@@ -138,7 +138,7 @@ export class Panel {
     applyAppearance(this.root, appearance);
   }
 
-  /** A separate window can miss changes while hidden, including the Bridge coming online. */
+  /** A separate window can miss changes while hidden, including the Orchestrator coming online. */
   async refreshWindow(): Promise<void> {
     await this.#started;
     if (!this.#workspace.isOpen) return this.start();
@@ -151,7 +151,7 @@ export class Panel {
   async inboxChanged(): Promise<void> {
     await this.#started;
     await this.#inbox.refresh();
-    await this.#engines.refreshChats('bridge');
+    await this.#engines.refreshChats('orchestrator');
     this.#sidebar.refresh();
   }
 
@@ -161,24 +161,24 @@ export class Panel {
     await this.#jobs.refresh();
   }
 
-  /** An approval event from a connected app (app/bridge-channels.ts follows those, even with the panel closed). */
-  appEvent(event: BridgeEvent): void {
+  /** An approval event from a connected app (app/orchestrator-channels.ts follows those, even with the panel closed). */
+  appEvent(event: OrchestratorEvent): void {
     this.#appCards.draw(event);
   }
 
   /** Open the affected chat so its ordinary save approval is visible. */
   async reviewUnsavedChat(id: string, graph: string): Promise<number> {
-    const { bridge } = this.#dependencies;
-    if (!bridge) throw new Error('Connect the Bridge to save this chat.');
+    const { orchestrator } = this.#dependencies;
+    if (!orchestrator) throw new Error('Connect the Orchestrator to save this chat.');
 
     await this.showChat(id);
-    return (await bridge.saveChat(id, graph)).messages;
+    return (await orchestrator.saveChat(id, graph)).messages;
   }
 
   /** Shows a chat, in a new tab if it isn't in one. The list may be older than the chat. */
   async showChat(id: string): Promise<void> {
     await this.#started;
-    const engine = this.#engines.findChat(id, 'plugin') ? 'plugin' : 'bridge';
+    const engine = this.#engines.findChat(id, 'plugin') ? 'plugin' : 'orchestrator';
 
     if (!this.#engines.findChat(id, engine)) {
       await this.#engines.refreshChats(engine);
@@ -189,18 +189,18 @@ export class Panel {
     await this.#workspace.openChat(id, engine, title);
   }
 
-  /** The Bridge restarted, or an API key was saved or removed: reload the Model menu. */
+  /** The Orchestrator restarted, or an API key was saved or removed: reload the Model menu. */
   async providersChanged(): Promise<void> {
-    const { bridge } = this.#dependencies;
-    if (!bridge) return;
+    const { orchestrator } = this.#dependencies;
+    if (!orchestrator) return;
 
     try {
-      await this.#engines.loadBridge();
-      this.#connection.showConnection({ state: 'live', mode: bridge.mode });
+      await this.#engines.loadOrchestrator();
+      this.#connection.showConnection({ state: 'live', mode: orchestrator.mode });
       this.defaultsChanged();
       this.#sidebar.refresh();
     } catch (error) {
-      this.#connection.showBridgeError(error);
+      this.#connection.showOrchestratorError(error);
     }
   }
 
@@ -251,8 +251,8 @@ export class Panel {
     const failures = await this.#engines.connect();
     if (this.#listeners.signal.aborted) return;
 
-    if (!this.#engines.isReady('plugin') && !this.#engines.isReady('bridge')) {
-      this.#connection.showNoEngine(failures, this.#dependencies.bridge !== null);
+    if (!this.#engines.isReady('plugin') && !this.#engines.isReady('orchestrator')) {
+      this.#connection.showNoEngine(failures, this.#dependencies.orchestrator !== null);
       return;
     }
 
@@ -342,7 +342,7 @@ export class Panel {
       onChange: () => this.#workspace.refresh(),
       onPrefs: () => this.refreshApprovals(),
       onActivityPrefs: () => this.#showActivityPreferences(),
-      onBridgeRestart: () => void this.providersChanged(),
+      onOrchestratorRestart: () => void this.providersChanged(),
       onPins: (pins) => this.#badges.pinned.show(pins),
       onSummaries: (state) => this.#badges.summaries.show(state),
       onUsage: (usage) => this.#usage.note(usage),
@@ -361,7 +361,7 @@ export class Panel {
         this.#sidebar.refresh();
       },
       onConn: (connection) => {
-        // The header's connection state is the Bridge's; the browser engine has no connection to lose.
+        // The header's connection state is the Orchestrator's; the browser engine has no connection to lose.
         if (!isLocal) this.#connection.showConnection(connection);
       },
       onError: (error) => this.#connection.showEngineError(engine, error),
@@ -395,7 +395,7 @@ export class Panel {
       createView: (tab) => this.#createView(tab),
       preferredEngine: () => this.#engines.preferredEngine(),
       saveLayout: (layout) => prefs.set({ layout }),
-      // Bridge turns keep running after close; a native review card must not outlive its only tab.
+      // Orchestrator turns keep running after close; a native review card must not outlive its only tab.
       onClosing: (tab) => {
         if (engineOf(tab) === 'plugin' && tab.chatId) {
           void pluginEngine?.cancel(tab.chatId).catch((error: unknown) => this.#connection.showLocalError(error));
@@ -434,10 +434,10 @@ export class Panel {
   }
 
   #createInbox(): Inbox {
-    const { doc, bridge, editor, prefs } = this.#dependencies;
+    const { doc, orchestrator, editor, prefs } = this.#dependencies;
     return new Inbox({
       doc,
-      bridge: () => bridge,
+      orchestrator: () => orchestrator,
       editor,
       openChat: (id) => void this.showChat(id),
       onChange: () => this.#paintDrafts(),

@@ -26,7 +26,7 @@ const ASSISTANT = 'assistant';
 const TOOL_ROLE = 'tool';
 /**
  * Claude Code adds this to an error when the tool was called before it was looked up. A real model looks it up first,
- * so for the checks only the words of the Bridge count.
+ * so for the checks only the words of the Orchestrator count.
  */
 const SCHEMA_NOTE = /\s*This tool's input schema was not in your prompt[\s\S]*$/u;
 /** Says up to where the server should keep a request. It moves with every request and is no text. */
@@ -76,7 +76,7 @@ export function readModelRequest(text: string): ModelRequest {
   };
 }
 
-/** The same for a local model, as the Bridge asks Ollama for it. */
+/** The same for a local model, as the Orchestrator asks Ollama for it. */
 export function readLocalRequest(text: string): ModelRequest {
   const body = readRecord(JSON.parse(text));
   const [system = {}, ...messages] = readList(body.messages).map(readRecord);

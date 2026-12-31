@@ -80,7 +80,7 @@ export const PANEL_TEXT = {
 
 export const HANDOFF_TEXT = {
   /** By the engine the chat should have moved to. */
-  unavailable: { bridge: 'the Bridge is not set up', plugin: 'browser-local models are unavailable' },
+  unavailable: { orchestrator: 'the Orchestrator is not set up', plugin: 'browser-local models are unavailable' },
 } as const;
 
 export const SIDEBAR_TEXT = {
@@ -109,12 +109,12 @@ export const SIDEBAR_TEXT = {
 export const CONNECTION_TEXT = {
   connecting: 'Connecting…',
   reconnecting: (error: string | undefined) => `Reconnecting… ${error ?? ''}`,
-  readyBoth: readyStatus('browser-local + Bridge'),
+  readyBoth: readyStatus('browser-local + Orchestrator'),
   readyBrowserLocal: readyStatus('browser-local models'),
-  connected: (bridgeVersion: string, isProxied = false) =>
-    `Connected${isProxied ? ' (via Logseq)' : ''} · panel ${PANEL_VERSION} · bridge ${bridgeVersion}`,
-  bridgeUnavailable: (message: string) => `Bridge unavailable: ${message}`,
-  browserLocalStillReady: 'Bridge unavailable; browser-local models are still ready.',
+  connected: (orchestratorVersion: string, isProxied = false) =>
+    `Connected${isProxied ? ' (via Logseq)' : ''} · panel ${PANEL_VERSION} · orchestrator ${orchestratorVersion}`,
+  orchestratorUnavailable: (message: string) => `Orchestrator unavailable: ${message}`,
+  browserLocalStillReady: 'Orchestrator unavailable; browser-local models are still ready.',
   nativeError: (message: string) => `Native DB runtime: ${message}`,
   nativeErrorFallback: 'The native DB runtime could not complete this request.',
 } as const;
@@ -122,17 +122,18 @@ export const CONNECTION_TEXT = {
 export const SETUP_TEXT = {
   noEngine: 'No chat engine is ready',
   openGraph: 'Open a Logseq DB graph to use browser-local models.',
-  bridgeNoAnswer: 'Bridge did not answer.',
+  orchestratorNoAnswer: 'Orchestrator did not answer.',
   repairEngine: 'Open Engine controls to repair or reconnect an engine.',
-  addToken: 'Open Engine to install or connect the Bridge, for Claude Code, Codex, and Ollama.',
-  tokenRejected: 'The bridge rejected the token',
+  addToken: 'Open Engine to install or connect the Orchestrator, for Claude Code, Codex, and Ollama.',
+  tokenRejected: 'The orchestrator rejected the token',
   findToken: 'Open Engine and press Connect to get the token again.',
   pasteToken: 'You can also paste the token into the plugin settings.',
-  connectionRefused: 'The bridge refused this connection',
+  connectionRefused: 'The orchestrator refused this connection',
   origin: (origin: string) => `This plugin's origin is: ${origin}`,
-  allowOrigin: 'If that is not in "allowedOrigins" in the bridge config.json, add it and restart the bridge.',
-  unreachable: 'Cannot reach the bridge',
-  installCommand: 'Open Engine to turn on or install the Bridge.',
+  allowOrigin:
+    'If that is not in "allowedOrigins" in the orchestrator config.json, add it and restart the orchestrator.',
+  unreachable: 'Cannot reach the orchestrator',
+  installCommand: 'Open Engine to turn on or install the Orchestrator.',
 } as const;
 
 export const PANEL_ICON_SIZE_PX = 18;

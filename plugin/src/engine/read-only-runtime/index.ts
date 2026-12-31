@@ -65,7 +65,7 @@ function runtimeTools(
   const nativeNames = new Set(nativeReadDefinitions.map((tool) => tool.name));
   // `get_page` and `search_pages` above deliberately replace their shared
   // counterparts: a native write must receive an opaque handle, never a raw
-  // UUID. The rest is copied shared Bridge logic, not a second implementation.
+  // UUID. The rest is copied shared Orchestrator logic, not a second implementation.
   const sharedReadDefinitions = sharedReadTools({ ...graphPorts, lexical: options.lexical }).filter(
     (tool) => !nativeNames.has(tool.name),
   );
@@ -100,7 +100,7 @@ function chatRemover({ lock, chats, audit }: PluginEngineReadOnlyRuntimeOptions)
  * the local tool loop and turn coordinator. The two local definitions stay in
  * front of the shared set because they issue opaque per-turn handles used by
  * native reviewed writes. Every other browser-safe read and editor action is
- * the same implementation the Bridge uses.
+ * the same implementation the Orchestrator uses.
  */
 export function createPluginEngineReadOnlyRuntime(
   options: PluginEngineReadOnlyRuntimeOptions,

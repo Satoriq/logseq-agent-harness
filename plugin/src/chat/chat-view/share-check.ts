@@ -1,11 +1,11 @@
-import type { BridgeClient } from '../../transport/bridge-client/index.ts';
+import type { OrchestratorClient } from '../../transport/orchestrator-client/index.ts';
 import type { ProviderInfo } from '../../contracts/plugin-contracts.ts';
 import { shortLabel } from '../../settings/plugin-settings-schema/index.ts';
 import { ShareQuestion } from '../share-question/index.ts';
 import type { ShareQuestionOptions } from '../share-question/index.ts';
 
 export type ShareCheckOptions = ShareQuestionOptions & {
-  bridge: () => BridgeClient | null;
+  orchestrator: () => OrchestratorClient | null;
   providers: () => readonly ProviderInfo[];
   /** The chat and the model picked for it; null while there is nothing to ask about. */
   subject: () => { chatId: string; providerId: string } | null;
@@ -13,7 +13,7 @@ export type ShareCheckOptions = ShareQuestionOptions & {
 };
 
 /**
- * Asks, if the model just picked hasn't seen what's in this chat. The bridge keeps it from the
+ * Asks, if the model just picked hasn't seen what's in this chat. The orchestrator keeps it from the
  * model until you say yes.
  */
 export class ShareCheck {
@@ -33,21 +33,21 @@ export class ShareCheck {
     this.#run += 1;
     const run = this.#run;
     this.question.close();
-    const bridge = this.#options.bridge();
+    const orchestrator = this.#options.orchestrator();
     const subject = this.#options.subject();
-    if (!bridge || !subject) return;
+    if (!orchestrator || !subject) return;
 
     this.#isDeferred = this.#options.isBusy();
     if (this.#isDeferred) return;
 
     const { chatId, providerId } = subject;
-    // The bridge shares nothing by itself, so no question is safe.
-    const state = await bridge.shareState(chatId, providerId).catch(() => null);
+    // The orchestrator shares nothing by itself, so no question is safe.
+    const state = await orchestrator.shareState(chatId, providerId).catch(() => null);
     if (!state?.ask || run !== this.#run) return;
 
     const provider = this.#options.providers().find((candidate) => candidate.id === providerId);
     this.question.ask(provider ? shortLabel(provider) : providerId, state, async (share) => {
-      await this.#options.bridge()?.share(chatId, providerId, share);
+      await this.#options.orchestrator()?.share(chatId, providerId, share);
     });
   }
 

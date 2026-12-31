@@ -4,8 +4,8 @@ import { setTimeout as wait } from 'node:timers/promises';
 import {
   invokeGraphServer,
   type GraphServerAddress,
-} from '../../../bridge/src/tools/logseq-cli/graph-server-client.ts';
-import { ednToTransit, transitToJson } from '../../../bridge/src/tools/logseq-cli/graph-server-codec.ts';
+} from '../../../orchestrator/src/tools/logseq-cli/graph-server-client.ts';
+import { ednToTransit, transitToJson } from '../../../orchestrator/src/tools/logseq-cli/graph-server-codec.ts';
 import { readRecord } from '../../../core/src/shared/field-readers.ts';
 import { LogseqRoot } from '../practice/logseq-root.ts';
 import { PRACTICE_GRAPH } from '../practice/practice-constants.ts';

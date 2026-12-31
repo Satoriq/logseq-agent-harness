@@ -1,7 +1,7 @@
 # Memory research
 
 This comparison records the implementations examined on 16 December 2026. The project kept shared
-personal memory in Logseq and added a separate chat archive. See [Bridge memory](MEMORY-REFACTORING.md)
+personal memory in Logseq and added a separate chat archive. See [Orchestrator memory](MEMORY-REFACTORING.md)
 for the implementation and [user controls](GUIDE.md#memory-and-saved-chats) for current defaults.
 
 ## Claude Code
@@ -22,7 +22,7 @@ Sources: the JavaScript inside the installed program (2.1.317, names shortened) 
   sets from its servers: `tengu_passport_quail`, also `tengu_slate_thimble` for `claude -p`, and `tengu_onyx_plover`
   for cleanup. All three were off on the account tested. A second path, named "laptop extract" in the code, was not
   traced.
-- **In Bridge chats:** off. The code turns memory off when `--restricted` is set, and the Bridge gives Claude no file
+- **In Orchestrator chats:** off. The code turns memory off when `--restricted` is set, and the Orchestrator gives Claude no file
   tools. Replacing the system prompt is not the cause.
 
 `claude` and `claude -p` are the same program with the same plan limits. One `claude -p --resume` per message keeps the
@@ -44,12 +44,12 @@ Sources: the public code for the installed version,
 - **Guards:** secrets are redacted, chat text is treated as evidence and never as instructions, and the job is skipped
   when less than 25% of the plan limit is left. Memories unused for 30 days stop being selected.
 - **On or off:** off by default.
-- **In Bridge chats:** off, because of `--ignore-user-config`. **It also can't learn from Bridge chats:** phase 1 only
-  accepts sessions from the Codex terminal app, VS Code, Atlas and ChatGPT, and the Bridge runs `codex exec`. This
-  comes from the code and was not observed in a run. Turned on for Bridge chats, it could only bring in what Codex
+- **In Orchestrator chats:** off, because of `--ignore-user-config`. **It also can't learn from Orchestrator chats:** phase 1 only
+  accepts sessions from the Codex terminal app, VS Code, Atlas and ChatGPT, and the Orchestrator runs `codex exec`. This
+  comes from the code and was not observed in a run. Turned on for Orchestrator chats, it could only bring in what Codex
   learned elsewhere.
 
-Since Bridge 0.28.114 the Bridge's system prompt, memory included, replaces Codex's own through
+Since Orchestrator 0.28.114 the Orchestrator's system prompt, memory included, replaces Codex's own through
 `model_instructions_file`. On a resumed session Codex sends it again only when it changed.
 
 ## Hermes Agent

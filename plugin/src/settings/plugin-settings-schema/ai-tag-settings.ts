@@ -7,7 +7,7 @@ function isBlank(typed: string | undefined): boolean {
   return (typed ?? '').trim() === '';
 }
 
-/** Null when the typed name can't be used: the Bridge then keeps the one it has. Blank means the default. */
+/** Null when the typed name can't be used: the Orchestrator then keeps the one it has. Blank means the default. */
 export function aiTagNameForSetting(typed: string | undefined): string | null {
   return isBlank(typed) ? DEFAULT_AI_TAG : parseAiTagName(typed);
 }

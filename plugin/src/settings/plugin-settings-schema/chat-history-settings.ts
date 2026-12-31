@@ -1,5 +1,5 @@
 import type { SettingSchemaDesc } from '@logseq/libs/dist/LSPlugin';
-import type { ChatHistoryAccess } from '../../../../core/src/contracts/bridge-settings.ts';
+import type { ChatHistoryAccess } from '../../../../core/src/contracts/orchestrator-settings.ts';
 import { switchSetting } from './settings-sections.ts';
 import type { SettingText } from './settings-text-constants.ts';
 
@@ -7,8 +7,8 @@ const MENTIONS_KEY = 'chatHistoryMentions';
 const JOBS_KEY = 'chatHistoryJobs';
 const LOCAL_KEY = 'chatHistoryLocal';
 
-/** The Bridge keeps a copy of these two. */
-export const CHAT_HISTORY_BRIDGE_KEYS = [MENTIONS_KEY, JOBS_KEY] as const;
+/** The Orchestrator keeps a copy of these two. */
+export const CHAT_HISTORY_ORCHESTRATOR_KEYS = [MENTIONS_KEY, JOBS_KEY] as const;
 
 const SWITCHES: readonly { key: keyof ChatHistorySettings; text: SettingText }[] = [
   {

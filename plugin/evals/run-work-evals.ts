@@ -2,7 +2,7 @@
  * Lets the assistant work in a practice graph: find things out, put notes in order, go on with projects. Afterwards it
  * compares the graph and the answer with what each task asks for. Every task gets a fresh copy of the graph.
  *
- * Each copy has a Bridge of its own that can reach nothing else. With Claude, this uses your Claude plan.
+ * Each copy has an Orchestrator of its own that can reach nothing else. With Claude, this uses your Claude plan.
  *
  *   npm run evals:work                                every task once
  *   npm run evals:work -- --repeat=3                  three times, because one attempt can be luck
@@ -16,7 +16,7 @@
  *   npm run evals:work -- --report                    only grade the saved attempts again, without a model
  *   npm run evals:work -- --save                      keep the result as the new baseline
  */
-import { BRIDGE_VERSION } from '../../core/src/contracts/bridge-version.ts';
+import { ORCHESTRATOR_VERSION } from '../../core/src/contracts/orchestrator-version.ts';
 import { practiceImports } from './practice/practice-edn.ts';
 import { practiceFingerprint } from './practice/practice-graph.ts';
 import { readPracticeNotes } from './practice/practice-notes.ts';
@@ -71,7 +71,7 @@ async function describeRun(options: WorkOptions, notes: PracticeNotes): Promise<
   return {
     ...{ eval: EVAL_NAME, label, date: new Date().toISOString().slice(0, ISO_DAY_CHARS) },
     ...{ provider: model.provider, model: model.model, effort: model.effort, search: search ?? 'off' },
-    ...{ bridge: BRIDGE_VERSION, program: await programVersion() },
+    ...{ orchestrator: ORCHESTRATOR_VERSION, program: await programVersion() },
     ...(model.provider === CLAUDE_PROVIDER ? { 'claude code': await claudeVersion() } : {}),
     ...(weakIn === undefined ? {} : { [WEAK_IN]: weakIn }),
     ...{ 'tasks and checks': await checksVersion(EVAL_NAME), notes: practiceFingerprint(practiceImports(notes.pages)) },

@@ -7,7 +7,7 @@ import {
 
 const MAX_CONTEXT_TOKENS = 262_144;
 
-/** Keep the same conservative local-reply reserve as the established Bridge provider. */
+/** Keep the same conservative local-reply reserve as the established Orchestrator provider. */
 export const PLUGIN_ENGINE_REPLY_RESERVE_TOKENS = LOCAL_MODEL_REPLY_RESERVE_TOKENS;
 /** A deliberately cautious estimate: Ukrainian and other non-English text use more tokens per character. */
 export const PLUGIN_ENGINE_CONTEXT_CHARS_PER_TOKEN = LOCAL_MODEL_CONTEXT_CHARS_PER_TOKEN;

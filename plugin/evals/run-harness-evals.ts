@@ -2,7 +2,7 @@
  * Checks the program around the model: the cards, what a change does to the notes, what a read gives back, privacy,
  * what the model knows from the start, what a message costs, and what happens when something breaks.
  *
- * The real Bridge and the real `claude` program run on copies of the practice graph, and a script plays the model.
+ * The real Orchestrator and the real `claude` program run on copies of the practice graph, and a script plays the model.
  * So this needs none of your Claude plan, and the same code always gets the same result.
  *
  *   npm run evals:harness                                    every check
@@ -12,7 +12,7 @@
  *
  * Not all of them hold today. The ones that do not are a list of what could be better.
  */
-import { BRIDGE_VERSION } from '../../core/src/contracts/bridge-version.ts';
+import { ORCHESTRATOR_VERSION } from '../../core/src/contracts/orchestrator-version.ts';
 import { claudeVersion } from './agent/claude-program.ts';
 import { HARNESS_GROUPS } from './harness/checks/index.ts';
 import { finishRun } from './harness/finish-run.ts';
@@ -47,7 +47,7 @@ const notes = await readPracticeNotes();
 // Before the run: the program can change while it goes on.
 const about = {
   ...{ eval: EVAL_NAME, label, date: new Date().toISOString().slice(0, ISO_DAY_CHARS) },
-  ...{ bridge: BRIDGE_VERSION, program: await programVersion(), 'claude code': await claudeVersion() },
+  ...{ orchestrator: ORCHESTRATOR_VERSION, program: await programVersion(), 'claude code': await claudeVersion() },
   ...{ 'tasks and checks': await checksVersion(EVAL_NAME), notes: practiceFingerprint(practiceImports(notes.pages)) },
 };
 const results = await runChecks(chooseChecks(only), { notes, places });

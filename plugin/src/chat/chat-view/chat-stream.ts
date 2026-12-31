@@ -1,11 +1,11 @@
-import { BRIDGE_EVENT } from '../../../../core/src/contracts/bridge-events.ts';
-import type { BridgeEvent, ChatState } from '../../contracts/plugin-contracts.ts';
-import type { BridgeClient } from '../../transport/bridge-client/index.ts';
+import { ORCHESTRATOR_EVENT } from '../../../../core/src/contracts/orchestrator-events.ts';
+import type { OrchestratorEvent, ChatState } from '../../contracts/plugin-contracts.ts';
+import type { OrchestratorClient } from '../../transport/orchestrator-client/index.ts';
 import { LiveRecovery } from './live-recovery.ts';
 import type { ViewServices, ViewCallbacks } from './types.ts';
 
-export type ChatStreamOptions = Pick<ViewServices, 'bridge'> &
-  Pick<ViewCallbacks, 'onConn' | 'onError' | 'onBridgeRestart'> & {
+export type ChatStreamOptions = Pick<ViewServices, 'orchestrator'> &
+  Pick<ViewCallbacks, 'onConn' | 'onError' | 'onOrchestratorRestart'> & {
     chatId: () => string | null;
     isBusy: () => boolean;
     isVisible: () => boolean;
@@ -13,9 +13,9 @@ export type ChatStreamOptions = Pick<ViewServices, 'bridge'> &
     show: (state: ChatState) => void;
     /** There is no chat to draw yet. */
     showBlank: () => void;
-    onEvent: (event: BridgeEvent) => void;
+    onEvent: (event: OrchestratorEvent) => void;
     onRelease: () => void;
-    /** The bridge restarted while a reply ran, and the chat was drawn again without it. */
+    /** The orchestrator restarted while a reply ran, and the chat was drawn again without it. */
     onReplyLost: () => void;
   };
 
@@ -42,7 +42,7 @@ export class ChatStream {
 
   async cancel(chatId: string, onFailure: () => void): Promise<boolean> {
     try {
-      const result = await this.#options.bridge?.cancel(chatId);
+      const result = await this.#options.orchestrator?.cancel(chatId);
 
       return result?.cancelled === true;
     } catch {
@@ -61,55 +61,55 @@ export class ChatStream {
     this.release();
     this.#loading += 1;
     const run = this.#loading;
-    const { bridge, show, showBlank } = this.#options;
+    const { orchestrator, show, showBlank } = this.#options;
     const chatId = this.#options.chatId();
 
-    if (!chatId || !bridge) {
+    if (!chatId || !orchestrator) {
       showBlank();
       return;
     }
 
-    const state = ready ?? (await this.#fetch(bridge, chatId));
+    const state = ready ?? (await this.#fetch(orchestrator, chatId));
     if (!state || !this.#isCurrent(run, chatId)) return;
 
     this.#epoch = state.epoch;
     this.#seq = state.lastSeq;
     show(state);
-    this.follow(bridge, chatId, state.lastSeq);
+    this.follow(orchestrator, chatId, state.lastSeq);
   }
 
   /** The stored chat of a tab that was never drawn. Null when it is drawn meanwhile or can't be read. */
   async peek(): Promise<ChatState | null> {
-    const { bridge } = this.#options;
+    const { orchestrator } = this.#options;
     const chatId = this.#options.chatId();
-    if (!bridge || !chatId || this.#loading > 0) return null;
+    if (!orchestrator || !chatId || this.#loading > 0) return null;
 
-    // The tab in view reports a Bridge that doesn't answer.
-    const state = await bridge.chat(chatId).catch(() => null);
+    // The tab in view reports an Orchestrator that doesn't answer.
+    const state = await orchestrator.chat(chatId).catch(() => null);
     return this.#isCurrent(0, chatId) ? state : null;
   }
 
   /** Back in view. The chat is still drawn here, so unless something happened meanwhile only the stream starts again. */
   async resume(): Promise<void> {
-    const { bridge, isVisible } = this.#options;
+    const { orchestrator, isVisible } = this.#options;
     const chatId = this.#options.chatId();
-    if (!bridge || !chatId) return;
+    if (!orchestrator || !chatId) return;
 
     this.#loading += 1;
     const run = this.#loading;
-    const state = await this.#fetch(bridge, chatId);
+    const state = await this.#fetch(orchestrator, chatId);
     if (!state || !isVisible() || !this.#isCurrent(run, chatId)) return;
 
     const isUpToDate = !state.busy && state.epoch === this.#epoch && state.lastSeq === this.#seq;
-    if (isUpToDate) this.follow(bridge, chatId, state.lastSeq);
+    if (isUpToDate) this.follow(orchestrator, chatId, state.lastSeq);
     else await this.load(state);
   }
 
   /** Only one stream follows the chat: two would draw the same text twice. */
-  follow(bridge: BridgeClient, chatId: string, after: number): void {
+  follow(orchestrator: OrchestratorClient, chatId: string, after: number): void {
     this.#unsubscribe?.();
     this.#seq = after;
-    this.#unsubscribe = bridge.subscribe(chatId, after, {
+    this.#unsubscribe = orchestrator.subscribe(chatId, after, {
       onEvent: (event) => {
         if (!this.#isDestroyed && chatId === this.#options.chatId()) this.#receive(event);
       },
@@ -123,7 +123,7 @@ export class ChatStream {
     this.#options.onRelease();
   }
 
-  /** The bridge can still be preparing context, with only the preceding exchange on disk. */
+  /** The orchestrator can still be preparing context, with only the preceding exchange on disk. */
   async duringSend(deliver: () => Promise<void>): Promise<void> {
     this.#sendVersion += 1;
     this.#pendingSends += 1;
@@ -147,10 +147,10 @@ export class ChatStream {
     this.#unsubscribe?.();
   }
 
-  #receive(event: BridgeEvent): void {
+  #receive(event: OrchestratorEvent): void {
     const isOtherEpoch = this.#epoch !== null && event.epoch !== '' && event.epoch !== this.#epoch;
 
-    if (event.type === BRIDGE_EVENT.logGap || isOtherEpoch) {
+    if (event.type === ORCHESTRATOR_EVENT.logGap || isOtherEpoch) {
       void this.#reloadAfterRestart(event.epoch || null);
       return;
     }
@@ -165,20 +165,20 @@ export class ChatStream {
     this.#options.onEvent(event);
   }
 
-  /** The bridge restarted or events were dropped. */
+  /** The orchestrator restarted or events were dropped. */
   async #reloadAfterRestart(epoch: string | null): Promise<void> {
-    const { isBusy, onBridgeRestart, onReplyLost } = this.#options;
+    const { isBusy, onOrchestratorRestart, onReplyLost } = this.#options;
     const wasBusy = isBusy();
     this.#epoch = epoch;
     const reloaded = this.load();
-    onBridgeRestart();
+    onOrchestratorRestart();
     await reloaded;
     if (wasBusy && !isBusy()) onReplyLost();
   }
 
-  async #fetch(bridge: BridgeClient, chatId: string): Promise<ChatState | null> {
+  async #fetch(orchestrator: OrchestratorClient, chatId: string): Promise<ChatState | null> {
     try {
-      return await bridge.chat(chatId);
+      return await orchestrator.chat(chatId);
     } catch (error) {
       this.#options.onError(error);
       return null;
@@ -191,18 +191,18 @@ export class ChatStream {
 
   /** Quietly reloads a running chat when its stored events went past what was drawn. */
   async #recover(): Promise<void> {
-    const { bridge, isBusy } = this.#options;
+    const { orchestrator, isBusy } = this.#options;
     const chatId = this.#options.chatId();
-    if (!bridge || !chatId || this.#pendingSends > 0) return;
+    if (!orchestrator || !chatId || this.#pendingSends > 0) return;
 
     const version = this.#sendVersion;
     const run = this.#loading;
-    const state = await bridge.chat(chatId);
+    const state = await orchestrator.chat(chatId);
     if (!this.#isCurrent(run, chatId) || version !== this.#sendVersion || !isBusy()) return;
     if (this.#isAhead(state)) void this.load(state);
   }
 
-  /** The Bridge restarted, or knows more of this chat than was drawn. */
+  /** The Orchestrator restarted, or knows more of this chat than was drawn. */
   #isAhead({ epoch, lastSeq, busy }: ChatState): boolean {
     if (epoch !== this.#epoch || lastSeq > this.#seq) return true;
 

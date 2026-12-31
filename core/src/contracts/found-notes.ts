@@ -1,4 +1,4 @@
-/** How many blocks one note search may return, shared by the panel that finds them and the Bridge that reads them. */
+/** How many blocks one note search may return, shared by the panel that finds them and the Orchestrator that reads them. */
 
 /** For a chat that set no number of its own. */
 export const MAX_FOUND_NOTES = 6;

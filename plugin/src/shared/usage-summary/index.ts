@@ -1,4 +1,4 @@
-/** How much of your plan's limit is used, in plain words (the bridge sends what claude reports). */
+/** How much of your plan's limit is used, in plain words (the orchestrator sends what claude reports). */
 import type { Usage } from './types';
 import { MS_PER_SECOND, PERCENT } from '../../../../core/src/shared/units.ts';
 

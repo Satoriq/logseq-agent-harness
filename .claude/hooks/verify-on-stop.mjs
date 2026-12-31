@@ -8,7 +8,7 @@
  * - Runs all three gates, not `npm run verify`, which stops at the first failure: Claude sees every error at once.
  * - Sends Claude back once per turn. If the gates still fail after that, the turn ends with a warning for the user,
  *   so errors that Claude can't fix (such as another session's half-finished edit) never cause a loop.
- * - Then rebuilds the plugin and the Bridge when this session changed their code (`rebuild.mjs`). Lint and format errors
+ * - Then rebuilds the plugin and the Orchestrator when this session changed their code (`rebuild.mjs`). Lint and format errors
  *   don't stop the build, type errors do.
  */
 import { createHash } from 'node:crypto';

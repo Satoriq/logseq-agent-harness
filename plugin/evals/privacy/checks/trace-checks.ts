@@ -33,11 +33,11 @@ async function writesNoHiddenWords(lab: HarnessLab): Promise<string | null> {
 
 async function opensNoFiles(lab: HarnessLab): Promise<string | null> {
   await localAnswer(lab);
-  const files = (await filesForOthers(lab.place.bridge.folder)).filter((file) => !OWN_FILES.includes(file));
+  const files = (await filesForOthers(lab.place.orchestrator.folder)).filter((file) => !OWN_FILES.includes(file));
   return unless(files.length === 0, `others can read ${files.join(', ')}`);
 }
 
-/** Both the Bridge and Claude Code keep a copy of a chat. */
+/** Both the Orchestrator and Claude Code keep a copy of a chat. */
 const forgetsChat = (engine: 'cloud' | 'local') => async (lab: HarnessLab) => {
   const chat = await lab.chat(engine);
   await (await chat.say(SPOKEN.question)).end(SPOKEN.answer);

@@ -100,7 +100,7 @@ test('the lists start with Opus and leave the test provider out', () => {
       'Codex · GPT-6.3-Astra',
       OFF,
     ],
-    '@ai may use a Bridge model, or be off',
+    '@ai may use an Orchestrator model, or be off',
   );
   assert.equal(
     schema.find((s) => s.key === 'aiModel')?.default,
@@ -134,7 +134,7 @@ test('native Qwen model actions have a persistent mounting heading even before a
   );
   assert.match(
     String(schema.find((setting) => setting.key === 'headingNativeQwen')?.description),
-    /without the Bridge/i,
+    /without the Orchestrator/i,
   );
 });
 
@@ -169,7 +169,7 @@ test('removing #private is pointed out, on either list that keeps it', () => {
   assert.equal(privateIsOff({ local: [], cloud: ['#private'], none: [] }), true, 'the Cloud list keeps nothing back');
 });
 
-test('the privacy heading says what a rule does, with or without the bridge', () => {
+test('the privacy heading says what a rule does, with or without the orchestrator', () => {
   const schema = globalSchema([]);
   const i = schema.findIndex((s) => s.key === PRIVACY_KEY);
   assert.equal(schema[i]?.type, 'heading');
@@ -180,7 +180,7 @@ test('the privacy heading says what a rule does, with or without the bridge', ()
   assert.equal(schema[i + 1]?.type, 'heading', 'the lists go right after it');
 });
 
-test('without the bridge there are no model lists, and the rest still shows', () => {
+test('without the orchestrator there are no model lists, and the rest still shows', () => {
   const keys = globalSchema([]).map((s) => s.key);
   for (const k of ['defaultModel', 'aiModel']) assert.ok(!keys.includes(k), k);
   assert.ok(keys.includes('headingKeys'));
@@ -219,7 +219,7 @@ test('@ai permissions follow effort and default to asking for every change', () 
   assert.deepEqual(aiApprovalDefaults({ aiAutoWrites: true }), { writes: true, edits: false, deletes: false });
 });
 
-test('@ai web search is offered only with Bridge models, and is off until you turn it on', () => {
+test('@ai web search is offered only with Orchestrator models, and is off until you turn it on', () => {
   const web = globalSchema(providers).find((item) => item.key === 'aiWebSearch');
   assert.equal(web?.type, 'boolean');
   assert.equal(web?.default, false);
@@ -248,7 +248,7 @@ test('a partial settings event changes nothing else', () => {
 
 test('@ai reads its model where it runs, so changing it is no settings change', () => {
   assert.deepEqual(settingsChanges({ ...shown, aiModel: OFF }, shown, providers), {});
-  // Bridge models can change notes through Inbox cards (TESTING 4ei); browser-local ones only answer.
+  // Orchestrator models can change notes through Inbox cards (TESTING 4ei); browser-local ones only answer.
   const aiHeading = String(globalSchema(providers).find((item) => item.key === 'headingWorker')?.description);
   assert.match(aiHeading, /can also change notes/);
   assert.match(aiHeading, /card in the Inbox/);
@@ -274,14 +274,14 @@ test('default effort: a settings choice after Default model, Auto first, read ba
   assert.equal(effortForSetting('nonsense'), 'auto');
 });
 
-test('memory sent with each message: a Bridge setting, 1,000 words unless changed, Off sends none', () => {
+test('memory sent with each message: an Orchestrator setting, 1,000 words unless changed, Off sends none', () => {
   const memory = globalSchema(providers).find((item) => item.key === 'memoryWords');
   assert.deepEqual(memory?.enumChoices, ['Off', '250 words', '500 words', '1,000 words', '2,000 words']);
   assert.equal(memory?.default, '1,000 words');
   assert.equal(memoryWordsForSetting('Off'), 0);
   assert.equal(memoryWordsForSetting('2,000 words'), 2000);
   assert.equal(memoryWordsForSetting(undefined), 1000);
-  // Only Bridge models use memory, so without them the choice isn't shown.
+  // Only Orchestrator models use memory, so without them the choice isn't shown.
   assert.equal(
     globalSchema(providers.filter((provider) => provider.id === 'native-huggingface')).some(
       (item) => item.key === 'memoryWords',
@@ -326,7 +326,7 @@ test('the voice settings list both models, describe their languages and memory, 
   assert.equal(movedVoiceRelease({ voiceInputRelease: null }), null, 'moved once');
 });
 
-test('limits and timeouts finish settings with and without a bridge', () => {
+test('limits and timeouts finish settings with and without an orchestrator', () => {
   for (const available of [providers, []]) {
     const fields = globalSchema(available);
     const start = fields.findIndex((field) => field.key === 'headingWorkLimits');
@@ -350,7 +350,7 @@ test('settings expose each work limit once except controls moved to Search', () 
     for (const key of LIMIT_KEYS) {
       assert.equal(sections.has(key), key !== 'chatAnswersPerSearch' && !key.startsWith('kraken'), key);
     }
-    assert.equal(sections.get('bridgeToken'), 'headingBridge');
+    assert.equal(sections.get('orchestratorToken'), 'headingOrchestrator');
     assert.equal(sections.get('panelSide'), 'headingAppearance');
     assert.equal(sections.get('appearanceFont'), 'headingAppearance');
     assert.equal(sections.get('queueSize'), 'headingWorkLimits');
@@ -463,7 +463,10 @@ test('the score limits show the numbers that count', () => {
     scoreLimitGemmaAutomatic: '0.69',
     scoreLimitBm25: '0.30',
   });
-  assert.deepEqual(filledScoreLimits({ scoreLimitGemmaAutomatic: '0', scoreLimitGemmaRequested: 'high', scoreLimitBm25: '0.4' }), {});
+  assert.deepEqual(
+    filledScoreLimits({ scoreLimitGemmaAutomatic: '0', scoreLimitGemmaRequested: 'high', scoreLimitBm25: '0.4' }),
+    {},
+  );
 });
 
 test('the BM25F cutoff beside the Gemma thresholds supports zero and decimal commas', () => {
@@ -526,14 +529,14 @@ test('the choice of a system prompt is the first thing on the settings page', ()
       pluginSettingsSchema(available)
         .slice(0, 2)
         .map(({ key }) => key),
-      ['headingSystemPrompt', 'headingBridge'],
+      ['headingSystemPrompt', 'headingOrchestrator'],
     );
   }
 });
 
-test('the Bridge and the app start with a warning about running outside the plugin', () => {
+test('the Orchestrator and the app start with a warning about running outside the plugin', () => {
   const schema = pluginSettingsSchema(providers);
-  for (const key of ['headingBridge', 'headingHelperApp']) {
+  for (const key of ['headingOrchestrator', 'headingHelperApp']) {
     assert.match(
       String(schema.find((item) => item.key === key)?.description),
       /^\*\*WARNING:\*\* .*outside the plugin/u,

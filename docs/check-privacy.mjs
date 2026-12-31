@@ -8,18 +8,18 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 
-import { AI_ACCESS, FakeLogseq } from '../bridge/test/fixtures/fake-graph.ts';
-import { fullGraph, GARDEN, JOURNAL, PRIVATE_TAG, SOIL } from '../bridge/test/fixtures/project-graph.ts';
-import { InvestigationRunner } from '../bridge/src/investigations/investigation-runner.ts';
-import { InvestigationStore } from '../bridge/src/investigations/investigation-store.ts';
+import { AI_ACCESS, FakeLogseq } from '../orchestrator/test/fixtures/fake-graph.ts';
+import { fullGraph, GARDEN, JOURNAL, PRIVATE_TAG, SOIL } from '../orchestrator/test/fixtures/project-graph.ts';
+import { InvestigationRunner } from '../orchestrator/src/investigations/investigation-runner.ts';
+import { InvestigationStore } from '../orchestrator/src/investigations/investigation-store.ts';
 import {
   ownSavedChat,
   pastChatTools,
   projectChatsTool,
   savedChatsByRoot,
   savedChatOwners,
-} from '../bridge/src/memory/past-chats-tools.ts';
-import { ImportLedger } from '../bridge/src/tools/graph-write-tools/import-ledger.ts';
+} from '../orchestrator/src/memory/past-chats-tools.ts';
+import { ImportLedger } from '../orchestrator/src/tools/graph-write-tools/import-ledger.ts';
 import { panelErrorSummary, readPanelError } from '../core/src/contracts/panel-errors.ts';
 import { WORK_DEFAULTS } from '../core/src/contracts/work-limits.ts';
 import { openProjectTool } from '../core/src/projects/open-project.ts';
@@ -28,14 +28,14 @@ import { readProject } from '../core/src/projects/project-page.ts';
 import { pagesWithoutChats } from '../core/src/tools/past-chat-access.ts';
 import { PluginEngineReadOnlyTools } from '../plugin/src/engine/read-only/index.ts';
 import { localSearchOptions } from '../plugin/src/app/browser-local/local-search-options.ts';
-import { GraphAssets } from '../bridge/src/graph/graph-assets/index.ts';
-import { GraphReader } from '../bridge/src/graph/graph-reader/index.ts';
-import { ConnectedWindow } from '../bridge/src/configuration/connected-window/index.ts';
-import { requireConnectedWindow } from '../bridge/src/http/routes/window-routes.ts';
-import { GraphGuard, readTools } from '../bridge/src/tools/graph-read-tools.ts';
-import { graphWrites } from '../bridge/src/tools/graph-write-tools/index.ts';
-import { ToolRunner } from '../bridge/src/tools/tool-runner/index.ts';
-import { tunnelArguments, tunnelEnvironment } from '../bridge/src/mcp/chatgpt-tunnel/index.ts';
+import { GraphAssets } from '../orchestrator/src/graph/graph-assets/index.ts';
+import { GraphReader } from '../orchestrator/src/graph/graph-reader/index.ts';
+import { ConnectedWindow } from '../orchestrator/src/configuration/connected-window/index.ts';
+import { requireConnectedWindow } from '../orchestrator/src/http/routes/window-routes.ts';
+import { GraphGuard, readTools } from '../orchestrator/src/tools/graph-read-tools.ts';
+import { graphWrites } from '../orchestrator/src/tools/graph-write-tools/index.ts';
+import { ToolRunner } from '../orchestrator/src/tools/tool-runner/index.ts';
+import { tunnelArguments, tunnelEnvironment } from '../orchestrator/src/mcp/chatgpt-tunnel/index.ts';
 import { Policy } from '../core/src/policy/privacy-policy.ts';
 import { policyLevelsFromPills, defaultPrivacyPills } from '../core/src/policy/privacy-levels.ts';
 import { ContentReview } from '../core/src/approvals/content-review.ts';
@@ -48,45 +48,45 @@ import {
   pictureContent,
 } from '../plugin/src/engine/native-rag.ts';
 import { CHAT_PAGE, FULL_CHAT_HEADING, PAGES_WITHHELD_FROM_CHATS } from '../core/src/contracts/chat-memory.ts';
-import { NoteSources } from '../bridge/src/rag/note-sources.ts';
-import { renderAttachedContext } from '../bridge/src/chats/context-renderer.ts';
-import { AttachedContext } from '../bridge/src/application/bridge-runtime/attached-context.ts';
-import { createSystemPrompt } from '../bridge/src/application/bridge-runtime/turn-prompts.ts';
+import { NoteSources } from '../orchestrator/src/rag/note-sources.ts';
+import { renderAttachedContext } from '../orchestrator/src/chats/context-renderer.ts';
+import { AttachedContext } from '../orchestrator/src/application/orchestrator-runtime/attached-context.ts';
+import { createSystemPrompt } from '../orchestrator/src/application/orchestrator-runtime/turn-prompts.ts';
 import { MemoryPage } from '../core/src/memory/memory-page.ts';
 import { readSkills } from '../core/src/skills/skill-page.ts';
 import { skillOnlyText } from '../core/src/contracts/skills.ts';
-import { loadPickedSkills } from '../bridge/src/chats/turn-runner/picked-skills.ts';
-import { ChatProjects } from '../bridge/src/chats/turn-runner/chat-project.ts';
+import { loadPickedSkills } from '../orchestrator/src/chats/turn-runner/picked-skills.ts';
+import { ChatProjects } from '../orchestrator/src/chats/turn-runner/chat-project.ts';
 import { ProjectScopes } from '../core/src/projects/project-scopes.ts';
 import { newChatTitle } from '../plugin/src/chat/chat-view/outgoing-message.ts';
 import { nativeProject, nativeSkills } from '../plugin/src/engine/native-read-only-runtime/followed-notes.ts';
-import { ChatMemory } from '../bridge/src/memory/chat-memory/index.ts';
-import { IDLE_MS } from '../bridge/src/memory/chat-memory/state.ts';
-import { claudeArgs } from '../bridge/src/providers/claude-cli-provider/index.ts';
-import { appServerArgs, codexArgs } from '../bridge/src/providers/codex-cli-provider/codex-process.ts';
-import { CodexSubagents } from '../bridge/src/providers/codex-cli-provider/codex-subagent.ts';
-import { isSubagentTool } from '../bridge/src/providers/subagents.ts';
-import { reviewAgentMessage } from '../bridge/src/providers/claude-cli-provider/agent-message-review.ts';
-import { permissionActions } from '../bridge/src/providers/claude-cli-provider/permission-tool.ts';
-import { WebPageReview } from '../bridge/src/providers/claude-cli-provider/web-page-review.ts';
-import { answerWithKraken } from '../bridge/src/chats/kraken/index.ts';
+import { ChatMemory } from '../orchestrator/src/memory/chat-memory/index.ts';
+import { IDLE_MS } from '../orchestrator/src/memory/chat-memory/state.ts';
+import { claudeArgs } from '../orchestrator/src/providers/claude-cli-provider/index.ts';
+import { appServerArgs, codexArgs } from '../orchestrator/src/providers/codex-cli-provider/codex-process.ts';
+import { CodexSubagents } from '../orchestrator/src/providers/codex-cli-provider/codex-subagent.ts';
+import { isSubagentTool } from '../orchestrator/src/providers/subagents.ts';
+import { reviewAgentMessage } from '../orchestrator/src/providers/claude-cli-provider/agent-message-review.ts';
+import { permissionActions } from '../orchestrator/src/providers/claude-cli-provider/permission-tool.ts';
+import { WebPageReview } from '../orchestrator/src/providers/claude-cli-provider/web-page-review.ts';
+import { answerWithKraken } from '../orchestrator/src/chats/kraken/index.ts';
 import { KRAKEN_SEARCH } from '../core/src/contracts/search-settings.ts';
-import { McpEndpoint } from '../bridge/src/mcp/mcp-endpoint/index.ts';
-import { McpServers } from '../bridge/src/mcp/server-connections/index.ts';
-import { mcpServerTools } from '../bridge/src/tools/mcp-server-tools/index.ts';
-import { Worker } from '../bridge/src/automation/graph-request-worker/index.ts';
-import { Jobs } from '../bridge/src/automation/jobs/index.ts';
-import { JOB_NOTE } from '../bridge/src/automation/jobs/jobs-constants.ts';
-import { TaskJobs } from '../bridge/src/automation/jobs/task-jobs/index.ts';
-import { TASK_NOTE } from '../bridge/src/automation/jobs/task-jobs/task-jobs-constants.ts';
-import { ChatStore } from '../bridge/src/chats/chat-store/index.ts';
-import { TurnRunner } from '../bridge/src/chats/turn-runner/index.ts';
-import { ApiProvider } from '../bridge/src/providers/api-provider/index.ts';
-import { Settings } from '../bridge/src/configuration/bridge-settings/index.ts';
-import { dataPaths, ensureDataDirs } from '../bridge/src/configuration/bridge-configuration/index.ts';
-import { PrivacyRules } from '../bridge/src/policy/privacy-levels/index.ts';
-import { applySettingUpdate } from '../bridge/src/http/routes/setting-updates.ts';
-import { syncBridgePrivacy } from '../plugin/src/app/bridge-privacy-sync.ts';
+import { McpEndpoint } from '../orchestrator/src/mcp/mcp-endpoint/index.ts';
+import { McpServers } from '../orchestrator/src/mcp/server-connections/index.ts';
+import { mcpServerTools } from '../orchestrator/src/tools/mcp-server-tools/index.ts';
+import { Worker } from '../orchestrator/src/automation/graph-request-worker/index.ts';
+import { Jobs } from '../orchestrator/src/automation/jobs/index.ts';
+import { JOB_NOTE } from '../orchestrator/src/automation/jobs/jobs-constants.ts';
+import { TaskJobs } from '../orchestrator/src/automation/jobs/task-jobs/index.ts';
+import { TASK_NOTE } from '../orchestrator/src/automation/jobs/task-jobs/task-jobs-constants.ts';
+import { ChatStore } from '../orchestrator/src/chats/chat-store/index.ts';
+import { TurnRunner } from '../orchestrator/src/chats/turn-runner/index.ts';
+import { ApiProvider } from '../orchestrator/src/providers/api-provider/index.ts';
+import { Settings } from '../orchestrator/src/configuration/orchestrator-settings/index.ts';
+import { dataPaths, ensureDataDirs } from '../orchestrator/src/configuration/orchestrator-configuration/index.ts';
+import { PrivacyRules } from '../orchestrator/src/policy/privacy-levels/index.ts';
+import { applySettingUpdate } from '../orchestrator/src/http/routes/setting-updates.ts';
+import { syncOrchestratorPrivacy } from '../plugin/src/app/orchestrator-privacy-sync.ts';
 import { argumentMapTool } from '../core/src/arguments/argument-map-tool.ts';
 import { noteLinkText } from '../core/src/arguments/argument-links.ts';
 import { GOALS_PAGE } from '../core/src/contracts/goals.ts';
@@ -96,7 +96,7 @@ import { conditionProblem } from '../core/src/jobs/condition/index.ts';
 import { aiTagNames } from '../core/src/contracts/ai-tag.ts';
 import { triggerFromWords } from '../core/src/jobs/trigger-prompt.ts';
 import { modeAllows } from '../core/src/tools/tool-runner.ts';
-import { BackgroundQuestions } from '../bridge/src/providers/background-questions.ts';
+import { BackgroundQuestions } from '../orchestrator/src/providers/background-questions.ts';
 import {
   policyFromPluginPrivacySnapshot,
   defaultPluginPrivacySnapshotInput,
@@ -143,7 +143,7 @@ async function setup(t) {
       ...defaultPluginPrivacySnapshotInput(pluginGraph),
       ...options,
     };
-    const bridge = {
+    const orchestrator = {
       settings: async () => ({
         graph: settings.graph,
         privacy: privacy.state(),
@@ -151,9 +151,9 @@ async function setup(t) {
       }),
       syncPrivacy: (privacySync) => applySettingUpdate({ privacySync }, { settings, dependencies: { privacy } }),
     };
-    return syncBridgePrivacy({
+    return syncOrchestratorPrivacy({
       graph: pluginGraph,
-      bridge,
+      orchestrator,
       openGraph: async () => {
         settings.graph = name;
         privacy.useGraph(name);
@@ -174,7 +174,7 @@ test('Control • ordinary cloud reads omit local-only, hidden and inherited pri
   assert.doesNotMatch((await f.block(205, 'local')).text, /Totally secret/);
 });
 
-test('Static deny • plugin and Bridge both hide a denied page after sync', async (t) => {
+test('Static deny • plugin and Orchestrator both hide a denied page after sync', async (t) => {
   const f = await setup(t);
   const snapshot = await f.sync(graph, { staticRules: { deny: ['page:AI Test'], allow: [] } });
   const page = await f.reader.pageByTitle('AI Test');
@@ -1680,7 +1680,7 @@ test('Control • ordinary API turns withhold unshared local messages and attach
 });
 
 test('Raw tools • recheck permission if graph discovery selects a different graph', async () => {
-  const { advancedGraphTools } = await import('../bridge/src/tools/advanced-graph-tools/index.ts');
+  const { advancedGraphTools } = await import('../orchestrator/src/tools/advanced-graph-tools/index.ts');
   let selected = graph;
   const calls = [];
   const tools = advancedGraphTools({
@@ -1753,7 +1753,7 @@ test('Damaged settings cannot be reset by a different preference on restart', as
   await assert.rejects(cold.bannedWords());
 });
 
-test('Web pages • Claude asks the Bridge first, and a run of pages on one site needs an answer', async (t) => {
+test('Web pages • Claude asks the Orchestrator first, and a run of pages on one site needs an answer', async (t) => {
   const launch = { allowedTools: ['WebFetch', 'WebSearch'], web: true, model: 'sonnet', effort: 'auto' };
   const args = claudeArgs({ ...launch, mcpConfigPath: 'mcp', systemPromptFile: 'system', sessionId: uuid(1) });
   assert.doesNotMatch(args[args.indexOf('--allowedTools') + 1], /WebFetch/);
@@ -2321,7 +2321,7 @@ async function mcpServerFixture(t, description = '') {
     });
   });
   const secrets = { has: async () => false, get: async () => null };
-  const servers = new McpServers({ file: join(dir, 'mcp-servers.json'), secrets, bridgePort: () => 0 });
+  const servers = new McpServers({ file: join(dir, 'mcp-servers.json'), secrets, orchestratorPort: () => 0 });
   await servers.add({ name: 'Tracker', url: 'https://example.com/mcp' });
   const words = { read: async () => [] };
   const tools = mcpServerTools({ servers, audit, bannedWords: () => words.read() });
@@ -2580,7 +2580,7 @@ test('Ultracode • workflow agents reach notes only through the turn’s own to
 
 test('Codex subagent • its own are off, and ours gets no memory, window or chat tools', async () => {
   const options = {
-    bridgeUrl: 'http://127.0.0.1:1',
+    orchestratorUrl: 'http://127.0.0.1:1',
     allowedTools: ['get_page'],
     model: 'm',
     effort: 'auto',
@@ -2641,7 +2641,11 @@ test('ChatGPT tunnel • no settings from the terminal reach its program, so it 
     for (const name of Object.keys(risky)) delete process.env[name];
   }
 
-  const line = tunnelArguments({ tunnelId: 'tunnel_x', adapter: ['node', 'bridge.ts'], statusFile: 'x.url' }).join(' ');
+  const line = tunnelArguments({
+    tunnelId: 'tunnel_x',
+    adapter: ['node', 'orchestrator.ts'],
+    statusFile: 'x.url',
+  }).join(' ');
   assert.match(line, /--health\.listen-addr=127\.0\.0\.1:0/, 'its status page is for this computer only');
   assert.doesNotMatch(line, /KEY_CANARY|raw|capture/);
 });
@@ -2775,7 +2779,7 @@ test('Windows • a cloud app reads nothing in a new graph before the window sen
   const tools = readTools({ ...f.deps, ensureGraph: () => guard.ensureGraphOpen() });
   const read = () => tools.find(({ name }) => name === 'get_page').run({ title: 'AI Test' }, { locality: 'cloud' });
 
-  // The panel hides this page in its own lists, which the Bridge does not have yet.
+  // The panel hides this page in its own lists, which the Orchestrator does not have yet.
   await connectedWindow.connect(id, { graph, root: null });
   await guard.followActiveGraph(graph, null);
   await assert.rejects(read, /has not sent the privacy lists/);

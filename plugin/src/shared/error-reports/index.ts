@@ -9,7 +9,7 @@ import { errorReason, exceptionName } from '../../../../core/src/observability/e
 import { toMilliseconds } from '../../../../core/src/shared/units.ts';
 import { PANEL_VERSION } from '../../metadata/panel-version.ts';
 
-/** The Bridge's error log. Null while no Bridge is set up. */
+/** The Orchestrator's error log. Null while no Orchestrator is set up. */
 export type ErrorLogPort = {
   add: (errors: readonly PanelError[]) => Promise<unknown>;
   read: () => Promise<string>;
@@ -22,7 +22,7 @@ export type ErrorDetails = Pick<PanelError, 'source'> &
     error?: unknown;
   };
 
-export type ErrorLogView = { log: string; hasBridgeLog: boolean };
+export type ErrorLogView = { log: string; hasOrchestratorLog: boolean };
 
 /** A connection that keeps failing is one entry a minute, not one per attempt. */
 const REPEAT_MS = toMilliseconds({ minutes: 1 });
@@ -41,7 +41,7 @@ function toPanelError({ message, error, ...details }: ErrorDetails): PanelError 
   });
 }
 
-/** Sends the panel's errors to the Bridge's Errors.md, and keeps the ones it could not send for the next try. */
+/** Sends the panel's errors to the Orchestrator's Errors.md, and keeps the ones it could not send for the next try. */
 export class ErrorReports {
   readonly #port: () => ErrorLogPort | null;
   readonly #lastSeen = new Map<string, number>();
@@ -60,7 +60,7 @@ export class ErrorReports {
     void this.flush();
   }
 
-  /** Never rejects: what the Bridge did not take stays here. */
+  /** Never rejects: what the Orchestrator did not take stays here. */
   flush(): Promise<void> {
     this.#sending ??= this.#send().finally(() => {
       this.#sending = null;
@@ -68,18 +68,18 @@ export class ErrorReports {
     return this.#sending;
   }
 
-  /** The Bridge's log, then the panel's errors that are not in it. */
+  /** The Orchestrator's log, then the panel's errors that are not in it. */
   async view(): Promise<ErrorLogView> {
     await this.flush();
-    const bridgeLog = await this.#port()
+    const orchestratorLog = await this.#port()
       ?.read()
       .catch(() => null);
     const unsent = this.#unsent.map((error) =>
       errorLogLine({ at: error.at, level: error.level, origin: 'Not in Errors.md', summary: panelErrorSummary(error) }),
     );
     return {
-      log: [bridgeLog, ...unsent].filter(Boolean).join('\n'),
-      hasBridgeLog: typeof bridgeLog === 'string',
+      log: [orchestratorLog, ...unsent].filter(Boolean).join('\n'),
+      hasOrchestratorLog: typeof orchestratorLog === 'string',
     };
   }
 
@@ -101,7 +101,7 @@ export class ErrorReports {
       await port.add(errors);
       return true;
     } catch {
-      // The Bridge is off or older than this route. Recording that would only add to the same list.
+      // The Orchestrator is off or older than this route. Recording that would only add to the same list.
       return false;
     }
   }
@@ -128,7 +128,7 @@ export function reportError(details: ErrorDetails): void {
 }
 
 export function errorLogView(): Promise<ErrorLogView> {
-  return active?.view() ?? Promise.resolve({ log: '', hasBridgeLog: false });
+  return active?.view() ?? Promise.resolve({ log: '', hasOrchestratorLog: false });
 }
 
 /** Errors that no code caught. `page` is the plugin's own window, so Logseq's errors do not come here. */

@@ -10,7 +10,7 @@ With the same ten BM25F and ten Gemma candidates, RRF k=10 moved 54 more queries
 
 Each hit column counts queries with at least one correct block by that rank. Recall@10 averages the fraction of required answer groups retrieved per query. MRR averages reciprocal first-hit ranks with zero for misses. All@20 requires every answer group. Scores stop at 20.
 
-The Logseq row uses native ranked block search with semantic search off. All 16 identifier controls passed separately. Bridge uses its word tool and includes returned children. Both search the Demo copy before filtering to distinct public fixture IDs. The remaining methods rank just those fixtures. These runs compare rankings with cached block embeddings. Live panel chunking, query variants and source diversity can affect results.
+The Logseq row uses native ranked block search with semantic search off. All 16 identifier controls passed separately. Orchestrator uses its word tool and includes returned children. Both search the Demo copy before filtering to distinct public fixture IDs. The remaining methods rank just those fixtures. These runs compare rankings with cached block embeddings. Live panel chunking, query variants and source diversity can affect results.
 
 - `bm25` is the body-only benchmark. `bm25f` uses the plugin index with default field weights. `vector` uses cosine similarity alone.
 - `combined` takes ten BM25F hits first and appends new IDs from ten vector hits without refilling duplicates. `combinedRaw` removes the vector threshold.
@@ -22,7 +22,7 @@ The Logseq row uses native ranked block search with semantic search off. All 16 
 | Method            | First | Top 5 | Top 10 | Top 10 % | Top 20 | Recall@10 |   MRR | All@20 |
 | ----------------- | ----: | ----: | -----: | -------: | -----: | --------: | ----: | -----: |
 | logseq            |   734 |   803 |    804 |    64.4% |    804 |     64.3% | 0.614 |    801 |
-| bridge            |   812 |  1059 |   1076 |    86.2% |   1090 |     85.6% | 0.738 |   1075 |
+| orchestrator            |   812 |  1059 |   1076 |    86.2% |   1090 |     85.6% | 0.738 |   1075 |
 | bm25              |   880 |  1010 |   1046 |    83.8% |   1077 |     83.2% | 0.752 |   1065 |
 | bm25f             |   902 |  1053 |   1087 |    87.1% |   1115 |     86.5% | 0.778 |   1108 |
 | Gemma vector      |   572 |   916 |   1016 |    81.4% |   1082 |     80.9% | 0.582 |   1076 |
@@ -59,7 +59,7 @@ The Logseq row uses native ranked block search with semantic search off. All 16 
 | Method            | Non-generated (499) | Original (355) | Contrast (48) | Hard (96) | Generated pairs (749) |
 | ----------------- | ------------------: | -------------: | ------------: | --------: | --------------------: |
 | logseq            |                  55 |             40 |            15 |         0 |                   749 |
-| bridge            |                 328 |            227 |            48 |        53 |                   748 |
+| orchestrator            |                 328 |            227 |            48 |        53 |                   748 |
 | bm25              |                 323 |            208 |            48 |        67 |                   723 |
 | bm25f             |                 363 |            247 |            48 |        68 |                   724 |
 | Gemma vector      |                 442 |            300 |            48 |        94 |                   574 |
@@ -114,7 +114,7 @@ Luna gained 28 hits and lost 7 against the screenshot. Downstream context fell 8
 | Method            | identifier (16) | mixed (16) | noisy (16) | paraphrase (16) | translated (16) | two-block (16) |
 | ----------------- | --------------: | ---------: | ---------: | --------------: | --------------: | -------------: |
 | logseq            |               0 |          0 |          0 |               0 |               0 |              0 |
-| bridge            |              11 |         15 |          9 |               3 |               0 |             15 |
+| orchestrator            |              11 |         15 |          9 |               3 |               0 |             15 |
 | bm25              |              16 |         16 |         16 |               3 |               0 |             16 |
 | bm25f             |              16 |         16 |         16 |               4 |               0 |             16 |
 | Gemma vector      |              16 |         16 |         16 |              14 |              16 |             16 |
@@ -163,14 +163,14 @@ The benchmark used cached EmbeddingGemma vectors at 0.69. Percentages in method 
 
 Complete evidence requires every expected group anywhere in the returned list. A top-ten hit needs one expected source in the first ten. These metrics measure retrieval only. Context counts use the Gemma 4 tokenizer on numbered excerpts and exclude reviewer calls. [Per-query results and reviewer usage](luna-hard96.csv)
 
-## Earlier Bridge run
+## Earlier Orchestrator run
 
 The earlier run predates the 96 hard questions and used a different fixture corpus. These counts use only the 1,152 shared queries.
 
 | Method            | First | Top 5 | Top 10 | Top 20 |
 | ----------------- | ----: | ----: | -----: | -----: |
-| Historical Bridge |   799 |  1010 |   1026 |   1038 |
-| bridge            |   794 |  1008 |   1023 |   1036 |
+| Historical Orchestrator |   799 |  1010 |   1026 |   1038 |
+| orchestrator            |   794 |  1008 |   1023 |   1036 |
 | logseq            |   734 |   803 |    804 |    804 |
 | bm25              |   861 |   945 |    979 |   1010 |
 | bm25f             |   882 |   985 |   1019 |   1046 |

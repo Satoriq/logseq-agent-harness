@@ -4,7 +4,7 @@ import { editPrompt } from '../chat/mode-prompt.ts';
 import { createButton } from '../shared/dom/buttons.ts';
 import { alwaysShown, watchSettingsSection } from './settings-section/index.ts';
 
-/** The plugin owns this setting so the browser model can use it without a Bridge. */
+/** The plugin owns this setting so the browser model can use it without an Orchestrator. */
 export function watchMentionPrompt(doc: Document, read: () => string, write: (prompt: string) => void) {
   const section = watchSettingsSection({
     doc,
@@ -23,7 +23,7 @@ export function watchMentionPrompt(doc: Document, read: () => string, write: (pr
             read: () => Promise.resolve(read()),
             save: (text) => {
               const aiPrompt = text === MENTION_PROMPT ? '' : text;
-              // SettingsSync forwards the edit when the Bridge is connected.
+              // SettingsSync forwards the edit when the Orchestrator is connected.
               write(aiPrompt);
               return Promise.resolve();
             },

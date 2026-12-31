@@ -9,7 +9,7 @@ import { rightSidebarPageCandidates } from './right-sidebar-pages.ts';
 type LogseqPage = Record<string, unknown> & { uuid?: string };
 
 /**
- * The bridge checked these too, but re-check at the actual SDK boundary so a page replaced
+ * The orchestrator checked these too, but re-check at the actual SDK boundary so a page replaced
  * while its card was open cannot be renamed by title alone.
  */
 async function renamePage(oldTitle: string, newTitle: string, expectedPageUuid: string): Promise<void> {

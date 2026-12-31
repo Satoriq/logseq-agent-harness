@@ -2,7 +2,7 @@ import { BrowserWindow } from 'electron';
 import { HELPER_NAME, RENDERER, SELF_CHECK_WINDOW } from './helper-main-constants.ts';
 import { guardContents } from './window-security.ts';
 
-/** A normal window with the checks: microphone, WebGPU, the shortcut and the Bridge. */
+/** A normal window with the checks: microphone, WebGPU, the shortcut and the Orchestrator. */
 export class SelfCheckWindow {
   readonly #preload: string;
   #window: BrowserWindow | null = null;

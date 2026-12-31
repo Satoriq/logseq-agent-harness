@@ -66,8 +66,8 @@ export function memoryAutoForSetting(label: string | undefined): boolean {
 /** system-prompt-card puts the prompts to choose from under this heading. */
 export const SYSTEM_PROMPT_KEY = 'headingSystemPrompt';
 
-/** bridge-service-card puts the Bridge's one-click buttons under this heading. */
-export const BRIDGE_SERVICE_KEY = 'headingBridge';
+/** orchestrator-service-card puts the Orchestrator's one-click buttons under this heading. */
+export const ORCHESTRATOR_SERVICE_KEY = 'headingOrchestrator';
 
 /** helper-app-card puts the Logseq AI app's install, window and settings under this heading. */
 export const HELPER_APP_KEY = 'headingHelperApp';
@@ -155,12 +155,12 @@ export function systemPromptHeading(): SettingSchemaDesc {
   return settingHeading(SYSTEM_PROMPT_KEY, SETTING_TEXT.systemPrompt);
 }
 
-/** Right above the Bridge's URL and token. */
-export function bridgeServiceHeading(): SettingSchemaDesc {
-  return settingHeading(BRIDGE_SERVICE_KEY, SETTING_TEXT.bridgeService);
+/** Right above the Orchestrator's URL and token. */
+export function orchestratorServiceHeading(): SettingSchemaDesc {
+  return settingHeading(ORCHESTRATOR_SERVICE_KEY, SETTING_TEXT.orchestratorService);
 }
 
-/** Right below the Bridge's URL and token: the app is built and run by the Bridge. */
+/** Right below the Orchestrator's URL and token: the app is built and run by the Orchestrator. */
 export function helperAppHeading(): SettingSchemaDesc {
   return settingHeading(HELPER_APP_KEY, SETTING_TEXT.helperApp);
 }
@@ -204,8 +204,8 @@ export function globalSchema(providers: ProviderInfo[], panel: SettingSchemaDesc
   // Match the first version number so Qwen3.5 stays available alongside GPT-6.5.
   const mentionProviders = mentionModels(providers);
   const nativeModels = labelsOf(mentionProviders.filter((provider) => provider.id === NATIVE_PROVIDER_ID));
-  const mentionBridgeModels = labelsOf(mentionProviders.filter((provider) => provider.id !== NATIVE_PROVIDER_ID));
-  const bridgeModels = labelsOf(providers.filter((provider) => provider.id !== NATIVE_PROVIDER_ID));
+  const mentionOrchestratorModels = labelsOf(mentionProviders.filter((provider) => provider.id !== NATIVE_PROVIDER_ID));
+  const orchestratorModels = labelsOf(providers.filter((provider) => provider.id !== NATIVE_PROVIDER_ID));
 
   return [
     settingHeading(API_KEYS_KEY, SETTING_TEXT.apiKeys),
@@ -220,12 +220,12 @@ export function globalSchema(providers: ProviderInfo[], panel: SettingSchemaDesc
     ...aiTagSettings(),
     ...aiMentionSettings(
       nativeModels,
-      mentionBridgeModels,
+      mentionOrchestratorModels,
       mentionProviders.some(
         (provider) => provider.id === 'codex' && provider.models.some((model) => model.supportsFast),
       ),
     ),
-    ...(bridgeModels.length > 0 ? memorySettings(bridgeModels) : []),
+    ...(orchestratorModels.length > 0 ? memorySettings(orchestratorModels) : []),
     ...(providers.some(({ id }) => id === 'claude') ? claudeGoalSettings() : []),
     ...keyboardSettings(),
     ...appearanceSettings(panel),

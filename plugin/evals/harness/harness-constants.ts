@@ -2,7 +2,7 @@ import { MS_PER_SECOND } from '../../../core/src/shared/units.ts';
 
 /** What Claude's servers send at the start of a piece of text. */
 export const EMPTY_TEXT_BLOCK = { type: 'text', text: '' } as const;
-/** Requests without tools are not the chat: Claude Code asks for a title, or the Bridge for a summary. */
+/** Requests without tools are not the chat: Claude Code asks for a title, or the Orchestrator for a summary. */
 export const SIDE_TEXT = 'ok';
 
 /** What the servers say when they have too much to do. Claude Code then tries again. */
@@ -20,7 +20,7 @@ export const FAR_MODELS: readonly string[] = ['scripted:cloud', 'renamed:latest'
 export const FAR_SERVER = 'https://ollama.com:443';
 export const LOCAL_WINDOW_TOKENS = 262_144;
 
-/** Who answers in a chat, and how that program names the tools of the Bridge. */
+/** Who answers in a chat, and how that program names the tools of the Orchestrator. */
 export const ENGINE = {
   cloud: { choice: { provider: 'claude', model: 'sonnet', effort: 'auto' }, toolPrefix: 'mcp__lsq__' },
   local: { choice: { provider: 'ollama', model: LOCAL_MODEL, effort: 'auto' }, toolPrefix: '' },

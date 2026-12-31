@@ -1,4 +1,4 @@
-import type { ModelChoice } from './bridge-settings.ts';
+import type { ModelChoice } from './orchestrator-settings.ts';
 
 /** An investigation can cover its project or the whole graph. Both respect the model's access. */
 export type InvestigationScope = 'project' | 'graph';

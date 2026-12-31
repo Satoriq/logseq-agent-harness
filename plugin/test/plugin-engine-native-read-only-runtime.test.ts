@@ -260,7 +260,7 @@ test('the selected native factory offers append_blocks only with an injected edi
       `${name} is replaced`,
     );
   }
-  // The normal native DB runtime reuses the Bridge's browser-safe graph
+  // The normal native DB runtime reuses the Orchestrator's browser-safe graph
   // reads and navigation definitions rather than exposing only beta reads.
   for (const name of [
     'search_blocks',

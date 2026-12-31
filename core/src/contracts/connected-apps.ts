@@ -1,5 +1,5 @@
 /**
- * Apps that use the user's notes through the Bridge, and how the settings page connects them. Each connection is for
+ * Apps that use the user's notes through the Orchestrator, and how the settings page connects them. Each connection is for
  * one graph and never answers for another.
  */
 
@@ -20,7 +20,7 @@ export function isTunnelId(value: string | undefined): value is string {
 /** Longer than any name that `serverNameFor` makes. */
 export const MAX_SERVER_NAME_CHARS = 64;
 
-/** `repair` writes the app's existing connections again, after a plugin update moved the Bridge. */
+/** `repair` writes the app's existing connections again, after a plugin update moved the Orchestrator. */
 export type ConnectedAppAction = 'connect' | 'repair' | 'disconnect' | 'forget-key';
 
 export type ConnectedAppRequest = {
@@ -57,13 +57,13 @@ export type AppConnection = {
   server: string;
   /** Null for a connection from before each graph had its own. It answers nothing any more. */
   graph: string | null;
-  /** It is for the graph that the Bridge works with now, so it answers. */
+  /** It is for the graph that the Orchestrator works with now, so it answers. */
   isOpenGraph: boolean;
-  /** Its settings no longer start this Bridge. */
+  /** Its settings no longer start this Orchestrator. */
   needsRepair: boolean;
   /** It was open within the last few minutes. */
   isRunning: boolean;
-  /** When it last used a tool since the Bridge started, in milliseconds. */
+  /** When it last used a tool since the Orchestrator started, in milliseconds. */
   lastUsedAt?: number;
   /** Set while the app's latest tool call was refused, with its time in milliseconds. */
   lastRefusal?: Refusal & { at: number };
@@ -90,7 +90,7 @@ export type TunnelProblem =
 /** The release of OpenAI's tunnel program that Connect downloads from GitHub first. */
 export type TunnelDownload = { version: string; bytes: number };
 
-/** OpenAI's tunnel program, which the Bridge runs while ChatGPT is connected. The key never leaves the Bridge. */
+/** OpenAI's tunnel program, which the Orchestrator runs while ChatGPT is connected. The key never leaves the Orchestrator. */
 export type TunnelStatus = {
   state: 'off' | 'starting' | 'connected' | 'failed';
   problem?: TunnelProblem;
@@ -104,7 +104,7 @@ export type TunnelStatus = {
 };
 
 export type ConnectedAppsReply = {
-  /** The graph that a new connection is for. Null while the Bridge has none. */
+  /** The graph that a new connection is for. Null while the Orchestrator has none. */
   graph: string | null;
   apps: ConnectedAppStatus[];
   tunnel: TunnelStatus;

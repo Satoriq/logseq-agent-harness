@@ -6,6 +6,7 @@ const GENERATED_PATHS = [
   '**/node_modules/**',
   'plugin/build/**',
   'plugin/bridge/**',
+  'plugin/orchestrator/**',
   'plugin/core/**',
   'plugin/release/**',
   'plugin/test-results/**',
@@ -17,13 +18,13 @@ const GENERATED_PATHS = [
 
 const TYPESCRIPT_FILES = ['**/*.{ts,cts,mts}'];
 const TYPE_AWARE_FILES = [
-  'bridge/{bin,src,test}/**/*.ts',
+  'orchestrator/{bin,src,test}/**/*.ts',
   'core/src/**/*.ts',
   'helper/src/**/*.ts',
   'plugin/src/**/*.ts',
   'plugin/evals/**/*.ts',
 ];
-const TEST_FILES = ['bridge/test/**/*.ts', 'core/test/**/*.ts', 'plugin/test/**/*.ts'];
+const TEST_FILES = ['orchestrator/test/**/*.ts', 'core/test/**/*.ts', 'plugin/test/**/*.ts'];
 
 const SIZE_RULES = {
   complexity: ['error', 10],

@@ -24,7 +24,7 @@ import { projectOptions } from '../src/chat/chat-view/project-options.ts';
 import type { ViewCallbacks, ViewServices } from '../src/chat/chat-view/types.ts';
 import type { ModelControls } from '../src/chat/model-controls/index.ts';
 import { ChatProject } from '../src/chat/project-picker/chat-project.ts';
-import type { BridgeEvent } from '../src/contracts/plugin-contracts.ts';
+import type { OrchestratorEvent } from '../src/contracts/plugin-contracts.ts';
 import { ContentReview } from '../src/engine/content-review/index.ts';
 import { selectSources } from '../src/engine/native-rag/source-selection.ts';
 import { nativeProject } from '../src/engine/native-read-only-runtime/followed-notes.ts';
@@ -34,7 +34,7 @@ import type { SdkGraphPort } from '../src/engine/sdk-graph/index.ts';
 import { searchedProject } from '../src/engine/turn-runner/index.ts';
 import type { PluginEngineTurnInput } from '../src/engine/turn-runner/index.ts';
 import { sharedRead } from '../src/shared/shared-read.ts';
-import type { SendInput } from '../src/transport/bridge-client/index.ts';
+import type { SendInput } from '../src/transport/orchestrator-client/index.ts';
 import type { Tab } from '../src/workspace/tab-layout/index.ts';
 import { allTabs, newGroup, parseLayout } from '../src/workspace/tab-layout/index.ts';
 import { NO_GOALS } from './fixtures/no-goals.ts';
@@ -386,7 +386,7 @@ function clientWith(run: () => void = () => undefined) {
     createTurnId: () => TURN_ID,
     nativeQwen: { status: () => 'ready', prepare: async () => undefined, preview: async () => ({}) } as never,
   });
-  const events: BridgeEvent[] = [];
+  const events: OrchestratorEvent[] = [];
   client.subscribe(CHAT_ID, 0, { onEvent: (event) => events.push(event), onState: () => undefined });
   const message = (project: SendInput['project']): SendInput => ({
     ...{ text: 'What is open?', provider: PLUGIN_ENGINE_CHAT_PROVIDER, model: 'local:latest', effort: 'auto' },

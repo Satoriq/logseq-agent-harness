@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { shellText } from '../agent/eval-bridge.ts';
+import { shellText } from '../agent/eval-orchestrator.ts';
 
 const HOME_FOLDER = 'home';
 /** Where Claude Code keeps its own copy of every chat. */
@@ -59,7 +59,7 @@ export class ScriptedClaude {
     if (id !== undefined) process.kill(id, 'SIGKILL');
   }
 
-  /** Ends those that have outlived their Bridge. */
+  /** Ends those that have outlived their Orchestrator. */
   async close(): Promise<void> {
     for (const id of await this.#running()) process.kill(id, 'SIGKILL');
   }

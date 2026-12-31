@@ -10,7 +10,7 @@ const SCRIPTS = fileURLToPath(new URL('../scripts/', import.meta.url));
 const SETUP_SCRIPT = 'scripts/logseq-ai-setup.command';
 const UNINSTALL_SCRIPT = 'scripts/logseq-ai-uninstall.command';
 const LOGSEQ_RUNTIME = 'Contents/Frameworks/Logseq Helper.app/Contents/MacOS/Logseq Helper';
-const LOGIN_SERVICE = 'Library/LaunchAgents/local.logseq-ai.bridge.plist';
+const LOGIN_SERVICE = 'Library/LaunchAgents/local.logseq-ai.orchestrator.plist';
 const TOKEN = 'fixture-token-that-must-not-be-logged';
 
 type SetupRun = {
@@ -22,14 +22,14 @@ type SetupRun = {
   result: string;
   hasLoginService: boolean;
 };
-type AppRunOptions = { app?: string; bridgeExitCode?: number; hasLogseq?: boolean };
+type AppRunOptions = { app?: string; orchestratorExitCode?: number; hasLogseq?: boolean };
 
-/** A pretend Bridge: it writes down how it was called and fails on request. */
-function fakeBridge(commandsFile: string, exitCode: number): string {
+/** A pretend Orchestrator: it writes down how it was called and fails on request. */
+function fakeOrchestrator(commandsFile: string, exitCode: number): string {
   return `import { appendFileSync } from 'node:fs';
 const [name, action] = process.argv.slice(2);
 appendFileSync(${JSON.stringify(commandsFile)}, [name, action, process.env.ELECTRON_RUN_AS_NODE ?? 'node', process.env.PATH].join(' ') + '\\n');
-console.log(name === 'token' ? ${JSON.stringify(TOKEN)} : 'the fake bridge says no');
+console.log(name === 'token' ? ${JSON.stringify(TOKEN)} : 'the fake orchestrator says no');
 process.exit(${exitCode});
 `;
 }
@@ -47,7 +47,11 @@ async function writeFakeLogseq(app: string): Promise<void> {
 }
 
 /** Runs an app's script for a pretend user and plugin folder with spaces, from a bare PATH as macOS does. */
-async function runApp({ app = SETUP_SCRIPT, bridgeExitCode = 0, hasLogseq = false }: AppRunOptions): Promise<SetupRun> {
+async function runApp({
+  app = SETUP_SCRIPT,
+  orchestratorExitCode = 0,
+  hasLogseq = false,
+}: AppRunOptions): Promise<SetupRun> {
   const root = await mkdtemp(join(tmpdir(), 'lsai setup app '));
   const home = join(root, 'home');
   const plugin = join(root, 'my plugin');
@@ -60,15 +64,18 @@ async function runApp({ app = SETUP_SCRIPT, bridgeExitCode = 0, hasLogseq = fals
 
   try {
     await cp(SCRIPTS, join(plugin, 'scripts'), { recursive: true });
-    for (const directory of [tools, guard, dirname(loginService), join(plugin, 'bridge/bin')])
+    for (const directory of [tools, guard, dirname(loginService), join(plugin, 'orchestrator/bin')])
       await mkdir(directory, { recursive: true });
-    await writeFile(join(plugin, 'bridge/bin/logseq-ai-bridge.ts'), fakeBridge(commandsFile, bridgeExitCode));
+    await writeFile(
+      join(plugin, 'orchestrator/bin/logseq-ai-orchestrator.ts'),
+      fakeOrchestrator(commandsFile, orchestratorExitCode),
+    );
     await writeFile(join(tools, 'osascript'), `#!/bin/sh\nprintf '%s\\n' "$@" >'${alertFile}'\n`, { mode: 0o755 });
     if (hasLogseq) await writeFakeLogseq(logseqApp);
 
-    await writeFile(join(plugin, 'bridge/setup-result.txt'), 'pending');
+    await writeFile(join(plugin, 'orchestrator/setup-result.txt'), 'pending');
     await writeFile(loginService, 'fixture');
-    // First in every PATH: the real one would stop the Bridge of whoever runs this test.
+    // First in every PATH: the real one would stop the Orchestrator of whoever runs this test.
     await writeFile(join(guard, 'launchctl'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
     const loginPath = [guard, tools, dirname(process.execPath), '/usr/bin', '/bin'].join(':');
     await writeFile(join(home, '.bash_profile'), `echo "welcome banner"\nexport PATH='${loginPath}'\n`);
@@ -88,7 +95,7 @@ async function runApp({ app = SETUP_SCRIPT, bridgeExitCode = 0, hasLogseq = fals
       logMode: (await stat(logFile)).mode & 0o777,
       commands: (await readText(commandsFile)).trim().split('\n'),
       alert: await readText(alertFile),
-      result: await readText(join(plugin, 'bridge/setup-result.txt')),
+      result: await readText(join(plugin, 'orchestrator/setup-result.txt')),
       hasLoginService: (await readText(loginService)) !== '',
     };
   } finally {
@@ -121,13 +128,17 @@ test('Logseq’s own Node comes before any other, with the variable it needs', {
   assert.match(run.commands[0] ?? '', /^agent install 1 /);
 });
 
-test('the uninstall script removes the login service without Node or the Bridge', { skip: !isMacOS }, async () => {
-  const run = await runApp({ app: UNINSTALL_SCRIPT, bridgeExitCode: 3 });
-  assert.equal(run.exitCode, 0, run.log);
-  assert.equal(run.result, 'ok');
-  assert.equal(run.hasLoginService, false);
-  assert.deepEqual(run.commands, ['']);
-});
+test(
+  'the uninstall script removes the login service without Node or the Orchestrator',
+  { skip: !isMacOS },
+  async () => {
+    const run = await runApp({ app: UNINSTALL_SCRIPT, orchestratorExitCode: 3 });
+    assert.equal(run.exitCode, 0, run.log);
+    assert.equal(run.result, 'ok');
+    assert.equal(run.hasLoginService, false);
+    assert.deepEqual(run.commands, ['']);
+  },
+);
 
 test('setup on macOS never downloads a program', async () => {
   const library = await readFile(new URL('../scripts/lib.sh', import.meta.url), 'utf8');
@@ -138,9 +149,9 @@ test('setup on macOS never downloads a program', async () => {
 });
 
 test('a failed setup shows why and where the log is', { skip: !isMacOS }, async () => {
-  const run = await runApp({ bridgeExitCode: 3 });
+  const run = await runApp({ orchestratorExitCode: 3 });
   assert.equal(run.exitCode, 1);
-  assert.match(run.alert, /the fake bridge says no/);
+  assert.match(run.alert, /the fake orchestrator says no/);
   assert.match(run.alert, /setup\.log/);
   assert.equal(run.result, 'failed');
 });
@@ -155,7 +166,10 @@ test(
   'the silent macOS app and the visible fallback both start a session without login changes',
   { skip: !isMacOS },
   async () => {
-    for (const app of ['scripts/logseq-ai-start.app/Contents/MacOS/start-bridge', 'scripts/logseq-ai-start.command']) {
+    for (const app of [
+      'scripts/logseq-ai-start.app/Contents/MacOS/start-orchestrator',
+      'scripts/logseq-ai-start.command',
+    ]) {
       const run = await runApp({ app, hasLogseq: true });
       assert.equal(run.exitCode, 0, run.log);
       assert.equal(run.result, 'ok');

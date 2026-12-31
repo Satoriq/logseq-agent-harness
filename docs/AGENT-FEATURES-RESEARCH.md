@@ -1,8 +1,8 @@
 # An agent that works in your notes: what to add next
 
-Research from 2026-12-23, checked against Logseq 2.0.4, Bridge 0.28.162, panel 0.30.213 and plugin 0.1.192.
+Research from 2026-12-23, checked against Logseq 2.0.4, Orchestrator 0.28.162, panel 0.30.213 and plugin 0.1.192.
 
-**Built on 2026-12-24 (Bridge 0.28.166):** steps 1 and 2, step 3 as [Jobs](HANDOFF.md) with a window of its own, plans as Logseq
+**Built on 2026-12-24 (Orchestrator 0.28.166):** steps 1 and 2, step 3 as [Jobs](HANDOFF.md) with a window of its own, plans as Logseq
 tasks, and the fix for comments on private blocks. The rest is not decided.
 
 This document asks what Logseq can do for the agent, and which new abilities follow from that. It adds to
@@ -12,7 +12,7 @@ of the first one.
 
 ## Short answer
 
-**Let Logseq carry the agent's work.** Jobs, schedules and progress now live in the Bridge, and you see them only through the panel.
+**Let Logseq carry the agent's work.** Jobs, schedules and progress now live in the Orchestrator, and you see them only through the panel.
 Logseq already has tasks with dates, comments, a history of changes, live queries, and a check that refuses outdated
 changes. Our code uses none of them for this. I tested them, and all of them can be used from outside the app.
 
@@ -77,7 +77,7 @@ No new program, package or model is needed.
 | ----------- | ----------------------------------------------------------------------------------------------------------- |
 | Your graph  | A page "AI": the assignee, its list of jobs and a log of runs. History for Scheduled and Deadline           |
 | Plugin      | "Give to the AI" and "Challenge this" in the block menu, Undo under an answer, "which note has the cursor?" |
-| Bridge      | A writer with guards, a listener for the live stream, a runner for jobs, word search, a history reader      |
+| Orchestrator      | A writer with guards, a listener for the live stream, a runner for jobs, word search, a history reader      |
 | Shared core | Ranking, the rules for jobs, and privacy for comments and history                                           |
 
 ## What I measured
@@ -131,7 +131,7 @@ One query found the answers whose source was edited later: 0.04 s for 400 answer
 ### A comment that the privacy rules miss
 
 Logseq stores a comment on one block under that block, so our rules cover it. A comment on several selected blocks is stored next to them, directly on
-the page. I tagged one of two blocks `#Private`, hid that tag from models, and read the page with the Bridge's own tools as a cloud model:
+the page. I tagged one of two blocks `#Private`, hid that tag from models, and read the page with the Orchestrator's own tools as a cloud model:
 
 | Comment on                        | `get_page` | `search_blocks` |
 | --------------------------------- | ---------- | --------------- |
@@ -187,7 +187,7 @@ the card.
 
 ### 2. Search for each word
 
-**Built on 24 December** in Bridge 0.28.165, with three differences: it uses the graph queries of the Bridge instead of Logseq's index, longer words
+**Built on 24 December** in Orchestrator 0.28.165, with three differences: it uses the graph queries of the Orchestrator instead of Logseq's index, longer words
 count more instead of rare ones, and Chinese works too. The reasons are in the decisions log of [PLAN.md](PLAN.md).
 
 Ask Logseq's index once per word, all at the same time, and rank the notes by how rare their words are. Read each hit again through the
@@ -208,7 +208,7 @@ TODO Compare the three pump suppliers in my notes
 
 You assign a task to a page called "AI". An assignee is safer than a command in the text: text pasted from a website stays text and doesn't fill in a field.
 
-1. The Bridge sees the task in the live stream and reads it again through the privacy filter.
+1. The Orchestrator sees the task in the live stream and reads it again through the privacy filter.
 2. A card asks once per job: what runs, with which model, how often. The AI can't create or change a job without that card.
 3. When it starts, the task becomes Doing and gets 👀. The run can only read.
 4. The answer goes into a comment, changes wait on a card, and the task becomes In Review. A repeating task is set to Done, and Logseq moves
@@ -226,10 +226,10 @@ The rules, most of them learned by others from failures:
 - **There is a limit per day.**
 - **An answer from a local model is marked for local models only,** as `@ai` answers are today. This has to hold for comments, too.
 
-Build "once, at a set time" first, then repeating. Today's schedules move here. They work only with Claude and are lost when the Bridge
+Build "once, at a set time" first, then repeating. Today's schedules move here. They work only with Claude and are lost when the Orchestrator
 restarts.
 
-First test: a task for five minutes from now, with a restart of the Bridge in between. It must run exactly once.
+First test: a task for five minutes from now, with a restart of the Orchestrator in between. It must run exactly once.
 
 ### 4. Answers that know they are outdated
 
@@ -411,9 +411,9 @@ commands that Obsidian users [wrote for Claude][obsidian-brain]. "Plan against r
 
 ## What you need to decide
 
-1. **May the Bridge write through Logseq's graph server?** So far it only reads there, with one call, and all its writes go through the CLI. The guard and
+1. **May the Orchestrator write through Logseq's graph server?** So far it only reads there, with one call, and all its writes go through the CLI. The guard and
    the batch exist only on the server. Logseq can change this interface at any time, so the CLI stays as the fallback.
-2. **May the Bridge listen to the live stream?** It carries the text of your notes. The Bridge would take only the ids from it and read each note through
+2. **May the Orchestrator listen to the live stream?** It carries the text of your notes. The Orchestrator would take only the ids from it and read each note through
    the privacy filter.
 3. **May history be switched on for Scheduled and Deadline in your graph?** Without it, the AI can't see that a task slipped.
 

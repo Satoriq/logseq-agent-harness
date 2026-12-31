@@ -6,7 +6,7 @@ export type Zone = 'left' | 'right' | 'top' | 'bottom' | 'center';
 export type Tab = {
   id: string;
   chatId: string | null;
-  /** Absent remains the durable Bridge default; Plugin is an explicit beta route. */
+  /** Absent remains the durable Orchestrator default; Plugin is an explicit beta route. */
   engine?: 'plugin';
   provider?: string;
   model?: string;

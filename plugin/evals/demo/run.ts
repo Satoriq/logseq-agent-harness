@@ -28,10 +28,10 @@ import type { Probe } from './cases.ts';
 const HASH_LENGTH = 16;
 const DECIMALS = 3;
 const {
-  values: { label, hybrid, logseq, bridge },
+  values: { label, hybrid, logseq, orchestrator },
 } = parseArgs({
   options: {
-    bridge: { type: 'boolean' },
+    orchestrator: { type: 'boolean' },
     logseq: { type: 'boolean' },
     hybrid: { type: 'string' },
     label: { type: 'string', default: 'now' },
@@ -126,11 +126,11 @@ function report(results: SheetItem[]) {
 const { pages, probes } = await demoCases();
 const documents = new Map<string, string>();
 
-if ([bridge, logseq, hybrid !== undefined].filter(Boolean).length > 1) {
-  throw new Error('Choose one of --bridge, --logseq or --hybrid');
+if ([orchestrator, logseq, hybrid !== undefined].filter(Boolean).length > 1) {
+  throw new Error('Choose one of --orchestrator, --logseq or --hybrid');
 }
 
-if (bridge || logseq || hybrid !== undefined) {
+if (orchestrator || logseq || hybrid !== undefined) {
   if (hybrid !== undefined && !isSearchModel(hybrid)) throw new Error('Use --hybrid=gemma or --hybrid=qwen');
 
   const extra = await hybridCases();
@@ -160,7 +160,7 @@ try {
   await importTemplate(folder, imports, false);
   const imported = await verify(folder, probes);
 
-  if (bridge || logseq || (hybrid !== undefined && isSearchModel(hybrid))) {
+  if (orchestrator || logseq || (hybrid !== undefined && isSearchModel(hybrid))) {
     // Limit both retrievers to the same verified fixture blocks. Never embed other Demo content.
     const missing = [...documents.keys()].find((id) => !imported.has(id));
     if (missing) throw new Error(`Missing fixture block ${missing}`);
@@ -170,8 +170,8 @@ try {
 
     if (hybrid === undefined) {
       const allowed = new Set(documents.keys());
-      const scores = bridge ? await run(folder, visible, allowed) : await logseqScores(folder, visible, allowed);
-      await reportRankings(new Map([[bridge ? 'bridge' : 'logseq', scores]]), visible, about);
+      const scores = orchestrator ? await run(folder, visible, allowed) : await logseqScores(folder, visible, allowed);
+      await reportRankings(new Map([[orchestrator ? 'orchestrator' : 'logseq', scores]]), visible, about);
     } else {
       const search = await indexedWords(folder, [...documents.keys()]);
       await runHybrid(hybrid, { documents, probes: visible, search }, about);

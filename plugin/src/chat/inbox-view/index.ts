@@ -6,7 +6,7 @@ import { setChildren, updateElement, createElement } from '../../shared/dom/elem
 import { icon } from '../../shared/icon-library/index';
 import { renderMarkdown } from '../../shared/markdown-renderer/index';
 import type { Job } from '../../contracts/plugin-contracts';
-import type { BridgeClient } from '../../transport/bridge-client/index';
+import type { OrchestratorClient } from '../../transport/orchestrator-client/index';
 import { draftReply, jobActions, jobChatId, jobStateText, requestText, type InboxDecision } from './inbox-job-view.ts';
 import { INBOX_CLASS, INBOX_ICON, INBOX_TEXT, jobStateClass } from './inbox-view-constants.ts';
 import type { InboxDeps } from './types';
@@ -14,7 +14,7 @@ import type { InboxDeps } from './types';
 export type { InboxDeps } from './types';
 export type { InboxDecision } from './inbox-job-view.ts';
 
-type InboxBridge = Pick<BridgeClient, 'inbox' | 'decideInbox'>;
+type InboxOrchestrator = Pick<OrchestratorClient, 'inbox' | 'decideInbox'>;
 
 /** A request's row and the line that says why a decision failed. */
 type JobRow = { root: HTMLElement; status: HTMLElement };
@@ -41,7 +41,7 @@ export class Inbox extends Component {
       }),
     );
     this.#dependencies = dependencies;
-    this.#changes = new ChangeCards({ doc, bridge: dependencies.bridge, onChange: () => undefined });
+    this.#changes = new ChangeCards({ doc, orchestrator: dependencies.orchestrator, onChange: () => undefined });
     this.#count = createElement(doc, 'span', { className: INBOX_CLASS.count });
     this.#list = createElement(doc, 'div', { className: INBOX_CLASS.list });
     const header = createButton(doc, {
@@ -64,19 +64,19 @@ export class Inbox extends Component {
   }
 
   async decide(job: Job, decision: InboxDecision): Promise<void> {
-    const bridge = this.#inboxBridge();
-    if (!bridge) return;
+    const orchestrator = this.#inboxOrchestrator();
+    if (!orchestrator) return;
 
-    this.#showJobs(await bridge.decideInbox(job.id, decision));
+    this.#showJobs(await orchestrator.decideInbox(job.id, decision));
   }
 
   async refresh(): Promise<void> {
-    const bridge = this.#inboxBridge();
-    // A browser-local chat client has no Bridge Inbox: the area stays hidden.
+    const orchestrator = this.#inboxOrchestrator();
+    // A browser-local chat client has no Orchestrator Inbox: the area stays hidden.
     const revision = ++this.#revision;
 
     try {
-      const jobs = bridge ? await bridge.inbox() : [];
+      const jobs = orchestrator ? await orchestrator.inbox() : [];
       if (revision === this.#revision) this.#showJobs(jobs);
     } catch {
       if (!this.signal.aborted && revision === this.#revision) this.#dependencies.onWarning(INBOX_TEXT.refreshFailed);
@@ -88,10 +88,10 @@ export class Inbox extends Component {
     this.#changes.clear();
   }
 
-  #inboxBridge(): InboxBridge | null {
-    const bridge = this.#dependencies.bridge() as Partial<InboxBridge> | null;
-    return typeof bridge?.inbox === 'function' && typeof bridge.decideInbox === 'function'
-      ? (bridge as InboxBridge)
+  #inboxOrchestrator(): InboxOrchestrator | null {
+    const orchestrator = this.#dependencies.orchestrator() as Partial<InboxOrchestrator> | null;
+    return typeof orchestrator?.inbox === 'function' && typeof orchestrator.decideInbox === 'function'
+      ? (orchestrator as InboxOrchestrator)
       : null;
   }
 

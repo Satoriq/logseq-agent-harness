@@ -11,7 +11,7 @@ export function modelAction(state: {
   hasChat: boolean;
   isBusy: boolean;
 }): 'select' | 'move' | 'busy' | 'handoff' {
-  if (!state.route || state.route === (state.engine ?? 'bridge')) return 'select';
+  if (!state.route || state.route === (state.engine ?? 'orchestrator')) return 'select';
   if (!state.hasChat) return 'move';
 
   return state.isBusy ? 'busy' : 'handoff';

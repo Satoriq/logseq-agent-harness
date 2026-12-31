@@ -1,4 +1,4 @@
-import type { ModelChoice } from '../../../../core/src/contracts/bridge-settings.ts';
+import type { ModelChoice } from '../../../../core/src/contracts/orchestrator-settings.ts';
 import type { Effort } from '../../../../core/src/contracts/provider.ts';
 import type {
   JobSettings,
@@ -135,7 +135,7 @@ export function startOf(draft: JobDraft): JobStart {
   return { on: 'once', at: new Date(`${draft.date}T${draft.time}`).getTime() };
 }
 
-/** The same check as in the Bridge. Throws JobSettingsError, whose message says what to correct. */
+/** The same check as in the Orchestrator. Throws JobSettingsError, whose message says what to correct. */
 export function settingsOf(draft: JobDraft): JobSettings {
   if (hasUnusedWords(draft)) throw new JobSettingsError(JOB_FORM_TEXT.wordsUnused);
   if (lacksCode(draft)) throw new JobSettingsError(JOB_FORM_TEXT.codeMissing);
@@ -148,7 +148,7 @@ export function settingsOf(draft: JobDraft): JobSettings {
   });
 }
 
-/** The context that the Bridge attaches to a run, including jobs saved with fixed rules. */
+/** The context that the Orchestrator attaches to a run, including jobs saved with fixed rules. */
 export function ruleScope({ startOn, rule }: JobDraft): ConditionScope | null {
   if (startOn !== 'change') return null;
   if (rule.on === 'code') return rule.per;

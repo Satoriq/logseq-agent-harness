@@ -18,13 +18,13 @@ export const HELPER_POLL_MS = 1_000;
 export const BYTES_PER_MB = 1_000_000;
 export const PERCENT = 100;
 
-/** A Bridge without the helper routes answers 404. */
-export const OUTDATED_BRIDGE_ERROR = /not found|404/i;
+/** An Orchestrator without the helper routes answers 404. */
+export const OUTDATED_ORCHESTRATOR_ERROR = /not found|404/i;
 
 export const HELPER_APP_TEXT = {
-  noBridge: 'Set up the Bridge first: the app is built and run by it.',
-  outdatedBridge: 'Update the Bridge to use the app: this Bridge does not have it yet.',
-  offline: 'The Bridge did not answer. Start it, then open this page again.',
+  noOrchestrator: 'Set up the Orchestrator first: the app is built and run by it.',
+  outdatedOrchestrator: 'Update the Orchestrator to use the app: this Orchestrator does not have it yet.',
+  offline: 'The Orchestrator did not answer. Start it, then open this page again.',
   checking: 'Checking the app…',
   unsupported: 'The app is not available on this system yet.',
   install: (megabytes: number) => `Install (${megabytes} MB download)`,
@@ -46,7 +46,7 @@ export const HELPER_APP_TEXT = {
   },
   failed: (why: string) => `The last install failed: ${why}`,
   linuxSandbox: "Electron's sandbox is blocked on this system. Run this once in a terminal, then start the app:",
-  autoStart: 'Start with the Bridge (and again after a crash)',
+  autoStart: 'Start with the Orchestrator (and again after a crash)',
   saved: 'Saved.',
   actionFailed: (why: string) => `That did not work: ${why}`,
 } as const;

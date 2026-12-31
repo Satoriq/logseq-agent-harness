@@ -13,7 +13,7 @@ const REASON_PATTERNS = [
   ['unreachable', /ECONNREFUSED|ECONNRESET|ENOTFOUND|EPIPE|did not answer/i],
   [
     'signed-out',
-    /unauthorized|forbidden|not logged in|log in|sign in|signed out|api key|(?:invalid|bridge) token|\b40[13]\b/i,
+    /unauthorized|forbidden|not logged in|log in|sign in|signed out|api key|(?:invalid|orchestrator) token|\b40[13]\b/i,
   ],
   ['gpu', /webgpu|\bgpu\b|allocation failed/i],
   ['out-of-memory', /out of memory|memory limit|ENOMEM/i],

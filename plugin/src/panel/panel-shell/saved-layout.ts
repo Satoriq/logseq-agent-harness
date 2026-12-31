@@ -34,8 +34,8 @@ export function restoreLayout(
 }
 
 /**
- * Older native builds used the Bridge Ollama id for their browser-local Qwen route. Upgrades that
- * exact persisted model pick before Bridge's real Ollama provider gets a chance to interpret it.
+ * Older native builds used the Orchestrator Ollama id for their browser-local Qwen route. Upgrades that
+ * exact persisted model pick before Orchestrator's real Ollama provider gets a chance to interpret it.
  */
 export function upgradeSavedProvider(prefs: PanelDeps['prefs'], engines: Engines): void {
   const saved = prefs.get();

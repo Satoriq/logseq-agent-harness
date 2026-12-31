@@ -1,5 +1,5 @@
 /**
- * Leave this many tokens free for a local model's answer. Both the Bridge and
+ * Leave this many tokens free for a local model's answer. Both the Orchestrator and
  * the dormant plugin engine use it so their prompt-window accounting does not
  * drift before the plugin becomes an active provider.
  */

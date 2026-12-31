@@ -6,7 +6,7 @@ import type { InstructionsState } from '../../contracts/plugin-contracts.ts';
 import { createButton } from '../../shared/dom/buttons.ts';
 import { updateElement, createElement } from '../../shared/dom/element.ts';
 import { shortcutLabel } from '../../shared/dom/system.ts';
-import type { BridgeClient } from '../../transport/bridge-client/index.ts';
+import type { OrchestratorClient } from '../../transport/orchestrator-client/index.ts';
 import { EditorStatus, isSaveShortcut } from './editor-status.ts';
 import { INSTRUCTIONS_CLASS, INSTRUCTIONS_STATUS_TEXT, RULES_TEXT } from './instructions-editor-constants.ts';
 
@@ -14,7 +14,7 @@ const RULES_ROWS = 16;
 
 export type RulesEditorOptions = {
   doc: Document;
-  bridge: BridgeClient | null;
+  orchestrator: OrchestratorClient | null;
   signal: AbortSignal;
   onEdit: () => void;
   /** Esc was pressed. */
@@ -110,15 +110,15 @@ export class RulesEditor {
 
   /** Null goes back to the rules that came with this version. */
   async #store(rules: string | null): Promise<void> {
-    const { bridge } = this.#options;
-    if (!bridge) return;
+    const { orchestrator } = this.#options;
+    if (!orchestrator) return;
 
     this.#save.disabled = true;
     this.#reset.disabled = true;
     this.#status.show(INSTRUCTIONS_STATUS_TEXT.saving);
 
     try {
-      const stored = await bridge.saveRules(rules, this.#systemPrompt);
+      const stored = await orchestrator.saveRules(rules, this.#systemPrompt);
       this.#show(stored);
       this.#status.show(
         stored.rulesEdited ? INSTRUCTIONS_STATUS_TEXT.saved : INSTRUCTIONS_STATUS_TEXT.rulesReset,

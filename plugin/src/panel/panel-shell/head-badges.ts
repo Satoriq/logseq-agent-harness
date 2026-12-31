@@ -12,7 +12,7 @@ export class HeadBadges {
   readonly pinned: PinnedBadge;
   readonly summaries: SummariesBadge;
 
-  constructor(dependencies: Pick<PanelDeps, 'doc' | 'bridge'>, { signal, openPinned }: HeadBadgesOptions) {
+  constructor(dependencies: Pick<PanelDeps, 'doc' | 'orchestrator'>, { signal, openPinned }: HeadBadgesOptions) {
     this.memory = new MemoryBadge(dependencies.doc);
     this.pinned = new PinnedBadge(dependencies, signal, openPinned);
     this.summaries = new SummariesBadge(dependencies, signal);

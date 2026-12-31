@@ -8,20 +8,20 @@ export type PinReply = (replyId: string) => Promise<boolean>;
 
 type PinnedChat = { chatId: () => string | null; tell: (message: string) => void };
 
-/** Nothing while the feature is paused, or for the browser-local engine: the Bridge watches pinned answers. */
+/** Nothing while the feature is paused, or for the browser-local engine: the Orchestrator watches pinned answers. */
 export function pinReply(
-  { engine, bridge }: Pick<ViewServices, 'engine' | 'bridge'>,
+  { engine, orchestrator }: Pick<ViewServices, 'engine' | 'orchestrator'>,
   { onPins }: Pick<ViewCallbacks, 'onPins'>,
   { chatId, tell }: PinnedChat,
 ): PinReply | undefined {
-  if (PAUSED_FEATURES.pinnedAnswers || engine === 'plugin' || !bridge) return undefined;
+  if (PAUSED_FEATURES.pinnedAnswers || engine === 'plugin' || !orchestrator) return undefined;
 
   return async (replyId) => {
     const chat = chatId();
     if (chat === null) return false;
 
     try {
-      onPins?.(await bridge.pins.add(chat, replyId));
+      onPins?.(await orchestrator.pins.add(chat, replyId));
       return true;
     } catch (error) {
       tell(CHAT_VIEW_TEXT.pinFailed(errorMessage(error, CHAT_VIEW_TEXT.unknownError)));

@@ -31,7 +31,7 @@ jobs:
       - run: npm run format:check
       - run: npm run typecheck
       - run: npm run test:core
-      - run: npm --prefix bridge run test
+      - run: npm --prefix orchestrator run test
 
   verify:
     runs-on: ubuntu-latest
@@ -53,7 +53,7 @@ jobs:
 
   # The setup a user runs, on a real system: install over nothing, install again, uninstall.
   desktop-setup:
-    name: Bridge setup on ${{ matrix.os }} (Node ${{ matrix.node }})
+    name: Orchestrator setup on ${{ matrix.os }} (Node ${{ matrix.node }})
     strategy:
       fail-fast: false
       matrix:
@@ -70,19 +70,19 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm --prefix plugin ci --ignore-scripts
-      - run: node plugin/scripts/stage-bridge.mjs
+      - run: node plugin/scripts/stage-orchestrator.mjs
       - name: Claude and Codex discovery
-        run: node --test bridge/test/claude-source.test.ts bridge/test/installed-programs.test.ts
-      # Not the whole suites: most Bridge tests start stand-in programs that Windows can't run (`#!` scripts).
+        run: node --test orchestrator/test/claude-source.test.ts orchestrator/test/installed-programs.test.ts
+      # Not the whole suites: most Orchestrator tests start stand-in programs that Windows can't run (`#!` scripts).
       - name: What differs between the systems
         run: >-
-          node --test bridge/test/linux-windows.test.ts plugin/test/bridge-setup.test.ts
+          node --test orchestrator/test/linux-windows.test.ts plugin/test/orchestrator-setup.test.ts
           plugin/test/dictation-decisions.test.ts plugin/test/system-labels.test.ts
       - name: On-demand session without the Logseq CLI
-        run: node --test --test-name-pattern="session starts without" bridge/test/background-service.test.ts
+        run: node --test --test-name-pattern="session starts without" orchestrator/test/background-service.test.ts
       - name: macOS launchers and login handover
         if: runner.os == 'macOS'
-        run: node --test bridge/test/agent.test.ts plugin/test/macos-setup-script.test.ts
+        run: node --test orchestrator/test/agent.test.ts plugin/test/macos-setup-script.test.ts
       - name: Linux
         if: runner.os == 'Linux'
         shell: bash
@@ -93,7 +93,7 @@ jobs:
             answers
           done
           bash plugin/scripts/uninstall-linux.sh
-          if answers; then echo 'The Bridge still runs.'; exit 1; fi
+          if answers; then echo 'The Orchestrator still runs.'; exit 1; fi
       # The button's way: how GNOME, and a desktop without a name, find the program for the panel's setup link.
       - name: Linux button
         if: runner.os == 'Linux'
@@ -118,32 +118,32 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          function Test-Bridge { try { (Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 http://127.0.0.1:47615/v1/health).StatusCode -eq 200 } catch { $false } }
-          $startup = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup\logseq-ai-bridge.cmd'
+          function Test-Orchestrator { try { (Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 http://127.0.0.1:47615/v1/health).StatusCode -eq 200 } catch { $false } }
+          $startup = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup\logseq-ai-orchestrator.cmd'
           foreach ($round in 1..2) {
             & plugin\scripts\install-windows.ps1 -NoToken
-            if (-not (Test-Bridge)) { throw 'The Bridge does not answer.' }
+            if (-not (Test-Orchestrator)) { throw 'The Orchestrator does not answer.' }
           }
           & plugin\scripts\uninstall-windows.ps1
-          if (Test-Bridge) { throw 'The Bridge still runs.' }
+          if (Test-Orchestrator) { throw 'The Orchestrator still runs.' }
           if (Test-Path -LiteralPath $startup) { throw 'The startup file is still there.' }
           foreach ($mode in @('pending', 'pending-terminal')) {
-            Set-Content -LiteralPath plugin\bridge\setup-result.txt -Encoding ASCII -Value $mode
+            Set-Content -LiteralPath plugin\orchestrator\setup-result.txt -Encoding ASCII -Value $mode
             if ($mode -eq 'pending') { cmd /c plugin\scripts\logseq-ai-setup.cmd }
             else { cmd /c plugin\scripts\logseq-ai-setup-terminal.cmd }
-            $result = Get-Content plugin\bridge\setup-result.txt
-            if ($result -ne 'ok' -or -not (Test-Bridge)) { throw "Button setup: $result" }
+            $result = Get-Content plugin\orchestrator\setup-result.txt
+            if ($result -ne 'ok' -or -not (Test-Orchestrator)) { throw "Button setup: $result" }
             if (-not (Test-Path -LiteralPath $startup)) { throw 'No startup file.' }
-            & plugin\scripts\bridge.ps1 agent status
+            & plugin\scripts\orchestrator.ps1 agent status
             & plugin\scripts\uninstall-windows.ps1
-            if (Test-Bridge) { throw 'The Bridge still runs.' }
+            if (Test-Orchestrator) { throw 'The Orchestrator still runs.' }
           }
-      - name: Bridge startup diagnostics
+      - name: Orchestrator startup diagnostics
         if: failure()
         shell: pwsh
         run: |
           $logs = Join-Path $HOME '.local/share/logseq-ai/logs'
-          $files = @("$logs/bridge.log", "$logs/bridge-start.err.log", "$logs/setup.log", "$logs/Errors.md")
+          $files = @("$logs/orchestrator.log", "$logs/orchestrator-start.err.log", "$logs/setup.log", "$logs/Errors.md")
           if ($env:LOCALAPPDATA) { $files += "$env:LOCALAPPDATA/LogseqAI/setup.log" }
           foreach ($file in $files) {
             if (Test-Path -LiteralPath $file) {

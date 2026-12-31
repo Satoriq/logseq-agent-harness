@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util';
-import { isEffort } from '../../../bridge/src/providers/provider-utils.ts';
+import { isEffort } from '../../../orchestrator/src/providers/provider-utils.ts';
 import {
   AGENT_ERROR,
   CLAUDE_PROVIDER,

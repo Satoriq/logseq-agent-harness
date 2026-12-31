@@ -7,7 +7,7 @@ import type {
   ApprovalView,
 } from '../../../../core/src/contracts/approval.ts';
 import { withoutCloudReadersWarning } from '../../../../core/src/policy/cloud-readers.ts';
-import { BRIDGE_EVENT } from '../../../../core/src/contracts/bridge-events.ts';
+import { ORCHESTRATOR_EVENT } from '../../../../core/src/contracts/orchestrator-events.ts';
 import { isEngineChatId } from '../../engine/chat-store/index.ts';
 import type { EngineChatEvents } from './chat-events.ts';
 import type { ActiveTurn } from './types.ts';
@@ -57,7 +57,7 @@ export class EngineChatReviews {
 
     return new Promise<ApprovalResponse>((resolve) => {
       this.#pending.set(view.id, { view, resolve, isSettled: false });
-      this.#options.events.emit(chatId, turnId, { type: BRIDGE_EVENT.approvalRequest, data: view });
+      this.#options.events.emit(chatId, turnId, { type: ORCHESTRATOR_EVENT.approvalRequest, data: view });
     });
   }
 
@@ -79,7 +79,7 @@ export class EngineChatReviews {
     }
 
     this.#options.events.emit(turn.chatId, turn.turnId, {
-      type: BRIDGE_EVENT.approvalApplying,
+      type: ORCHESTRATOR_EVENT.approvalApplying,
       data: { id: pending.view.id },
     });
     pending.resolve({
@@ -110,7 +110,7 @@ export class EngineChatReviews {
     if (this.#pending.get(view.id)?.view === view) this.#pending.delete(view.id);
 
     this.#options.events.emit(view.chatId, view.turnId, {
-      type: BRIDGE_EVENT.approvalResolved,
+      type: ORCHESTRATOR_EVENT.approvalResolved,
       data: { id: view.id, outcome, detail },
     });
   }

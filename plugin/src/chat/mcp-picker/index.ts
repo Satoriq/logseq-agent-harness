@@ -16,7 +16,7 @@ export type McpPickerOptions = {
   isBrowserLocal: boolean;
 };
 
-/** The MCP servers' part of the + menu, and the windows it opens. A server is connected for every Bridge chat. */
+/** The MCP servers' part of the + menu, and the windows it opens. A server is connected for every Orchestrator chat. */
 export class McpPicker {
   readonly #options: McpPickerOptions;
   #known: readonly McpServerStatus[] | undefined;

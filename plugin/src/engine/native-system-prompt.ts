@@ -1,6 +1,6 @@
 /**
  * The Plugin engine owns this bounded beta base rather than importing the
- * Bridge prompt or its filesystem path. Code-enforced policy, review and tool
+ * Orchestrator prompt or its filesystem path. Code-enforced policy, review and tool
  * boundaries remain authoritative even if a user later supplies an override.
  */
 export const PLUGIN_ENGINE_NATIVE_READ_ONLY_BASE_SYSTEM_PROMPT = [

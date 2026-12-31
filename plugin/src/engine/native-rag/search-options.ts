@@ -24,7 +24,7 @@ export type NativeRagSearchOptions = ChatFilter & {
   locality?: Locality;
   purpose?: RagSearchPurpose;
   project?: string | undefined;
-  /** How many AI answers from saved chats this search may add. The Bridge picks from more by itself. */
+  /** How many AI answers from saved chats this search may add. The Orchestrator picks from more by itself. */
   chatAnswers?: number;
   /** Looks in the saved chats too. */
   pastChats?: boolean;

@@ -100,7 +100,7 @@
 <text x="42" y="1155" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" fill="#101418">Tool limits</text>
 <text x="42" y="1175" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">built-in shell and</text>
 <text x="42" y="1193" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">file tools blocked</text>
-<text x="42" y="1211" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">in Bridge chats</text>
+<text x="42" y="1211" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">in Orchestrator chats</text>
 <rect x="237.5" y="1132" width="195.5" height="96" rx="8" fill="#ffd84a" stroke="#ffd84a" stroke-width="1.5"/>
 <text x="251.5" y="1155" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" fill="#101418">Privacy guard</text>
 <text x="251.5" y="1175" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#101418">hidden notes and banned</text>
@@ -149,7 +149,7 @@
 <text x="42" y="1633" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" fill="#f1f4f6">Any other model</text>
 <text x="42" y="1653" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">Ollama and 7 API services (alpha)</text>
 <text x="42" y="1671" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">have no loop of their own, so the</text>
-<text x="42" y="1689" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">Bridge runs one for them</text>
+<text x="42" y="1689" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">Orchestrator runs one for them</text>
 <rect x="307.3333333333333" y="1610" width="265.3333333333333" height="96" rx="8" fill="#101418" stroke="#f1f4f6" stroke-width="1.5"/>
 <text x="321.3333333333333" y="1633" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="start" fill="#f1f4f6">Inside Logseq</text>
 <text x="321.3333333333333" y="1653" font-family="Manrope, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#f1f4f6">small chat models and two speech</text>

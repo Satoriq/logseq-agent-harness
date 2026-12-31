@@ -6,7 +6,7 @@ export const PLUGIN_ENGINE_CHAT_TEXT = {
 
 /**
  * A distinct provider id prevents a browser-local model from colliding with
- * Bridge's real `ollama` provider in the unified picker.
+ * Orchestrator's real `ollama` provider in the unified picker.
  */
 export const PLUGIN_ENGINE_CHAT_PROVIDER = 'native-huggingface';
 
@@ -22,8 +22,8 @@ export const TURN_FAILURE = {
   outOfMemory: 'WebGPU ran out of memory. The local worker was reset; retry the request now.',
   tooLarge: 'This request is too large for the browser GPU. Start a new chat or ask a narrower question.',
   skillTooLong:
-    'The skill does not fit into this browser-local model with your message. Make the skill shorter, or choose a Bridge model.',
+    'The skill does not fit into this browser-local model with your message. Make the skill shorter, or choose an Orchestrator model.',
   projectTooLong:
-    "The project's instructions do not fit into this browser-local model with your message. Make them shorter, or choose a Bridge model.",
+    "The project's instructions do not fit into this browser-local model with your message. Make them shorter, or choose an Orchestrator model.",
   other: 'The local Plugin engine request could not finish. Check the local model and try again.',
 } as const;

@@ -3,22 +3,22 @@
 The chat panel for Logseq DB. One Model menu offers two engines:
 
 - **Browser-local models** run inside Logseq on WebGPU (transformers.js in a worker). They need no
-  Bridge, read the graph through the Logseq SDK, and propose changes on review cards. Models are
+  Orchestrator, read the graph through the Logseq SDK, and propose changes on review cards. Models are
   installed from Settings; each file is checked against a pinned size and SHA-256.
-- **Bridge models** (Claude, Codex, Ollama, API providers) go through the local Bridge (`../bridge`)
+- **Orchestrator models** (Claude, Codex, Ollama, API providers) go through the local Orchestrator (`../orchestrator`)
   on `127.0.0.1`.
 
 Switching a started chat to the other engine copies its text into a new chat there. The note-search
 (RAG) index is also built here in the browser and serves both engines.
 
-## Bridge startup
+## Orchestrator startup
 
-After you accept the first-run terms, the panel checks for a running Bridge. In **Engine** or
-**Plugin settings → Bridge service**, choose **Connect** for an existing process, **Start** for
+After you accept the first-run terms, the panel checks for a running Orchestrator. In **Engine** or
+**Plugin settings → Orchestrator service**, choose **Connect** for an existing process, **Start** for
 one session or **Install** to run at login. A session can stop after three idle minutes without
-clients or work. Browser-local chats can run with the Bridge off.
+clients or work. Browser-local chats can run with the Orchestrator off.
 
-See [Starting the Bridge](../docs/GUIDE.md#starting-the-bridge) for launch failures and removal,
+See [Starting the Orchestrator](../docs/GUIDE.md#starting-the-orchestrator) for launch failures and removal,
 [desktop startup](../docs/CODEX-AND-STARTUP.md) for runtime selection and the
 [installer scripts](scripts/README.md) for each platform.
 
@@ -41,11 +41,11 @@ On Windows and Linux, start your Logseq program with the same three `--disable-�
 These Chromium switches apply to the whole session and may increase battery use. They cannot
 prevent system sleep or guarantee GPU speed. Restart Logseq normally to return to defaults.
 
-## Choose page context in a Bridge chat
+## Choose page context in an Orchestrator chat
 
 In **Context**, choose **Page metadata** to share details such as names, tags, properties and dates.
 Choose **Full page text** for the main page or the right sidebar to attach permitted text once.
-The switch resets when the Bridge accepts the next message in that tab, including a queued message.
+The switch resets when the Orchestrator accepts the next message in that tab, including a queued message.
 Preview leaves it on. Privacy rules and context limits still apply.
 
 To keep a specific passage available across messages, right-click its block in Logseq and choose
@@ -77,7 +77,7 @@ npm ci --ignore-scripts
 npm run build
 ```
 
-The build stages the Bridge and shared core, checks types and bundles the panel and helper.
+The build stages the Orchestrator and shared core, checks types and bundles the panel and helper.
 In Logseq, enable Developer mode and load `plugin/` as an unpacked plugin. Follow the
 [desktop checks](../docs/TESTING.md#load-the-build-and-connect) to verify the connection.
 
@@ -96,14 +96,14 @@ When the bundle changes, update the version in `package.json` and the lockfile, 
 
 See [`src/README.md`](src/README.md) for the folder map and dependency rules. In short: `src/app/`
 wires Logseq, `src/chat/` and `src/panel/` are the UI, `src/settings/` the settings page,
-`src/transport/` the Bridge client, and `src/engine/` the browser-local engine. Shared privacy,
+`src/transport/` the Orchestrator client, and `src/engine/` the browser-local engine. Shared privacy,
 approval and tool code comes from `../core/src/`.
 
 ### Steering Codex
 
 During a running Codex App Server reply, send `/steer focus on the dates` to update the current task.
 Only the text after the command is sent. Attachments are unsupported and no new page context is added.
-A regular message still queues behind the current reply. The Bridge rejects steering if the original
+A regular message still queues behind the current reply. The Orchestrator rejects steering if the original
 turn has ended or the CLI is running in compatibility mode.
 
 Steering needs a file login and symbolic links for the Codex App Server. If Windows denies

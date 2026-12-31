@@ -5,8 +5,8 @@ import type { EditorPort, InstructionsState } from '../../contracts/plugin-contr
 import { createButton } from '../../shared/dom/buttons.ts';
 import { setChildren, updateElement, createElement } from '../../shared/dom/element.ts';
 import { shortcutLabel } from '../../shared/dom/system.ts';
-import { BridgeError } from '../../transport/bridge-client/index.ts';
-import type { BridgeClient } from '../../transport/bridge-client/index.ts';
+import { OrchestratorError } from '../../transport/orchestrator-client/index.ts';
+import type { OrchestratorClient } from '../../transport/orchestrator-client/index.ts';
 import { EditorStatus, isSaveShortcut } from './editor-status.ts';
 import {
   INSTRUCTIONS_CLASS,
@@ -21,7 +21,7 @@ const INSTRUCTIONS_ROWS = 12;
 
 export type InstructionsEditorOptions = {
   doc: Document;
-  bridge: BridgeClient | null;
+  orchestrator: OrchestratorClient | null;
   editor: EditorPort;
   onClosed: () => void;
 };
@@ -44,7 +44,7 @@ export class InstructionsEditor {
   #hasWarned = false;
 
   constructor(options: InstructionsEditorOptions) {
-    const { doc, bridge } = options;
+    const { doc, orchestrator } = options;
     this.#options = options;
     this.#memory = createElement(doc, 'div', { className: INSTRUCTIONS_CLASS.help, hidden: true });
     this.#text = this.#createText();
@@ -59,7 +59,7 @@ export class InstructionsEditor {
     });
     this.#rules = new RulesEditor({
       doc,
-      bridge,
+      orchestrator,
       signal: this.#listeners.signal,
       onEdit: () => {
         this.#hasWarned = false;
@@ -83,20 +83,20 @@ export class InstructionsEditor {
   }
 
   async load(): Promise<void> {
-    const { bridge } = this.#options;
+    const { orchestrator } = this.#options;
 
-    if (!bridge) {
-      this.#status.show(INSTRUCTIONS_STATUS_TEXT.bridgeMissing, 'bad');
+    if (!orchestrator) {
+      this.#status.show(INSTRUCTIONS_STATUS_TEXT.orchestratorMissing, 'bad');
       return;
     }
 
     try {
-      this.#show(await bridge.instructions());
+      this.#show(await orchestrator.instructions());
       this.#text.focus();
     } catch (error) {
-      const isOutdated = error instanceof BridgeError && error.status === HTTP_STATUS.notFound;
+      const isOutdated = error instanceof OrchestratorError && error.status === HTTP_STATUS.notFound;
       const failure = INSTRUCTIONS_STATUS_TEXT.loadFailed((error as Error).message);
-      this.#status.show(isOutdated ? INSTRUCTIONS_STATUS_TEXT.bridgeOutdated : failure, 'bad');
+      this.#status.show(isOutdated ? INSTRUCTIONS_STATUS_TEXT.orchestratorOutdated : failure, 'bad');
     }
   }
 
@@ -165,14 +165,14 @@ export class InstructionsEditor {
   }
 
   async #store(): Promise<void> {
-    const { bridge } = this.#options;
-    if (!bridge || this.#save.disabled) return;
+    const { orchestrator } = this.#options;
+    if (!orchestrator || this.#save.disabled) return;
 
     this.#save.disabled = true;
     this.#status.show(INSTRUCTIONS_STATUS_TEXT.saving);
 
     try {
-      const { text } = await bridge.saveInstructions(this.#text.value);
+      const { text } = await orchestrator.saveInstructions(this.#text.value);
       this.#saved = text;
       this.#text.value = text;
       this.#hasWarned = false;

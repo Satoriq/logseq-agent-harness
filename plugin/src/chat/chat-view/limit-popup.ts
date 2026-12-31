@@ -36,7 +36,7 @@ const visible = new WeakMap<Document, HTMLElement>();
 
 type NoticeKind = 'popup' | 'transcript' | 'content' | 'limit' | 'ordinary';
 
-/** Where a warning belongs. Old bridges and untyped provider errors still arrive as plain text. */
+/** Where a warning belongs. Old orchestrators and untyped provider errors still arrive as plain text. */
 function noticeKind(message: string, code: WarningContext['code']): NoticeKind {
   const policy = code && WARNING_POLICY[code];
   if (policy === 'popup' || policy === 'transcript' || policy === 'content') return policy;

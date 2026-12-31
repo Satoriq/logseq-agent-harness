@@ -101,7 +101,7 @@ function cloneSnapshot(snapshot: PluginEngineUserInstructions): PluginEngineUser
 
 /**
  * Durable custom instructions for a future explicit plugin-engine settings
- * flow. The plugin entry does not construct this store: it never reads Bridge
+ * flow. The plugin entry does not construct this store: it never reads Orchestrator
  * files, Logseq settings, graph data or a model prompt on its own.
  */
 export class PluginEngineUserInstructionsStore {
@@ -128,7 +128,7 @@ export class PluginEngineUserInstructionsStore {
 
   /**
    * Saves one complete normalized value. Empty normalized input explicitly
-   * removes only this state, matching the existing Bridge semantics.
+   * removes only this state, matching the existing Orchestrator semantics.
    */
   async save(raw: unknown): Promise<PluginEngineUserInstructions | null> {
     const text = cleanUserInstructions(raw);

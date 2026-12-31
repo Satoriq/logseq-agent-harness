@@ -14,7 +14,7 @@ import { newChatTitle, sendInput } from '../src/chat/chat-view/outgoing-message.
 import type { ModelControls } from '../src/chat/model-controls/index.ts';
 import { filterSkills } from '../src/chat/skill-picker/filter-skills.ts';
 import { withSkillWords } from '../src/chat/skill-picker/index.ts';
-import type { BridgeEvent } from '../src/contracts/plugin-contracts.ts';
+import type { OrchestratorEvent } from '../src/contracts/plugin-contracts.ts';
 import { ContentReview } from '../src/engine/content-review/index.ts';
 import { needsRag } from '../src/engine/automatic-note-search.ts';
 import { nativeSkills } from '../src/engine/native-read-only-runtime/followed-notes.ts';
@@ -169,7 +169,7 @@ function clientWith(run: (input: { skills?: string }) => void = () => undefined)
     models: async () => [{ id: 'local:latest', label: 'Local', efforts: ['auto'] }],
     createTurnId: () => TURN_ID,
   });
-  const events: BridgeEvent[] = [];
+  const events: OrchestratorEvent[] = [];
   client.subscribe(CHAT_ID, 0, { onEvent: (event) => events.push(event), onState: () => undefined });
   const send = async (ids: number[]): Promise<void> => {
     await client.send(CHAT_ID, {

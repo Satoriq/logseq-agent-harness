@@ -1,11 +1,11 @@
 import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
 import { promisify } from 'node:util';
-import { selectedClaude } from '../../../bridge/src/providers/claude-cli-provider/claude-source.ts';
-import { defaultProgram } from '../../../bridge/src/runtime/program-lookup.ts';
+import { selectedClaude } from '../../../orchestrator/src/providers/claude-cli-provider/claude-source.ts';
+import { defaultProgram } from '../../../orchestrator/src/runtime/program-lookup.ts';
 
 /**
- * The `claude` that the Bridge starts for a user who has picked none in Engine. A computer can have several: the one
+ * The `claude` that the Orchestrator starts for a user who has picked none in Engine. A computer can have several: the one
  * that comes with Claude Desktop goes before the standalone one.
  */
 export const claudeProgram = (): Promise<string> =>

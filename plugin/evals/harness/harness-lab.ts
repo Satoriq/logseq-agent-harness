@@ -1,4 +1,4 @@
-import type { BridgeClient } from '../../src/transport/bridge-client/index.ts';
+import type { OrchestratorClient } from '../../src/transport/orchestrator-client/index.ts';
 import { claudeProgram } from '../agent/claude-program.ts';
 import type { GraphState, StateBlock } from '../practice/graph-state.ts';
 import { readLiveState } from '../practice/live-state.ts';
@@ -30,7 +30,7 @@ const CONFIG_VARIABLE = 'CLAUDE_CONFIG_DIR';
 
 type LabParts = { place: PracticePlace; model: ScriptedModel; local: ScriptedOllama; claude: ScriptedClaude };
 
-/** A practice graph with a real Bridge and the real `claude` program. Only the two models are scripts. */
+/** A practice graph with a real Orchestrator and the real `claude` program. Only the two models are scripts. */
 export class HarnessLab {
   readonly place: PracticePlace;
   /** Plays Claude's model, in the cloud. */
@@ -74,8 +74,8 @@ export class HarnessLab {
     this.costs[name] = value;
   }
 
-  get client(): BridgeClient {
-    return this.place.bridge.client;
+  get client(): OrchestratorClient {
+    return this.place.orchestrator.client;
   }
 
   /** The UUID of the note that has this ^key. */
@@ -107,21 +107,21 @@ export class HarnessLab {
     return result;
   }
 
-  /** Another program that uses the tools of the Bridge. */
+  /** Another program that uses the tools of the Orchestrator. */
   app(): Promise<LabApp> {
-    return LabApp.connect(this.place.bridge);
+    return LabApp.connect(this.place.orchestrator);
   }
 
   /** A program that is connected to one project only. */
   async projectApp(project: string): Promise<LabApp> {
-    const { bridge } = this.place;
+    const { orchestrator } = this.place;
     await this.client.projects.changeApps(project, { action: 'connect', app: 'claude-code' });
-    return LabApp.ofProject(bridge, project);
+    return LabApp.ofProject(orchestrator, project);
   }
 
-  /** The files that have these words in them, of all that the Bridge and Claude Code have written. */
+  /** The files that have these words in them, of all that the Orchestrator and Claude Code have written. */
   async filesWith(words: string): Promise<string[]> {
-    const folders = [this.place.bridge.folder, this.#claude.configFolder];
+    const folders = [this.place.orchestrator.folder, this.#claude.configFolder];
     return (await Promise.all(folders.map((folder) => filesWith(folder, words)))).flat();
   }
 

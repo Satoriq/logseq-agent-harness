@@ -20,8 +20,8 @@ export const API_KEY_CLASS = {
 
 export const API_KEY_INPUT = { type: 'password', autocomplete: 'off' } as const;
 
-/** A Bridge without the API-key routes answers 404. */
-export const OUTDATED_BRIDGE_ERROR = /not found|404/i;
+/** An Orchestrator without the API-key routes answers 404. */
+export const OUTDATED_ORCHESTRATOR_ERROR = /not found|404/i;
 
 export const API_KEY_TEXT = {
   saved: 'Saved',
@@ -42,7 +42,8 @@ export const API_KEY_TEXT = {
   removedNotice: (provider: string) => `${provider} key removed.`,
   saveFailed: 'Could not save the key.',
   removeFailed: 'Could not remove the key.',
-  noBridge: 'Set up the Bridge first: it keeps your keys.',
-  outdatedBridge: 'This Bridge is older than the panel. Restart it from Engine, then reopen Settings to add keys.',
-  offlineBridge: 'The Bridge is not answering. Start it, then reopen Settings to add keys.',
+  noOrchestrator: 'Set up the Orchestrator first: it keeps your keys.',
+  outdatedOrchestrator:
+    'This Orchestrator is older than the panel. Restart it from Engine, then reopen Settings to add keys.',
+  offlineOrchestrator: 'The Orchestrator is not answering. Start it, then reopen Settings to add keys.',
 } as const;

@@ -2,8 +2,8 @@ const path = require('path');
 
 /**
  * The Logseq AI helper app (`../helper/`): its main process, its preload and its window, built into
- * `helper/` beside the plugin's own bundle. The Bridge points the helper app's loader at `helper/main.js`.
- * `electron` is never bundled: the helper runs inside the Electron release the Bridge pinned.
+ * `helper/` beside the plugin's own bundle. The Orchestrator points the helper app's loader at `helper/main.js`.
+ * `electron` is never bundled: the helper runs inside the Electron release the Orchestrator pinned.
  */
 const helperSource = path.resolve(__dirname, '..', 'helper', 'src');
 const output = path.resolve(__dirname, 'helper');

@@ -208,7 +208,7 @@ function hiddenAmong(references: ReadonlyMap<number, Ref>, visible: readonly GNo
  * What the requester may not see (by id) among everything these nodes show: the targets of their
  * refs, tags and property links, the definitions of their properties, and the notes above them. The
  * label of a visible target is that note's own text, so the links in it are looked up too. Each lookup
- * makes the Bridge start a program, so ask once for everything that one result shows.
+ * makes the Orchestrator start a program, so ask once for everything that one result shows.
  */
 export async function hiddenRefTargets(
   dependencies: ReadToolDeps,

@@ -6,7 +6,7 @@ import { KEYBOARD_CARD_CLASS as CLASS, KEYBOARD_CARD_TEXT as TEXT } from './keyb
 
 export type CombinationSwitchOptions = {
   isOn: boolean;
-  /** Resolves with what the Bridge saved. */
+  /** Resolves with what the Orchestrator saved. */
   save: (isOn: boolean) => Promise<boolean>;
   signal: AbortSignal;
 };
@@ -14,8 +14,8 @@ export type CombinationSwitchOptions = {
 /** Null when saved, or why it was not. */
 async function saveProblem(isOn: boolean, save: CombinationSwitchOptions['save']): Promise<string | null> {
   try {
-    // A Bridge from before this setting drops it without an error.
-    return (await save(isOn)) === isOn ? null : TEXT.combinationFailed(TEXT.outdatedBridge);
+    // An Orchestrator from before this setting drops it without an error.
+    return (await save(isOn)) === isOn ? null : TEXT.combinationFailed(TEXT.outdatedOrchestrator);
   } catch (error) {
     return TEXT.combinationFailed(errorMessage(error, ''));
   }

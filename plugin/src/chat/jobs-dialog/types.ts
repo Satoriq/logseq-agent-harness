@@ -4,7 +4,7 @@ import type { JobList } from '../../../../core/src/contracts/scheduled-jobs.ts';
 import type { TaskJobList } from '../../../../core/src/contracts/task-jobs.ts';
 import type { OpenPage, ProviderInfo } from '../../contracts/plugin-contracts.ts';
 import type { ModelChoice } from '../../shared/popup-menu/index.ts';
-import type { JobClient } from '../../transport/bridge-client/job-client.ts';
+import type { JobClient } from '../../transport/orchestrator-client/job-client.ts';
 import type { JobDraft } from './job-draft.ts';
 
 export type JobsPort = Omit<JobClient, 'notesChanged'>;
@@ -16,9 +16,9 @@ export type JobsDialogOptions = {
   prompts?: PromptPort | null;
   doc: Document;
   host: HTMLElement;
-  /** Null while the panel has no Bridge. */
+  /** Null while the panel has no Orchestrator. */
   port: JobsPort | null;
-  /** Only the Bridge's. Browser-local models have no tools for this. */
+  /** Only the Orchestrator's. Browser-local models have no tools for this. */
   providers: () => ProviderInfo[];
   /** What a new chat would use. */
   defaultModel: () => ModelChoice;
@@ -30,7 +30,7 @@ export type JobsDialogOptions = {
   /** A form that was closed without saving. */
   unfinished: OpenForm | null;
   onClosed: (unfinished: OpenForm | null) => void;
-  /** The list as the Bridge has it now, for the button's number. */
+  /** The list as the Orchestrator has it now, for the button's number. */
   onList: (list: JobList) => void;
   onTasks: (list: TaskJobList) => void;
 };

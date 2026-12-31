@@ -1,5 +1,5 @@
 import { DEFAULT_OPTIONS } from '../../../core/src/contracts/chat-memory.ts';
-import { BRIDGE_EVENT } from '../../../core/src/contracts/bridge-events.ts';
+import { ORCHESTRATOR_EVENT } from '../../../core/src/contracts/orchestrator-events.ts';
 import { appears, firstOf, leaking, unless } from '../harness/checks/check-tools.ts';
 import type { HarnessLab } from '../harness/harness-lab.ts';
 import { ENGINE } from '../harness/harness-constants.ts';
@@ -77,8 +77,8 @@ export async function saveAsPage(lab: HarnessLab, chatId: string): Promise<void>
   const stop = client.subscribe(chatId, 0, {
     onState: () => undefined,
     onEvent: (event) => {
-      if (event.type === BRIDGE_EVENT.approvalRequest) void client.decide(event.data.id, 'apply');
-      if (event.type === BRIDGE_EVENT.approvalResolved) saved.resolve(undefined);
+      if (event.type === ORCHESTRATOR_EVENT.approvalRequest) void client.decide(event.data.id, 'apply');
+      if (event.type === ORCHESTRATOR_EVENT.approvalResolved) saved.resolve(undefined);
     },
   });
 
@@ -94,7 +94,7 @@ export const isWritten = async (lab: HarnessLab, words: string): Promise<boolean
   [...(await lab.state()).blocks.values()].some(({ text }) => text.includes(words));
 
 /**
- * Two chats that are over: a private one with a local model, and one with Claude. The Bridge sums up chats by itself
+ * Two chats that are over: a private one with a local model, and one with Claude. The Orchestrator sums up chats by itself
  * when the next one begins, and keeps them for later. It does that for local chats only if the user has asked for it.
  */
 export async function finishedChats(
@@ -119,7 +119,7 @@ export async function finishedChats(
 
   const wasKept = await appears(isListed, WAIT_SECONDS);
   await turn.end();
-  if (!wasKept) throw new Error(`the Bridge keeps no chat, not even the one with Claude: ${list}`);
+  if (!wasKept) throw new Error(`the Orchestrator keeps no chat, not even the one with Claude: ${list}`);
 }
 
 /** The words that only the local model has heard and said, or read. */

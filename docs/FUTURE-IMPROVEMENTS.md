@@ -6,22 +6,22 @@ and the conditions for revisiting paused features.
 
 ## Multi-window support
 
-Today one Bridge works with one Logseq window and its graph. It moves to the window where the user opens the panel or the
+Today one Orchestrator works with one Logseq window and its graph. It moves to the window where the user opens the panel or the
 Logseq AI app. A connected app's request for a graph in another window is refused with the reason.
 
 The goal is that two graphs in two windows answer at the same time, for the panel, the Logseq AI app and the connected apps.
-The likely way is a separate Bridge for each window.
+The likely way is a separate Orchestrator for each window.
 
-- **Finding the right one:** all windows share one port and one login service now. Each Bridge needs its own port, and
-  one starting point has to know which graph is where. An adapter started as `logseq-Demo` asks it for the Bridge that has Demo.
-- **One owner per graph:** two windows can show the same graph. Only one Bridge may answer for it, or a change could be
+- **Finding the right one:** all windows share one port and one login service now. Each Orchestrator needs its own port, and
+  one starting point has to know which graph is where. An adapter started as `logseq-Demo` asks it for the Orchestrator that has Demo.
+- **One owner per graph:** two windows can show the same graph. Only one Orchestrator may answer for it, or a change could be
   proposed or made twice.
 - **Shared data:** chats, settings, privacy lists, keys, approvals and the audit log are files that one process writes.
   Two processes would overwrite each other. Split them by graph, or keep one process that writes them.
-- **Background work:** jobs, `@ai` and daily checks must run once for each graph, not once for each Bridge.
-- **Resources:** each Bridge is a Node process with its own `logseq` CLI calls. Measure memory and the CLI's answer times
+- **Background work:** jobs, `@ai` and daily checks must run once for each graph, not once for each Orchestrator.
+- **Resources:** each Orchestrator is a Node process with its own `logseq` CLI calls. Measure memory and the CLI's answer times
   with two graphs first, because the CLI already times out on an overloaded computer.
-- **The other way:** one Bridge that keeps the state of several windows, with a graph for each request. It avoids the
+- **The other way:** one Orchestrator that keeps the state of several windows, with a graph for each request. It avoids the
   ports and the shared files, but every place that reads "the current graph" has to change. Compare both before building.
 - **Test:** privacy lists never cross between graphs, a request reaches only its own graph, and closing one window leaves
   the other working.
@@ -46,7 +46,7 @@ of theirs runs, so no model is asked for them.
   "AI Journal Summaries". The tool `journal_summaries` reads them.
 
 Before re-enabling either feature, explain the model cost of daily checks in the panel and
-evaluate the results over a week. Run the Bridge and UI suites with the relevant feature
+evaluate the results over a week. Run the Orchestrator and UI suites with the relevant feature
 enabled, including the cases skipped while paused.
 
 ## Newer notes about project decisions (built, paused)

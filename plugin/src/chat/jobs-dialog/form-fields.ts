@@ -110,7 +110,7 @@ type DailyLimitOptions = {
   autoSave?: boolean;
 };
 
-/** Drafts follow each keystroke. A task setting goes to the Bridge only when the number is committed. */
+/** Drafts follow each keystroke. A task setting goes to the Orchestrator only when the number is committed. */
 export function dailyLimitField(
   { doc, signal }: FieldContext,
   { label, value, fallback, save, autoSave = false }: DailyLimitOptions,

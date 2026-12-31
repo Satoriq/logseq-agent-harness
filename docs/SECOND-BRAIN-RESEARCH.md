@@ -1,6 +1,6 @@
 # A second brain in Logseq: the flow, the design and what to build
 
-Research from 2026-12-24, checked against Logseq 2.0.4, Bridge 0.28.164, panel 0.30.215 and plugin 0.1.194. Nothing here is
+Research from 2026-12-24, checked against Logseq 2.0.4, Orchestrator 0.28.164, panel 0.30.215 and plugin 0.1.194. Nothing here is
 built or decided yet.
 
 How does a thought get in, who puts it in its place, and how does it come back when you need it? This document answers that for
@@ -46,7 +46,7 @@ This is one order for all open lists. It would replace the orders in the two doc
 | ----: | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------- | --------------------------- |
 |     1 | Safe changes: cards that refuse when the note changed, Undo, the privacy gap in comments, a card for memories from text by others | Nothing you typed gets lost, and an evening's sorting can be undone                             | Medium            | Features 1, Harness 1 and 2 |
 |     2 | [Quick note](#2-quick-note)                                                                                                       | A thought is in the journal in seconds, from any app                                            | Small             | New                         |
-|     3 | Better finding: a search for each word, later notes, tools that Claude sees at once                                               | The AI's word search finds far more of the right notes. Built on 24 December in Bridge 0.28.165 | Three small parts | Features 2, Harness 3 and 6 |
+|     3 | Better finding: a search for each word, later notes, tools that Claude sees at once                                               | The AI's word search finds far more of the right notes. Built on 24 December in Orchestrator 0.28.165 | Three small parts | Features 2, Harness 3 and 6 |
 |     4 | [Sort my lines](#4-sort-my-lines)                                                                                                 | One card in the evening, two minutes                                                            | Medium            | New                         |
 |     5 | [The project page](#5-the-project-page)                                                                                           | Open a project and see what is current and what is new                                          | Small             | New                         |
 |     6 | [New lines meet open questions](#6-new-lines-meet-open-questions)                                                                 | "This may answer your question of 3 March"                                                      | Small             | New                         |
@@ -107,7 +107,7 @@ things run by themselves, so they have to be good first. Harness 5, 7, 8 and 12 
 Each layer is made from the ones above it in this table. A mistake further down never damages what is higher up.
 
 This also survives the native app that Logseq is developing, which gives plugins no access to the page. The marks, tabs and lists belong
-to Logseq, and the Bridge can do the sorting.
+to Logseq, and the Orchestrator can do the sorting.
 
 ### A field instead of a link
 
@@ -222,7 +222,7 @@ model is needed.
 | ----------- | -------------------------------------------------------------------------------------------------------------------------- |
 | Your graph  | Four tags and two fields, with a description on each that says when to use it                                              |
 | Helper app  | The mode "Note"                                                                                                            |
-| Bridge      | A way in for quick notes that only the helper may use. The sorting: ask the model, write the marks, keep a record for Undo |
+| Orchestrator      | A way in for quick notes that only the helper may use. The sorting: ask the model, write the marks, keep a record for Undo |
 | Shared core | Which lines need a place, which choices are allowed, and the privacy rules for both                                        |
 | Plugin      | The sort card, the new line on the project card, and the comparison with open questions, which uses the note index         |
 
@@ -233,7 +233,7 @@ or speak, Enter, and the window closes.
 
 - The text goes into today's journal through Logseq's command line, word for word, without a model and without `#ai`.
 - There is no approval card, because you typed it. So only this window may use that path, never a model, a tool or a connected app.
-- The window shows the name of the graph. If the Bridge isn't running, it says so and keeps the text.
+- The window shows the name of the graph. If the Orchestrator isn't running, it says so and keeps the text.
 
 First test: ten notes in a row from another app, five of them with Logseq closed. All ten are in the journal, in order and letter for letter.
 

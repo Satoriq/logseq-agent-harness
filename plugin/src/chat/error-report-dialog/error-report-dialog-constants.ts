@@ -37,7 +37,7 @@ export const ERROR_REPORT_TEXT = {
     'The log has times, error types and versions. It never has the text of messages or notes. GitHub issues are public, so keep private text out of your steps.',
   loading: 'Reading the error log…',
   empty: 'No errors are in the log.',
-  noBridge: 'The Bridge did not answer, so this has only the errors the panel kept since it started.',
+  noOrchestrator: 'The Orchestrator did not answer, so this has only the errors the panel kept since it started.',
   copy: 'Copy report',
   copied: 'Copied',
   copyFailed: 'Could not copy. Select the error log and copy it.',

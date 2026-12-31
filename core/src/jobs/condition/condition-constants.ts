@@ -1,7 +1,7 @@
 export const MAX_CONDITION_CHARS = 4_000;
 /** How deep brackets and functions may stand in each other. */
 export const MAX_CONDITION_DEPTH = 40;
-/** Work for one answer. A condition that needs more is stopped, so none can hang the Bridge. */
+/** Work for one answer. A condition that needs more is stopped, so none can hang the Orchestrator. */
 export const MAX_CONDITION_STEPS = 200_000;
 export const MAX_CONDITION_TEXT_CHARS = 200_000;
 export const MAX_SEPARATOR_CHARS = 100;

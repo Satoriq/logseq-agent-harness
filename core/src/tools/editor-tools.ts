@@ -1,5 +1,5 @@
 import { plainOutput } from './plain-output.ts';
-import { BRIDGE_EVENT } from '../contracts/bridge-events.ts';
+import { ORCHESTRATOR_EVENT } from '../contracts/orchestrator-events.ts';
 import type { GraphPort } from '../contracts/graph-port.ts';
 import { chainOf, isPage } from '../graph/graph-entities.ts';
 import type { GNode, PropertyInfo } from '../graph/graph-entities.ts';
@@ -64,7 +64,7 @@ function openPageTool(dependencies: EditorToolDeps): ToolDef {
       );
       if (!page) throw new ToolInputError(`No page named "${title}".`);
 
-      toolContext.emit(BRIDGE_EVENT.editorOpenPage, { title: page.title });
+      toolContext.emit(ORCHESTRATOR_EVENT.editorOpenPage, { title: page.title });
       return plainOutput(`Opened page "${page.title}" in Logseq.`);
     },
   };
@@ -99,7 +99,7 @@ function openBlockTool(dependencies: EditorToolDeps): ToolDef {
         throw new ToolInputError(`No block with id ${uuid}.`);
       }
 
-      toolContext.emit(BRIDGE_EVENT.editorOpenBlock, { uuid: (block.uuid as string).toLowerCase() });
+      toolContext.emit(ORCHESTRATOR_EVENT.editorOpenBlock, { uuid: (block.uuid as string).toLowerCase() });
       return plainOutput(TOOL_MESSAGE.openedBlock);
     },
   };

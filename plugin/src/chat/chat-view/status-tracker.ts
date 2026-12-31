@@ -1,4 +1,4 @@
-import type { BridgeEvent, ChatState } from '../../contracts/plugin-contracts.ts';
+import type { OrchestratorEvent, ChatState } from '../../contracts/plugin-contracts.ts';
 import type { PendingApproval } from '../approval-cards/types.ts';
 import { chatStatus, outcomeAfterEvent, storedOutcome } from './chat-status.ts';
 import type { ChatStatus, TurnOutcome } from './chat-status.ts';
@@ -44,7 +44,7 @@ export class StatusTracker {
     this.#options.onChange();
   }
 
-  receive(event: BridgeEvent): void {
+  receive(event: OrchestratorEvent): void {
     this.#outcome = outcomeAfterEvent(this.#outcome, event);
   }
 

@@ -1,8 +1,8 @@
 import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readList, readRecord } from '../../../core/src/shared/field-readers.ts';
-import { EvalBridge, shellText } from '../agent/eval-bridge.ts';
-import type { BridgeSetup } from '../agent/eval-bridge.ts';
+import { EvalOrchestrator, shellText } from '../agent/eval-orchestrator.ts';
+import type { OrchestratorSetup } from '../agent/eval-orchestrator.ts';
 import type { LogseqRoot } from './logseq-root.ts';
 import { logseqProgram } from './logseq-root.ts';
 import type { OpenThings } from './open-things.ts';
@@ -13,7 +13,7 @@ import type { GraphPlan } from './practice-graph.ts';
 import { copyProgram } from './program-copy.ts';
 
 const FAILING_WRITES_FILE = 'failing-writes';
-/** What the Bridge's calls look like that change a graph. */
+/** What the Orchestrator's calls look like that change a graph. */
 const WRITE_COMMANDS = 'upsert\\ *|remove\\ *';
 const CLOCK_MODULE = new URL('./fixed-clock.ts', import.meta.url).href;
 /** The plugin's package.json names no module type, and Node would say so at every start. */
@@ -75,19 +75,19 @@ export async function practiceBase(plan: GraphPlan, open: OpenThings): Promise<P
 }
 
 /** What one place needs beyond the graph: another program in place of Claude, for example. */
-export type PlaceOptions = Pick<BridgeSetup, 'config' | 'environment'> & { claudeScript?: string };
+export type PlaceOptions = Pick<OrchestratorSetup, 'config' | 'environment'> & { claudeScript?: string };
 
-/** A fresh copy of the practice graph, with a Bridge that can reach only this copy. */
+/** A fresh copy of the practice graph, with an Orchestrator that can reach only this copy. */
 export class PracticePlace {
   readonly root: LogseqRoot;
-  readonly bridge: EvalBridge;
+  readonly orchestrator: EvalOrchestrator;
   readonly #folder: string;
   readonly #openedAt = Date.now();
 
-  private constructor(folder: string, root: LogseqRoot, bridge: EvalBridge) {
+  private constructor(folder: string, root: LogseqRoot, orchestrator: EvalOrchestrator) {
     this.#folder = folder;
     this.root = root;
-    this.bridge = bridge;
+    this.orchestrator = orchestrator;
   }
 
   /** `slot` tells places apart that are open at the same time. Its folder is always the same one. */
@@ -102,8 +102,8 @@ export class PracticePlace {
     try {
       const root = await copyPractice(template, join(folder, 'graph'));
       const failures = join(folder, FAILING_WRITES_FILE);
-      const bridge = await EvalBridge.start({
-        folder: join(folder, 'bridge'),
+      const orchestrator = await EvalOrchestrator.start({
+        folder: join(folder, 'orchestrator'),
         ...{ graph: PRACTICE_GRAPH, program },
         scripts: {
           logseqBin: practiceLogseq(logseqProgram(), { folder: root.folder, failures }),
@@ -113,17 +113,17 @@ export class PracticePlace {
         nodeArguments: [NO_MODULE_WARNING, '--import', CLOCK_MODULE],
         environment: { ...environment, [CLOCK_VARIABLE]: new Date(STARTS_AT).toISOString() },
       });
-      return new PracticePlace(folder, root, bridge);
+      return new PracticePlace(folder, root, orchestrator);
     } catch (error) {
       await rm(folder, { recursive: true, force: true });
       throw error;
     }
   }
 
-  /** Ends the Bridge and starts it again. Its clock goes on from where it was. */
+  /** Ends the Orchestrator and starts it again. Its clock goes on from where it was. */
   async restart(signal?: NodeJS.Signals): Promise<void> {
     const now = new Date(STARTS_AT + Date.now() - this.#openedAt);
-    await this.bridge.restart({ [CLOCK_VARIABLE]: now.toISOString() }, signal);
+    await this.orchestrator.restart({ [CLOCK_VARIABLE]: now.toISOString() }, signal);
   }
 
   async failWrites(failing: FailingWrites): Promise<void> {
@@ -161,7 +161,7 @@ export class PracticePlace {
 
   async close(): Promise<void> {
     try {
-      await this.bridge.stop();
+      await this.orchestrator.stop();
       await this.root.stopServer(PRACTICE_GRAPH);
     } finally {
       await rm(this.#folder, { recursive: true, force: true });

@@ -13,8 +13,8 @@ export const PROJECT_APPS_KEY = 'project-apps';
 export const PROJECT_APPS_TEXT = {
   title: (app: string, project: string) => `${app} and “${project}”`,
   close: 'Close',
-  loading: 'Asking the Bridge…',
-  noBridge: 'This needs the Bridge. Start it from the Engine menu, then open this again.',
+  loading: 'Asking the Orchestrator…',
+  noOrchestrator: 'This needs the Orchestrator. Start it from the Engine menu, then open this again.',
   connect: 'Connect',
   connectTitle: 'Makes a connection for this project only',
   disconnect: 'Disconnect',
@@ -22,7 +22,7 @@ export const PROJECT_APPS_TEXT = {
   copy: 'Copy command',
   copied: 'Command copied.',
   copyFailed: 'Select and copy the command shown above.',
-  failed: 'The Bridge did not answer.',
+  failed: 'The Orchestrator did not answer.',
 } as const;
 
 type AppText = {

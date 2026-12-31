@@ -2,7 +2,7 @@
  * Makes the exact ZIP that Logseq Marketplace downloads from a GitHub release.
  *
  * We package an explicit allow-list rather than the whole repository: the shipped plugin needs
- * its built bundle, its staged Bridge runtime, and its user-invoked setup scripts—never source
+ * its built bundle, its staged Orchestrator runtime, and its user-invoked setup scripts—never source
  * tests, node_modules, local logs, or a developer's data files.
  */
 import { createHash } from 'node:crypto';
@@ -22,21 +22,21 @@ const ACTIONS = ['start', 'setup', 'uninstall'];
 const MACOS_SCRIPTS = ACTIONS.flatMap((action) => [
   `scripts/logseq-ai-${action}.command`,
   `scripts/logseq-ai-${action}.app/Contents/Info.plist`,
-  `scripts/logseq-ai-${action}.app/Contents/MacOS/${action}-bridge`,
+  `scripts/logseq-ai-${action}.app/Contents/MacOS/${action}-orchestrator`,
 ]);
 /** Beside the two scripts a user runs: what those share, and what the panel's buttons open. */
 const WINDOWS_SUPPORT = [
   'lib.ps1',
-  'bridge.ps1',
+  'orchestrator.ps1',
   'run-in-background.ps1',
   'start-session.ps1',
-  'launch-bridge.cmd',
+  'launch-orchestrator.cmd',
   ...ACTIONS.flatMap((action) => [`logseq-ai-${action}.cmd`, `logseq-ai-${action}-terminal.cmd`]),
 ];
 /** What the panel's buttons open on Linux, through a link. */
 const LINUX_SUPPORT = ['start-session.sh', ...ACTIONS.map((action) => `logseq-ai-${action}.sh`)];
-/** What the panel and the two apps leave beside a Bridge that was set up from this checkout. */
-const SETUP_LEFTOVERS = ['bridge/pairing-request.json', 'bridge/setup-result.txt'];
+/** What the panel and the two apps leave beside an Orchestrator that was set up from this checkout. */
+const SETUP_LEFTOVERS = ['orchestrator/pairing-request.json', 'orchestrator/setup-result.txt'];
 const checkOnly = process.argv.includes('--check');
 const previewPath = 'plugin/test/ui/visual.spec.ts-snapshots/dark-rail-empty-chromium-darwin.png';
 
@@ -116,10 +116,10 @@ async function validateInputs() {
     'icon.svg',
     'build/index.js',
     'build/THIRD_PARTY_NOTICES.txt',
-    'bridge/bin/logseq-ai-bridge.ts',
+    'orchestrator/bin/logseq-ai-orchestrator.ts',
     'core/src/contracts/graph-port.ts',
     'scripts/install-macos.sh',
-    'scripts/bridge.sh',
+    'scripts/orchestrator.sh',
     'scripts/run-in-background.sh',
     ...MACOS_SCRIPTS,
     'scripts/uninstall-macos.sh',
@@ -128,8 +128,8 @@ async function validateInputs() {
     'scripts/install-windows.ps1',
     'scripts/uninstall-windows.ps1',
     ...[...WINDOWS_SUPPORT, ...LINUX_SUPPORT].map((file) => `scripts/${file}`),
-    'bridge/scripts/make-logseq-launcher-macos.sh',
-    'bridge/scripts/helper-loader.cjs',
+    'orchestrator/scripts/make-logseq-launcher-macos.sh',
+    'orchestrator/scripts/helper-loader.cjs',
     'helper/main.js',
     'helper/preload.js',
     'helper/renderer/renderer.js',
@@ -151,7 +151,7 @@ async function createPackage() {
   await writeFile(resolve(packageDirectory, 'README.md'), readme.replace(previewPath, 'preview.png'));
   await cp(resolve(repositoryDirectory, previewPath), resolve(packageDirectory, 'preview.png'));
   await cp(resolve(repositoryDirectory, 'LICENSE'), resolve(packageDirectory, 'LICENSE'));
-  for (const directory of ['build', 'bridge', 'core', 'helper']) {
+  for (const directory of ['build', 'orchestrator', 'core', 'helper']) {
     await cp(resolve(pluginDirectory, directory), resolve(packageDirectory, directory), { recursive: true });
   }
   await mkdir(resolve(packageDirectory, 'scripts'), { recursive: true });
@@ -159,7 +159,7 @@ async function createPackage() {
     'README.md',
     'lib.sh',
     'install-macos.sh',
-    'bridge.sh',
+    'orchestrator.sh',
     'run-in-background.sh',
     ...ACTIONS.flatMap((action) => [`logseq-ai-${action}.app`, `logseq-ai-${action}.command`]),
     'uninstall-macos.sh',
@@ -185,7 +185,7 @@ async function createPackage() {
     'preview.png',
     'build/index.js',
     'build/THIRD_PARTY_NOTICES.txt',
-    'bridge/bin/logseq-ai-bridge.ts',
+    'orchestrator/bin/logseq-ai-orchestrator.ts',
     'core/src/contracts/graph-port.ts',
     'helper/main.js',
     'helper/preload.js',
@@ -203,7 +203,7 @@ async function createPackage() {
         entry.startsWith('test/') ||
         entry.endsWith('.DS_Store') ||
         entry === 'scripts/package-release.mjs' ||
-        entry === 'scripts/stage-bridge.mjs' ||
+        entry === 'scripts/stage-orchestrator.mjs' ||
         SETUP_LEFTOVERS.includes(entry),
     ),
     'release ZIP contains development-only files',

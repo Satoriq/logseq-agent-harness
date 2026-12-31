@@ -1,4 +1,4 @@
-/* Settings page: the apps that use the notes through the Bridge, one group per app with a line per graph. */
+/* Settings page: the apps that use the notes through the Orchestrator, one group per app with a line per graph. */
 .lsai-app-link-rows {
   display: flex;
   flex-direction: column;

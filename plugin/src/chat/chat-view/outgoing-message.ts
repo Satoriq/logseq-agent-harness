@@ -2,7 +2,7 @@ import { scopedQuestion, type SearchScope } from '../../../../core/src/tools/sea
 import { omitUndefined } from '../../../../core/src/shared/objects.ts';
 import { isSkillOnlyText } from '../../../../core/src/contracts/skills.ts';
 import type { ChatAttachment, ContextItem, QueuedTurn } from '../../contracts/plugin-contracts.ts';
-import type { SendInput } from '../../transport/bridge-client/index.ts';
+import type { SendInput } from '../../transport/orchestrator-client/index.ts';
 import { optionsForProvider } from '../chat-view-utils.ts';
 import type { ModelControls } from '../model-controls/index.ts';
 import { CHAT_VIEW_TEXT } from './chat-view-constants.ts';
@@ -54,7 +54,7 @@ export function sendInput(
   };
 }
 
-/** An accepted message as the queue shows it, until the bridge starts it. */
+/** An accepted message as the queue shows it, until the orchestrator starts it. */
 export function queuedTurn(id: string, { text, attachments, provider, model, effort }: SendInput): QueuedTurn {
   const files = (attachments ?? []).map(({ type, name }) => `[${type === 'image' ? 'image' : 'file'}: ${name}]`);
   return {

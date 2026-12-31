@@ -1,5 +1,5 @@
-import type { BridgeEventPayloads } from '../../../../core/src/contracts/bridge-events.ts';
-import type { BRIDGE_EVENT } from '../../../../core/src/contracts/bridge-events.ts';
+import type { OrchestratorEventPayloads } from '../../../../core/src/contracts/orchestrator-events.ts';
+import type { ORCHESTRATOR_EVENT } from '../../../../core/src/contracts/orchestrator-events.ts';
 import { animateOpening } from '../../shared/dom/animate-opening.ts';
 import { createButton } from '../../shared/dom/buttons.ts';
 import { classNames } from '../../shared/dom/class-names.ts';
@@ -11,7 +11,7 @@ import { CHAT_ICON_SIZE_PX, CHAT_VIEW_CLASS, RUN_CLASS, RUN_TEXT, STEPS_CLASS } 
 import { StepGroup } from './step-group.ts';
 import type { Step } from './step-rows.ts';
 
-/** Fixed bridge tool names get a quiet, recognisable symbol; note/model text never chooses SVG. */
+/** Fixed orchestrator tool names get a quiet, recognisable symbol; note/model text never chooses SVG. */
 const ACTION_ICONS: readonly (readonly [RegExp, IconName])[] = [
   [/^subagent /u, 'chat'],
   [/^kraken /u, 'kraken'],
@@ -25,8 +25,8 @@ const ACTION_ICONS: readonly (readonly [RegExp, IconName])[] = [
   [/web|browse/u, 'globe'],
 ];
 
-type ToolStart = BridgeEventPayloads[typeof BRIDGE_EVENT.toolStart];
-type ToolEnd = BridgeEventPayloads[typeof BRIDGE_EVENT.toolEnd];
+type ToolStart = OrchestratorEventPayloads[typeof ORCHESTRATOR_EVENT.toolStart];
+type ToolEnd = OrchestratorEventPayloads[typeof ORCHESTRATOR_EVENT.toolEnd];
 
 function stepIconName(name: string, verb: string): IconName {
   const action = `${name} ${verb}`.toLowerCase();

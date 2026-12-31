@@ -25,5 +25,6 @@ export const ATTACHMENT_TEXT = {
   pastedImage: 'Pasted image',
   readingPdf: 'Reading PDF…',
   unreadable: 'Could not attach that file.',
-  imagesOnly: 'Browser-local chats accept images with a message. Use a Bridge chat for PDF, text or Markdown files.',
+  imagesOnly:
+    'Browser-local chats accept images with a message. Use an Orchestrator chat for PDF, text or Markdown files.',
 } as const;

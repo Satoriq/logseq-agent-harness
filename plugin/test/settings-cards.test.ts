@@ -53,11 +53,11 @@ function policy(): PluginPrivacySnapshot {
   };
 }
 
-test('a Bridge without the API-key routes is told apart from one that does not answer', () => {
-  assert.equal(apiKeyListFailure(new Error('404 Not found')), API_KEY_TEXT.outdatedBridge);
-  assert.equal(apiKeyListFailure(new Error('Route not found')), API_KEY_TEXT.outdatedBridge);
-  assert.equal(apiKeyListFailure(new TypeError('Failed to fetch')), API_KEY_TEXT.offlineBridge);
-  assert.equal(apiKeyListFailure('404'), API_KEY_TEXT.offlineBridge);
+test('an Orchestrator without the API-key routes is told apart from one that does not answer', () => {
+  assert.equal(apiKeyListFailure(new Error('404 Not found')), API_KEY_TEXT.outdatedOrchestrator);
+  assert.equal(apiKeyListFailure(new Error('Route not found')), API_KEY_TEXT.outdatedOrchestrator);
+  assert.equal(apiKeyListFailure(new TypeError('Failed to fetch')), API_KEY_TEXT.offlineOrchestrator);
+  assert.equal(apiKeyListFailure('404'), API_KEY_TEXT.offlineOrchestrator);
 });
 
 test('an MCP server says whether it is on, how many tools it has and how its token is kept', () => {
@@ -74,8 +74,8 @@ test('an MCP server says whether it is on, how many tools it has and how its tok
   assert.equal(serverDetail({ ...signedIn, needsSignIn: true }), `On · sign in again from the + menu · ${url}`);
   assert.equal(serverRowDetail({ ...signedIn, tools: ['a'] }), '1 tool · example.com');
   assert.equal(serverRowDetail({ ...signedIn, needsSignIn: true }), 'Sign in again · example.com');
-  assert.equal(serverListFailure(new Error('not found')), MCP_SERVER_TEXT.outdatedBridge);
-  assert.equal(serverListFailure(new TypeError('Failed to fetch')), MCP_SERVER_TEXT.offlineBridge);
+  assert.equal(serverListFailure(new Error('not found')), MCP_SERVER_TEXT.outdatedOrchestrator);
+  assert.equal(serverListFailure(new TypeError('Failed to fetch')), MCP_SERVER_TEXT.offlineOrchestrator);
 });
 
 test('download sizes read in whole megabytes below a gigabyte and one decimal above', () => {

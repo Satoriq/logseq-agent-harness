@@ -1,6 +1,6 @@
 import type { ApprovalView } from './approval.ts';
 
-/** An @ai request in your notes, as the Bridge's worker keeps it and the panel's Inbox shows it. */
+/** An @ai request in your notes, as the Orchestrator's worker keeps it and the panel's Inbox shows it. */
 export type JobState = 'backlog' | 'queued' | 'working' | 'draft' | 'applying' | 'applied' | 'rejected' | 'failed';
 
 export type Job = {
@@ -23,7 +23,7 @@ export type Job = {
   chatId?: string;
   reply?: string;
   warnings?: string[];
-  /** Kept only to display Inbox items made by older bridge versions. */
+  /** Kept only to display Inbox items made by older orchestrator versions. */
   card?: ApprovalView;
   /** Why it stopped, or why it's waiting. */
   note?: string;

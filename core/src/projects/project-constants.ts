@@ -16,7 +16,7 @@ export const PROJECT_ERROR = {
   missing: `The project of this chat is not on the page "${PROJECTS_PAGE}" any more, or its page was deleted, so nothing was sent. Choose another project, or take the chat out of it with the ✕ beside its name.`,
   /** For what the user does with a project, where nothing is sent to a model. */
   notOpen:
-    'This project is not in the graph that the Bridge has open. Open its graph in Logseq and try again. If another Logseq has a graph with the same name, the Bridge may be reading that one.',
+    'This project is not in the graph that the Orchestrator has open. Open its graph in Logseq and try again. If another Logseq has a graph with the same name, the Orchestrator may be reading that one.',
   hidden: (name: string, locality: Locality) =>
     `Your privacy settings hide the project "${name}" from ${locality} models, so nothing was sent. ${HIDDEN_ADVICE[locality]}`,
   /** For a model: hidden and missing read the same, and a hidden project's name stays out. */

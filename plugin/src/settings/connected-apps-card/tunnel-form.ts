@@ -70,14 +70,14 @@ export class TunnelForm {
     if (this.#id.value === '' && this.#doc.activeElement !== this.#id) this.#id.value = tunnelId ?? '';
   }
 
-  /** Empty fields are left out: the Bridge then uses what it has saved. */
+  /** Empty fields are left out: the Orchestrator then uses what it has saved. */
   read(): TunnelInput {
     const tunnelId = this.#id.value.trim();
     const tunnelKey = this.#key.value.trim();
     return { ...(tunnelId ? { tunnelId } : {}), ...(tunnelKey ? { tunnelKey } : {}) };
   }
 
-  /** The Bridge has the key now, so the page does not keep it. */
+  /** The Orchestrator has the key now, so the page does not keep it. */
   clearKey(): void {
     this.#key.value = '';
   }

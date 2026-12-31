@@ -1,13 +1,13 @@
 import {
-  bridgeEvent,
-  type BridgeEventBody,
-  type BridgeEventEnvelope,
-} from '../../../../core/src/contracts/bridge-events.ts';
-import type { ChatSubscriber } from '../../transport/bridge-client/index.ts';
+  orchestratorEvent,
+  type OrchestratorEventBody,
+  type OrchestratorEventEnvelope,
+} from '../../../../core/src/contracts/orchestrator-events.ts';
+import type { ChatSubscriber } from '../../transport/orchestrator-client/index.ts';
 
 const EPOCH = 'plugin-engine-v1';
 
-/** Numbers and delivers the events of browser-local chats, as the Bridge's event log does for its own. */
+/** Numbers and delivers the events of browser-local chats, as the Orchestrator's event log does for its own. */
 export class EngineChatEvents {
   readonly epoch = EPOCH;
   readonly #now: () => number;
@@ -33,8 +33,8 @@ export class EngineChatEvents {
     };
   }
 
-  emit(chatId: string, turnId: string | undefined, body: BridgeEventBody): void {
-    const event = bridgeEvent(this.#nextEnvelope(chatId, turnId), body);
+  emit(chatId: string, turnId: string | undefined, body: OrchestratorEventBody): void {
+    const event = orchestratorEvent(this.#nextEnvelope(chatId, turnId), body);
     for (const subscriber of this.#subscribers.get(chatId) ?? []) subscriber.onEvent(event);
   }
 
@@ -43,7 +43,7 @@ export class EngineChatEvents {
   }
 
   /** The next place in this chat's local log. */
-  #nextEnvelope(chatId: string, turnId: string | undefined): BridgeEventEnvelope {
+  #nextEnvelope(chatId: string, turnId: string | undefined): OrchestratorEventEnvelope {
     const seq = this.lastSequence(chatId) + 1;
     this.#sequences.set(chatId, seq);
     return { seq, epoch: EPOCH, ts: this.#now(), ...(turnId === undefined ? {} : { turnId }) };
