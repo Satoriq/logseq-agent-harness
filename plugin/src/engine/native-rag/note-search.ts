@@ -1,4 +1,6 @@
-import type { NativeRag, NativeRagContext, NativeRagResult, NativeRagSearchOptions } from './index.ts';
+import type { NativeRag, NativeRagContext, NativeRagResult } from './index.ts';
+import type { NativeRagContextOptions, NativeRagSearchOptions } from './search-options.ts';
+import { BROWSER_MODEL_RESULTS } from './native-rag-constants.ts';
 import { toContext, toRefs, withPictures } from './search-results.ts';
 
 const MAX_PICTURES = 2;
@@ -55,18 +57,21 @@ export class NoteSearch {
     return toRefs(await this.search(question, options));
   }
 
-  async context(question: string, project?: string): Promise<NativeRagContext> {
-    return toContext(await this.search(question, { project }));
+  async context(question: string, options: NativeRagContextOptions = {}): Promise<NativeRagContext> {
+    return toContext(await this.search(question, { ...options, limit: BROWSER_MODEL_RESULTS }));
   }
 
   async dispose(): Promise<void> {
     await Promise.all([this.#options.notes.dispose(), this.#options.pictures?.dispose()]);
   }
 
-  /** Pictures are an extra: when they fail, the question still gets its notes. */
+  /**
+   * Pictures are an extra: when they fail, the question still gets its notes. They are found by the newest message
+   * alone, or one question about a picture would bring it back with every message after it.
+   */
   async #findPictures(question: string, options: NativeRagSearchOptions): Promise<NativeRagResult[]> {
     try {
-      return (await this.#options.pictures?.search(question, { ...options, limit: MAX_PICTURES })) ?? [];
+      return (await this.#options.pictures?.search(question, { ...options, limit: MAX_PICTURES, earlier: [] })) ?? [];
     } catch (error) {
       this.#options.onPictureError?.(error);
       return [];

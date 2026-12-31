@@ -9,6 +9,7 @@ import { GEMMA_NOTES_PROFILE, NativeRag, QWEN_NOTES_PROFILE } from '../src/engin
 import { inProcessRagVectorStore } from '../src/engine/native-rag/vector-store.ts';
 import type { RagVectorHit, RagVectorStorePort } from '../src/engine/native-rag/vector-store.ts';
 import type { FileStorageLike } from '../src/engine/storage/index.ts';
+import { DEFAULT_NOTE_PIECE_SIZE } from '../src/settings/plugin-settings-schema/note-piece-settings-constants.ts';
 import type { AnswerNote, EvalAnswer } from './eval-questions.ts';
 import { EVAL_ERROR, SCORE_DECIMALS, TEXTS_PER_JOB } from './evals-constants.ts';
 import type { LogseqApp } from './logseq-app.ts';
@@ -29,6 +30,8 @@ export type SearchParts = {
   graph: SdkGraphPort;
   vectors: NoteVectors;
   model: SearchModelName;
+  /** Characters in one extra piece of a long note; the recommended size when left out. */
+  pieceSize?: number;
   /** Fails when another graph is open by now. */
   ensureGraph: () => Promise<void>;
 };
@@ -127,7 +130,7 @@ async function pageIdsOf(graph: SdkGraphPort, pages: readonly SearchPage[]): Pro
 }
 
 export async function buildSearch(
-  { graphName, graph, vectors, model, ensureGraph }: SearchParts,
+  { graphName, graph, vectors, model, ensureGraph, pieceSize = DEFAULT_NOTE_PIECE_SIZE }: SearchParts,
   pages: readonly SearchPage[],
 ): Promise<EvalSearch> {
   const pageIds = await pageIdsOf(graph, pages);
@@ -136,6 +139,7 @@ export async function buildSearch(
     profile: SEARCH_MODELS[model].profile,
     graphName,
     graph,
+    pieceSize: () => pieceSize,
     content: { pageIds: () => Promise.resolve(pageIds), select: (_blocks, chunks) => [...chunks] },
     policy: new Policy(NO_RULES),
     policyUpdatedAt: 0,

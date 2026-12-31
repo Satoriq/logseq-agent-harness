@@ -49,6 +49,7 @@ export type ViewServices = {
     graph: string;
     purpose?: NoteSearchPurpose;
     project?: string | undefined;
+    earlier?: string[] | undefined;
   }) => Promise<{ uuid: string; ordinal: number }[]>;
   /** A question is being typed: loads what its note search needs, so sending it doesn't wait for that. */
   prepareSearch?: () => void;

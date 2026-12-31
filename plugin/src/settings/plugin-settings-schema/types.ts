@@ -39,6 +39,8 @@ export type GlobalSettings = ChatApprovalSettings &
     memorySaving?: string;
     /** What note search looks at (note-search-settings.ts). */
     noteSearchMode?: string;
+    /** How finely long notes are cut for search, in characters (note-piece-settings.ts). */
+    notePieceSize?: number;
     /** The voice model's name (speech-models.ts). */
     voiceInputModel?: string;
     /** A VOICE_RELEASE_SETTINGS choice. */

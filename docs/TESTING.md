@@ -10,6 +10,37 @@ what was removed, HANDOFF §0. For a full run today: Bridge tests with
 `node --test --test-timeout=60000 "test/**/*.test.ts"` in `bridge/` (outside the Claude Code
 sandbox), and `npm run typecheck && npm test && npm run test:ui` in `plugin/`.
 
+## Panel 0.30.231 and plugin 0.1.216: every piece gets an exact score, with a switch for the quick look
+
+First: `cd plugin && npm run build`, then reload the plugin.
+
+1. Open the plugin's settings. **Quick note search** stands below **Source diversity** and is off.
+2. In a chat, ask something about your notes and look at the retrieved notes under the message.
+3. Turn **Quick note search** on and ask the same in a new chat. The notes are the same or nearly the same, and the index does not
+   ask for a rebuild. With up to 8,000 pieces in the index, the switch changes nothing.
+4. Turn it off again.
+
+Automated: `node --test plugin/test/native-rag.test.ts plugin/test/pluginsettings.test.ts`
+
+## Bridge 0.28.180, panel 0.30.230 and plugin 0.1.215: follow-ups, ten notes and small pieces in note search
+
+First: `cd plugin && npm run build`, open **AI Sandbox**, then reload the plugin and use **Engine → Restart Bridge** (status
+line: Bridge 0.28.180). Steps 3 and 4 use a little of your Claude plan.
+
+1. Open the plugin's settings → **Note search**. The table **Small pieces for long notes** has six choices, and **200 characters** is
+   picked. The status line says that the index was made in an older way or with another piece size. Search still works.
+2. Press **Rebuild the index**. Only the pieces are embedded, so it is much faster than a first build. The status line then says ready, and
+   still does after a reload.
+3. Make a page `Lamp refund` with the block `Decided: we refund the broken lamp in full. Vera phoned the customer on 3 May.` and wait half a
+   minute. In a new chat send "What did we decide about the refund for the broken lamp?", then "And who told the customer?". Under the
+   second message, the retrieved notes have the `Lamp refund` block too.
+4. Send "Which tomatoes grow well on a balcony?" in the same chat. The lamp isn't among its notes, and no message has more than ten.
+5. Pick **Off** in the table. The status line says that the piece size changed. Build again: it takes seconds, because pieces are only
+   removed. Pick **200 characters** and build once more.
+
+Automated: `node --test core/test/follow-up-search.test.ts plugin/test/note-pieces.test.ts plugin/test/native-rag.test.ts`, and
+`npm run evals -- --model=gemma` in `plugin/` (see its README).
+
 ## Bridge 0.28.174, panel 0.30.224 and plugin 0.1.204: the chat says when the open page is left out
 
 First: `cd plugin && npm run build`, open **AI Sandbox**, then reload the plugin and use **Engine → Restart Bridge** (status

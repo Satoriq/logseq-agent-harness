@@ -17,6 +17,7 @@ test('the panel client sends what prepareSend returns (native-index references a
     }) as typeof fetch,
     prepareSend: async (input: SendInput) => ({
       ...input,
+      earlier: input.earlier ?? [],
       retrieved: [{ uuid: '00000000-0000-4000-8000-0000000000a1', ordinal: 0 }],
     }),
   });
@@ -26,6 +27,7 @@ test('the panel client sends what prepareSend returns (native-index references a
     model: 'haiku',
     effort: 'auto',
     context: {},
+    earlier: ['What are we building?'],
   };
   assert.deepEqual(await client.send('00000000-0000-4000-8000-000000000001', input), {
     turnId: 't1',
@@ -36,4 +38,5 @@ test('the panel client sends what prepareSend returns (native-index references a
     { uuid: '00000000-0000-4000-8000-0000000000a1', ordinal: 0 },
   ]);
   assert.equal((body as Record<string, unknown> | null)?.text, 'When is the launch?');
+  assert.equal('earlier' in ((body as Record<string, unknown> | null) ?? {}), false, 'only the note search needs it');
 });

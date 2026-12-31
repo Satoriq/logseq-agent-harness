@@ -38,6 +38,9 @@ export class ProjectReview implements ProjectReviewPort {
   }
 }
 
+/** Shown under one decision, so a few are enough. */
+const MAX_NEWER_NOTES = 6;
+
 async function findNewer(
   { rag, nativeGraph }: GraphNoteIndex,
   project: string,
@@ -45,7 +48,7 @@ async function findNewer(
 ): Promise<NewerNote[]> {
   // What a decision rests on finds the note that shakes it better than its own words.
   const query = [text, assumes].filter(Boolean).join(' ');
-  const results = await rag.search(query, { project });
+  const results = await rag.search(query, { project, limit: MAX_NEWER_NOTES });
   const blocks = await nativeGraph.byUuids(results.map((result) => result.uuid));
   const created = new Map(blocks.map((block) => [block.uuid?.toLowerCase(), block]));
   return results.flatMap((result) => {

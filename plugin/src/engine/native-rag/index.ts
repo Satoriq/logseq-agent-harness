@@ -1,6 +1,6 @@
 import { searchProject, splitQuestion, type SearchScope } from '../../../../core/src/tools/search-scope.ts';
 import { searchWithin } from './project-filter.ts';
-import { selectSources } from './source-selection.ts';
+import { searchReadings, selectSources } from './source-selection.ts';
 import { withDirectChildren } from './found-blocks.ts';
 import { EXCLUDED_NOTE_PAGES } from '../../../../core/src/contracts/chat-memory.ts';
 import { isUuid } from '../../../../core/src/shared/guards.ts';
@@ -21,7 +21,9 @@ import { QWEN_NOTES_PROFILE } from './embedding-profiles.ts';
 import type { EmbeddingProfile } from './embedding-profiles.ts';
 import { toContext, toRefs } from './search-results.ts';
 import { sha256Hex } from './text-hash.ts';
-import type { RagSearchPurpose } from './native-rag-constants.ts';
+import { BROWSER_MODEL_RESULTS, MAX_RESULTS } from './native-rag-constants.ts';
+import type { NativeRagContextOptions, NativeRagSearchOptions } from './search-options.ts';
+import { withPieces } from './note-pieces.ts';
 import { IndexingPass, type IndexingPassOptions } from './indexing-pass.ts';
 import { StoredIndex } from './stored-index.ts';
 import { inProcessRagVectorStore } from './vector-store.ts';
@@ -44,16 +46,7 @@ const MAX_EMBEDDING_JOB_SIZE = 32;
 
 const GRAPH_CHECK_EVERY_PAGES = 50;
 
-const MAX_RESULTS = 6;
 const LIVE_POOL = 12;
-
-/** How many notes, for which model's privacy view, and why (which minimum score applies). */
-export type NativeRagSearchOptions = {
-  limit?: number;
-  locality?: Locality;
-  purpose?: RagSearchPurpose;
-  project?: string | undefined;
-};
 
 export type NativeRagResult = { uuid: string; ordinal: number; label: string; text: string; score: number };
 
@@ -88,6 +81,10 @@ export type NativeRagOptions = {
   profile?: EmbeddingProfile;
   content?: IndexedContent;
   sourceDiversity?: () => boolean;
+  /** A quick look at every vector picks the ones to score exactly (packed-vectors.ts); off by default. */
+  quickSearch?: () => boolean;
+  /** Characters in one extra piece of a long note (note-pieces.ts); 0, the default, adds none. */
+  pieceSize?: () => number;
   graphName: string;
   graph: SdkGraphPort;
   policy: Policy;
@@ -173,6 +170,7 @@ export class NativeRag {
       storage: options.storage,
       vectors: this.#vectors,
       now: () => this.#now(),
+      pieceSize: () => this.#pieceSize(),
     });
     const dependencies = {
       reader: options.graph as unknown as GraphPort<GNode, PropertyInfo>,
@@ -243,12 +241,14 @@ export class NativeRag {
   }
 
   async #search(question: string, options: NativeRagSearchOptions): Promise<NativeRagResult[]> {
-    const { limit = MAX_RESULTS, locality = 'local', purpose = 'automatic', project } = options;
+    const { limit = MAX_RESULTS, locality = 'local', purpose = 'automatic', project, earlier = [] } = options;
     const { query, scope } = splitQuestion(question);
     if (query.trim() === '' || !(await this.#openForSearch())) return [];
 
     const within = await this.#within(searchProject(scope, project), locality);
-    const hits = within === null ? [] : await questionHits(query, this.#sources, { purpose, locality, within });
+    if (within === null) return [];
+
+    const hits = await questionHits(searchReadings(query, earlier), this.#sources, { purpose, locality, within });
     if (hits.length === 0) return [];
 
     const chunks = await this.#liveChunks(hits, locality, scope);
@@ -268,7 +268,12 @@ export class NativeRag {
     return {
       ...{ graph, embed, vectors: this.#vectors, profile: this.#profile, chunkers: this.#chunkers },
       savedEmbedding: this.#index.manifest?.embedding ?? this.#profile.embedding,
+      scoresAll: this.#options.quickSearch?.() !== true,
     };
+  }
+
+  #pieceSize(): number {
+    return this.#options.pieceSize?.() ?? 0;
   }
 
   #diverse(): boolean {
@@ -326,15 +331,12 @@ export class NativeRag {
    * re-renders them through its own privacy view. Hits not visible to the
    * requesting model's locality are already left out here.
    */
-  async searchRefs(
-    query: string,
-    options: { locality: Locality; purpose: RagSearchPurpose; project?: string | undefined },
-  ): Promise<{ uuid: string; ordinal: number }[]> {
+  async searchRefs(query: string, options: NativeRagSearchOptions): Promise<{ uuid: string; ordinal: number }[]> {
     return toRefs(await this.search(query, options));
   }
 
-  async context(query: string, project?: string): Promise<NativeRagContext> {
-    return toContext(await this.search(query, { project }));
+  async context(query: string, options: NativeRagContextOptions = {}): Promise<NativeRagContext> {
+    return toContext(await this.search(query, { ...options, limit: BROWSER_MODEL_RESULTS }));
   }
 
   #runSerialized<T>(task: () => Promise<T>): Promise<T> {
@@ -350,6 +352,7 @@ export class NativeRag {
     await this.#options.ensureGraph();
     const manifest = await this.#index.openForBuild();
     manifest.passStartedAt ??= this.#now();
+    const pieces = this.#pieceSize();
     const { content, graph } = this.#options;
     const pageIds = await (content?.pageIds() ?? graph.indexPageIdsComplete());
     await this.#index.keepOnly(new Set(pageIds));
@@ -358,6 +361,7 @@ export class NativeRag {
     await this.#indexPages(outdated);
     manifest.complete = true;
     manifest.embedding = this.#profile.embedding;
+    manifest.pieces = pieces;
     manifest.checkpoint = manifest.passStartedAt ?? this.#now();
     manifest.passStartedAt = null;
     this.#options.onProgress?.({ phase: 'saving', pages: outdated.length, totalPages: outdated.length });
@@ -443,7 +447,8 @@ export class NativeRag {
       const chunks = await this.#chunkers.local.chunks(blocks);
       scanned = position + 1;
       const permitted = chunks.filter((chunk) => permittedChunk(chunk, bannedTerms));
-      await pass.add(pageId, this.#options.content?.select(blocks, permitted) ?? permitted);
+      const selected = this.#options.content?.select(blocks, permitted) ?? permitted;
+      await pass.add(pageId, withPieces(selected, this.#pieceSize()));
       report();
       await pass.checkpointIfDue();
     }

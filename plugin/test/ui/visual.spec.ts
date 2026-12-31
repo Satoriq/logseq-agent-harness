@@ -2202,6 +2202,22 @@ test('browser-local models card shows each model state and asks before deleting'
   ]);
 });
 
+test('the note-search card shows what each piece size costs and finds, and saves the choice', async ({ page }) => {
+  await openSettingsFixture(page);
+  const card = page.locator('[data-fixture="native-model-card"]');
+  await page.evaluate(() => window.__lsaiFixture?.openNativeModelCard());
+  const table = card.getByRole('table', { name: 'Small pieces for long notes' });
+  await expect(table.getByRole('row')).toHaveCount(7);
+  await expect(table.getByRole('row').filter({ hasText: 'recommended' })).toHaveText(
+    '200 characters (recommended)about +16%73% (+21)82%',
+  );
+  await expect(table.getByRole('radio', { name: '200 characters (recommended)' })).toBeChecked();
+  await table.getByText('Off', { exact: true }).click();
+  await expect(table.getByRole('radio', { name: 'Off' })).toBeChecked();
+  await expect(table.getByRole('radio', { checked: true })).toHaveCount(1);
+  expect(await page.evaluate(() => window.__lsaiFixture?.decisions)).toEqual([{ id: 'note-pieces', decision: '0' }]);
+});
+
 test('privacy card saves edited static rules and removes a rule without focusing the field', async ({ page }) => {
   await openSettingsFixture(page);
   const card = page.locator('[data-fixture="privacy-card"]');

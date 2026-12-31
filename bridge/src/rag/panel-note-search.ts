@@ -39,6 +39,8 @@ export type NoteSearchRequest = {
   locality: 'local' | 'cloud';
   purpose?: NoteSearchPurpose;
   project?: string | undefined;
+  /** What was asked in the chat before, for a message that goes on with it. */
+  earlier?: string[] | undefined;
 };
 
 /**
@@ -62,7 +64,7 @@ export class PanelNoteSearch {
 
   async request(
     channel: PanelChannel,
-    { query, locality, purpose, project }: NoteSearchRequest,
+    { query, locality, purpose, project, earlier = [] }: NoteSearchRequest,
     signal?: AbortSignal,
   ): Promise<NoteRef[]> {
     if (!this.#options.panelWatching(channel.chatId)) {
@@ -102,6 +104,7 @@ export class PanelNoteSearch {
       graph,
       ...(purpose === 'automatic' ? { purpose } : {}),
       ...(project ? { project } : {}),
+      ...(earlier.length > 0 ? { earlier } : {}),
     });
 
     try {

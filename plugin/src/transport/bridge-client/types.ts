@@ -37,6 +37,8 @@ export type SendInput = {
    * retrieval of its own and re-renders only these through its privacy view.
    */
   retrieved?: { uuid: string; ordinal: number }[];
+  /** What the user asked in this chat before, for the note search only. The Bridge has the chat, so it is not sent. */
+  earlier?: string[];
 };
 
 export type BridgeClientOptions = {

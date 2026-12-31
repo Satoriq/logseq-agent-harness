@@ -33,7 +33,9 @@ export type NoteSearchParts = {
   mode: NoteSearchMode;
   gpu: Pick<GpuWorkerSlot, 'get'>;
   /** What both indexes share: the graph, its privacy rules and storage. */
-  shared: Omit<NativeRagOptions, 'embed' | 'vectors' | 'onProgress'>;
+  shared: Omit<NativeRagOptions, 'embed' | 'vectors' | 'onProgress' | 'pieceSize'>;
+  /** Characters in one extra piece of a long note; only the notes are cut. */
+  notePieceSize: () => number;
   onProgress: (progress: NativeRagBuildProgress, kind: IndexKind) => void;
   createVectorStore: () => NonNullable<NativeRagOptions['vectors']>;
 };
@@ -66,10 +68,11 @@ function createPictureIndex({ gpu, shared, onProgress, createVectorStore }: Note
 }
 
 export function createNoteSearch(parts: NoteSearchParts): NoteSearch {
-  const { mode, gpu, shared, onProgress, createVectorStore } = parts;
+  const { mode, gpu, shared, notePieceSize, onProgress, createVectorStore } = parts;
   const notes = new NativeRag({
     ...shared,
     profile: NOTES_PROFILE[mode.notesModel],
+    pieceSize: notePieceSize,
     embed: (texts, onEmbedded) => gpu.get().embedRagBatched(texts, onEmbedded, mode.notesModel),
     embedJobSize: NOTES_PER_JOB,
     onProgress: (progress) => onProgress(progress, 'notes'),

@@ -298,6 +298,7 @@ npm run evals:seed                      # write the notes into the open graph; s
 npm run evals                           # Qwen3, notes added to a question automatically
 npm run evals -- --model=gemma          # EmbeddingGemma 2
 npm run evals -- --search=requested     # a model's own search_knowledge call
+npm run evals -- --pieces=0             # another piece size for long notes, or 0 for none
 npm run evals -- --only=long            # one kind of question, or one question id
 npm run evals -- --language=english     # one language: english, chinese or ukrainian
 npm run evals -- --save                 # keep the result as the new baseline
@@ -306,6 +307,9 @@ npm run evals:seed -- --remove          # take the notes out again
 
 The first run of a model embeds every text on the GPU, which takes 2 to 4 minutes. The vectors stay in `.vectors/`, so later
 runs take about 35 seconds and only embed what changed. Run the two models one after the other: they share one GPU.
+
+In a Git worktree, embedding fails with "GPU worker: undefined" or waits forever when its build differs from the one that Logseq
+loaded: the worker file is then named differently. Run the evals from the folder that Logseq loads the plugin from.
 
 ## Improve search with it
 

@@ -18,12 +18,12 @@ export const CHAT_MODEL_STATUS = {
 export const NOTE_INDEX_STATUS = {
   notBuilt: 'Not built for this graph yet.',
   graphChanged: 'Not built for the newly active graph yet.',
-  outdated:
-    'Search works, but this index was made in an older way that finds the right note less often. Build it again once.',
+  outdated: 'Search works, but this index was made in an older way or with another piece size. Build it again once.',
   upToDate: 'Index is up to date with your latest edits.',
   pending: (count: number) =>
     `${count} changed block${count === 1 ? '' : 's'} will be re-indexed after a quiet moment.`,
   modeChanged: 'Search mode changed. Each mode keeps its own index: build it once for this graph.',
+  pieceSizeChanged: 'Piece size changed. Search still works; build the index again to use it.',
   preparing: (model: string, size: string) =>
     `Preparing ${model} (a first use downloads ${size}, checked against pinned SHA-256s)…`,
   starting: 'Embedding model ready. Starting this graph’s private RAG index…',

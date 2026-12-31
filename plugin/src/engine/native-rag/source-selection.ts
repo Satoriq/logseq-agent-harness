@@ -1,3 +1,4 @@
+import { followUpSearchText } from '../../../../core/src/rag/follow-up-search.ts';
 import type { RagChunk } from '../../../../core/src/rag/rag-chunker.ts';
 import type { RankedHit } from './hit-ranking.ts';
 
@@ -6,16 +7,21 @@ const OVERLAP_COST = 5;
 const TERMS = /[\p{L}\p{N}]{3,}/gu;
 const TWO_READINGS = /^(.{3,150}?)\s+(?:vs\.?|versus|or|compared with|compared to)\s+(.{3,150}?)\??$/iu;
 
-/** Always retain the user's original query. Additional readings use only words the user supplied. */
-export function searchReadings(query: string): string[] {
+/**
+ * The texts to search for. The user's original query is always one of them, and the others use only words the
+ * user supplied: a follow-up together with the question it belongs to, and each side of a comparison.
+ */
+export function searchReadings(query: string, earlier: readonly string[] = []): string[] {
+  const followUp = followUpSearchText(query, earlier);
+  const readings = followUp === null ? [query] : [followUp, query];
   const comparison = TWO_READINGS.exec(query);
-  if (!comparison) return [query];
+  if (!comparison) return readings;
 
   const sides = comparison
     .slice(1)
     .map((part) => part.trim())
     .filter(Boolean);
-  return [...new Set([query, ...sides])];
+  return [...new Set([...readings, ...sides])];
 }
 
 /** Interleave independent rankings without counting a repeated block twice. */

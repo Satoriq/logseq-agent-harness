@@ -158,3 +158,41 @@
 .lsai-native-model-step.is-complete {
   color: var(--lx-gray-12, var(--rx-gray-12));
 }
+.lsai-note-pieces {
+  border-top: 1px solid var(--lx-gray-06, var(--rx-gray-06));
+  display: grid;
+  gap: var(--lsai-space-6);
+  margin-top: var(--lsai-space-10);
+  padding-top: var(--lsai-space-10);
+}
+.lsai-note-pieces-scroll {
+  overflow-x: auto;
+}
+.lsai-note-pieces-table {
+  border-collapse: collapse;
+  color: var(--lx-gray-12, var(--rx-gray-12));
+  font-size: var(--lsai-font-12);
+  margin: 0;
+  width: 100%;
+}
+.lsai-note-pieces-table th,
+.lsai-note-pieces-table td {
+  border-bottom: 1px solid var(--lx-gray-05, var(--rx-gray-05));
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  padding: var(--lsai-space-4) var(--lsai-space-6);
+  text-align: left;
+}
+.lsai-note-pieces-table thead th {
+  color: var(--lx-gray-11, var(--rx-gray-11));
+}
+.lsai-note-pieces-table .is-selected {
+  background: var(--lx-gray-04, var(--rx-gray-04));
+}
+.lsai-note-pieces-choice {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  gap: var(--lsai-space-6);
+  white-space: nowrap;
+}

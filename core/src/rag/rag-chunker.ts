@@ -49,6 +49,10 @@ export type RagChunk = {
   ordinal: number;
   sourceHash: string;
   text: string;
+  /** The part of the block's own words in this fragment, without its path, tags and children. Never persisted. */
+  ownText: string;
+  /** The page and the blocks above it, as in the path. Never persisted. */
+  parentPath: string;
   updatedAt: number;
   /** Used only in the chat receipt, not persisted in a vector store. */
   source: RagSource;
@@ -211,8 +215,15 @@ function groupByParent(visibleNodes: readonly VisibleRagNode[]): Map<number, Vis
   return childrenByParentId;
 }
 
-/** Page, nearest ancestors and the block itself, e.g. "Work › Project › Question". */
-function fullPathOf({ node, chain }: VisibleRagNode, hiddenReferences: Map<number, Ref>): string {
+function joinPath(parts: readonly string[]): string {
+  return parts
+    .filter(Boolean)
+    .map((part) => clip(part.replace(WHITESPACE_RUN, ' ').trim(), MAX_PATH_PART_CHARS))
+    .join(PATH_SEPARATOR);
+}
+
+/** Page and nearest ancestors, e.g. "Work › Project". */
+function parentPathOf({ chain }: VisibleRagNode, hiddenReferences: Map<number, Ref>): string {
   const pageNode = chain.at(-1);
   const page = pageNode ? safeTitle(pageNode, hiddenReferences) : '';
   const breadcrumb = chain
@@ -221,10 +232,13 @@ function fullPathOf({ node, chain }: VisibleRagNode, hiddenReferences: Map<numbe
     .map((item) => safeTitle(item, hiddenReferences))
     .filter(Boolean)
     .slice(-MAX_BREADCRUMB_PARTS);
-  return [page, ...breadcrumb, safeTitle(node, hiddenReferences)]
-    .filter(Boolean)
-    .map((part) => clip(part.replace(WHITESPACE_RUN, ' ').trim(), MAX_PATH_PART_CHARS))
-    .join(PATH_SEPARATOR);
+  return joinPath([page, ...breadcrumb]);
+}
+
+/** The path down to the block itself, e.g. "Work › Project › Question". */
+function fullPathOf(visible: VisibleRagNode, hiddenReferences: Map<number, Ref>): string {
+  const own = joinPath([safeTitle(visible.node, hiddenReferences)]);
+  return [parentPathOf(visible, hiddenReferences), own].filter(Boolean).join(PATH_SEPARATOR);
 }
 
 function metadataOf(visible: VisibleRagNode, hiddenReferences: Map<number, Ref>): string {
@@ -319,6 +333,7 @@ export class RagChunker {
     const body = normalizedText(titleOf(node, hiddenReferences));
     if (body === '') return [];
 
+    const parentPath = parentPathOf(visible, hiddenReferences);
     const prefix = clip(metadataOf(visible, hiddenReferences), MAX_METADATA_CHARS);
     const bodyBudget = Math.max(
       MIN_BODY_CHARS,
@@ -336,6 +351,8 @@ export class RagChunker {
         ordinal,
         sourceHash: this.#hash(`rag-v${RAG_CHUNK_FORMAT_VERSION}\n${uuid}\n${ordinal}\n${text}`),
         text,
+        ownText: segment,
+        parentPath,
         updatedAt: node.updatedAt ?? node.createdAt ?? 0,
         source,
         contextUuids: [uuid.toLowerCase(), ...childUuids],

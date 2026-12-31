@@ -24,6 +24,7 @@ import { createLogger } from '../shared/logger.ts';
 import { AiMentions } from './ai-mentions.ts';
 import { BridgeChannels } from './bridge-channels.ts';
 import { BridgeNoteSearch } from './bridge-note-search.ts';
+import { NOTE_PIECE_CHOICE } from './note-piece-choice.ts';
 import { NOTE_INDEX_STATUS } from './browser-local/browser-local-constants.ts';
 import { createSpeechSession, dictationPort, voiceChoiceFromSettings } from './browser-local/dictation.ts';
 import { createEngineChatClient } from './browser-local/engine-chat.ts';
@@ -83,7 +84,7 @@ export class PluginApp {
   readonly #localChat = new NativeHuggingFaceChat({
     worker: this.#gpu.get,
     resetWorker: () => this.#gpu.reset('native Qwen requested a fresh WebGPU worker'),
-    retrieve: async (query, project) => (await this.#noteIndex.forActiveGraph()).rag.context(query, project),
+    retrieve: async (query, options) => (await this.#noteIndex.forActiveGraph()).rag.context(query, options),
   });
   readonly #localModels = new LocalModels({
     unload: (id) => (nativeSpeechModel(id) ? this.#speech.release() : this.#localChat.unload(id)),
@@ -305,7 +306,7 @@ export class PluginApp {
     // panel; only the keys that changed may reach the Bridge, or every resize re-sends all of them.
     this.#settings.apply(changedProperties(updated, previous));
     const isChanged = (key: keyof PluginSettings): boolean => updated?.[key] !== previous?.[key];
-    if (isChanged('noteSearchMode')) this.#noteIndex.modeChanged();
+    this.#noteIndex.settingsChanged(isChanged);
 
     this.#panelSync.settingsChanged((key) => isChanged(key as keyof PluginSettings));
 
@@ -424,6 +425,7 @@ export class PluginApp {
       remove: (id) => this.#localModels.remove(id),
       buildRag: () => this.#noteIndex.build(),
       reinstallRag: () => this.#noteIndex.reinstallModel(),
+      notePieces: NOTE_PIECE_CHOICE,
     };
   }
 }

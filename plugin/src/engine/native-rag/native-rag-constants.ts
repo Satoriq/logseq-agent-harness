@@ -2,6 +2,16 @@ import type { NativeRagContext } from './index.ts';
 
 export const NATIVE_RAG_QUERY_INSTRUCTION = 'Given a question, retrieve relevant passages from the Logseq graph.';
 
+/**
+ * How many notes one search brings. Measured 2026-12-24 on 290 English questions with EmbeddingGemma 2: six notes
+ * held 90.4 % of the answers, ten 92.4 %, twenty no more. Ten took 5,700 characters at most, of the 9,000 that the
+ * Bridge adds to a message.
+ */
+export const MAX_RESULTS = 10;
+
+/** A browser-local model reads 1,536 tokens in all, so more notes would only be cut away again. */
+export const BROWSER_MODEL_RESULTS = 6;
+
 /** No note matched the question, so the model gets no note text. */
 export const NO_NOTES_FOUND: NativeRagContext = { text: '', sources: [], passages: [] };
 

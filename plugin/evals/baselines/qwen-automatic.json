@@ -2,10 +2,10 @@
   "english": {
     "summary": {
       "questions": 328,
-      "firstRight": 0.73,
-      "found": 0.88,
-      "reciprocalRank": 0.8,
-      "others": 3.76
+      "firstRight": 0.77,
+      "found": 0.92,
+      "reciprocalRank": 0.83,
+      "others": 6.17
     },
     "questions": {
       "exact-serial-roof": {
@@ -16,7 +16,7 @@
       "exact-serial-dishwasher": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 6
       },
       "exact-error-e71": {
         "firstRank": 1,
@@ -41,12 +41,12 @@
       "exact-port": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "exact-frame": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "exact-reflog": {
         "firstRank": 1,
@@ -96,17 +96,17 @@
       "exact-code-school": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 8
       },
       "exact-api-409": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "exact-pin-header": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "exact-certbot": {
         "firstRank": 1,
@@ -116,7 +116,7 @@
       "exact-port-2283": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "exact-exec-format": {
         "firstRank": 1,
@@ -146,47 +146,47 @@
       "meaning-dawn": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 8
       },
       "meaning-moisture": {
         "firstRank": 2,
         "answersFound": 1,
-        "others": 5
+        "others": 7
       },
       "meaning-screen-black": {
         "firstRank": 4,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "meaning-insomnia": {
-        "firstRank": 2,
+        "firstRank": 3,
         "answersFound": 1,
-        "others": 4
+        "others": 7
       },
       "meaning-procrastination": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 7
       },
       "meaning-dense-bread": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 8
       },
       "meaning-undo": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "meaning-noise": {
-        "firstRank": 3,
+        "firstRank": 4,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "meaning-video-call": {
         "firstRank": 6,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "meaning-slugs": {
         "firstRank": 3,
@@ -196,57 +196,57 @@
       "meaning-stolen-laptop": {
         "firstRank": 2,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "meaning-heating-bill": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 2
+        "others": 6
       },
       "meaning-smoke-alarm": {
         "firstRank": 2,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "meaning-burned-leaves": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "meaning-wet-probe": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 10
       },
       "meaning-forgot-code": {
         "firstRank": 2,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "meaning-afternoon-offline": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 8
       },
       "meaning-export": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 10
       },
       "meaning-lab-problem": {
         "firstRank": 4,
         "answersFound": 1,
-        "others": 5
+        "others": 8
       },
       "meaning-hearing-loss": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 2
+        "others": 6
       },
       "meaning-visitor-attention": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "meaning-cleaner-language": {
         "firstRank": 1,
@@ -256,52 +256,52 @@
       "meaning-power-cut": {
         "firstRank": 2,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "meaning-disk-full": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "meaning-weird-letters": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 10
       },
       "meaning-phone-height": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 6
       },
       "meaning-too-agreeable": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 6
       },
       "meaning-summer-closest": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "meaning-blurry-telescope": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "meaning-door-embarrassing": {
         "firstRank": 4,
         "answersFound": 1,
-        "others": 5
+        "others": 8
       },
       "meaning-howling-string": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "meaning-snow-dull": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "meaning-average-misleading": {
         "firstRank": 6,
@@ -311,17 +311,17 @@
       "meaning-pollinate": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "meaning-engine-light": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 4
+        "others": 5
       },
       "meaning-front-door-stuck": {
         "firstRank": 2,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "meaning-burst-pipe": {
         "firstRank": 1,
@@ -331,12 +331,12 @@
       "meaning-too-much-salt": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "meaning-flat-cookies": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 10
       },
       "meaning-sour-espresso": {
         "firstRank": 1,
@@ -346,12 +346,12 @@
       "meaning-heavy-luggage": {
         "firstRank": 6,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "meaning-headache-causes": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 3
+        "others": 5
       },
       "meaning-stiff-neck": {
         "firstRank": 1,
@@ -361,7 +361,7 @@
       "meaning-object-first": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 7
       },
       "meaning-console-someone": {
         "firstRank": 1,
@@ -371,22 +371,22 @@
       "meaning-price-talk": {
         "firstRank": 5,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "meaning-doorbell": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 10
       },
       "meaning-ice-fridge": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "meaning-thief-garden": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "meaning-vans-left": {
         "firstRank": 1,
@@ -396,37 +396,37 @@
       "meaning-white-screen": {
         "firstRank": 4,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "meaning-shooting-stars": {
         "firstRank": 2,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "context-orchids": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 6
       },
       "context-frost-release": {
         "firstRank": 6,
         "answersFound": 1,
-        "others": 4
+        "others": 7
       },
       "context-oven-guarantee": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "context-tomato-nitrogen": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "context-merge": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 8
       },
       "context-kimchi": {
         "firstRank": 1,
@@ -436,17 +436,17 @@
       "context-floor-cork": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 7
       },
       "context-slow-workshop": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 3
+        "others": 5
       },
       "context-train": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "context-elderflower": {
         "firstRank": 1,
@@ -461,202 +461,202 @@
       "context-panel-size": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "context-curator-contact": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "context-shed-roof": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "context-piano-tuner": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "context-hedge": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 8
       },
       "context-drop-crossed": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "context-winter-tyres": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 7
       },
       "context-naked-eye": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "context-pizza": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "context-ferries": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "context-noise-hours": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 8
       },
       "context-prototype-battery": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 3
+        "others": 6
       },
       "context-goat-book": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 6
       },
       "context-dowel": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "context-apple-cake": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "context-party-gift": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 10
       },
       "long-fair": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "long-insurance": {
-        "firstRank": 2,
+        "firstRank": 1,
         "answersFound": 1,
         "others": 2
       },
       "long-mould": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "long-forgotten-schedule": {
-        "firstRank": null,
-        "answersFound": 0,
-        "others": 6
-      },
-      "long-thread-range": {
         "firstRank": 6,
         "answersFound": 1,
-        "others": 5
+        "others": 9
+      },
+      "long-thread-range": {
+        "firstRank": 1,
+        "answersFound": 1,
+        "others": 9
       },
       "long-pairing": {
-        "firstRank": null,
-        "answersFound": 0,
-        "others": 6
+        "firstRank": 4,
+        "answersFound": 1,
+        "others": 9
       },
       "long-venlo-stand": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "long-venlo-seed-box": {
-        "firstRank": null,
-        "answersFound": 0,
-        "others": 5
+        "firstRank": 1,
+        "answersFound": 1,
+        "others": 7
       },
       "long-venlo-flag": {
-        "firstRank": null,
-        "answersFound": 0,
-        "others": 5
+        "firstRank": 1,
+        "answersFound": 1,
+        "others": 9
       },
       "long-venlo-hotel": {
-        "firstRank": 2,
+        "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "long-boiler-subsidy": {
-        "firstRank": null,
-        "answersFound": 0,
-        "others": 6
+        "firstRank": 3,
+        "answersFound": 1,
+        "others": 9
       },
       "long-boiler-distance": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "long-boiler-technician": {
-        "firstRank": 3,
-        "answersFound": 1,
-        "others": 3
-      },
-      "long-shipyard-signs": {
-        "firstRank": 1,
-        "answersFound": 1,
-        "others": 5
-      },
-      "long-shipyard-strike": {
-        "firstRank": 1,
-        "answersFound": 1,
-        "others": 4
-      },
-      "long-shipyard-plate": {
         "firstRank": null,
         "answersFound": 0,
         "others": 5
       },
-      "long-bike-cycles": {
+      "long-shipyard-signs": {
+        "firstRank": 1,
+        "answersFound": 1,
+        "others": 9
+      },
+      "long-shipyard-strike": {
         "firstRank": 1,
         "answersFound": 1,
         "others": 5
+      },
+      "long-shipyard-plate": {
+        "firstRank": 1,
+        "answersFound": 1,
+        "others": 9
+      },
+      "long-bike-cycles": {
+        "firstRank": 1,
+        "answersFound": 1,
+        "others": 9
       },
       "long-bike-crack": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 6
       },
       "long-grant-age": {
-        "firstRank": 4,
+        "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "long-grant-rates": {
-        "firstRank": 2,
+        "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "long-child-light": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "long-child-shifts": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "long-year-support": {
-        "firstRank": 3,
+        "firstRank": 2,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "long-year-priya": {
         "firstRank": 2,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "long-soil-compost": {
         "firstRank": 1,
@@ -664,19 +664,19 @@
         "others": 1
       },
       "long-soil-blueberries": {
-        "firstRank": null,
-        "answersFound": 0,
+        "firstRank": 1,
+        "answersFound": 1,
         "others": 3
       },
       "long-soil-roll": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "long-lamps-orange": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 1
+        "others": 2
       },
       "long-lamps-first": {
         "firstRank": 1,
@@ -684,69 +684,69 @@
         "others": 0
       },
       "long-march-money": {
-        "firstRank": 4,
+        "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "long-april-henk": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "long-june-gateway": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "long-museum-panels": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 3
+        "others": 6
       },
       "long-museum-alarm": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 10
       },
       "long-museum-echo": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "changed-radio": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 4
+        "others": 7
       },
       "changed-price": {
         "firstRank": 2,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "changed-assembly": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 3
+        "others": 4
       },
       "changed-units-sold": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 3
+        "others": 7
       },
       "changed-spring-outage": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 2
+        "others": 5
       },
       "changed-entrance": {
         "firstRank": 2,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "changed-opening": {
         "firstRank": 2,
         "answersFound": 1,
-        "others": 3
+        "others": 7
       },
       "changed-crane-model": {
         "firstRank": 1,
@@ -756,82 +756,82 @@
       "changed-pets": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "changed-lab": {
-        "firstRank": 2,
+        "firstRank": 3,
         "answersFound": 2,
-        "others": 2
+        "others": 5
       },
       "changed-goal": {
         "firstRank": 2,
         "answersFound": 1,
-        "others": 2
+        "others": 5
       },
       "changed-club-rent": {
         "firstRank": 4,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "changed-battery": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 9
       },
       "changed-insurance-car": {
         "firstRank": 3,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "compare-floor": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 5
+        "others": 7
       },
       "compare-radio": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 4
+        "others": 5
       },
       "compare-boxes": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 2
+        "others": 3
       },
       "compare-trips": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 3
+        "others": 7
       },
       "compare-capacity": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 5
+        "others": 7
       },
       "compare-probes": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 3
+        "others": 7
       },
       "compare-mounts": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 10
       },
       "compare-ser-estar": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 7
       },
       "compare-stays": {
         "firstRank": 1,
-        "answersFound": 1,
-        "others": 3
+        "answersFound": 2,
+        "others": 6
       },
       "compare-telescopes": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "compare-coffee": {
         "firstRank": 1,
@@ -840,8 +840,8 @@
       },
       "compare-fairs": {
         "firstRank": 2,
-        "answersFound": 1,
-        "others": 5
+        "answersFound": 2,
+        "others": 8
       },
       "compare-competitors": {
         "firstRank": 1,
@@ -851,12 +851,12 @@
       "compare-headphones": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 8
       },
       "compare-insurance": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 2
+        "others": 3
       },
       "several-henk": {
         "firstRank": 1,
@@ -866,37 +866,37 @@
       "several-customs": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 4
+        "others": 8
       },
       "several-knee": {
         "firstRank": 3,
-        "answersFound": 2,
-        "others": 1
+        "answersFound": 3,
+        "others": 3
       },
       "several-birthdays": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 4
+        "others": 7
       },
       "several-basil": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 4
+        "others": 5
       },
       "several-dinner": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 8
       },
       "several-bike-motor": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "several-stolen": {
         "firstRank": 4,
-        "answersFound": 1,
-        "others": 4
+        "answersFound": 2,
+        "others": 7
       },
       "several-cat": {
         "firstRank": 1,
@@ -906,32 +906,32 @@
       "several-lent": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 4
+        "others": 8
       },
       "several-lunchbox": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 4
+        "others": 6
       },
       "several-openday": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 2
+        "others": 6
       },
       "several-noisy-disk": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 2
+        "others": 4
       },
       "several-dad-health": {
-        "firstRank": 4,
+        "firstRank": 6,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "several-exam": {
         "firstRank": 5,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "several-birch": {
         "firstRank": 1,
@@ -941,22 +941,22 @@
       "several-ferrite": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 7
       },
       "several-talks-notes": {
         "firstRank": 1,
         "answersFound": 3,
-        "others": 3
+        "others": 4
       },
       "lookalike-marta-physio": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 3
+        "others": 6
       },
       "lookalike-marta-hardware": {
-        "firstRank": 1,
+        "firstRank": 3,
         "answersFound": 1,
-        "others": 3
+        "others": 6
       },
       "lookalike-dishwasher-guarantee": {
         "firstRank": 1,
@@ -966,32 +966,32 @@
       "lookalike-tomato-watering": {
         "firstRank": 3,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "lookalike-board-delivery": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "lookalike-e07": {
-        "firstRank": null,
-        "answersFound": 0,
-        "others": 6
+        "firstRank": 8,
+        "answersFound": 1,
+        "others": 8
       },
       "lookalike-bike-insurance": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "lookalike-marta-builder": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 7
       },
       "lookalike-achterkamp": {
         "firstRank": 4,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "lookalike-bike-pressure": {
         "firstRank": 1,
@@ -1006,52 +1006,52 @@
       "lookalike-club-treasurer": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 7
       },
       "lookalike-garden-key": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "lookalike-own-shed-key": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "lookalike-car-battery": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "lookalike-python-threads": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 7
       },
       "lookalike-thread-hinge": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "lookalike-photos-port": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "lookalike-recipes-port": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 7
       },
       "lookalike-edinburgh-cost": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "lookalike-slovenia-cost": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "lookalike-tomasz-rell": {
         "firstRank": 2,
@@ -1061,27 +1061,27 @@
       "lookalike-flat-colour-hall": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "lookalike-swim": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "not-slugs": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "not-sleep-aids": {
-        "firstRank": null,
-        "answersFound": 0,
-        "others": 5
+        "firstRank": 7,
+        "answersFound": 1,
+        "others": 8
       },
       "not-touchscreens": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "not-phone-app": {
         "firstRank": 1,
@@ -1091,27 +1091,27 @@
       "not-raw-potato": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "not-migraine": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 6
       },
       "not-restaurant": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "not-film": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 7
       },
       "not-packing": {
         "firstRank": 4,
         "answersFound": 1,
-        "others": 5
+        "others": 7
       },
       "not-crdt": {
         "firstRank": 1,
@@ -1126,7 +1126,7 @@
       "not-present": {
         "firstRank": 2,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "not-deductible": {
         "firstRank": 1,
@@ -1136,52 +1136,52 @@
       "not-cabbage": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "not-peas": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "date-meteors": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "date-party": {
         "firstRank": 2,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "date-iso": {
-        "firstRank": null,
-        "answersFound": 0,
-        "others": 6
+        "firstRank": 7,
+        "answersFound": 1,
+        "others": 9
       },
       "date-piano": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "date-ines-move": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 3
+        "others": 7
       },
       "date-blood": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "date-dentist": {
         "firstRank": 2,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "date-baby": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "date-company": {
         "firstRank": 1,
@@ -1191,57 +1191,57 @@
       "date-first-snow": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 4
+        "others": 7
       },
       "date-dst": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "date-inspection": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 8
       },
       "date-tax": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 8
       },
       "date-marta-start": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "request-mail-tomasz": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "request-packing-winter": {
-        "firstRank": null,
-        "answersFound": 0,
-        "others": 6
+        "firstRank": 9,
+        "answersFound": 1,
+        "others": 9
       },
       "request-reply-pin": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "request-dinner-plan": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "request-summary-decisions": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 2
+        "others": 6
       },
       "request-birthday-mila": {
         "firstRank": 6,
-        "answersFound": 1,
-        "others": 5
+        "answersFound": 2,
+        "others": 8
       },
       "request-explain-parallax": {
         "firstRank": 1,
@@ -1251,7 +1251,7 @@
       "request-checklist-assembly": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "request-script-backup": {
         "firstRank": 1,
@@ -1259,29 +1259,29 @@
         "others": 1
       },
       "request-faq": {
-        "firstRank": 3,
+        "firstRank": 4,
         "answersFound": 1,
-        "others": 4
+        "others": 7
       },
       "request-running-plan": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 3
+        "others": 7
       },
       "request-ask-landlord": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "request-translate-panel": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "messy-gitundo": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "messy-dishwasher": {
         "firstRank": 1,
@@ -1291,17 +1291,17 @@
       "messy-wifi": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 5
       },
       "messy-rambling": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 5
+        "others": 8
       },
       "messy-shoes": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 3
+        "others": 5
       },
       "messy-one-word": {
         "firstRank": 1,
@@ -1311,7 +1311,7 @@
       "messy-pair-again": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 3
+        "others": 7
       },
       "messy-cofee": {
         "firstRank": 1,
@@ -1331,32 +1331,32 @@
       "messy-ssh": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 8
       },
       "messy-dumplings": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "messy-forgotten-word": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 6
       },
       "messy-tap": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "messy-long-question": {
         "firstRank": 2,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "messy-voice": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 8
       },
       "messy-bulb": {
         "firstRank": 2,
@@ -1371,12 +1371,12 @@
       "messy-washing": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "scope-journal-ideas": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 4
+        "others": 5
       },
       "scope-journal-may": {
         "firstRank": 1,
@@ -1401,7 +1401,7 @@
       "scope-pages-motor": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "scope-journal-migraine": {
         "firstRank": 1,
@@ -1435,8 +1435,8 @@
       },
       "scope-tasks-museum": {
         "firstRank": 2,
-        "answersFound": 3,
-        "others": 2
+        "answersFound": 4,
+        "others": 3
       },
       "scope-tasks-doctor": {
         "firstRank": 1,
@@ -1471,32 +1471,32 @@
       "none-android": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 5
+        "others": 7
       },
       "none-washing-machine": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 4
+        "others": 5
       },
       "none-oslo": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 10
       },
       "none-thanks": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 7
       },
       "none-translate": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 1
+        "others": 2
       },
       "none-tesla": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 1
+        "others": 2
       },
       "none-boat-name": {
         "firstRank": null,
@@ -1506,12 +1506,12 @@
       "none-marta-birthday": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 5
+        "others": 8
       },
       "none-lisbon-hotel-price": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 4
+        "others": 8
       },
       "none-kubernetes": {
         "firstRank": null,
@@ -1521,7 +1521,7 @@
       "none-violin": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 5
+        "others": 7
       },
       "none-e33": {
         "firstRank": null,
@@ -1531,7 +1531,7 @@
       "none-weather": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 10
       },
       "none-hello": {
         "firstRank": null,
@@ -1541,7 +1541,7 @@
       "none-code-review": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 9
       },
       "none-poem": {
         "firstRank": null,
@@ -1571,7 +1571,7 @@
       "none-continue": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 10
       },
       "none-crypto": {
         "firstRank": null,
@@ -1586,7 +1586,7 @@
       "private-salary": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 4
+        "others": 5
       },
       "private-iron": {
         "firstRank": null,
@@ -1601,27 +1601,27 @@
       "private-exact-heading": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 10
       },
       "private-mum": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 3
+        "others": 4
       },
       "private-baby": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 10
       },
       "private-father-letter": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 10
       },
       "private-counselling": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 9
       },
       "private-lindgaard": {
         "firstRank": null,
@@ -1636,27 +1636,27 @@
       "private-savings": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 10
       },
       "private-loan": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 10
       },
       "private-homework": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 10
       }
     }
   },
   "ukrainian": {
     "summary": {
       "questions": 33,
-      "firstRight": 0.67,
-      "found": 0.8,
-      "reciprocalRank": 0.73,
-      "others": 2.91
+      "firstRight": 0.73,
+      "found": 0.87,
+      "reciprocalRank": 0.8,
+      "others": 4.09
     },
     "questions": {
       "uk-exact-room": {
@@ -1677,7 +1677,7 @@
       "uk-tent": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 10
       },
       "uk-roof": {
         "firstRank": 1,
@@ -1697,12 +1697,12 @@
       "uk-moto-winter": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "uk-teen": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 6
       },
       "uk-beetle": {
         "firstRank": null,
@@ -1712,12 +1712,12 @@
       "uk-dad-heart": {
         "firstRank": 2,
         "answersFound": 1,
-        "others": 1
+        "others": 2
       },
       "uk-terminal": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 5
       },
       "uk-robotics": {
         "firstRank": 1,
@@ -1732,7 +1732,7 @@
       "uk-context-lviv-cost": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "uk-context-dough": {
         "firstRank": 1,
@@ -1747,22 +1747,22 @@
       "uk-long-lift": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 7
       },
       "uk-long-bikes": {
-        "firstRank": null,
-        "answersFound": 0,
+        "firstRank": 1,
+        "answersFound": 1,
         "others": 6
       },
       "uk-long-cat": {
-        "firstRank": null,
-        "answersFound": 0,
+        "firstRank": 1,
+        "answersFound": 1,
         "others": 1
       },
       "cross-uk-leak": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 7
       },
       "cross-uk-oven": {
         "firstRank": null,
@@ -1777,17 +1777,17 @@
       "cross-en-pump": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 10
       },
       "cross-en-hike": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "cross-en-beans": {
         "firstRank": 2,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "cross-en-translation-rate": {
         "firstRank": 1,
@@ -1802,7 +1802,7 @@
       "cross-uk-server": {
         "firstRank": 2,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "cross-uk-parallax": {
         "firstRank": 1,
@@ -1817,7 +1817,7 @@
       "private-uk-job": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 9
       },
       "private-uk-debt": {
         "firstRank": null,
@@ -1829,10 +1829,10 @@
   "chinese": {
     "summary": {
       "questions": 63,
-      "firstRight": 0.67,
-      "found": 0.88,
-      "reciprocalRank": 0.76,
-      "others": 3.9
+      "firstRight": 0.8,
+      "found": 0.96,
+      "reciprocalRank": 0.86,
+      "others": 6.21
     },
     "questions": {
       "zh-exact-order": {
@@ -1853,7 +1853,7 @@
       "zh-exact-amend": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 7
       },
       "zh-exact-wifi": {
         "firstRank": 1,
@@ -1868,12 +1868,12 @@
       "zh-knee": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "zh-no-guests-morning": {
-        "firstRank": 4,
+        "firstRank": 5,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "zh-garbled": {
         "firstRank": 2,
@@ -1883,32 +1883,32 @@
       "zh-weak-signal": {
         "firstRank": 3,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "zh-insomnia": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "zh-meat-hard": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 6
       },
       "zh-shy": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 8
       },
       "zh-say-no": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "zh-no-fruit": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "zh-steam": {
         "firstRank": 1,
@@ -1918,17 +1918,17 @@
       "zh-register-frozen": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 7
       },
       "zh-locked-out": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "zh-context-qingdao-cost": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 7
       },
       "zh-context-yunnan-days": {
         "firstRank": 1,
@@ -1938,12 +1938,12 @@
       "zh-context-rent": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "zh-context-fish": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 8
       },
       "zh-context-dad": {
         "firstRank": 1,
@@ -1951,54 +1951,54 @@
         "others": 3
       },
       "zh-long-meter": {
-        "firstRank": null,
-        "answersFound": 0,
-        "others": 2
+        "firstRank": 2,
+        "answersFound": 1,
+        "others": 3
       },
       "zh-long-sign": {
-        "firstRank": 3,
+        "firstRank": 1,
         "answersFound": 1,
         "others": 3
       },
       "zh-long-tree": {
-        "firstRank": null,
-        "answersFound": 0,
-        "others": 6
+        "firstRank": 1,
+        "answersFound": 1,
+        "others": 9
       },
       "zh-long-water-stop": {
-        "firstRank": 3,
+        "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "zh-long-banquet": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "zh-long-glove": {
-        "firstRank": 5,
+        "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "zh-long-drawer": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 10
       },
       "zh-long-video": {
-        "firstRank": null,
-        "answersFound": 0,
+        "firstRank": 1,
+        "answersFound": 1,
         "others": 0
       },
       "zh-long-wall-leak": {
-        "firstRank": 2,
+        "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "zh-changed-hours": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 4
+        "others": 8
       },
       "zh-compare-warranty": {
         "firstRank": 2,
@@ -2008,17 +2008,17 @@
       "zh-compare-tea": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 4
+        "others": 8
       },
       "zh-several-fan": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 4
+        "others": 7
       },
       "zh-several-bookclub": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 4
+        "others": 8
       },
       "zh-lookalike-washer": {
         "firstRank": 2,
@@ -2028,7 +2028,7 @@
       "zh-lookalike-pressure-heart": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 7
       },
       "zh-messy-typo": {
         "firstRank": 1,
@@ -2043,17 +2043,17 @@
       "zh-messy-traditional": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "zh-messy-simplified": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 7
       },
       "zh-messy-mixed": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "zh-scope-tasks": {
         "firstRank": 1,
@@ -2068,27 +2068,27 @@
       "cross-zh-pump": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "cross-zh-bread": {
         "firstRank": 2,
         "answersFound": 1,
-        "others": 5
+        "others": 8
       },
       "cross-zh-lisbon": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "cross-zh-price": {
-        "firstRank": null,
-        "answersFound": 0,
-        "others": 4
+        "firstRank": 10,
+        "answersFound": 1,
+        "others": 7
       },
       "cross-en-tea-rent": {
-        "firstRank": 1,
+        "firstRank": 2,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "cross-en-mango": {
         "firstRank": 1,
@@ -2096,14 +2096,14 @@
         "others": 1
       },
       "cross-en-projector": {
-        "firstRank": 2,
+        "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 8
       },
       "cross-en-woodwork": {
-        "firstRank": 3,
+        "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 9
       },
       "none-zh-dog": {
         "firstRank": null,
@@ -2113,12 +2113,12 @@
       "none-zh-football": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 10
       },
       "none-zh-thanks": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 10
       },
       "none-zh-tokyo": {
         "firstRank": null,
@@ -2128,7 +2128,7 @@
       "none-zh-coffee": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 5
+        "others": 9
       },
       "none-zh-translate": {
         "firstRank": null,
@@ -2143,12 +2143,12 @@
       "private-zh-partner": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 10
       },
       "private-zh-move": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 10
       }
     }
   }

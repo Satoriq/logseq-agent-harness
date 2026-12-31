@@ -49,12 +49,13 @@ export class MessageSender {
   }
   /** Shows what the message in the box would give the model, in a window over `root`. */
   async preview(root: HTMLElement): Promise<void> {
-    const { bridge, composer, contextChips, controls, chatId, isBrowserLocal, isBusy } = this.#options;
+    const { bridge, composer, contextChips, controls, chatId, feed, isBrowserLocal, isBusy } = this.#options;
     if (!bridge || isBusy() || !composer.isReady) return;
 
     await previewDraft(root, composer, async (draft) => {
       const items = isBrowserLocal ? [] : await contextChips.items();
-      return bridge.preview(chatId(), sendInput({ ...draft, scope: contextChips.scope }, controls, items));
+      const { questions: earlier } = feed.transcript;
+      return bridge.preview(chatId(), sendInput({ ...draft, scope: contextChips.scope, earlier }, controls, items));
     });
   }
 
@@ -138,7 +139,8 @@ export class MessageSender {
       return this.#steer(bridge, draft, isQueued);
     }
 
-    const message = sendInput({ ...draft, scope: review ? undefined : this.#options.contextChips.scope }, controls, []);
+    const scope = review ? undefined : this.#options.contextChips.scope;
+    const message = sendInput({ ...draft, scope, earlier: feed.transcript.questions }, controls, []);
     const chatId = this.#options.chatId() ?? (await this.#createChat(bridge, draft));
     // Resolved at send time, so a page opened or closed after the popover was shown is accurate.
     // The browser engine's tools make their own policy-checked reads, so it gets no implicit context.

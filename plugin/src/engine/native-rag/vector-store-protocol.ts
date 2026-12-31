@@ -41,7 +41,10 @@ function isWithin(value: unknown): boolean {
 function isLimits(value: unknown): value is SearchLimits | undefined {
   return (
     value === undefined ||
-    (isRecord(value) && isWithin(value.within) && (value.embedding === undefined || isCount(value.embedding)))
+    (isRecord(value) &&
+      isWithin(value.within) &&
+      (value.embedding === undefined || isCount(value.embedding)) &&
+      (value.scoresAll === undefined || typeof value.scoresAll === 'boolean'))
   );
 }
 

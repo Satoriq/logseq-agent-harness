@@ -1001,6 +1001,7 @@ function openNativeModelCard(): void {
     reinstallRag: async () => {
       decisions.push({ id: 'rag', decision: 'reinstall' });
     },
+    notePieces: { current: () => 200, pick: (size) => decisions.push({ id: 'note-pieces', decision: String(size) }) },
     models: ['missing', 'installed', 'partial', 'installing', 'removing', 'error'].map((id, index) => ({
       id: `fixture/${id}-model`,
       label: `Model ${id}`,

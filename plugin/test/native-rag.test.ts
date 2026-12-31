@@ -9,7 +9,7 @@ import type { NativeRagOptions } from '../src/engine/native-rag.ts';
 import type { FileStorageLike } from '../src/engine/storage/index.ts';
 import type { SdkGraphPort } from '../src/engine/sdk-graph/index.ts';
 import { handleRagStoreRequest } from '../src/engine/native-rag/vector-store-protocol.ts';
-import { RagVectorStore } from '../src/engine/native-rag/vector-store.ts';
+import { inProcessRagVectorStore, RagVectorStore } from '../src/engine/native-rag/vector-store.ts';
 import { RagStoreConnection } from '../src/engine/native-rag/rag-store-client.ts';
 import { dotFloat16, toFloat16 } from '../src/engine/native-rag/vector-codec.ts';
 import { QWEN_NOTES_PROFILE } from '../src/engine/native-rag/embedding-profiles.ts';
@@ -847,6 +847,47 @@ test('a large index gives the same best matches as scoring every vector exactly'
   assert.deepEqual(store.search(Float32Array.from([1, 0]), 5), [], 'vectors of another size never match');
 });
 
+test('with the quick look off, a match that the quick look misses is found', () => {
+  const dims = 257;
+  const pointing = (index: number): number[] => Array.from({ length: dims }, (_, at) => (at === index ? 1 : 0));
+  const store = new RagVectorStore();
+  // The quick look sees the first 256 numbers, and the right note differs from the others only in the last one.
+  const items = Array.from({ length: 8_100 }, (_, index) => {
+    const vector = toFloat16(pointing(index === 0 ? dims - 1 : 0));
+    return { uuid: uuid(index), ordinal: 0, hash: uuid(index), vector };
+  });
+  store.setPage(1, 0, items);
+  const query = Float32Array.from(pointing(dims - 1));
+  query[0] = 0.1;
+  assert.notEqual(store.search(query, 1)[0]?.uuid, uuid(0));
+  assert.equal(store.search(query, 1, { scoresAll: true })[0]?.uuid, uuid(0));
+  const reply = handleRagStoreRequest(new Map([['g', store]]), {
+    ...{ id: 1, store: 'g', op: 'search', query, limit: 1 },
+    limits: { scoresAll: 'yes' },
+  });
+  assert.equal(reply?.ok, false);
+});
+
+test('the quick look is off by default, and the switch counts from the next search', async () => {
+  const vectors = inProcessRagVectorStore();
+  const asked: unknown[] = [];
+  const search: typeof vectors.search = (query, limit, limits) => {
+    asked.push(limits?.scoresAll);
+    return vectors.search(query, limit, limits);
+  };
+  const options = { vectors: { ...vectors, search } };
+  const { instance: byDefault } = rag(sampleGraph(), storage(), options);
+  await byDefault.rebuild();
+  await byDefault.search('launch');
+  let isQuick = true;
+  const { instance } = rag(sampleGraph(), storage(), { ...options, quickSearch: () => isQuick });
+  await instance.rebuild();
+  await instance.search('launch');
+  isQuick = false;
+  await instance.search('launch');
+  assert.deepEqual(asked, [true, false, true]);
+});
+
 test('a search can keep to the vectors made in one way', () => {
   const store = new RagVectorStore();
   const vector = () => toFloat16([1, 0]);
@@ -907,4 +948,68 @@ test('a found child is shown once in its parent, and a child outside the search 
     [uuid(10)],
   );
   assert.match(tasks[0]?.text ?? '', /the launch is on Friday/u);
+});
+
+test('another piece size asks for one build, which embeds only the pieces and keeps every other vector', async () => {
+  const graph = sampleGraph();
+  const store = storage();
+  const sentence = 'The painters talked about the weather and then about the walls of the hall. ';
+  graph.addBlock(22, 2, `${sentence.repeat(5)}The recipe is in the blue folder. ${sentence.repeat(5)}`);
+  let size = 0;
+  const { instance, embedded } = rag(graph, store, { pieceSize: () => size });
+  await instance.rebuild();
+  assert.equal(await instance.isOutdated(), false);
+  embedded.length = 0;
+
+  size = 200;
+  assert.equal(await instance.isOutdated(), true);
+  await instance.rebuild();
+  assert.ok(embedded.length > 2 && embedded.every((text) => text.startsWith('Path: Home\n\nBlock: ')), 'only pieces');
+  assert.equal(await instance.isOutdated(), false);
+  assert.equal(await rag(graph, store, { pieceSize: () => size }).instance.isOutdated(), false, 'the size is saved');
+  const found = await instance.search('recipe');
+  assert.equal(found[0]?.uuid, uuid(22));
+  assert.match(found[0]?.text ?? '', /weather.*blue folder/u, 'the note is shown, not the piece');
+  assert.equal(found.length, 1, 'its pieces do not count as notes of their own');
+
+  size = 0;
+  embedded.length = 0;
+  await instance.rebuild();
+  assert.deepEqual(embedded, [], 'switching off only removes the pieces');
+  const saved = [...store.values.entries()].find(([name]) => name.includes('shard'))?.[1] ?? '';
+  assert.doesNotMatch(saved, /"hash":"[^"]*p/u);
+});
+
+test('a follow-up also finds the notes of the question it belongs to, next to its own', async () => {
+  const graph = sampleGraph();
+  const { instance } = rag(graph, storage());
+  await instance.rebuild();
+  const options = { earlier: ['When exactly do we plan the launch of the new product?', 'Why so late?'] };
+  const alone = await instance.search('And the budget?');
+  assert.deepEqual(
+    alone.map(({ uuid: id }) => id),
+    [uuid(12)],
+  );
+  const found = await instance.search('And the budget?', options);
+  assert.deepEqual(new Set(found.map(({ uuid: id }) => id)), new Set([uuid(11), uuid(12)]));
+  const own = await instance.search('Which tomatoes grow in the garden this year?', options);
+  assert.deepEqual(
+    own.map(({ uuid: id }) => id),
+    [uuid(21)],
+    'a new subject brings no notes of the old one',
+  );
+});
+
+test('a message gets ten notes at most, and a browser-local model six', async () => {
+  const graph = sampleGraph();
+  for (let index = 0; index < 20; index += 1) {
+    graph.addPage(100 + index, `Garden ${index}`);
+    graph.addBlock(200 + index, 100 + index, `Garden bed ${index}`);
+  }
+
+  const { instance } = rag(graph, storage());
+  await instance.rebuild();
+  assert.equal((await instance.search('garden')).length, 10);
+  assert.equal((await instance.search('garden', { purpose: 'requested' })).length, 10);
+  assert.equal((await instance.context('garden')).sources.length, 6);
 });

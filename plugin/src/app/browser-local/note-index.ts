@@ -15,6 +15,7 @@ import { SdkGraphPort } from '../../engine/sdk-graph/index.ts';
 import type { NoteSearchMode } from '../../settings/plugin-settings-schema/note-search-settings.ts';
 import { log } from '../../shared/logger.ts';
 import { activeGraphName, editingState, loadPrivacySnapshot } from '../logseq-host.ts';
+import { currentNotePieceSize } from '../note-piece-choice.ts';
 import { EMBEDDING_MODEL_NAME, NOTE_INDEX_MESSAGE, NOTE_INDEX_STATUS } from './browser-local-constants.ts';
 import type { GpuWorkerSlot } from './gpu-worker-slot.ts';
 import { downloadSize } from './model-progress-text.ts';
@@ -134,13 +135,25 @@ export class NoteIndex {
     }
   }
 
+  settingsChanged(isChanged: (key: 'noteSearchMode' | 'notePieceSize') => boolean): void {
+    if (isChanged('noteSearchMode')) this.#modeChanged();
+    else if (isChanged('notePieceSize')) this.#pieceSizeChanged();
+  }
+
   /** Another search mode has other models and its own index. */
-  modeChanged(): void {
+  #modeChanged(): void {
     this.drop();
     this.#status.set('rag', { state: 'idle', phase: 'download', detail: NOTE_INDEX_STATUS.modeChanged });
     void this.#gpu
       .releaseSearchModels()
       .catch((error: unknown) => log.warn('could not release the search models', error));
+  }
+
+  /** Search goes on with the index as it is; the next build adds, replaces or removes only the pieces. */
+  #pieceSizeChanged(): void {
+    if (this.#status.current.rag.state === 'working') return;
+
+    this.#status.set('rag', { state: 'idle', phase: 'index', detail: NOTE_INDEX_STATUS.pieceSizeChanged });
   }
 
   async #prepareModels(): Promise<void> {
@@ -165,6 +178,8 @@ export class NoteIndex {
       await index.rag.rebuild();
       index.changes.clear();
       this.#status.set('rag', { state: 'ready', phase: 'ready', detail: this.#progress.summary() });
+      // The piece size can change while a build runs.
+      await this.#showIfOutdated(index.rag);
       await logseq.UI.showMsg(NOTE_INDEX_MESSAGE.ready, 'success');
     } catch (error) {
       if (isGpuFailure(error)) this.#gpu.reset('native RAG WebGPU allocation failed');
@@ -226,6 +241,7 @@ export class NoteIndex {
     const store = (this.#store ??= startRagStoreConnection());
     const shared = {
       sourceDiversity: () => logseq.settings?.sourceDiversity !== false,
+      quickSearch: () => logseq.settings?.quickNoteSearch === true,
       graphName: graph,
       graph: nativeGraph,
       policy,
@@ -238,6 +254,7 @@ export class NoteIndex {
       mode: this.#mode(),
       gpu: this.#gpu,
       shared,
+      notePieceSize: currentNotePieceSize,
       onProgress: (progress, kind) => this.#progress.report(progress, kind),
       // A fresh name per index: a replaced index can never touch its successor's vectors.
       createVectorStore: () => store.store(`rag-${(this.#storeNames += 1)}`),

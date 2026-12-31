@@ -7,11 +7,17 @@
  *   npm run evals -- --search=requested       a model's own search_knowledge call
  *   npm run evals -- --only=meaning           one kind of question, or one question id
  *   npm run evals -- --language=english       one language: english, ukrainian or chinese
+ *   npm run evals -- --pieces=0               another piece size for long notes, or 0 for none
  *   npm run evals -- --save                   keep the result as the new baseline
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { scopedQuestion } from '../../core/src/tools/search-scope.ts';
+import {
+  DEFAULT_NOTE_PIECE_SIZE,
+  NOTE_PIECE_SIZES,
+} from '../src/settings/plugin-settings-schema/note-piece-settings-constants.ts';
+import type { NotePieceSize } from '../src/settings/plugin-settings-schema/note-piece-settings-constants.ts';
 import { readEvalNotes } from './eval-notes.ts';
 import type { EvalPage } from './eval-notes.ts';
 import { readEvalQuestions } from './eval-questions.ts';
@@ -27,7 +33,7 @@ import { scoreQuestion } from './search-scores.ts';
 const PURPOSES = ['automatic', 'requested'] as const;
 
 type Purpose = (typeof PURPOSES)[number];
-type EvalRun = { model: SearchModelName; purpose: Purpose };
+type EvalRun = { model: SearchModelName; purpose: Purpose; pieceSize: NotePieceSize };
 type EvalSelection = { only: string | undefined; language: string | undefined };
 type LanguageSet = { pages: EvalPage[]; questions: EvalQuestion[] };
 
@@ -47,7 +53,7 @@ function isSelected({ id, kind, language }: EvalQuestion, selection: EvalSelecti
 async function runLanguage(parts: SearchParts, run: EvalRun, set: LanguageSet): Promise<QuestionReport[]> {
   if (set.questions.length === 0) return [];
 
-  const search = await buildSearch(parts, set.pages);
+  const search = await buildSearch({ ...parts, pieceSize: run.pieceSize }, set.pages);
   const { questions } = set;
   const reports: QuestionReport[] = [];
   const waiting = [...questions.entries()];
@@ -95,16 +101,20 @@ function readOptions() {
     options: {
       model: { type: 'string', default: 'qwen' },
       search: { type: 'string', default: 'automatic' },
+      pieces: { type: 'string', default: String(DEFAULT_NOTE_PIECE_SIZE) },
       only: { type: 'string' },
       language: { type: 'string' },
       save: { type: 'boolean', default: false },
     },
   });
   const purpose = PURPOSES.find((name) => name === values.search);
+  const pieceSize = NOTE_PIECE_SIZES.find((size) => String(size) === values.pieces);
 
   if (!isSearchModel(values.model) || !purpose) {
     throw new Error(`Use --model=${Object.keys(SEARCH_MODELS).join('|')} and --search=${PURPOSES.join('|')}`);
   }
+
+  if (pieceSize === undefined) throw new Error(`Use --pieces=${NOTE_PIECE_SIZES.join('|')}`);
 
   if (values.language !== undefined && !EVAL_LANGUAGES.some((name) => name === values.language)) {
     throw new Error(`Use --language=${EVAL_LANGUAGES.join('|')}`);
@@ -115,7 +125,7 @@ function readOptions() {
   }
 
   return {
-    run: { model: values.model, purpose },
+    run: { model: values.model, purpose, pieceSize },
     selection: { only: values.only, language: values.language },
     save: values.save,
   };

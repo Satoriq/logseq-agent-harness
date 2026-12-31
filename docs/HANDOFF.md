@@ -75,7 +75,12 @@ answers are copied with them; provider sessions, activity receipts and the queue
   no note text. Builds checkpoint and resume; edited pages are re-chunked after 20 s idle and only
   changed fragments re-embedded. Vectors are held and scored in their own worker. Search ranks by
   meaning; an exact DB word match adds a little, more for rare words (never by rank fusion: it let common words
-  win), and every hit is re-read live and re-filtered (policy and banned words) for the asking locality. The chunker is shared in `core/src/rag/rag-chunker.ts`. There is no
+  win), and every hit is re-read live and re-filtered (policy and banned words) for the asking locality. One search
+  brings ten notes (six for a browser-local model). Long notes also get vectors for small pieces of about 200 characters
+  (`note-pieces.ts`; the size is a setting, `notePieceSize`), which point at the whole note and are marked by a `p` in
+  their hash. A follow-up such as "And who told them?" is also searched with the question it belongs to
+  (`core/src/rag/follow-up-search.ts`, word rules, no model). `search_knowledge` doesn't get that: the model writes a
+  full question itself. The chunker is shared in `core/src/rag/rag-chunker.ts`. There is no
   reranker (it would need another model download). Search modes (`note-search-settings.ts`) pick the models: Qwen3 for
   notes, optionally EmbeddingGemma 2 for pictures or for both. Each index has a profile (`embedding-profiles.ts`:
   prompts, minimum scores, own storage folder), and `note-search.ts` joins notes with up to two pictures. Qwen3's weights

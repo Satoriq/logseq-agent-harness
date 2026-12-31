@@ -1,5 +1,6 @@
 import { HTTP_STATUS } from '../../../../core/src/contracts/http-status.ts';
 import { MAX_ERROR_TEXT_CHARS, MAX_FAILURE_DETAIL_CHARS } from '../../../../core/src/shared/text-limits.ts';
+import { readEarlierQuestions } from '../../../../core/src/rag/follow-up-search.ts';
 import { parseClientRetrieved } from '../chat-request-parsers.ts';
 import { optionalString, readJsonBody } from '../request-body.ts';
 import { badRequest, HttpError, notFound } from '../http-error.ts';
@@ -102,7 +103,12 @@ async function findNotesInLogseq(context: RouteContext): Promise<void> {
 
   // The provider's own locality, never the client's word: a cloud model gets the stricter view.
   const refs = await noteSearch
-    .searchInLogseq({ query, locality: provider.locality, purpose: 'automatic' })
+    .searchInLogseq({
+      query,
+      locality: provider.locality,
+      purpose: 'automatic',
+      earlier: readEarlierQuestions(body.earlier),
+    })
     .catch((error: unknown) => {
       throw new HttpError(HTTP_STATUS.conflict, (error as Error).message);
     });

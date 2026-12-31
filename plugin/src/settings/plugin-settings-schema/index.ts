@@ -148,6 +148,12 @@ export function globalSchema(providers: ProviderInfo[], panel: SettingSchemaDesc
       default: true,
       ...TOGGLE_TEXT.sourceDiversity,
     },
+    {
+      key: 'quickNoteSearch',
+      type: 'boolean',
+      default: false,
+      ...TOGGLE_TEXT.quickNoteSearch,
+    },
     ...(models.length > 0 ? modelSettings(models) : []),
     settingHeading('headingAiTag', ['AI writing', '']),
     {

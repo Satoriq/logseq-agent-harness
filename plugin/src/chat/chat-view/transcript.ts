@@ -64,6 +64,7 @@ export class Transcript {
   readonly #listeners = new AbortController();
   #empty: HTMLElement | null = null;
   #keptScrollTop: number | null = null;
+  readonly #questions = new Map<HTMLElement, string>();
 
   constructor(options: TranscriptOptions) {
     const { doc } = options;
@@ -102,7 +103,13 @@ export class Transcript {
     return this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight < SCROLL_END_TOLERANCE_PX.log;
   }
 
+  /** What the user wrote in this chat, oldest first. A message that could not be sent is gone from the log. */
+  get questions(): string[] {
+    return [...this.#questions].filter(([turn]) => this.log.contains(turn)).map(([, text]) => text);
+  }
+
   clear(): void {
+    this.#questions.clear();
     setChildren(this.log, []);
   }
 
@@ -171,6 +178,7 @@ export class Transcript {
       signal: this.#listeners.signal,
     });
     this.log.append(turn);
+    this.#questions.set(turn, message.text);
     box.classList.toggle(MESSAGE_CLASS.long, box.scrollHeight > box.clientHeight + OVERFLOW_TOLERANCE_PX);
     return turn;
   }

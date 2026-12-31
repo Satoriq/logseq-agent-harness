@@ -42,7 +42,7 @@ export type NativeHuggingFaceChatOptions = {
   /** Recreates a worker after WebGPU reports a device/buffer failure. */
   resetWorker?: () => void;
   /** RAG is optional during the first empty-index chat, but never delegates elsewhere. */
-  retrieve?: (query: string, project?: string) => Promise<NativeRagContext>;
+  retrieve?: (query: string, options: { project?: string | undefined; earlier: string[] }) => Promise<NativeRagContext>;
 };
 
 export type NativeHuggingFaceChatStatus = 'not-prepared' | 'preparing' | 'ready';
@@ -77,9 +77,12 @@ async function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T
   });
 }
 
-function latestQuestion(messages: readonly NativeChatMessage[]): string {
-  return messages.filter((message) => message.role === 'user').at(-1)?.content ?? '';
+/** What the user wrote in this chat, oldest first. */
+function userQuestions(messages: readonly Pick<NativeChatMessage, 'role' | 'content'>[]): string[] {
+  return messages.filter((message) => message.role === 'user').map((message) => message.content);
 }
+
+const newest = (questions: readonly string[]): string => questions.at(-1) ?? '';
 
 /** One model call: the approved model, what it reads, and the turn's signal. */
 type ModelCall = { model: string; prompt: NativeChatPrompt; signal: AbortSignal };
@@ -313,9 +316,10 @@ export class NativeHuggingFaceChat {
 
   /** The given passages plus what note search finds for this question. */
   async #passagesFor(
-    question: string,
+    questions: readonly string[],
     request: Pick<PluginOllamaChatRequest, 'signal' | 'passages' | 'project'>,
   ): Promise<PluginOllamaContextPassage[]> {
+    const question = newest(questions);
     const given = [...(request.passages ?? [])];
 
     if (question === '' || !this.#options.retrieve || !needsRag(question)) {
@@ -326,8 +330,9 @@ export class NativeHuggingFaceChat {
     const prior = this.#retrieval.get(request.signal);
     if (prior?.question === question) return [...given, ...prior.passages];
 
+    const options = { project: request.project, earlier: questions.slice(0, -1) };
     nativeDebug('rag:start', { queryChars: question.length });
-    const context = await abortable(this.#options.retrieve(question, request.project), request.signal);
+    const context = await abortable(this.#options.retrieve(question, options), request.signal);
     nativeDebug('rag:complete', { contextChars: context.text.length, sources: context.sources.length });
     const passages = ragPassages(context);
     this.#retrieval.set(request.signal, { question, passages });
@@ -358,10 +363,10 @@ export class NativeHuggingFaceChat {
   async preview(request: PluginOllamaToolRoundRequest): Promise<PromptView> {
     const model = this.#assertModel(request.model);
     const messages = asNativeMessages(request.messages);
-    const question = latestQuestion(messages);
-    const tools = model.tools ? selectedNativeTools(question, request.tools) : undefined;
+    const questions = userQuestions(messages);
+    const tools = model.tools ? selectedNativeTools(newest(questions), request.tools) : undefined;
     const prompt = { messages, tools, images: this.#imagesFor(model, request.signal) };
-    const passages = await this.#passagesFor(question, request);
+    const passages = await this.#passagesFor(questions, request);
 
     if (this.status(request.model) !== 'ready') {
       const view = nativePromptView(request.model, {
@@ -387,12 +392,12 @@ export class NativeHuggingFaceChat {
     checkAbort(request.signal);
     const startedAt = Date.now();
     const nativeMessages = asNativeMessages(messages);
-    const question = latestQuestion(nativeMessages);
+    const questions = userQuestions(nativeMessages);
     // A model whose tool calls can't be read back is offered no tools at all.
-    const nativeTools = model.tools ? selectedNativeTools(question, tools) : undefined;
+    const nativeTools = model.tools ? selectedNativeTools(newest(questions), tools) : undefined;
     nativeDebug('turn:start', {
       messages: nativeMessages.length,
-      userChars: question.length,
+      userChars: newest(questions).length,
       offeredTools: tools?.length ?? 0,
       attachedTools: nativeTools?.length ?? 0,
       model: request.model,
@@ -406,7 +411,7 @@ export class NativeHuggingFaceChat {
     };
 
     try {
-      const passages = await this.#passagesFor(question, request);
+      const passages = await this.#passagesFor(questions, request);
       await this.#prepareModel(call.model, call.signal);
       const prompt = await this.#fitToPromptLimit(call, passages);
       this.#capture.get(call.signal)?.(nativePromptView(call.model, prompt));

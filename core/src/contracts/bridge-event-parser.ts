@@ -14,6 +14,7 @@ import {
 } from './bridge-events.ts';
 import type { PlanUsage } from './provider.ts';
 import type { Locality } from '../policy/privacy-policy.ts';
+import { readEarlierQuestions } from '../rag/follow-up-search.ts';
 import type { RagSource } from '../rag/rag-chunker.ts';
 
 type PayloadReader<Type extends BridgeEventType> = (
@@ -190,7 +191,16 @@ const READERS: { [Type in BridgeEventType]: PayloadReader<Type> } = {
     const fields = requiredText(data, ['id', 'query', 'graph']);
     const automatic = data.purpose === 'automatic' ? { purpose: 'automatic' as const } : {};
     const project = omitUndefined({ project: readText(data.project) });
-    return fields && { ...fields, locality: readLocality(data.locality) ?? 'cloud', ...automatic, ...project };
+    const earlier = readEarlierQuestions(data.earlier);
+    return (
+      fields && {
+        ...fields,
+        locality: readLocality(data.locality) ?? 'cloud',
+        ...automatic,
+        ...project,
+        ...(earlier.length > 0 ? { earlier } : {}),
+      }
+    );
   },
   [BRIDGE_EVENT.memorySuggestions]: (data) => (typeof data.count === 'number' ? { count: data.count } : null),
   [BRIDGE_EVENT.inboxChanged]: (data) => requiredText(data, ['state']),

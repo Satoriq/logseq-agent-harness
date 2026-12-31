@@ -395,8 +395,10 @@ test('automatic #ai tagging is on by default even before providers load', () => 
   }
 });
 
-test('source diversity is enabled even before model settings load', () => {
-  const toggle = globalSchema([]).find((item) => item.key === 'sourceDiversity');
-  assert.equal(toggle?.default, true);
-  assert.equal(toggle?.type, 'boolean');
+test('before model settings load, source diversity is on and quick note search is off', () => {
+  for (const [key, isOn] of Object.entries({ sourceDiversity: true, quickNoteSearch: false })) {
+    const toggle = globalSchema([]).find((item) => item.key === key);
+    assert.equal(toggle?.default, isOn);
+    assert.equal(toggle?.type, 'boolean');
+  }
 });

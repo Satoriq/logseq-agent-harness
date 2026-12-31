@@ -12,6 +12,8 @@ import {
 } from './native-model-settings-constants.ts';
 import { formatBytes, localModelView, noteSearchButtonLabel, noteSearchStepClassName } from './native-model-status.ts';
 import type { LocalModelActions } from './native-model-status.ts';
+import { NotePieceTable } from './note-piece-table.ts';
+import type { NotePieceOptions } from './note-piece-table.ts';
 import type { LocalModelInfo, LocalModelState, NativeModelSettingsOptions, NativeModelTaskStatus } from './types.ts';
 
 export type {
@@ -45,7 +47,12 @@ function setText(target: Text, text: string): void {
   if (node.data !== text) node.data = text;
 }
 
-type NoteSearchCardOptions = { build: () => Promise<void>; reinstall: () => Promise<void>; signal: AbortSignal };
+type NoteSearchCardOptions = {
+  build: () => Promise<void>;
+  reinstall: () => Promise<void>;
+  pieces: NotePieceOptions;
+  signal: AbortSignal;
+};
 
 /** The note-search (RAG) index: its build steps, live status, and Build/Reinstall buttons. */
 class NoteSearchCard {
@@ -83,6 +90,7 @@ class NoteSearchCard {
         createElement(doc, 'div', { className: NATIVE_MODEL_CLASS.steps, children: this.#steps }),
         this.#status,
         createElement(doc, 'div', { className: NATIVE_MODEL_CLASS.actions, children: [this.#build, this.#reinstall] }),
+        new NotePieceTable(doc, options.pieces, options.signal).root,
       ],
     });
   }
@@ -227,6 +235,7 @@ export class NativeModelSettings extends Component {
     const noteSearch = new NoteSearchCard(doc, {
       build: options.buildRag,
       reinstall: options.reinstallRag,
+      pieces: options.notePieces,
       signal: this.signal,
     });
     const checklist = createElement(doc, 'section', {

@@ -12,6 +12,7 @@ import { parsePanelState } from '../../../../core/src/contracts/panel-state.ts';
 import type { PageRefs, PanelState, SharedPreferences } from '../../../../core/src/contracts/panel-state.ts';
 import { PAIRING_PATH } from '../../../../core/src/contracts/bridge-pairing.ts';
 import { isRecord } from '../../../../core/src/shared/guards.ts';
+import { omitKeys } from '../../../../core/src/shared/objects.ts';
 import type { WorkLimits } from '../../../../core/src/contracts/work-limits.ts';
 import type {
   BridgeAgentAction,
@@ -132,8 +133,13 @@ export class BridgeClient {
     };
   }
 
+  /** The message as the Bridge gets it: with the notes that were found, without what only the search needed. */
+  async #prepared(input: SendInput): Promise<Omit<SendInput, 'earlier'>> {
+    return omitKeys(this.#prepareSend ? await this.#prepareSend(input) : input, ['earlier']);
+  }
+
   async preview(id: string | null, input: SendInput): Promise<PromptView> {
-    const prepared = this.#prepareSend ? await this.#prepareSend(input) : input;
+    const prepared = await this.#prepared(input);
     return this.#call('POST', id ? `/v1/chats/${encodeURIComponent(id)}/preview` : '/v1/preview', prepared);
   }
 
@@ -142,7 +148,7 @@ export class BridgeClient {
   }
 
   async send(id: string, input: SendInput): Promise<{ turnId: string; queued: boolean; queuePosition: number }> {
-    const prepared = this.#prepareSend ? await this.#prepareSend(input) : input;
+    const prepared = await this.#prepared(input);
     return this.#call('POST', `/v1/chats/${encodeURIComponent(id)}/messages`, prepared);
   }
 
@@ -294,14 +300,16 @@ export class BridgeClient {
     return this.#call('POST', '/v1/settings', { codexSource: source });
   }
 
-  /** The answer to a search_knowledge request: block refs from the note index, or why not. */
   /** A message's close matches from Logseq's note index, asked through the Bridge (the app has no index). */
-  async notesInLogseq(query: string, provider: string): Promise<{ uuid: string; ordinal: number }[]> {
-    return (
-      await this.#call<{ refs: { uuid: string; ordinal: number }[] }>('POST', '/v1/note-search', { query, provider })
-    ).refs;
+  async notesInLogseq(question: {
+    query: string;
+    provider: string;
+    earlier: readonly string[];
+  }): Promise<{ uuid: string; ordinal: number }[]> {
+    return (await this.#call<{ refs: { uuid: string; ordinal: number }[] }>('POST', '/v1/note-search', question)).refs;
   }
 
+  /** The answer to a search_knowledge request: block refs from the note index, or why not. */
   completeNoteSearch(
     id: string,
     result: { refs: readonly { uuid: string; ordinal: number }[] } | { error: string },

@@ -30,7 +30,7 @@ function scopeOf({ scope, project }: Draft & { scope?: SearchScope | undefined }
 }
 
 export function sendInput(
-  draft: Draft & { scope?: SearchScope | undefined },
+  draft: Draft & { scope?: SearchScope | undefined; earlier?: string[] },
   controls: ModelControls,
   items: ContextItem[],
 ): SendInput {
@@ -50,6 +50,7 @@ export function sendInput(
     ...(searchesWeb ? { web: true } : {}),
     ...(sendsKraken ? { kraken: true } : {}),
     ...omitUndefined({
+      earlier: draft.earlier,
       project: draft.project,
       planner: plansFirst ? modelId : undefined,
       options: options ?? undefined,

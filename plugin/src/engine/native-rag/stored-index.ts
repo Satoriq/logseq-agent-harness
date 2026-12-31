@@ -29,6 +29,8 @@ export type StoredIndexOptions = {
   storage: FileStorageLike;
   vectors: RagVectorStorePort;
   now: () => number;
+  /** The size of the pieces that a build adds for long notes now; 0 for none. */
+  pieceSize: () => number;
 };
 
 /**
@@ -65,7 +67,10 @@ export class StoredIndex {
   }
 
   get isOutdated(): boolean {
-    return this.#manifest !== null && this.#manifest.embedding < this.#options.profile.embedding;
+    if (this.#manifest === null) return false;
+
+    const { profile, pieceSize } = this.#options;
+    return this.#manifest.embedding < profile.embedding || this.#manifest.pieces !== pieceSize();
   }
 
   hashOf(chunk: RagChunk): string {

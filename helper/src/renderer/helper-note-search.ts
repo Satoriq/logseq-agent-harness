@@ -1,4 +1,5 @@
 import type { BridgeClient, SendInput } from '../../../plugin/src/transport/bridge-client/index.ts';
+import { earlierQuestions } from '../../../core/src/rag/follow-up-search.ts';
 import { log } from '../../../plugin/src/shared/logger.ts';
 import { MAX_NOTE_QUERY_CHARS } from './helper-renderer-constants.ts';
 
@@ -14,7 +15,8 @@ export function notesFromLogseq(bridge: () => BridgeClient | null): (input: Send
     if (!client || input.retrieved !== undefined || query === '') return input;
 
     try {
-      return { ...input, retrieved: await client.notesInLogseq(query, input.provider) };
+      const earlier = earlierQuestions(input.earlier ?? []);
+      return { ...input, retrieved: await client.notesInLogseq({ query, provider: input.provider, earlier }) };
     } catch (error) {
       log.info('Logseq did not search its note index for this message', error);
       return input;

@@ -31,6 +31,7 @@ export type PanelRequestDeps = {
     graph: string;
     purpose?: NoteSearchPurpose;
     project?: string | undefined;
+    earlier?: string[] | undefined;
   }) => Promise<NoteRef[]>;
   renamePage?: (oldTitle: string, newTitle: string, pageUuid: string) => Promise<void>;
   /** The block that has the cursor: its id, or whether there is one. */
@@ -58,6 +59,7 @@ type NoteSearchRequest = {
   graph?: string;
   purpose?: NoteSearchPurpose;
   project?: string;
+  earlier?: string[];
 };
 type RenameRequest = { id: string; oldTitle: string; newTitle: string; pageUuid: string; graph?: string };
 
@@ -76,7 +78,7 @@ async function isForOpenGraph(graph: string, { showsGraph }: PanelRequestDeps): 
 }
 
 async function answerNoteSearch(
-  { id, query, locality, graph = '', purpose, project }: NoteSearchRequest,
+  { id, graph = '', ...request }: NoteSearchRequest,
   bridge: PanelBridge,
   dependencies: PanelRequestDeps,
 ): Promise<void> {
@@ -85,7 +87,7 @@ async function answerNoteSearch(
   if (!searchNotes || !(await isForOpenGraph(graph, dependencies))) return;
 
   try {
-    await bridge.completeNoteSearch(id, { refs: await searchNotes({ query, locality, graph, purpose, project }) });
+    await bridge.completeNoteSearch(id, { refs: await searchNotes({ ...request, graph }) });
   } catch (error) {
     const message = error instanceof Error ? error.message.slice(0, MAX_ERROR_TEXT_CHARS) : 'The note search failed.';
     await bridge.completeNoteSearch(id, { error: message }).catch(() => undefined);

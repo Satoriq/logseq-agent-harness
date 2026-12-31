@@ -158,6 +158,8 @@ export type BridgeEventPayloads = {
     purpose?: NoteSearchPurpose;
     /** Search only what belongs to this project. */
     project?: string;
+    /** What was asked in the chat before, for a message that goes on with it. */
+    earlier?: string[];
   };
   [BRIDGE_EVENT.memorySuggestions]: { count: number };
   [BRIDGE_EVENT.inboxChanged]: { state: string };

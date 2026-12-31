@@ -30,6 +30,8 @@ export type Manifest = {
   chunkFormat: string;
   /** The profile's `embedding` when the last complete build finished. */
   embedding: number;
+  /** The size of the extra pieces of long notes when the last complete build finished; 0 for none. */
+  pieces: number;
   dims: number;
   complete: boolean;
   /** When the pass that last completed started; edits after it are picked up by the next build. */
@@ -91,6 +93,7 @@ export function parseManifest(raw: string): Manifest | null {
     model: value.model,
     chunkFormat: value.chunkFormat,
     embedding: isInteger(value.embedding) ? value.embedding : FIRST_EMBEDDING,
+    pieces: isCount(value.pieces) ? value.pieces : 0,
     dims: value.dims,
     complete: value.complete,
     checkpoint: value.checkpoint,
@@ -111,6 +114,7 @@ export function emptyManifest(
     model,
     chunkFormat: RAG_CHUNK_FORMAT_VERSION,
     embedding,
+    pieces: 0,
     dims: 0,
     complete: false,
     checkpoint: 0,

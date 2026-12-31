@@ -1,3 +1,5 @@
+import type { NotePieceOptions } from './note-piece-table.ts';
+
 export type NativeModelState = 'idle' | 'working' | 'ready' | 'error';
 export type NativeModelPhase = 'download' | 'prepare' | 'index' | 'ready';
 export type NativeModelTaskStatus = { state: NativeModelState; phase: NativeModelPhase; detail: string };
@@ -16,6 +18,8 @@ export type NativeModelSettingsOptions = {
   subscribe: (listener: (status: NativeModelStatus) => void) => () => void;
   buildRag: () => Promise<void>;
   reinstallRag: () => Promise<void>;
+  /** How finely long notes are cut for search. */
+  notePieces: NotePieceOptions;
   models: readonly LocalModelInfo[];
   /** The speech-to-text model behind the composer's mic, in its own list. */
   speechModels?: readonly LocalModelInfo[];

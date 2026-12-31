@@ -391,10 +391,14 @@ test("the app's window menu changes only always-on-top and idle opacity", async 
 
 test("the app's messages get Logseq's note matches through the Bridge, as block refs in the provider's view", async () => {
   const BLOCK = 'a558ac4e-ae05-43f3-af22-f167c5f56975';
-  const asked = call('POST', '/v1/note-search', HELPER_TOKEN, { query: 'apples', provider: 'echo', locality: 'cloud' });
+  const asked = call('POST', '/v1/note-search', HELPER_TOKEN, {
+    ...{ query: 'and the green ones?', provider: 'echo', locality: 'cloud' },
+    earlier: ['Which apples are red?', 7, 'thanks'],
+  });
   while (pluginRequests.length === 0) await new Promise((resolve) => setTimeout(resolve, 5));
   const [request] = pluginRequests;
   assert.equal(request?.purpose, 'automatic');
+  assert.deepEqual(request?.earlier, ['Which apples are red?'], 'a follow-up is searched with its question');
   assert.equal(request?.locality, 'local', "the provider's own locality, not the client's word");
 
   // Only the plugin answers the search; the app's token may not.
