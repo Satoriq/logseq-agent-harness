@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 export const PROJECT_ROOT = process.env.CLAUDE_PROJECT_DIR ?? resolve(import.meta.dirname, '../..');
 
 const DEPENDENCY_FOLDERS = ['node_modules', 'plugin/node_modules'];
-const STATE_FOLDER = join(PROJECT_ROOT, 'node_modules/.cache/claude-hooks');
+export const STATE_FOLDER = join(PROJECT_ROOT, 'node_modules/.cache/claude-hooks');
 const MAX_SCRIPT_OUTPUT_CHARS = 6_000;
 const MAX_COMMAND_OUTPUT_BYTES = 64 * 1024 * 1024;
 
@@ -55,9 +55,10 @@ function shorten(output, { script, keepsEnd }) {
     : `${output.slice(0, MAX_SCRIPT_OUTPUT_CHARS)}\n${note}`;
 }
 
-export function runScript(script, { keepsEnd = false } = {}) {
+/** `folder` is where the script's package.json is, relative to the project root. */
+export function runScript(script, { keepsEnd = false, folder = '.' } = {}) {
   return new Promise((resolveScript) => {
-    const options = { cwd: PROJECT_ROOT, encoding: 'utf8', maxBuffer: MAX_COMMAND_OUTPUT_BYTES };
+    const options = { cwd: join(PROJECT_ROOT, folder), encoding: 'utf8', maxBuffer: MAX_COMMAND_OUTPUT_BYTES };
     execFile('npm', ['run', '--silent', script], options, (error, stdout, stderr) => {
       const output = `${stdout}${stderr}`.trim() || (error?.message ?? '');
       resolveScript({ script, hasFailed: error !== null, output: shorten(output, { script, keepsEnd }) });

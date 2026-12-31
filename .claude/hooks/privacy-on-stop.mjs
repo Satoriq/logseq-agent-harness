@@ -1,27 +1,17 @@
 /**
  * Claude Code `Stop` hook: checks that a change can't let private notes reach a model that may not read them.
  *
- * - Runs only when code that notes can pass through, or a privacy test, changed since the last pass.
+ * - Runs only when this session changed code that notes can pass through, or a privacy test, since its own last check.
+ *   Another session's edits are that session's to check, and an earlier failure alone gives nothing new to test.
  * - Runs the privacy tests (`npm run test:privacy`) and sends failures back to Claude.
  * - Tests know only the leaks somebody thought of, so changed source is also sent back once for Claude to trace.
  * - Asks for that review, and sends failures back, once per turn, so it never loops. If the tests still fail after
- *   that, the user gets a warning and the same files are checked again next time.
+ *   Claude's fix, the user gets a warning.
  */
-import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import {
-  findMissingDependencyFolder,
-  finish,
-  listProjectFiles,
-  PROJECT_ROOT,
-  readHookInput,
-  readState,
-  runScript,
-  saveState,
-} from './hook-tools.mjs';
+import { findMissingDependencyFolder, finish, listProjectFiles, readHookInput, runScript } from './hook-tools.mjs';
+import { findSessionChanges, saveSessionCheck } from './session-changes.mjs';
 
-const STATE_FILE = 'privacy-last-pass.json';
+const CHECKS_FILE = 'privacy-session-checks.json';
 const PRIVACY_SCRIPT = 'test:privacy';
 const REVIEWED_SOURCE = /^(?:core\/src|bridge\/(?:src|bin|prompts)|plugin\/src|helper\/src)\//;
 const PRESENTATION_ONLY = /\.css$|^plugin\/src\/(?:styles|shared\/icon-library)\//;
@@ -30,36 +20,6 @@ const PRIVACY_CHECKS = /^(?:docs\/check-privacy\.mjs|package\.json|(?:bridge|plu
 const MAX_LISTED_FILES = 40;
 
 const isReviewedSource = (path) => REVIEWED_SOURCE.test(path) && !PRESENTATION_ONLY.test(path);
-
-/** Each watched file's content hash, by path. */
-function takeSnapshot() {
-  const paths = listProjectFiles().filter((path) => isReviewedSource(path) || PRIVACY_CHECKS.test(path));
-  const present = paths.filter((path) => existsSync(join(PROJECT_ROOT, path)));
-  return Object.fromEntries(
-    present.map((path) => [
-      path,
-      createHash('sha256')
-        .update(readFileSync(join(PROJECT_ROOT, path)))
-        .digest('hex'),
-    ]),
-  );
-}
-
-/** Edited, new and deleted files. */
-function changedFiles(before, after) {
-  return [...new Set([...Object.keys(before), ...Object.keys(after)])]
-    .filter((path) => before[path] !== after[path])
-    .sort();
-}
-
-/** `files` as of the last pass, and whether a review was asked for since. Null when there is none, or it is damaged. */
-function readSavedState() {
-  try {
-    return JSON.parse(readState(STATE_FILE) ?? 'null');
-  } catch {
-    return null;
-  }
-}
 
 function failureReport(output) {
   return [
@@ -73,8 +33,8 @@ function reviewRequest(files) {
   const listed = files.slice(0, MAX_LISTED_FILES).map((path) => `- ${path}`);
   const unlisted = files.length - listed.length;
   return [
-    'Privacy review: these files changed since the last privacy check. Look at your changes to them (skip files another',
-    'session changed) and trace where note text, titles, properties, chat text or model output can now go.',
+    'Privacy review: you changed these files since your last privacy check. Look at your changes to them (skip what',
+    'another session changed) and trace where note text, titles, properties, chat text or model output can now go.',
     '',
     '1. Can anything local-only, `#private`, `ai-access:: none` or on a deny list reach a cloud model, a connected app,',
     '   a page those can read, a log, an error message or the network?',
@@ -91,34 +51,28 @@ function reviewRequest(files) {
   ].join('\n');
 }
 
-const { stop_hook_active: wasSentBack } = readHookInput();
+const hookInput = readHookInput();
 
 const missingFolder = findMissingDependencyFolder();
 if (missingFolder) finish({ systemMessage: `Privacy check skipped: ${missingFolder} is not installed.` });
 
-const files = takeSnapshot();
-const saved = readSavedState();
-// Without an earlier pass nothing says what changed, so the first run only tests and sets the starting point.
-const changed = saved ? changedFiles(saved.files, files) : [];
-if (saved && changed.length === 0) finish();
+const startedAt = Date.now();
+const watched = listProjectFiles().filter((path) => isReviewedSource(path) || PRIVACY_CHECKS.test(path));
+const changed = findSessionChanges(hookInput, watched, CHECKS_FILE);
+if (changed.length === 0) finish();
 
 const { hasFailed, output } = await runScript(PRIVACY_SCRIPT, { keepsEnd: true });
+saveSessionCheck(hookInput, startedAt, CHECKS_FILE);
 
-const sourceFiles = changed.filter(isReviewedSource);
-// Another hook may have sent Claude back, so being sent back does not mean this review was asked for.
-const wasReviewed = wasSentBack === true && saved?.isReviewRequested === true;
-const needsReview = sourceFiles.length > 0 && !wasReviewed;
-const reports = [
-  ...(hasFailed && (!wasSentBack || needsReview) ? [failureReport(output)] : []),
-  ...(needsReview ? [reviewRequest(sourceFiles)] : []),
-];
-
-if (reports.length > 0) {
-  if (saved) saveState(STATE_FILE, JSON.stringify({ ...saved, isReviewRequested: needsReview || wasReviewed }));
-  finish({ decision: 'block', reason: reports.join('\n\n') });
+// All `Stop` hooks run together, so whichever of them sent Claude back, this one asked for its review then.
+if (hookInput.stop_hook_active) {
+  const warning = `Privacy tests still fail. Run npm run ${PRIVACY_SCRIPT} before using this.`;
+  finish(hasFailed ? { systemMessage: warning } : undefined);
 }
 
-if (hasFailed) finish({ systemMessage: `Privacy tests still fail. Run npm run ${PRIVACY_SCRIPT} before using this.` });
-
-saveState(STATE_FILE, JSON.stringify({ files, isReviewRequested: false }));
-finish();
+const sourceFiles = changed.filter(isReviewedSource);
+const reports = [
+  ...(hasFailed ? [failureReport(output)] : []),
+  ...(sourceFiles.length > 0 ? [reviewRequest(sourceFiles)] : []),
+];
+finish(reports.length > 0 ? { decision: 'block', reason: reports.join('\n\n') } : undefined);
