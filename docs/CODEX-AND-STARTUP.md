@@ -2,26 +2,32 @@
 
 ## Codex
 
-The Bridge starts the selected Codex binary with `app-server --stdio` when a file login
-and symbolic links are available. Keychain-only setups and hosts that cannot create
-the links keep the constrained `exec --json` path. The App Server path was tested with
-Codex 0.178.0-alpha.5. Other builds must support the same experimental permission fields.
-A failed profile check stops the turn before the user message is submitted.
+[Provider selection](../bridge/src/providers/codex-cli-provider/index.ts) uses `app-server --stdio`
+when the Bridge can link the file login and sessions directory. Keychain-only logins and hosts
+that refuse symbolic links use the constrained `exec --json` path. On Windows, denied links can
+mean Developer Mode is off. A file login is still required for the App Server.
 
-The server gets a temporary home linking only the existing auth file and sessions folder.
-This keeps personal configuration and project instructions out of the chat. The Bridge
-checks the named profile, read-only sandbox, disabled network, empty instruction sources
-and approval policy on both start and resume. Server requests cannot authorize actions.
-Graph calls still go through the filtered lsq endpoint with the current turn's tool list.
+- The [isolated home](../bridge/src/providers/codex-cli-provider/app-server.ts) links `auth.json`
+  and `sessions/`. The user's config, rules, skills and plugins stay outside it. The Bridge verifies
+  the `logseq` profile, read-only sandbox, disabled network and empty instruction sources before
+  submitting a turn. Unknown permission requests cannot grant access.
+- [KeptCodexHome](../bridge/src/providers/codex-cli-provider/kept-codex-home.ts) reuses that directory
+  across chat turns so Codex can reuse its session index. The index may contain transcript text.
+  A changed file login, lost login link or chat cleanup retires the directory. Removal waits for
+  active users. [Startup cleanup](../bridge/src/runtime/turn-artifacts.ts) removes stale run artifacts.
+- Each normal turn still gets a new process with its own prompt, tool list, web setting and
+  temporary MCP token. The thread can resume after the process exits. `/steer` targets an active
+  App Server turn by ID. Ordinary messages queue. Manual Codex compaction also needs the App Server.
+- [Quick mentions](../bridge/src/providers/codex-cli-provider/codex-mentions.ts) use a separate
+  server with a fresh, unsaved thread for each question. No previous chat, attachments or graph
+  tools are passed to this path. A changed login replaces the server.
 
-Thread IDs survive process exits. Each turn gets a new process because its token, tool
-list, prompt and web setting are turn-specific. A warm process would require a way to
-replace all four and disconnect prior tools before accepting new work. Ordinary messages
-remain queued. The panel sends explicit /steer text with the active Bridge turn ID and
-the server checks the Codex turn ID. PDF attachments still use the Bridge PDF tools.
+See the [session tests](../bridge/test/codex-app-server.test.ts), [home lifecycle tests](../bridge/test/kept-codex-home.test.ts)
+and [mention tests](../bridge/test/mention-servers.test.ts).
 
 ## Starting the Bridge from Logseq Desktop
 
-The plugin launches the bundled server on desktop startup with the existing desktop preload or the
-Linux setup link. This runs independently of the optional login service. See the
-[desktop tests](BRIDGE-STARTUP-TESTS.md) for the platform constraints and measurements.
+On load the plugin checks the service and can update an eligible idle instance. An offline Bridge
+stays off. Use **Start** for an on-demand session, **Connect** to pair with a running instance or
+**Install** for startup at login. See [current setup and recovery](GUIDE.md#starting-the-bridge),
+[update checks](../plugin/src/app/bridge-service/lifecycle.ts) and [historical macOS measurements](BRIDGE-STARTUP-TESTS.md).

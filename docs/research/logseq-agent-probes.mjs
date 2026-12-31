@@ -10,7 +10,7 @@ import { NoteSources } from '../../bridge/src/rag/note-sources.ts';
 import { GraphGuard, readTools } from '../../bridge/src/tools/graph-read-tools.ts';
 import { FakeLogseq, sampleEntities } from '../../bridge/test/fixtures/fake-graph.ts';
 import { relatedHits } from '../../plugin/src/engine/native-rag/hit-ranking.ts';
-import { RAG_MIN_SCORE } from '../../plugin/src/engine/native-rag/native-rag-constants.ts';
+import { GEMMA_NOTES_PROFILE } from '../../plugin/src/engine/native-rag/embedding-profiles.ts';
 
 const graph = 'AI Sandbox';
 const locality = 'cloud';
@@ -43,28 +43,35 @@ async function exactSearch() {
   const exact = await run('search_blocks', { query: 'ORB-71' });
   assert.doesNotMatch(exact.text, /private control/);
   assert.match(exact.text, /third prototype/);
-  const results = [0.2, 0.4, 0.6].map((score) => {
+  const { minScore } = GEMMA_NOTES_PROFILE;
+  const word = { words: new Map([[target.uuid, 1]]), headings: new Set() };
+  const heading = { words: new Map(), headings: new Set([target.uuid]) };
+  const results = [0.2, 0.4, 0.6, minScore.requested, minScore.automatic].map((score) => {
     const hits = [{ uuid: target.uuid, ordinal: 0, score }];
     return {
       syntheticScore: score,
-      automatic: relatedHits(hits, { words: [target.uuid] }, RAG_MIN_SCORE.automatic).length,
-      requested: relatedHits(hits, { words: [target.uuid] }, RAG_MIN_SCORE.requested).length,
-      wholeHeadingControl: relatedHits(hits, { words: [], headings: new Set([target.uuid]) }, RAG_MIN_SCORE.requested)
-        .length,
+      automatic: relatedHits(hits, word, minScore.automatic).length,
+      requested: relatedHits(hits, word, minScore.requested).length,
+      wholeHeadingControl: relatedHits(hits, heading, minScore.requested).length,
     };
   });
-  return { directSearchFoundVisibleOnly: true, results };
+  return { directSearchFoundVisibleOnly: true, minScore, results };
 }
 
 async function taskList() {
   // The stock fixture already has a task. No CLI status filter is needed.
   const tasks = Array.from({ length: 60 }, (_, i) => block(2000 + i, `Review ${i}`, { status: 'Todo' }));
   const { run, fake } = fixture(tasks);
-  const result = await run('list_tasks', { limit: 50, include_ids: true });
+  const options = { limit: 50, include_ids: true };
+  const first = await run('list_tasks', options);
+  const next = /^Next offset: (\d+)$/m.exec(first.text);
+  const second = next && (await run('list_tasks', { ...options, offset: Number(next[1]) }));
+  const countRows = (result) => result.text.split('\n').filter((line) => line.startsWith('- ')).length;
   return {
     fixtureTasks: [...fake.byId.values()].filter((entity) => entity.status).length,
-    renderedTasks: result.text.split('\n').filter((line) => line.startsWith('- ')).length,
-    resultLimit: result.resultLimit ?? null,
+    firstPage: countRows(first),
+    nextOffset: next ? Number(next[1]) : null,
+    secondPage: second ? countRows(second) : 0,
   };
 }
 
@@ -80,7 +87,6 @@ async function propertySearch(targetPosition) {
   return {
     targetPosition,
     found: result.text.includes('ORBIT'),
-    resultLimit: result.resultLimit ?? null,
     text: result.text,
   };
 }
@@ -94,7 +100,7 @@ async function pageReads() {
   return {
     samePageRefs: refs.length,
     renderedSources: rendered.sources.length,
-    pagePulls: fake.calls.filter((call) => call.options?.query?.includes('[?b :block/page ?pid]')).length,
+    pagePulls: fake.calls.filter((call) => call.options?.query?.includes('[?e :block/page ?page]')).length,
   };
 }
 

@@ -1,6 +1,6 @@
 # Code standards
 
-These standards apply to `core/`, `bridge/`, and `plugin/`. They make security-sensitive code
+These standards apply to `core/`, `bridge/`, `plugin/` and `helper/`. They make security-sensitive code
 easy to inspect and keep a refactor from becoming a move-only rewrite. ESLint and Prettier check production code. Reviewers check behavior, ownership and boundaries.
 
 ## 1. Scope and boundaries
@@ -21,8 +21,8 @@ easy to inspect and keep a refactor from becoming a move-only rewrite. ESLint an
   `<feature>-constants.ts`. Use named objects such as `TAB_STRIP_CLASS` and `TAB_STRIP_TEXT`.
 - Generate dynamic DOM IDs through named functions such as `tabElementId(tabId)` rather than
   interpolating them at call sites.
-- Put shared UI state classes in `plugin/src/shared/dom/state-classes.ts`; put shared user-facing
-  phrases in `plugin/src/shared/ui-text.ts`.
+- Put shared UI state classes in `plugin/src/shared/dom/state-classes.ts`. Keep shared phrases
+  with their component, for example in `plugin/src/shared/popup-menu/popup-menu-constants.ts`.
 - Keep messages returned to models in the shared tool-error catalog so the Bridge and browser
   engine cannot drift.
 - Give every fixed limit, timeout, size, and identifier an uppercase descriptive name with a unit
@@ -179,7 +179,7 @@ The popup in `plugin/src/styles/menus.css` shares its stacking level with contex
 /* After */
 #lsai-panel .lsai-pop {
   z-index: var(--lsai-z-popover);
-  border-radius: var(--lsai-radius-12);
+  border-radius: var(--lsai-radius-card);
 }
 ```
 
@@ -187,3 +187,17 @@ Add shared values to `tokens.css` and include each new component file once in `p
 Keep overrides after their base rules. Run `node --test plugin/test/css-contract.test.ts` to check the
 assembled styles and both directions of the class-name contract. For computed class names, exercise
 the generator in the test with the supported variants. Review any new unstyled names individually.
+
+### Panel spacing and dialogs
+
+Use `--lsai-gutter` for the outer edges of the header, tabs, conversation and composer. Cards use
+`--lsai-card-inset`, `--lsai-radius-card` and `--lsai-line`. Use `--lsai-section-gap` between groups,
+`--lsai-label-gap` between labels and controls and `--lsai-action-gap` between actions. The shared
+button and field rules live in `controls.css`. Check both themes and a narrow panel before adding overrides.
+
+Use `ModalDialog` for panel dialogs. Choose `compact` for short confirmations, the default size for forms
+and `wide` for editors or lists. Put scrollable content in `body`, validation and progress in `notice`,
+and footer buttons in `actions`. Leave height to the content. The overlay measures the host, so a wide
+window can still contain a narrow dialog. The native prompt editor can open over another dialog or in
+Logseq settings and shares the same styles in `modal.css`. Check keyboard focus, reduced motion and
+dismissal during opening when changing either implementation.

@@ -2,7 +2,10 @@
 
 Research and product proposal · 21 December 2026 · Logseq DB desktop
 
-**Build “Investigate this page” first.** Start from the page or selected block, reconstruct what happened, show the evidence for each important claim, and let the user challenge it. End with a decision, an open question, or one experiment the user can review. When they return, show what changed.
+> Historical research based on plugin 0.1.170. The [skill](GUIDE.md#using-skills) and
+> [project investigations](PROJECTS-PLAN.md#imports-and-investigations) now exist. The following
+> design alternatives describe the original proposal. See [open work](FUTURE-IMPROVEMENTS.md)
+> for the remaining query and drill-down ideas.
 
 The best starting question is **“Why did I put this project on hold, and has anything changed enough to try again?”** It tests almost everything a good personal assistant should do. The project page may be empty. The reason may be under a journal backlink. A later experiment may invalidate one assumption while an old conversation still repeats it. The user needs a judgment they can inspect and revise.
 
@@ -43,17 +46,20 @@ I inspected the working tree, including uncommitted changes, at plugin 0.1.170, 
 
 ### Five checks that changed the priorities
 
-Run `node docs/research/logseq-agent-probes.mjs` from the repository root with Node 26. These are observations from this checkout. The script uses the project's [fake CLI](../bridge/test/fixtures/fake-graph.ts), real read and rendering code, and hand-set vector scores. It neither accesses a live graph nor measures embedding quality, wall-clock speed, or LLM accuracy.
+The [offline probes](research/WORKFLOW-LAB.md#reproduce-the-code-observations) use synthetic data.
+The first column of results describes the December 21 study. The second uses the current reader
+and EmbeddingGemma 2 thresholds. These checks exercise rendering and ranking without a live model.
 
-| Check                                                                  | Observed result                                                                                                                                                                                                | What to change                                                                                                                     |
-| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Move the only matching property value from holder 500 to 501           | At 500, the tool found it. At 501 it reported no visible match. Neither result carried a limit flag.                                                                                                           | Fix false negatives first. A candidate ceiling is different from a display limit.                                                  |
-| List 61 visible tasks with the maximum requested limit                 | 50 rows and a result limit of 50. The runner can show a notice.                                                                                                                                                | Carry coverage in the model response too. Never sum a displayed list as the population.                                            |
-| Give a non-heading exact match synthetic scores of 0.20, 0.40 and 0.60 | At 0.20 both ranked modes dropped it. At 0.40 only requested search kept it. At 0.60 both did. The heading control always survived. Direct block search found the visible code and excluded a private control. | Route explicit literals to an independent lookup. Keep conservative automatic context.                                             |
-| Return five long answer children under a search hit                    | Five child IDs appeared in `sentUuids`. Two child texts fit, followed by a useful read-more hint.                                                                                                              | Generate evidence references from final passages. An audit ID alone cannot establish which words the model could cite.             |
-| Render six references on the same page                                 | Six sources and six whole-page pulls in one Bridge render.                                                                                                                                                     | Test grouping reads within a render while keeping visibility checks, ordering and cancellation. This is a call-count finding only. |
+| Check | Original finding | Recheck on 28 December 2026 |
+| --- | --- | --- |
+| Property match at positions 500 and 501 | Missed 501 | Both positions found |
+| List 61 tasks in batches of 50 | Only the first 50 visible | 50 rows, next offset 50, then 11 rows |
+| Non-heading word match with a synthetic vector score | Old Qwen thresholds | Requested hits start at 0.62 and automatic hits at 0.69. A full heading qualifies separately. Direct word search found only the visible record. |
+| Five long children under a search hit | Five IDs marked sent for two visible children | Two visible children, two IDs and a hint to read more |
+| Six references on one page | Six whole-page reads | One page read for six sources |
 
-The [property filter](../core/src/tools/graph-property-tools.ts) asks for 500 holders, and [GraphReader](../bridge/src/graph/graph-reader/index.ts) slices IDs before value matching. The [task list](../core/src/tools/graph-listing-tools.ts) requests up to 200 candidates and displays at most 50. [Child rendering](../core/src/tools/graph-hit-rendering.ts) marks visible children before applying its child text budget. These are separate issues with different fixes. Nothing in these checks demonstrates that private text reached a model.
+The [search coverage tests](../bridge/test/search-coverage.test.ts) exercise continuation and
+page reuse. Ranked examples alone still cannot establish an exact total.
 
 **Research scope.** This is a targeted review of retrieval, agent evaluation, human-computer interaction, creative search, memory and product documentation. Links below sit beside the design choices they inform. Vendor reports are engineering experience. Studies on Wikipedia, coding, scientific ideation and classroom learning suggest experiments here. Their effect sizes cannot predict gains on a personal graph.
 
@@ -331,15 +337,9 @@ Reuse [content review](../core/src/approvals/content-review.ts), [privacy policy
 
 ## 8. Build order and release tests
 
-### First three pull requests
-
-| Slice                                            | Implementation boundary                                                                                                                                                                                                                                   | Acceptance check                                                                                                                                                                                                                  |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. Report bounded reads honestly                 | Extend [ToolOutput](../core/src/contracts/tool.ts) with separate scan and display coverage. Carry it through read rendering and [ToolRunner](../core/src/tools/tool-runner.ts) to model text and UI. Start with `find_by_property` and `list_tasks`.      | Moving the only match to position 501 either finds it or reports an incomplete search. A 50-row preview cannot yield an unqualified total. Hidden and absent controls are indistinguishable.                                      |
-| 2. Find literal clues and reduce redundant reads | Add explicit literal routing beside [native ranking](../plugin/src/engine/native-rag/hit-ranking.ts) and the Bridge tool instructions. Group [same-page reads](../bridge/src/rag/note-sources.ts) within one render.                                      | Direct code lookup works with the index off. Automatic noise stays flat. Six same-page references need at most one full-page pull for that page in a stable render. No change in output order, children, privacy or cancellation. |
-| 3. Ship a small investigation                    | Scope to a single page, linked journals and explicit name mentions. Track final evidence spans for these read paths. Show a dated answer, an exception, and “What would change this?” in [the existing chat view](../plugin/src/chat/chat-view/index.ts). | The Lantern case in the workflow lab works through one narrowing follow-up. A clipped child cannot be cited. Show unresolved questions. No autonomous edits.                                                                      |
-
-Then add a typed count-and-group operation with drill-down, the analogy and experiment draft, manual refresh of saved questions, and finally opt-in watches. Prototype the invention prompts now and let real usefulness determine when to add dedicated controls. Defer a new vector store, global knowledge graph extraction, permanent agent teams, autonomous reorganization and a new standalone canvas. Each adds a cost before the current problems are measured.
+The original implementation sequence covered search continuation, redundant reads and
+investigations. For remaining work, see [privacy-filtered database queries](FUTURE-IMPROVEMENTS.md#privacy-filtered-database-queries).
+The evaluation design below remains useful for comparing changes.
 
 ### How to know it got better
 

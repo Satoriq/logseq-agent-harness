@@ -1,51 +1,8 @@
-# Memory: research and starting point for our version
+# Memory research
 
-Research from 2026-12-16 into how Claude Code, Codex and Hermes Agent remember things, what the Bridge has today,
-and what to build next. Sources are named per section. "Proposal" marks what is not decided or built.
-
-In every one of these systems the model itself learns nothing. Memory is text kept outside the model and put into
-later prompts. They differ in who writes it, when, and how much of it goes into each prompt.
-
-The plan that follows from this, with the user's decisions, is in [`MEMORY-REFACTORING.md`](MEMORY-REFACTORING.md).
-
-## Recommendation
-
-1. Keep one memory for every Bridge engine: the **AI Memory** page. Don't turn on Claude Code's or Codex's own memory
-   in Bridge chats, and don't build a separate memory folder for Claude.
-2. First confirm what exists with real Claude and Codex models (see "Not verified yet").
-3. Add an optional **background check** for missed memories. The implementation is described below.
-4. Consider searching old chats later. It is useful, but a chat with a local model can hold text that no cloud model
-   may see.
-
-## What we have: AI Memory
-
-Source: this repository. Bridge 0.28.113 added topics and saving without a card.
-
-- **Storage:** the Logseq page "AI Memory" (config `memoryPage`). A top-level block with children is a topic, and the
-  children are its memories. A top-level block alone is a general memory.
-- **In the prompt:** the memory section is added to the system prompt on every turn, cut to the "Memory sent with each
-  message" budget (0, 250, 500, 1000 or 2000 words; default 1000). Over the budget, the prompt gets every topic name
-  and opens the topics that fit. Changes reach the next message.
-- **Tools:** `read_memory` (opens a topic, gives ids), `remember` (with `replaces` to update), `forget`.
-- **Automatic saving** (`memoryAuto`, on by default) works with selected skills, attached Logseq notes, retrieved notes
-  and standard graph reads, web searches, page fetches and attachments. Other tools and incomplete chat records
-  require confirmation for the rest of the chat. Automatic saves offer Undo. `forget` always asks.
-- **Privacy:** memory goes through the same filter as any page. A local model's memories are marked local-only, so no
-  cloud model reads them.
-- **Not available** to browser-local models or connected apps.
-
-| Part                                   | Where                                                         |
-| -------------------------------------- | ------------------------------------------------------------- |
-| Page view, word budget, prompt section | `core/src/memory/memory-page.ts`                              |
-| Topics and index                       | `core/src/memory/memory-outline.ts`                           |
-| When saving needs no card              | `bridge/src/memory/memory-saving/index.ts`                    |
-| `read_memory`                          | `bridge/src/memory/read-memory-tool.ts`                       |
-| `remember`, `forget`                   | `bridge/src/tools/graph-write-tools/memory-tools.ts`          |
-| Memory in the system prompt            | `bridge/src/application/bridge-runtime/turn-prompts.ts`       |
-| What the model is told to save         | `bridge/prompts/bridge-system-prompt.md`                      |
-| Claude call without tools or a session | `bridge/src/providers/claude-cli-provider/toolless-claude.ts` |
-| Which messages a provider may see      | `transcriptFor` in `bridge/src/chats/chat-store/index.ts`     |
-| Tests                                  | `bridge/test/memory.test.ts`, `memory-topics.test.ts`         |
+This comparison records the implementations examined on 16 December 2026. The project kept shared
+personal memory in Logseq and added a separate chat archive. See [Bridge memory](MEMORY-REFACTORING.md)
+for the implementation and [user controls](GUIDE.md#memory-and-saved-chats) for current defaults.
 
 ## Claude Code
 
@@ -127,72 +84,3 @@ It was not run.
 | Approval            | When text came from outside | No                   | No                | Optional           |
 | Note privacy filter | Yes                         | No                   | No                | None found         |
 | Search in old chats | No                          | Not checked          | Not checked       | Yes                |
-
-## Implemented first step — manual review
-
-In an existing Bridge chat, open **+ → Find things to remember** or send `/review-memory`.
-This uses one model call on the selected Claude, Codex, API or Ollama model. It can use quota.
-The model receives visible user messages and the usual filtered AI Memory excerpt, subject to the
-memory setting. It gets no tools, assistant replies, attached files or retrieved notes. A banned
-word in the visible conversation, file text, file name, title or memory excerpt stops the review.
-Inputs over 32,000 characters are skipped.
-
-The model can suggest up to three additions. Each needs a supporting excerpt from a user message
-and a separate approval card, even with automatic saving enabled. An excerpt can still come from
-pasted material. Check the wording before approving. This action cannot replace or remove a memory.
-
-## Background memory in Bridge 0.28.140
-
-The four steps in [the follow-up plan](MEMORY-REFACTORING.md) ship together. New Bridge chats become eligible after
-30 minutes without a message or when another chat starts. Cloud chats are enabled by default. Local and mixed chats
-need explicit opt-in because any Bridge model can read an archived chat. A fixed memory model can receive messages
-from other providers. The default uses the last model in the chat. Each call consumes quota.
-
-The Bridge automatically writes a summary, transcript and topic index to **AI chats memory**. It excludes file bodies
-and treats note links, tags and mentions as plain text. The settings control future processing. Disabling summaries
-does not erase existing entries. Deleting the source chat triggers cleanup when its graph is writable.
-
-**AI Memory** changes proposed in the background always require Apply. They survive a restart, and closing the
-popup leaves them undecided. Compaction defaults to 2,000 words with a 1,500-word target. The old text is backed
-up before applying. The original on-demand action remains available independently.
-
-## Original proposal for the background check
-
-After a reply, the Bridge sometimes asks a model what in the chat is worth remembering, and saves or offers it.
-
-What to copy:
-
-- Only what the chat itself supports. No guesses about the user, and a one-off request is not a lasting preference
-  (Hermes' prompt says this well, see `_MEMORY_ROUTING_BLOCK`).
-- Give it the existing memories, so that it updates instead of adding a duplicate.
-- "Nothing to save" is a normal result.
-- Skip it when the chat's model already saved something in that part of the chat.
-- Additions may be automatic; changes and removals ask.
-
-What our rules add:
-
-- **Privacy:** it may only read what its provider may see, through `transcriptFor` and the banned-word check. Using the
-  chat's own provider is the simplest way to keep that.
-- **Planted memories:** text from notes, files or the web must never be saved without a card. One option is to send
-  only the messages the user typed. Then notes can't plant anything, and the check could help in chats with notes,
-  where every save asks today. The model would miss what its own answers add, and a user can still paste outside text,
-  so this needs a decision.
-- **No new powers:** a call without tools that returns proposals, which the Bridge checks and passes through the
-  existing `remember` path, so cards, Undo, the audit log and local-only marking stay the same.
-- **Cost:** it uses plan limits, so it needs a setting and must not delay the reply.
-
-Questions considered in the original proposal
-
-1. On or off by default?
-2. When: every N messages, when a chat goes quiet, or a button?
-3. Does it read only typed messages, or the whole visible chat with a card for every save?
-4. The chat's own model, or a cheaper one from the same provider?
-
-A small first step is a button, "Find things to remember", that always shows cards. It tests the quality of the
-proposals before anything runs by itself.
-
-## Not verified yet
-
-- AI Memory with a real Codex model: whether it calls `remember` on its own, and the replaced system prompt.
-- How often Claude saves on its own in real chats. This decides how much the background check is worth.
-- The manual steps in `TESTING.md` under "Panel 0.30.144" and "Panel 0.30.145".

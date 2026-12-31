@@ -11,12 +11,16 @@ The chat panel for Logseq DB. One Model menu offers two engines:
 Switching a started chat to the other engine copies its text into a new chat there. The note-search
 (RAG) index is also built here in the browser and serves both engines.
 
-## Automatic Bridge startup
+## Bridge startup
 
-The desktop plugin starts and pairs the bundled Bridge on the default port. Linux may ask to open
-the setup link. Disable **Start Bridge with Logseq** to skip startup on future loads. Existing
-login services and custom ports are managed separately. The Bridge can keep running after Logseq
-closes. For startup at OS login or if the launcher is blocked, use **Bridge service → Install**.
+After you accept the first-run terms, the panel checks for a running Bridge. In **Engine** or
+**Plugin settings → Bridge service**, choose **Connect** for an existing process, **Start** for
+one session or **Install** to run at login. A session can stop after three idle minutes without
+clients or work. Browser-local chats can run with the Bridge off.
+
+See [Starting the Bridge](../docs/GUIDE.md#starting-the-bridge) for launch failures and removal,
+[desktop startup](../docs/CODEX-AND-STARTUP.md) for runtime selection and the
+[installer scripts](scripts/README.md) for each platform.
 
 ## Indexing in the background
 
@@ -39,11 +43,10 @@ prevent system sleep or guarantee GPU speed. Restart Logseq normally to return t
 
 ## Choose page context in a Bridge chat
 
-Open **Context** to choose which page names, tags, properties and dates to share. Claude and Codex
-can use those details to decide which pages to read. To attach the permitted text once, turn on
-**Full page text** for the left page or **Full pages text** for the right sidebar. The switch resets
-when the Bridge accepts the next message in that tab, including a queued message. Preview leaves it on.
-Privacy rules and context limits still apply.
+In **Context**, choose **Page metadata** to share details such as names, tags, properties and dates.
+Choose **Full page text** for the main page or the right sidebar to attach permitted text once.
+The switch resets when the Bridge accepts the next message in that tab, including a queued message.
+Preview leaves it on. Privacy rules and context limits still apply.
 
 To keep a specific passage available across messages, right-click its block in Logseq and choose
 **Ask Logseq AI about this block**. This pins the block and its children to the active chat tab.
@@ -56,8 +59,8 @@ the draft intact. The panel checks the graph and retrieval results again on Send
 content review stay out of the preview. For a browser-local model that has not loaded yet, the final
 tokenizer pass can trim notes and history.
 
-After sending, click the token counts beside **Activity** or **Inspect turn context** when no counts
-are available. Recent receipts hold the initial text prepared by the app in memory for up to 15 minutes
+Enable **Show Turn Inspector** in plugin settings. It is off by default. After sending, click the
+token counts beside **Activity** or **Inspect turn context** when no counts are available. Recent receipts hold the initial text prepared by the app in memory for up to 15 minutes
 (32 turns or eight million characters per engine, whichever fills first). The breakdown estimates four
 characters per token. Provider totals can include earlier session context, cached input, tools and media.
 The inspector excludes binary data, provider internals and later tool calls.
@@ -67,40 +70,27 @@ and select **Apply to this chat**. To remove them, clear the field and apply aga
 
 ## Build
 
+Use Node 26 and run these commands in `plugin/`.
+
 ```bash
-npm ci --ignore-scripts && npm run build
+npm ci --ignore-scripts
+npm run build
 ```
 
-Then load the folder in Logseq: Settings → Plugins → Load unpacked plugin (Developer mode must be
-on). Setup and checks are in `../docs/TESTING.md` §2. `npm run build` stages the Bridge and
-`../core` into `bridge/` and `core/` here (generated, git-ignored), type-checks and bundles.
+The build stages the Bridge and shared core, checks types and bundles the panel and helper.
+In Logseq, enable Developer mode and load `plugin/` as an unpacked plugin. Follow the
+[desktop checks](../docs/TESTING.md#load-the-build-and-connect) to verify the connection.
 
 | Command                   | What it does                                                              |
 | ------------------------- | ------------------------------------------------------------------------- |
-| `npm run typecheck`       | TypeScript check of `src/`                                                |
+| `npm run typecheck`       | TypeScript checks for `src/` and `evals/`                                                |
 | `npm test`                | unit tests (`test/*.test.ts`, Node's test runner)                         |
 | `npm run test:ui`         | Playwright visual tests of the panel against a local harness (`test/ui/`) |
 | `npm run release:package` | build, test and write the Marketplace ZIP and checksum to `release/`      |
 
-When the bundle changes, bump `version` in `package.json` and the matching `?__v__=` in `index.html`:
-Logseq's unpacked-plugin loader caches the bundle URL.
-
-## Local Bridge setup
-
-The **Bridge service** card (plugin settings, Engine and Bridge controls) installs, turns on, restarts and
-uninstalls the Bridge. On macOS and Windows every button is one click. On Linux Logseq first asks whether
-to open the setup link; a running Bridge reinstalls, restarts and uninstalls itself without that. Wherever a button
-fails, the card offers the command, and the panel connects by itself once it has run. The Bridge runs on Logseq's
-built-in Node or an installed one; only the command may download an official, checksum-verified Node. It starts
-now and at login through:
-
-- macOS: a LaunchAgent
-- Windows: a file in the user's own Startup folder
-- Linux: a systemd user service, with XDG desktop autostart as a fallback
-
-The popup also gives a separate uninstall command. It removes only the start-at-login registration
-and leaves chats, settings and the downloaded Node runtime on the computer. Keep both the generated
-`bridge/` folder and `scripts/` in a Marketplace package. See [`scripts/README.md`](scripts/README.md).
+When the bundle changes, update the version in `package.json` and the lockfile, and match the
+`?__v__=` value in `index.html`. Logseq caches the bundle URL. See the
+[release checklist](../marketplace/SUBMISSION.md#release).
 
 ## Source
 
@@ -115,5 +105,8 @@ During a running Codex App Server reply, send `/steer focus on the dates` to upd
 Only the text after the command is sent. Attachments are unsupported and no new page context is added.
 A regular message still queues behind the current reply. The Bridge rejects steering if the original
 turn has ended or the CLI is running in compatibility mode.
+
+Steering needs a file login and symbolic links for the Codex App Server. If Windows denies
+symlink creation, check **Developer Mode**. Keychain-only logins also use compatibility mode.
 
 See [Codex sessions and desktop startup](../docs/CODEX-AND-STARTUP.md) for runtime requirements.

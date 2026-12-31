@@ -1,9 +1,9 @@
 # What to add next: search, analysis, ideas and a second brain
 
-Research from 2026-12-21, checked against plugin 0.1.170, Bridge 0.28.146 and Logseq 2.0.4. Nothing here is built yet.
-
-It covers the same subject as [LOGSEQ-AGENT-RESEARCH.md](LOGSEQ-AGENT-RESEARCH.md), which was written in a separate session
-and is unfinished. [How the two reports relate](#how-this-relates-to-the-other-report) is at the end.
+Historical study from 21 December 2026 at plugin 0.1.170, Bridge 0.28.146 and Logseq 2.0.4.
+The performance figures and gaps below describe that build. Word search, result pagination,
+skills and persistent jobs have since changed. See the [updated probes](LOGSEQ-AGENT-RESEARCH.md#five-checks-that-changed-the-priorities)
+and [current backlog](FUTURE-IMPROVEMENTS.md). The in-memory table is a proposal.
 
 ## Short answer
 
@@ -23,7 +23,7 @@ check, and an overnight brief. The [build order](#build-order) has a first test 
 
 ## What I measured
 
-### Search finds almost nothing by keyword today
+### Keyword search in the original build
 
 The `search_blocks` tool looks for the whole query as one unbroken phrase, then sorts by title. A search for "pump whine"
 misses a note that says "the pump started to whine".
@@ -95,9 +95,6 @@ contradicted or not shown. Keep this for work the user asks to have checked, bec
 
 **Save workflows as notes.** A block tagged `#Recipe` with a name and instructions could appear as a command in the panel. The
 user can then edit "Weekly review" in Logseq. A recipe is note text, so it must not be able to turn on tools or skip approval.
-
-**Make schedules last.** Schedules work only with Claude and end when the Bridge restarts. Store them in the Bridge for every
-provider, tied to one graph, with a daily limit.
 
 **Give local models fewer tools.** Choose about eight by task. In one study,
 [refusing an answer until something had been read](https://arxiv.org/html/2608.02011v2) helped at minimal reasoning
@@ -221,12 +218,12 @@ Each step can be tested alone, in the "AI Sandbox" graph.
 
 | Step | Build                                                     | First test                                                              |
 | ---- | --------------------------------------------------------- | ----------------------------------------------------------------------- |
-| 1    | Notes table, ranked `search_blocks`, totals in every list | The 44 searches above, plus 20 of the user's own questions              |
+| 1    | Notes table and totals in every list | The 44 searches above, plus 20 of the user's own questions              |
 | 2    | `analyze_notes` in a separate process                     | "Tasks finished per month" matches a hand count; an endless query stops |
 | 3    | "Fill in properties" for one tag                          | Ten notes: check every value against its sentence                       |
 | 4    | "Develop this idea" dialog and test card                  | Three real ideas; compare with a normal chat                            |
 | 5    | "Have I thought of this before?" and the second reader    | Five old ideas in new words, five new ones                              |
-| 6    | Saved schedules, overnight brief, project reopening       | A week of briefs: count how many items were useful                      |
+| 6    | Overnight brief and project reopening       | A week of briefs: count how many items were useful                      |
 | 7    | Recipes from `#Recipe` blocks                             | Edit a recipe in Logseq and run it                                      |
 
 Step 1 comes first because steps 2, 5 and 6 read the same table. The idea dialog needs almost no code and could be tried
@@ -242,18 +239,13 @@ at any time as a custom instruction.
 - Run model-written SQL in a separate process with a time limit, a row limit, and only listed SQL functions.
 - Handle deleted notes. Reading "changed since" does not report them.
 
-**Decision needed from the user:** whether an in-memory copy of the allowed notes is acceptable.
+The proposed in-memory copy raises a separate privacy and storage decision.
 
 ## How this relates to the other report
 
-I ran the five checks in [logseq-agent-probes.mjs](research/logseq-agent-probes.mjs), and all five results reproduce. That report
-agrees on honest search results, on analysis and on testing ideas. It has more detail on interface wording and saved
-investigations.
-
-- It proposes a small typed query language for analysis. I suggest SQL, because the runtime already has it and it was fast and
-  could be locked down. The typed form is still the better choice for small local models.
-- It links to a "section 8" and a `WORKFLOW-LAB.md` that do not exist.
-- I have not checked its paper citations.
+The [companion study](LOGSEQ-AGENT-RESEARCH.md) covers interface wording, saved investigations and
+a typed query language. This study evaluated SQL. For the worked example, see the
+[workflow lab](research/WORKFLOW-LAB.md).
 
 ## How far to trust the sources
 

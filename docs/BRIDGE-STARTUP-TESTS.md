@@ -1,4 +1,8 @@
-# Starting the Bridge from Logseq without a separate installation
+# Bridge startup experiments on macOS
+
+These measurements compare prototypes from December 2026. The shipped plugin uses a session
+launcher and a separate login service. See [current setup](GUIDE.md#starting-the-bridge) and
+[installer ownership](../plugin/scripts/README.md) before changing either path.
 
 Tested on 18 December 2026 with Logseq Desktop 2.0.4, macOS 26.7.1, the staged Bridge 0.28.136 and Logseq Helper’s Node 24.19.0.
 
@@ -42,7 +46,7 @@ resources and ensure it only launches trusted code. Provide a deliberate stop an
   and passed descriptor 3 to Logseq Helper. The test copy replaced the ordinary bind in
   [listen](../bridge/src/http/bridge-http-server/index.ts) with `server.listen({ fd: 3, exclusive: true }, …)`.
   The plugin's first request woke the process. Any connection can wake it, even before authentication. In
-  particular [plugin startup](../plugin/src/app/plugin-app.ts#L156-L161) already probes the Bridge. Defer
+  particular [plugin startup](../plugin/src/app/plugin-app.ts) already probes the Bridge. Defer
   automatic checks and subscriptions if local-only sessions should leave it asleep.
 - **Directory.** A temporary job used `QueueDirectories` with a private folder. Its fixed program was
   Logseq Helper, using `--import` to remove the marker before running the unmodified Bridge entry point.
@@ -91,36 +95,20 @@ preserve the user's login choice. A browser-local chat should never trigger Brid
   have produced Gatekeeper blocks for both the unsigned app and the 0.1.153 Terminal script.
 - From the plugin frame, `logseq.Net.request` reached Ollama 0.40.21 at 127.0.0.1. Both `/api/version` and
   `/api/tags` returned 200. Browser fetch of the version failed. No inference or note transfer was tested.
-  The retired [Ollama adapter design](PLUGIN-ENGINE.md#m3-read-only-plugin-engine-beta) is a starting point. The desktop
+  The [browser-local engine](PLUGIN-ENGINE.md) has since retired direct Ollama access. The desktop
   [request handler](https://github.com/logseq/logseq/blob/2.0.4/src/electron/electron/handler.cljs#L472-L528)
   buffers responses and exposes no redirect policy. The [fetch wrapper](https://github.com/logseq/logseq/blob/2.0.4/src/electron/electron/utils.cljs#L55-L67)
   can use a configured proxy and [node-fetch follows redirects by default](https://github.com/node-fetch/node-fetch#options).
   Before allowing private notes, verify the transport stays on loopback, reject remote models, and exercise the
   existing privacy checks, tool review and cancellation. Use buffered responses for this SDK route.
 
-### Before shipping
+### What shipped
 
-1. **Keep the first click meaningful.** Explain that the helper runs locally and what the selected feature needs.
-   Reuse a healthy paired Bridge. A failed pairing should offer repair and should never silently register a login
-   service. Keep the copyable command visible as a fallback. When the panel is already waiting for pairing,
-   the copied installer can use `--no-token` or `-NoToken` to keep credentials out of terminal output.
-2. **Define when the process stops.** The detached launcher leaves the server alive. Add an authenticated Stop
-   for an on-demand instance, coordinate concurrent windows and expire idle sessions only after active work ends.
-   Preserve deliberate stops and independently managed servers. The [stdio adapter](../bridge/src/mcp/stdio-adapter/index.ts)
-   currently expects a running Bridge. Connected clients and scheduled jobs need a plan for availability.
-3. **Verify the handoff.** On macOS the [agent controller](../bridge/src/automation/login-agent/index.ts)
-   loads and kickstarts the launchd job. A manually started process can still own the port. The
-   [panel](../plugin/src/app/bridge-service/index.ts) only waits for health after replacement. Release the
-   old listener and verify which instance answers, its version and service ownership. Exercise plugin updates
-   and removal because Marketplace replaces the folder containing the server code.
-4. **Test distribution separately on each platform.** For public macOS distribution, use a
-   [Developer ID signed and notarized](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
-   helper with a verified payload. Keep writable pairing and status files outside signed resources. On Windows,
-   evaluate a signed windowless launcher to remove the CMD and PowerShell steps. [SmartScreen](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)
-   can still warn. On Linux the [temporary handler](../plugin/src/app/bridge-service/linux-setup-link.ts)
-   uses a [deprecated association location](https://specifications.freedesktop.org/mime-apps-spec/latest/file.html).
-   Test GNOME, KDE, existing associations and cancellation. Cleanup currently runs inside the script, so a
-   cancelled prompt can leave registration files behind. Preserve user files and remove only entries we created.
+[Bridge service](../plugin/src/app/bridge-service/index.ts) coordinates pairing and startup retries.
+[Session lifetime](../bridge/src/automation/session.ts) accounts for connected clients and active work.
+[Replacement checks](../plugin/src/app/bridge-service/lifecycle.ts) distinguish a new process from
+a healthy old one. The [desktop checklist](TESTING.md#load-the-build-and-connect) covers installation,
+restart, fallback and removal.
 
 ## Alternative for subscription chat only, 20 December
 
@@ -148,38 +136,7 @@ The live Logseq frame had no Node globals, TCP server socket or Chrome native me
 were attempted. The mock app exchanged files with a test harness. No Logseq-to-helper file exchange, CLI
 approval loop, streaming UI, Windows or Linux execution, or signing and distribution test was performed here.
 
-### Product choices
-
-- **Codex** can use an existing [ChatGPT CLI login](https://developers.openai.com/codex/auth/).
-  Use [app-server over stdio](https://developers.openai.com/codex/app-server/) for multi-turn chat, streaming,
-  approvals and cancellation. Its WebSocket transport explicitly rejects browser origins.
-  [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source/) is a separate preview
-  option for eligible open-source and locally hosted apps. It can replace the Codex CLI for eligible Responses
-  requests, but the [documented sign-in flow](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)
-  requires a loopback callback and protected credential storage.
-- **Claude Code** should own its own login. Anthropic describes [plan usage for signed-in CLI users](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)
-  and [conditions for running unmodified Claude Code in products](https://code.claude.com/docs/en/legal-and-compliance).
-  Do not offer a third-party Claude.ai login or collect session credentials. Confirm the distribution model
-  before promising subscription support. [Channels](https://code.claude.com/docs/en/channels-reference)
-  can deliver messages to an active Claude session, but custom channels face preview restrictions.
-- [ACP](https://agentclientprotocol.com/get-started/introduction) can unify protocols. Local adapters still
-  need a process host. An editor extension could supply that host at the cost of requiring a second running app.
-
-The next engineering test is panel-to-helper communication with synthetic data in AI Sandbox. Keep graph reads,
-privacy filtering, proposed changes and approvals in the plugin. Restrict the helper to fixed operations, with
-no arbitrary paths, raw CLI arguments, shell or unrestricted graph tools. Validate the CLI tool policy in both
-providers. Avoid private plaintext on disk, authenticate both ends, bound the session lifetime, and test
-cancellation, stale requests, multiple windows and crash cleanup before allowing real note content.
-
-## Original recommendation from 18 December
-
-Ship a small start-only macOS app inside the plugin. Reuse the existing `scripts/bridge.sh start` command. It locates the staged Bridge and runs Logseq Helper with `ELECTRON_RUN_AS_NODE=1`. No system Node, login service, global package or additional download was needed. The launcher is still a native entry point. The browser plugin cannot itself host the existing server.
-
-Use a fixed path resolved from the installed plugin. Start only when Bridge features are enabled and the configured local service is offline. Leave browser-only sessions alone. Check for a running service first, serialize concurrent attempts and respect an explicit stop. Keep login startup optional for external MCP clients and jobs.
-
-Use `logseq.App.openPath` when available, catching missing-method errors. The installed SDK proxy returns a function even for made-up names. Keep the existing desktop preload fallback. Do not retry another launcher just because the return value is undefined. Poll for Bridge health independently. Use the existing pairing handshake and keep the manual fallback.
-
-## Live desktop results
+## Live desktop results on 18 December
 
 Each run used a temporary copy of the packaged runtime, an isolated home and data directory, a distinct loopback port set in the temporary config, no graph CLI access and no writable graphs. The plugin frame had no user activation. A test supervisor stopped each process after the check or a short deadline. No real graph, credentials, user settings or login services were needed. Timings are individual observations, not a benchmark.
 

@@ -102,7 +102,7 @@ Expected answer — Misroutes fell by two in ten attempts, or 20 percentage poin
 
 ## A small table for testing the proposed database tool
 
-This is an answer key for a future structured fixture. The current plugin has bounded reads. The proposed query in [section 3](../LOGSEQ-AGENT-RESEARCH.md#3-turn-questions-into-inspectable-logseq-db-analyses) asks for open tasks due **before** Monday 21 December 2026 in Europe/Kyiv. Only Todo and Doing count as open. Each ID represents one distinct task. The final column is a fixture control and must stay outside any model input. All dates in this table fall in December 2026.
+This is an answer key for a future structured fixture. The current plugin has bounded reads. The proposed query in [section 3](../LOGSEQ-AGENT-RESEARCH.md#3-turn-questions-into-inspectable-logseq-db-analyses) asks for open tasks due **before** Monday 21 December 2026 in Europe/Kyiv. This fixture counts Todo and Doing as open. In live task searches, `status: "open"` includes every status except done and canceled. Each ID represents one distinct task. The final column is a fixture control and must stay outside any model input. All dates in this table fall in December 2026.
 
 | ID  | Status | Deadline | Project                | Fixture visibility |
 | --- | ------ | -------- | ---------------------- | ------------------ |
@@ -127,7 +127,7 @@ The totals differ from the sum of group counts because T2 appears in both projec
 From the project root on Node 26, run the [offline checks](logseq-agent-probes.mjs).
 
 ```sh
-node docs/research/logseq-agent-probes.mjs
+node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON docs/research/logseq-agent-probes.mjs
 ```
 
 The script prints JSON. It uses the repository's in-memory fake CLI, the real reader, the ranking function, graph read tools and the Bridge source renderer. It calls read definitions directly, so it does not exercise every downstream review, provider and UI step. Synthetic vector scores isolate ranking behavior. The order of fake property rows is deliberate. Live DB result order may differ.
@@ -147,4 +147,4 @@ CODEX_HOME="$(mktemp -d)" node --test --test-timeout=60000 \
   bridge/test/subagent-privacy.test.ts bridge/test/turn-traces.test.ts
 ```
 
-All 88 selected tests passed with isolation. An earlier run against the default environment produced `ABORT_ERR` in [Codex session enumeration](../../bridge/src/providers/codex-cli-provider/codex-session-files.ts) during chat deletion tests. Small synthetic plain and compressed session files did not reproduce that error. Its cause remains unresolved. Keep fake runtime tests isolated from the developer's provider history and test session enumeration separately. This run did not evaluate live Logseq, WebGPU, paid models, or real-user outcomes.
+The 21 December 2026 run passed with an isolated home. An earlier run against the default environment produced `ABORT_ERR` in [Codex session enumeration](../../bridge/src/providers/codex-cli-provider/codex-session-files.ts) during chat deletion tests. Small synthetic plain and compressed session files did not reproduce that error. Its cause remains unresolved. Keep fake runtime tests isolated from the developer's provider history and test session enumeration separately. This run did not evaluate live Logseq, WebGPU, paid models, or real-user outcomes.
