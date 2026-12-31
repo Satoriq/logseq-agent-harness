@@ -57,8 +57,8 @@
   - [[Kestrel budget]]
   - [[Kestrel survey]]
   - [[Before the yard]]
-- Instructions for the AI ^k-instructions
-  - Lengths in metres and centimetres, money without pence ^k-instr-units
+- Project instructions
+  - Lengths in metres and centimetres, money without pence
 
 # Kestrel electrics {written: 2026-04-08}
 

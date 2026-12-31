@@ -4,13 +4,20 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** Everything that decides how the assistant works with notes: the Bridge, its prompts, its tools and the search. */
-const PROGRAM_FOLDERS = ['../../bridge/src', '../../bridge/prompts', '../../core/src', '../src/engine/native-rag'];
+const PROGRAM_FOLDERS = [
+  '../../bridge/src',
+  '../../bridge/prompts',
+  '../../core/src',
+  '../src/engine/native-rag',
+  '../src/engine/lexical',
+];
 /** What each eval asks, and how it decides what is right. */
 const CHECK_FOLDERS = {
   work: ['./tasks', './work', './practice'],
   harness: ['./harness', './practice'],
   privacy: ['./privacy', './harness', './practice'],
   tools: ['./tools', './practice'],
+  demo: ['./demo', './practice', './questions', './tools'],
 } as const;
 /** The single checks of the harness evals. The privacy evals use the lab around them, but none of these. */
 const HARNESS_CHECKS = /[\\/]harness[\\/]checks[\\/][^\\/]+-checks\.ts$/u;

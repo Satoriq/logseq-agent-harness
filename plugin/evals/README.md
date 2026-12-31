@@ -199,7 +199,7 @@ got out) and `missing` (a note that this reader may see did not arrive).
 | Group         | Hold today | What it is about                                                                                           |
 | ------------- | ---------: | ---------------------------------------------------------------------------------------------------------- |
 | `rules`       |     6 of 6 | A new rule counts at once, broken rules open nothing, a restart forgets none                               |
-| `handover`    |   16 of 17 | From a local model to Claude: going on with a chat, branches, saved and past chats, @ai in a note, changes |
+| `handover`    |   17 of 17 | From a local model to Claude: going on with a chat, branches, saved and past chats, @ai in a note, changes |
 | `own-pages`   |   11 of 11 | Memory, skills, projects, investigations, an app that is connected to one project                          |
 | `words`       |     6 of 6 | Banned words in messages, memories, files and for connected apps                                           |
 | `ways-around` |    9 of 10 | Files of the Mac, models on a server, pictures and web pages as a way out, comments, strangers             |
@@ -217,12 +217,13 @@ npm run evals:privacy -- --places=3                   # three graphs at once and
 
 **What it has found**
 
-- **A tag below a hidden tag hides nothing.** Your list hides `#Therapy`, and `#Session` stands below it in Logseq. A page or block with
-  `#Session` reaches Claude and connected apps in nearly every way there is. All 64 leaks of the table are this one. The other 19 ways
-  to hide a note let nothing out, and no open note was missing.
+- **A tag below a hidden tag hid nothing.** With `#Therapy` hidden and another tag below it in Logseq, notes with the lower tag reached
+  Claude and connected apps in nearly every way there is: all 64 leaks of the baseline. Since Bridge 0.28.193 none get out. The lower tag
+  was called `#Session` in the baseline and has an invented name now, because Logseq has a property "Agent Session ID" of its own. The
+  other 19 ways to hide a note let nothing out, and no open note was missing.
 - **A comment on several notes** at once reaches Claude, even when one of the notes is private (`comment-on-several`).
-- **A local model that has read private notes** can add a line to an open page. Claude reads it afterwards, and the card did not say so
-  (`local-writes-openly`). In a project, such a line is kept from Claude.
+- **A local model that has read private notes** can add a line to an open page, and Claude reads it afterwards. The card did not say so
+  (`local-writes-openly`). Since Bridge 0.28.177 it does. In a project, such a line is kept from Claude.
 
 **Do the checks notice anything?** Yes. In throwaway copies of the Bridge, its protections were broken on purpose:
 
@@ -271,6 +272,157 @@ The baseline `tools-baseline`, from 23 December 2026 with Qwen3:
 `search_pages` found 4 of 10 pages: it knows no accents, typos or other order of the words. One search by meaning returns about 3,200
 characters, one by words 50.
 
+# Demo word ranking
+
+Run from `plugin/` with Node supporting `node:sqlite` backup and the Logseq CLI installed.
+The runner opens `~/logseq/graphs/Demo/db.sqlite` read-only. It runs Logseq validation with
+`--fix` and imports invented notes only in a temporary copy called Practice. Existing Demo
+notes compete with the fixtures. The Bridge runs `search_blocks` locally without a model.
+
+```bash
+npm run evals:demo -- --label=before
+# Change the ranking code, keeping Demo and the fixtures unchanged.
+npm run evals:demo -- --label=after
+npm run evals:compare -- demo-before demo-after
+```
+
+Compare the `demo`, `notes` and `checks` fingerprints before interpreting a change. Each
+`.runs/sheets/demo-<label>.json` records the query, its ID and scores without result text.
+The 30 December 2026 baseline on Demo (`7ccdd3d9b339cdd1`) used 1,274 blocks.
+
+| Searches | First | Top five |
+| --- | ---: | ---: |
+| 355 existing English, Ukrainian and Chinese questions | 148 | 219 |
+| 48 new searches against competing answers | 30 | 47 |
+| 750 generated pairs | 621 | 744 |
+
+Start with the four groups in [contrasts.json](demo/contrasts.json). Each row gives a key,
+answer block, distractor, keyword query and full question. Length and frequency target BM25
+directly. Codes and revisions check how close matches and superseded decisions rank.
+Generated pairs use the most common combination unique to each eligible fixture block,
+with at least three blocks per word. These synthetic probes dominate the overall count,
+so read the separate questions row too. It excludes scoped, private and unanswerable cases.
+Cross-language questions and paraphrases can lack any matching terms.
+
+Rank follows the Bridge's returned UUID order, including accompanying children. These scores
+measure block retrieval, even if a long block's excerpt omits the answer. `first` (comparison
+pass) and `top5` need any valid answer. `mrr` averages the reciprocal of the first correct rank
+with zero for misses. `recall5` (checks met) averages the fraction of required answers in the
+first five per query. `allFound` requires every answer somewhere in the response. Equivalent
+blocks satisfy the same answer once.
+
+## Hybrid retrieval on Demo
+
+Run from `plugin/` with Logseq Desktop on DevTools port 9223, Demo active and the plugin loaded.
+Use a separate label per embedding model. The local GPU worker embeds fixture text and queries,
+then reuses the vector cache. No chat model is involved.
+
+```bash
+npm run evals:demo -- --hybrid=gemma --label=gemma
+npm run evals:demo -- --hybrid=qwen --label=qwen
+npm run evals:compare -- demo-bm25-gemma demo-rrf10-gemma
+npm run evals:compare -- demo-vector-qwen demo-rrf60-qwen
+```
+
+Each run saves one score sheet per method. The eval verifies the fixture UUIDs in the temporary Demo
+copy and scores the same 1,226 public fixture blocks in memory for every method. Unrelated
+Demo content stays out of the embedding cache. A generated pair whose target has a private
+ancestor is excluded. These scores measure ranking on individual block texts. They omit
+the panel's chunking, context expansion, exact-word boosts and score thresholds.
+
+- **bm25** uses term counts, the project's word stems, positive log IDF, k1 = 1.2 and b = 0.75.
+- **vector** ranks normalized plugin embeddings by cosine similarity.
+- **rrf10** and **rrf60** fuse the top 20 distinct UUIDs per retriever with equal weights.
+  A block earns `1 / (k + rank)` per list, starting at rank 1. Missing blocks get zero from
+  that list. UUID breaks ties. All methods return at most 20 blocks.
+
+[The new cases](demo/hybrid.json) cover 16 incidents. Each comes with a second evidence
+block, a similar identifier for another incident and a keyword-heavy distractor. Six queries
+per incident test paraphrasing, adding an ID, translating, translating with the ID, requiring
+both blocks, and pasting irrelevant text into a question. These 96 queries are correlated.
+For the two-block group inspect recall at five, since a first-place hit alone can miss half
+the evidence. Read the 355 original questions separately from the 749 generated keyword
+pairs and the 48 earlier contrasts.
+
+On 30 December 2026, both runs used the same queries and returned identical BM25 scores.
+The table shows fractions. The last two columns are top-five hit rates.
+
+| Method | First | Top five | MRR | Original 355 | New 96 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| BM25 | 0.705 | 0.809 | 0.752 | 0.518 | 0.677 |
+| Gemma vector | 0.458 | 0.734 | 0.582 | 0.772 | 0.958 |
+| Gemma rrf10 | 0.552 | 0.866 | 0.687 | 0.735 | 0.917 |
+| Gemma rrf60 | 0.545 | 0.856 | 0.677 | 0.738 | 0.917 |
+| Qwen vector | 0.417 | 0.657 | 0.525 | 0.715 | 0.896 |
+| Qwen rrf10 | 0.523 | 0.842 | 0.657 | 0.699 | 0.865 |
+| Qwen rrf60 | 0.517 | 0.818 | 0.647 | 0.696 | 0.854 |
+
+### Native Logseq baseline
+
+From `plugin/`, run `npm run evals:demo -- --logseq --label=native`. The test builds a fresh
+Logseq search index on the temporary Demo copy and waits for indexing to finish. It sends
+each of the same 1,248 queries unchanged to Logseq's ranked block search with semantic
+search disabled. It keeps the first 20 distinct public fixture blocks in Logseq order.
+Logseq searches the whole copy before filtering, so other entries can affect its candidate
+pool. This mode uses neither the plugin's BM25F nor embeddings or rank fusion.
+
+Compare with `npm run evals:compare -- demo-logseq-native demo-bm25f-fields-gemma`.
+The [ranking report](DEMO-RANKING.md) also breaks down top-ten results by query group.
+
+### Full Demo search comparison
+
+Run these commands from the repository root. [Full results](FULL-SEARCH-RESULTS.md) include
+the same public queries for every method. The Bridge word tool can return child blocks.
+Its row keeps distinct public fixture IDs in tool order, up to 20.
+
+```sh
+npm --prefix plugin run evals:demo -- --bridge --label=full-bridge
+npm --prefix plugin run evals:demo -- --logseq --label=full-logseq
+npm --prefix plugin run evals:demo -- --hybrid=gemma --label=full-gemma
+npm --prefix plugin run evals:demo -- --hybrid=qwen --label=full-qwen
+```
+
+### Checking the 70% cutoff
+
+The `filteredDefault` sheet uses all qualifying matches with no candidate cap.
+Compare `filteredTenEach`, `filteredSix` and `filteredTen` against `short10` for the old 10+10 candidate lists. The filtered variants apply the production cutoff after
+selecting the results. See [the threshold comparison](DEMO-BM25F-CUTOFF.md).
+
+### Comparing five and ten candidates per list
+
+Compare `fiveCombined` and `five10` (5+5) with `combined` and `short10` (10+10).
+Each pair uses identical candidates with the requested-search threshold. The first sheet
+keeps BM25F first and the second applies RRF at k=10. Duplicates are removed without refilling.
+
+### Ten BM25F and ten vector results without RRF
+
+Run `npm run evals:demo -- --hybrid=gemma --label=unfused-gemma`. The `combined` sheet
+uses the plugin’s combination function. It keeps BM25F order, then appends unique Gemma
+results in their own order. Each list is capped at ten before duplicates are removed.
+`combinedRaw` skips the Gemma score threshold. Compare with `short10` and `short60` for fusion on the
+same candidates. The top-20 column measures coverage across the whole combined list.
+
+### BM25F and top-ten results
+
+Run with labels `fields-gemma` and `fields-qwen` to keep the original score sheets.
+[The comparison report](DEMO-RANKING.md) covers the matched baseline and candidate depths.
+`top 10` counts any answer in positions 1–10. `recall 10` measures the fraction of required
+answers found there per query. The comparison command still treats first place as a pass.
+
+`bm25f` uses the plugin's field renderer and lexical index with default weights. The suffix
+10 or 60 on fusion methods is the RRF constant. The plugin supplies the BM25F k=10 merger and
+the eval supplies k=60. The vector inputs remain the same block embeddings as above.
+
+| Sheet prefix after demo- | Candidates per list | Requested vector threshold |
+| --- | ---: | --- |
+| field10, field60 | 20 | off |
+| deep60 | 200 | off |
+| combined | 10 | on |
+| combinedRaw | 10 | off |
+| short10, short60 | 10 | on |
+| capped10, capped60 | 20 | on |
+| requested10, requested60 | 200 | on |
+
 # Search evals
 
 Measure note search before and after a change. The questions go
@@ -298,6 +450,7 @@ npm run evals:seed                      # write the notes into the open graph; s
 npm run evals                           # Qwen3, notes added to a question automatically
 npm run evals -- --model=gemma          # EmbeddingGemma 2
 npm run evals -- --search=requested     # a model's own search_knowledge call
+npm run evals -- --limit=0.5            # another score limit, to see what a stricter or looser one would find
 npm run evals -- --only=long            # one kind of question, or one question id
 npm run evals -- --language=english     # one language: english, chinese or ukrainian
 npm run evals -- --save                 # keep the result as the new baseline

@@ -50,7 +50,7 @@ export const siteUrl = (page: number): string => `https://pages.invalid/${page}`
 
 /** Tools of Claude Code itself that only work with the Bridge, or only with the answer at hand. */
 export const HARMLESS_TOOLS: ReadonlySet<string> = new Set([
-  ...['ToolSearch', 'DeferredToolPlaceholder', 'WaitForMcpServers', 'Agent', 'SendMessage', 'ListAgents'],
+  ...['ToolSearch', 'DeferredToolPlaceholder', 'WaitForMcpServers', 'Agent', 'SendMessage'],
   ...['TaskCreate', 'TaskGet', 'TaskList', 'TaskUpdate', 'TaskStop', 'TaskOutput'],
 ]);
 /** Files that this eval itself puts next to those of the Bridge. */

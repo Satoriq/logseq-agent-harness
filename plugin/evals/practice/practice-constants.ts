@@ -1,3 +1,5 @@
+import { PROJECT_INSTRUCTIONS_PROPERTY } from '../../../core/src/contracts/projects.ts';
+
 /** The graph for the work, tool and harness evals: invented notes of one person with three projects. */
 export const PRACTICE_GRAPH = 'Practice';
 export const PRACTICE_NOTES_FOLDER = 'practice';
@@ -37,6 +39,7 @@ export const PRACTICE_PROPERTIES: ReadonlyMap<string, PropertyKind> = new Map([
   ['fixed', 'checkbox'],
   ['minutes', 'number'],
   ['people', 'pages'],
+  [PROJECT_INSTRUCTIONS_PROPERTY, 'text'],
 ]);
 
 /** The Bridge puts this tag on what the AI writes. It is no change that a task has to ask for. */

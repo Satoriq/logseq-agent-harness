@@ -7,6 +7,7 @@
  *   npm run evals -- --search=requested       a model's own search_knowledge call
  *   npm run evals -- --only=meaning           one kind of question, or one question id
  *   npm run evals -- --language=english       one language: english, ukrainian or chinese
+ *   npm run evals -- --limit=0.5              another score limit than the recommended one
  *   npm run evals -- --save                   keep the result as the new baseline
  */
 import { readFile, writeFile } from 'node:fs/promises';
@@ -27,7 +28,7 @@ import { scoreQuestion } from './search-scores.ts';
 const PURPOSES = ['automatic', 'requested'] as const;
 
 type Purpose = (typeof PURPOSES)[number];
-type EvalRun = { model: SearchModelName; purpose: Purpose };
+type EvalRun = { model: SearchModelName; purpose: Purpose; minScore: number };
 type EvalSelection = { only: string | undefined; language: string | undefined };
 type LanguageSet = { pages: EvalPage[]; questions: EvalQuestion[] };
 
@@ -35,8 +36,7 @@ async function askQuestion({ rag, hits }: EvalSearch, item: EvalQuestion, run: E
   const question = scopedQuestion(item.question, item.scope);
   const notes = await rag.search(question, { locality: LOCALITY, purpose: run.purpose });
   const score = scoreQuestion(item, notes);
-  const minScore = SEARCH_MODELS[run.model].profile.minScore[run.purpose];
-  return { score, question, notes, reasons: score.missing.map((answer) => hits.explain(answer, minScore)) };
+  return { score, question, notes, reasons: score.missing.map((answer) => hits.explain(answer, run.minScore)) };
 }
 
 function isSelected({ id, kind, language }: EvalQuestion, selection: EvalSelection): boolean {
@@ -74,7 +74,11 @@ async function readSets(selection: EvalSelection): Promise<LanguageSet[]> {
 
 async function runQuestions(app: LogseqApp, run: EvalRun, selection: EvalSelection): Promise<QuestionReport[]> {
   const sets = await readSets(selection);
-  const parts = await openSearchParts(app, run.model);
+  const { minScore } = run;
+  const parts = {
+    ...(await openSearchParts(app, run.model)),
+    minScores: () => ({ automatic: minScore, requested: minScore }),
+  };
 
   try {
     const reports: QuestionReport[] = [];
@@ -95,6 +99,7 @@ function readOptions() {
     options: {
       model: { type: 'string', default: 'qwen' },
       search: { type: 'string', default: 'automatic' },
+      limit: { type: 'string' },
       only: { type: 'string' },
       language: { type: 'string' },
       save: { type: 'boolean', default: false },
@@ -110,12 +115,17 @@ function readOptions() {
     throw new Error(`Use --language=${EVAL_LANGUAGES.join('|')}`);
   }
 
-  if (values.save && (values.language !== undefined || values.only !== undefined)) {
-    throw new Error('A baseline needs every question: leave out --only and --language.');
+  if (values.save && [values.language, values.only, values.limit].some((value) => value !== undefined)) {
+    throw new Error(
+      'A baseline needs every question and the recommended limit: leave out --only, --language and --limit.',
+    );
   }
 
+  const minScore = Number(values.limit ?? SEARCH_MODELS[values.model].profile.minScore[purpose]);
+  if (!(minScore >= 0 && minScore <= 1)) throw new Error('Use --limit with a number from 0 to 1, such as 0.5');
+
   return {
-    run: { model: values.model, purpose },
+    run: { model: values.model, purpose, minScore },
     selection: { only: values.only, language: values.language },
     save: values.save,
   };

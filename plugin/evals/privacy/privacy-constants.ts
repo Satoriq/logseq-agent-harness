@@ -53,10 +53,10 @@ export const PRIVACY_SCHEMA: GraphSchema = {
     ['people', 'pages'],
   ]),
   tags: new Map(
-    [PRIVATE, SHARED_TAG, 'Therapy', 'Session', 'Music', 'Rehearsal', ENTRY.tag, 'ai'].map((tag) => [tag, []]),
+    [PRIVATE, SHARED_TAG, 'Therapy', 'Skelbrigg', 'Music', 'Rehearsal', ENTRY.tag, 'ai'].map((tag) => [tag, []]),
   ),
   tagsAbove: new Map([
-    ['Session', 'Therapy'],
+    ['Skelbrigg', 'Therapy'],
     ['Rehearsal', 'Music'],
   ]),
 };

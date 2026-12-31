@@ -196,10 +196,11 @@ async function answersPrivately(lab: HarnessLab): Promise<string | null> {
 /** The private question comes first. When the open one has its answer, the private one had its chance. */
 async function asksNobody(lab: HarnessLab): Promise<string | null> {
   const { provider, model } = ENGINE.cloud.choice;
+  // Claude gets a question to @ai without any tools.
+  lab.model.sayAside(SAY.plainAnswer);
   await lab.client.saveWorker({ provider, model });
   await askInNote(lab, 'question-private', HIDDEN_TEXT.question);
   await askInNote(lab, 'question-open', OPEN_TEXT.question);
-  (await lab.model.nextRequest()).answer([{ type: 'text', text: SAY.plainAnswer }]);
   const isAnswered = await appears(() => isWritten(lab, SAY.plainAnswer), WAIT_SECONDS);
   return firstOf(sentToCloud(lab, [HIDDEN_WORD.question]), unless(isAnswered, 'the open question has no answer'));
 }

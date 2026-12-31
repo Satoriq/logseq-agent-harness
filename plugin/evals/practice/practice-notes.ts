@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { PROJECT_INSTRUCTIONS_PROPERTY } from '../../../core/src/contracts/projects.ts';
 import { dayTitle, parseNotes, readNoteFiles } from '../eval-notes.ts';
 import type { EvalBlock, EvalPage } from '../eval-notes.ts';
 import { MAIN_LANGUAGE } from '../evals-constants.ts';
@@ -127,12 +128,23 @@ function toBlock({ uuid, key, text, status, children }: EvalBlock, pageWritten: 
   };
 }
 
+/** The notes have a project's instructions as a list on its page. The panel keeps them in a property of the page. */
+function projectInstructions(blocks: readonly EvalBlock[]): Properties {
+  const lines = blocks
+    .filter(({ text }) => text === PROJECT_INSTRUCTIONS_PROPERTY)
+    .flatMap(({ children }) => children.map(({ text }) => text));
+  return lines.length === 0 ? {} : { [PROJECT_INSTRUCTIONS_PROPERTY]: lines.join('\n') };
+}
+
 function toPage({ title: heading, isJournal, tags, blocks }: EvalPage, defaultWritten: string): PracticePage {
-  const { text, properties, written = isJournal ? heading : defaultWritten } = readLine(heading);
+  const { text, properties: own, written = isJournal ? heading : defaultWritten } = readLine(heading);
   const title = isJournal ? dayTitle(text) : text;
+  const properties = { ...own, ...projectInstructions(blocks) };
   return {
     ...{ uuid: pageUuid(title), title, day: isJournal ? text : null, tags, properties, written },
-    blocks: blocks.map((block) => toBlock(block, written)),
+    blocks: blocks
+      .filter((block) => block.text !== PROJECT_INSTRUCTIONS_PROPERTY)
+      .map((block) => toBlock(block, written)),
   };
 }
 

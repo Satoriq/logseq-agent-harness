@@ -6,6 +6,7 @@ import { Policy } from '../../core/src/policy/privacy-policy.ts';
 import { NATIVE_RAG_EMBEDDING_MODEL } from '../src/engine/gpu/native-models.ts';
 import { PICTURE_EMBEDDING_MODEL } from '../src/engine/gpu/search-models.ts';
 import { GEMMA_NOTES_PROFILE, NativeRag, QWEN_NOTES_PROFILE } from '../src/engine/native-rag.ts';
+import type { MinScores } from '../src/engine/native-rag.ts';
 import { inProcessRagVectorStore } from '../src/engine/native-rag/vector-store.ts';
 import type { RagVectorHit, RagVectorStorePort } from '../src/engine/native-rag/vector-store.ts';
 import type { FileStorageLike } from '../src/engine/storage/index.ts';
@@ -31,6 +32,8 @@ export type SearchParts = {
   model: SearchModelName;
   /** Fails when another graph is open by now. */
   ensureGraph: () => Promise<void>;
+  /** Other score limits than the recommended ones. */
+  minScores?: () => MinScores;
 };
 /** Notes with everything under them, as both kinds of example notes have them. */
 type NestedNote = { uuid: string; children: readonly NestedNote[] };
@@ -127,7 +130,7 @@ async function pageIdsOf(graph: SdkGraphPort, pages: readonly SearchPage[]): Pro
 }
 
 export async function buildSearch(
-  { graphName, graph, vectors, model, ensureGraph }: SearchParts,
+  { graphName, graph, vectors, model, ensureGraph, minScores }: SearchParts,
   pages: readonly SearchPage[],
 ): Promise<EvalSearch> {
   const pageIds = await pageIdsOf(graph, pages);
@@ -146,6 +149,7 @@ export async function buildSearch(
     embed: (texts) => vectors.embed(texts),
     embedJobSize: TEXTS_PER_JOB,
     ensureGraph,
+    ...(minScores ? { minScores } : {}),
   });
   await rag.rebuild();
   return { rag, hits };

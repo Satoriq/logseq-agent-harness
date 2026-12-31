@@ -27,6 +27,9 @@ const pageReference = (title: string): string => `[:block/uuid ${ednUuid(pageUui
 const choice = (property: string, value: string): string =>
   `:logseq.property/${property}.${value.toLowerCase().replace(SPACES, '-')}`;
 
+/** The import takes a name without spaces here. The title has the real one. */
+const ownProperty = (name: string): string => `:user.property/${name.replace(SPACES, '-')}`;
+
 /** Local time, so that the day is the same one everywhere. */
 export function timeOn(day: string, minutes = 0): number {
   const [year = 0, month = 1, date = 1] = day.split('-').map(Number);
@@ -97,7 +100,7 @@ class GraphImports {
     const kind = this.#schema.properties.get(name);
     if (kind === undefined) throw new Error(`The practice graph has no property "${name}"`);
 
-    return `:user.property/${name} ${ednValue(kind, value)}`;
+    return `${ownProperty(name)} ${ednValue(kind, value)}`;
   }
 
   #facts(tags: readonly string[], properties: Properties): string {
@@ -134,12 +137,12 @@ class GraphImports {
     const properties = [...this.#schema.properties].map(([name, kind]) => {
       const count = kind === 'pages' ? 'many' : 'one';
       const type = `:logseq.property/type ${EDN_TYPE[kind]} :db/cardinality :db.cardinality/${count}`;
-      return `:user.property/${name} {${type} :block/title ${ednText(name)}}`;
+      return `${ownProperty(name)} {${type} :block/title ${ednText(name)}}`;
     });
     const classes = [...this.#schema.tags].map(([tag, names]) => {
       const above = this.#schema.tagsAbove?.get(tag);
       const parent = above === undefined ? '' : ` :build/class-extends [:user.class/${above}]`;
-      const shown = names.map((name) => `:user.property/${name}`).join(' ');
+      const shown = names.map(ownProperty).join(' ');
       return `:user.class/${tag} {:block/title ${ednText(tag)} :build/class-properties [${shown}]${parent}}`;
     });
     return `:properties {${properties.join('\n')}} :classes {${classes.join('\n')}}`;

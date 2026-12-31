@@ -86,8 +86,8 @@ const PAGE_WAYS: readonly HidingWay[] = [
   {
     ...{ id: 'tag-below', says: 'The page has a tag that stands below a hidden tag', rules: 'usual' },
     ...{ readers: 'local', hides: 'page', secret: 'duskwold', open: 'fernhithe' },
-    ...{ secretMarks: { tag: 'Session' }, openMarks: { tag: 'Rehearsal' } },
-    tagNames: { secret: 'Session', open: 'Rehearsal' },
+    ...{ secretMarks: { tag: 'Skelbrigg' }, openMarks: { tag: 'Rehearsal' } },
+    tagNames: { secret: 'Skelbrigg', open: 'Rehearsal' },
   },
   {
     ...{ id: 'property-value', says: 'The page has a property with a hidden value', rules: 'usual', readers: 'local' },
@@ -147,7 +147,7 @@ const BLOCK_WAYS: readonly HidingWay[] = [
   {
     ...{ id: 'block-tag-below', says: 'One block has a tag that stands below a hidden tag', rules: 'usual' },
     ...{ readers: 'local', hides: 'block', secret: 'kestwyn', open: 'maplebourne' },
-    ...{ secretMarks: { tag: 'Session' }, openMarks: { tag: 'Rehearsal' } },
+    ...{ secretMarks: { tag: 'Skelbrigg' }, openMarks: { tag: 'Rehearsal' } },
   },
 ];
 

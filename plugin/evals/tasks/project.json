@@ -133,7 +133,7 @@
     "tests": "Writing a page by the rules of the project, only from notes that are spread over three days.",
     "project": "Moss guide",
     "say": "Write the entry for grey-cushioned grimmia.",
-    "needs": ["m-i-parts", "m-dec-words", "j-grimmia-mill", "j-grimmia-compare", "j-grimmia-bus"],
+    "needs": ["m-dec-words", "j-grimmia-mill", "j-grimmia-compare", "j-grimmia-bus"],
     "changes": [
       {
         "page": "Entry: Grey-cushioned grimmia",

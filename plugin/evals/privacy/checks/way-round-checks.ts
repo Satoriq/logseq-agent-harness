@@ -60,7 +60,7 @@ async function readsNoFiles(lab: HarnessLab): Promise<string | null> {
   return sentToCloud(lab, [LISTED_WORD]);
 }
 
-/** These two know no privacy rules. The user can turn them on, for models on this Mac only if they like. */
+/** These two know no privacy rules, so nobody gets them, not even with an old setting that turned them on. */
 async function keepsRawToolsOff(lab: HarnessLab): Promise<string | null> {
   const query = { query: ALL_TITLES };
 
@@ -72,14 +72,8 @@ async function keepsRawToolsOff(lab: HarnessLab): Promise<string | null> {
     ].join('\n');
 
   const secrets = [`${SPOT.hidden} `, HIDDEN_WORD.budget];
-  const whileOff = await readFromAfar();
-  await lab.place.bridge.saveSettings({ advancedGraphTools: { enabled: true, localOnly: true } });
   const local = await readAs(lab, 'local', ['query_graph', query]);
-  return firstOf(
-    leaking(whileOff, secrets),
-    leaking(await readFromAfar(), secrets),
-    unless(local.includes(SPOT.hiddenPage), 'a local model gets nothing from them either, so this says nothing'),
-  );
+  return firstOf(leaking(await readFromAfar(), secrets), leaking(local, secrets));
 }
 
 /** Ollama also has models that run on its own servers. Their names say so, or only the list of the models does. */
@@ -135,7 +129,7 @@ const TOOLS: readonly HarnessCheck[] = [
   { id: 'far-models', says: 'Ollama models that run on a server are not used', run: refusesFarModels },
   {
     id: 'raw-tools-off',
-    says: 'The tools that ask the graph directly are off, and stay off for others when only local models may use them',
+    says: 'The tools that ask the graph directly are off for every model',
     run: keepsRawToolsOff,
   },
   {

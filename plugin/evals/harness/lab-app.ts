@@ -4,6 +4,7 @@ import { dataPaths } from '../../../bridge/src/configuration/bridge-configuratio
 import { ProjectConnections } from '../../../bridge/src/projects/project-connections.ts';
 import type { ApprovalView } from '../../../core/src/contracts/approval.ts';
 import { BRIDGE_EVENT } from '../../../core/src/contracts/bridge-events.ts';
+import { TERMS_VERSION } from '../../../core/src/contracts/terms.ts';
 import { APPS_CHAT_ID } from '../../../core/src/contracts/fixed-chats.ts';
 import { readList, readRecord, readText } from '../../../core/src/shared/field-readers.ts';
 import type { Data } from '../../../core/src/shared/field-readers.ts';
@@ -36,14 +37,19 @@ export class LabApp {
   static async connect(bridge: EvalBridge): Promise<LabApp> {
     const token = randomBytes(TOKEN_BYTES).toString('hex');
     await writeFile(dataPaths(bridge.folder).mcpClients, JSON.stringify({ [APP_NAME]: token }));
+    await bridge.saveSettings({ acceptedTerms: TERMS_VERSION });
     return new LabApp(bridge, token);
   }
 
   /** The app gets in with the key of one project, as Claude Code does in the folder of that project. */
   static async ofProject(bridge: EvalBridge, project: string): Promise<LabApp> {
-    const token = await new ProjectConnections(dataPaths(bridge.folder).projectConnections).token(project);
+    const token = await new ProjectConnections(dataPaths(bridge.folder).projectConnections).token(
+      project,
+      'claude-code',
+    );
     if (token === undefined) throw new Error(HARNESS_ERROR.notConnected);
 
+    await bridge.saveSettings({ acceptedTerms: TERMS_VERSION });
     return new LabApp(bridge, token);
   }
 

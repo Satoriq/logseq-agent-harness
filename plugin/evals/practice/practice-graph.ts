@@ -31,10 +31,11 @@ const exists = (path: string): Promise<boolean> =>
     () => false,
   );
 
-async function buildTemplate(folder: string, imports: readonly string[]): Promise<void> {
+export async function importTemplate(folder: string, imports: readonly string[], create = true): Promise<void> {
   const root = new LogseqRoot(folder);
   await mkdir(folder, { recursive: true });
-  await root.run(['graph', 'create', `--graph=${PRACTICE_GRAPH}`]);
+  if (create) await root.run(['graph', 'create', `--graph=${PRACTICE_GRAPH}`]);
+
   const file = join(folder, IMPORT_FILE);
 
   try {
@@ -61,7 +62,7 @@ export async function practiceTemplate({ name, pages, schema }: GraphPlan): Prom
   console.log('Building the practice graph from the notes. This is only needed after a change in them.');
   const unfinished = `${folder}.unfinished`;
   await rm(unfinished, { recursive: true, force: true });
-  await buildTemplate(unfinished, imports);
+  await importTemplate(unfinished, imports);
   await rename(unfinished, folder);
   const older = (await readdir(TEMPLATES_FOLDER)).filter(
     (entry) => entry.startsWith(`${name}-`) && entry !== folderName,

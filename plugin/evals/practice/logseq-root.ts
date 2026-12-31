@@ -57,7 +57,7 @@ export class LogseqRoot {
       : null;
   }
 
-  async #serverOf(graph: string): Promise<GraphServerAddress> {
+  async serverOf(graph: string): Promise<GraphServerAddress> {
     for (let attempt = 0; attempt < SERVER_ATTEMPTS; attempt += 1) {
       const address = this.#servers.get(graph) ?? (await this.#startServer(graph));
 
@@ -74,7 +74,7 @@ export class LogseqRoot {
 
   async query(graph: string, query: string, ...inputs: readonly unknown[]): Promise<unknown> {
     const request = inputs.length === 0 ? { query } : { query, inputs: JSON.stringify(inputs) };
-    const server = await this.#serverOf(graph);
+    const server = await this.serverOf(graph);
     return queryGraphServer(server, request, QUERY_TIMEOUT_MS).catch((cause: unknown) => {
       throw new PracticeFailure(PRACTICE_ERROR.query, { cause });
     });

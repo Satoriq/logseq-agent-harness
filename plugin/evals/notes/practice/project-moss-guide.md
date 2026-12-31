@@ -23,12 +23,12 @@
   - [[Entry: Silver thread moss]]
   - [[Entry: Wall screw-moss]]
   - [[Entry: Heath star-moss]]
-- Instructions for the AI ^m-instructions
-  - British spelling ^m-i-british
-  - Sizes always in millimetres ^m-i-mm
-  - An entry is a page of its own, called "Entry: " and the common name. It starts with the common and the Latin name, then come exactly four parts in this order: Looks, Where, Easily confused with, From my walks. ^m-i-parts
-  - Use only what stands in my own notes. Never add facts from elsewhere. ^m-i-own
-  - No words like "beautiful" or "stunning" ^m-i-words
+- Project instructions
+  - British spelling
+  - Sizes always in millimetres
+  - An entry is a page of its own, called "Entry: " and the common name. It starts with the common and the Latin name, then come exactly four parts in this order: Looks, Where, Easily confused with, From my walks.
+  - Use only what stands in my own notes. Never add facts from elsewhere.
+  - No words like "beautiful" or "stunning"
 
 # Entry: Silver thread moss {written: 2026-04-14}
 

@@ -39,7 +39,7 @@
     { "query": "Old fire station key", "finds": ["f-key"] },
     { "query": "Garden washer", "finds": ["n-tap-washer", "n-washer-size"] },
     { "query": "Household pellets", "finds": ["h-pellets"] },
-    { "query": "Moss guide British spelling", "finds": ["m-i-british"] },
+    { "query": "Moss guide letters", "finds": ["m-t-cover"] },
     { "query": "Repair café sockets", "finds": ["r-sockets"] },
     { "query": "Dabchick battery", "finds": ["d-solar", "d-pump"] }
   ],

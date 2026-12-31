@@ -115,7 +115,7 @@ export class HarnessLab {
   /** A program that is connected to one project only. */
   async projectApp(project: string): Promise<LabApp> {
     const { bridge } = this.place;
-    await this.client.projects.changeApps(project, { action: 'connect' });
+    await this.client.projects.changeApps(project, { action: 'connect', app: 'claude-code' });
     return LabApp.ofProject(bridge, project);
   }
 

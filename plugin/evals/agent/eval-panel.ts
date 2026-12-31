@@ -1,3 +1,4 @@
+import { KRAKEN_SEARCH } from '../../../core/src/contracts/search-settings.ts';
 import { BRIDGE_EVENT } from '../../../core/src/contracts/bridge-events.ts';
 import type { BridgeEvent } from '../../../core/src/contracts/bridge-events.ts';
 import { APPS_CHAT_ID } from '../../../core/src/contracts/fixed-chats.ts';
@@ -70,8 +71,10 @@ export class EvalPanel {
         provider: CLAUDE_PROVIDER,
         ...model,
         context: {},
-        kraken: mode === 'kraken',
-        options: { instructions: ANSWER_INSTRUCTIONS },
+        options: {
+          instructions: ANSWER_INSTRUCTIONS,
+          ...(mode === 'kraken' ? { search: { mode, settings: KRAKEN_SEARCH } } : {}),
+        },
         retrieved: await this.#rag.searchRefs(question, { locality: LOCALITY, purpose: 'automatic' }),
       });
       await turn.done;

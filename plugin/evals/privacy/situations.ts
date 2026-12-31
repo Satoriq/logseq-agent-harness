@@ -113,7 +113,7 @@ export async function finishedChats(
   let list = '';
 
   const isListed = async (): Promise<boolean> => {
-    list = await turn.call('list_past_chats', {});
+    list = await turn.call('search_blocks', { query: SAY.summary });
     return list.includes(SAY.summary);
   };
 

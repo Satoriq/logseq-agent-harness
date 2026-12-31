@@ -5,7 +5,7 @@
       "firstRight": 0.73,
       "found": 0.88,
       "reciprocalRank": 0.8,
-      "others": 4.61
+      "others": 4.41
     },
     "questions": {
       "exact-serial-roof": {
@@ -56,12 +56,12 @@
       "exact-cert-number": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 3
       },
       "exact-disk-serial": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 0
       },
       "exact-paint-code": {
         "firstRank": 1,
@@ -136,7 +136,7 @@
       "exact-cp1252": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 0
       },
       "exact-solveig": {
         "firstRank": null,
@@ -664,8 +664,8 @@
         "others": 5
       },
       "long-soil-blueberries": {
-        "firstRank": 4,
-        "answersFound": 1,
+        "firstRank": null,
+        "answersFound": 0,
         "others": 4
       },
       "long-soil-roll": {
@@ -716,7 +716,7 @@
       "changed-radio": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 4
+        "others": 5
       },
       "changed-price": {
         "firstRank": 2,
@@ -916,7 +916,7 @@
       "several-openday": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 2
+        "others": 3
       },
       "several-noisy-disk": {
         "firstRank": 1,
@@ -1186,7 +1186,7 @@
       "date-company": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 0
       },
       "date-first-snow": {
         "firstRank": 1,
@@ -1256,7 +1256,7 @@
       "request-script-backup": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 3
       },
       "request-faq": {
         "firstRank": 3,
@@ -1381,17 +1381,17 @@
       "scope-journal-may": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 2
+        "others": 0
       },
       "scope-journal-knee-autumn": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 3
       },
       "scope-tasks-japan": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 2
       },
       "scope-tasks-shop": {
         "firstRank": 1,
@@ -1406,7 +1406,7 @@
       "scope-journal-migraine": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 1
       },
       "scope-journal-museum-spring": {
         "firstRank": 1,
@@ -1416,22 +1416,22 @@
       "scope-journal-mila-autumn": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 1
       },
       "scope-journal-knee-spring": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 2
+        "others": 0
       },
       "scope-journal-december": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 3
+        "others": 2
       },
       "scope-journal-lab": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 2
+        "others": 0
       },
       "scope-tasks-museum": {
         "firstRank": 2,
@@ -1441,17 +1441,17 @@
       "scope-tasks-doctor": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 4
+        "others": 2
       },
       "scope-tasks-key": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 4
+        "others": 3
       },
       "scope-pages-meteors": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 3
       },
       "scope-journals-soup": {
         "firstRank": 1,
@@ -1461,12 +1461,12 @@
       "none-puppy": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 1
       },
       "none-chess": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 1
       },
       "none-android": {
         "firstRank": null,
@@ -1476,7 +1476,7 @@
       "none-washing-machine": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 3
+        "others": 4
       },
       "none-oslo": {
         "firstRank": null,
@@ -1516,7 +1516,7 @@
       "none-kubernetes": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 5
       },
       "none-violin": {
         "firstRank": null,
@@ -1546,22 +1546,22 @@
       "none-poem": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 3
       },
       "none-capital": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 1
+        "others": 0
       },
       "none-dog-food": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 2
       },
       "none-japan-dealer": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 3
       },
       "none-math": {
         "firstRank": null,
@@ -1576,7 +1576,7 @@
       "none-crypto": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 3
       },
       "none-spanish": {
         "firstRank": null,
@@ -1656,7 +1656,7 @@
       "firstRight": 0.67,
       "found": 0.9,
       "reciprocalRank": 0.76,
-      "others": 4.97
+      "others": 4.82
     },
     "questions": {
       "uk-exact-room": {
@@ -1667,7 +1667,7 @@
       "uk-exact-plugs": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 2
       },
       "uk-beetroot": {
         "firstRank": 1,
@@ -1772,7 +1772,7 @@
       "cross-uk-bread": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 5
+        "others": 3
       },
       "cross-en-pump": {
         "firstRank": null,
@@ -1829,16 +1829,16 @@
   "chinese": {
     "summary": {
       "questions": 63,
-      "firstRight": 0.69,
-      "found": 0.9,
-      "reciprocalRank": 0.77,
-      "others": 4.86
+      "firstRight": 0.67,
+      "found": 0.88,
+      "reciprocalRank": 0.76,
+      "others": 4.67
     },
     "questions": {
       "zh-exact-order": {
-        "firstRank": 1,
-        "answersFound": 1,
-        "others": 5
+        "firstRank": null,
+        "answersFound": 0,
+        "others": 0
       },
       "zh-exact-filter": {
         "firstRank": 1,
@@ -1863,7 +1863,7 @@
       "zh-exact-name": {
         "firstRank": 1,
         "answersFound": 1,
-        "others": 4
+        "others": 1
       },
       "zh-knee": {
         "firstRank": 1,
@@ -1988,7 +1988,7 @@
       "zh-long-video": {
         "firstRank": null,
         "answersFound": 0,
-        "others": 6
+        "others": 5
       },
       "zh-long-wall-leak": {
         "firstRank": 2,
@@ -2038,7 +2038,7 @@
       "zh-messy-word": {
         "firstRank": 1,
         "answersFound": 2,
-        "others": 3
+        "others": 0
       },
       "zh-messy-traditional": {
         "firstRank": 1,
