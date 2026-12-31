@@ -1,4 +1,4 @@
-import { cp, rm, stat } from 'node:fs/promises';
+import { cp, lstat, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -16,7 +16,12 @@ try {
 } catch {
   throw new Error(`Bridge source was not found at ${source}`);
 }
-await rm(target, { recursive: true, force: true });
+// A running Bridge uses this directory as its cwd. Replacing it breaks new PDF workers (uv_cwd).
+await mkdir(target, { recursive: true });
+if (!(await lstat(target)).isDirectory()) throw new Error(`Expected a staging directory at ${target}`);
+for (const entry of await readdir(target)) {
+  await rm(resolve(target, entry), { recursive: true, force: true });
+}
 await cp(source, target, {
   recursive: true,
   filter: (path) => !ignored.has(path.split(/[\\/]/).at(-1) ?? ''),

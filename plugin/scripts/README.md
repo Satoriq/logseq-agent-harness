@@ -32,16 +32,23 @@ version packaged with that plugin.
 - The matching uninstall scripts stop and remove only that auto-start registration. They retain
   the Bridge's local data (chats, settings, tokens) and the downloaded Node runtime.
 
-`stage-bridge.mjs` copies the runtime-only Bridge files into `plugin/bridge/`, and the shared
-`core/` source into `plugin/core/`, during the plugin build. Marketplace/release packaging must include that generated directory and this `scripts/`
-directory; no `node_modules` are needed at runtime. It excludes tests, dependencies, Git files and
-macOS Finder metadata.
+## Build and packaging
 
-`package-release.mjs` creates the Marketplace ZIP from an explicit runtime allow-list. It includes
-the bundled Bridge, installer scripts, built panel, license, icon and README preview, and rejects
-development files such as tests and `node_modules`.
+[stage-bridge.mjs](stage-bridge.mjs) stages the runtime under `plugin/bridge/` and shared source
+under `plugin/core/`. It copies PDFium’s JavaScript, WebAssembly and license files from the plugin
+dependencies. The installed Bridge can run without `node_modules`.
+
+[package-release.mjs](package-release.mjs) checks an explicit list of runtime files. The ZIP includes
+the built panel and helper, staged Bridge and core, installer scripts, licenses, third-party notices,
+icon and README preview. It rejects development files. For commands and tag checks, see the
+[release checklist](../../marketplace/SUBMISSION.md#release).
+
+## Model manifests
 
 `pin-native-models.mjs` regenerates `src/engine/gpu/native-model-manifests.ts`, the pinned commit,
 size and SHA-256 of every file each browser-local model loads. Run it only after deliberately changing
 a model or its revision (`--check` compares without writing). It contacts huggingface.co; the plugin
 never runs it, so shipped fingerprints come from the repo, not from the server that serves the files.
+
+`pin-electron.mjs` and `pin-tunnel-client.mjs` do the same for the two programs that the Bridge downloads from GitHub
+after a click: Electron for the helper app, and OpenAI's tunnel program for ChatGPT's site. Both use `pin-release.mjs`.

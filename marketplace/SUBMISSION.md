@@ -1,15 +1,18 @@
 # Logseq Marketplace submission
 
-This repository is ready to publish from `Satoriq/logseq-llm`.
-
 ## Release
 
-1. Update `plugin/package.json` using SemVer.
-2. Push a matching tag, for example `v0.1.0`.
-3. The `Publish Logseq plugin release` workflow builds the plugin, stages the bundled Bridge,
-   creates `logseq-ai-panel-<version>.zip`, writes a SHA-256 checksum, and attaches both to the
-   GitHub release.
-4. Download that ZIP and load it as an unpacked plugin once before submitting.
+1. Update the SemVer version in [plugin/package.json](../plugin/package.json), the plugin lockfile
+   and the `?__v__=` URL in [plugin/index.html](../plugin/index.html).
+2. With [development dependencies](../docs/TESTING.md#automated-checks) installed, run
+   `npm --prefix plugin run release:package` from the repository root. This builds the plugin,
+   runs its unit tests and writes the ZIP and SHA-256 file in `plugin/release/`.
+3. Extract the ZIP and [load it as an unpacked plugin](../docs/TESTING.md#load-the-build-and-connect).
+   Check the panel and the bundled Bridge before publishing.
+4. Once the release commit is on `main`, push its exact `v<version>` tag. The
+   [publish workflow](../.github/workflows/publish.yml) runs [CI](../.github/workflows/ci.yml),
+   checks ancestry and version, rebuilds, then attaches `logseq-ai-panel-<version>.zip` and
+   its `.sha256` file to the GitHub release.
 
 ## Marketplace pull request
 
@@ -23,7 +26,8 @@ This repository is ready to publish from `Satoriq/logseq-llm`.
 - This is a desktop-only, Logseq DB-only plugin: `web` is false and both DB flags are true.
 - `effect` is intentionally true. The panel uses Logseq's host DOM so it can coexist with the
   editor; it does not grant the plugin permission to run arbitrary operating-system commands.
-- Bridge installation remains user initiated. The plugin displays a copyable OS-specific terminal
-  command; the script installs Node only under the current user's data directory when needed,
-  starts the local Bridge, and registers a per-user start-at-login service.
+- Users can start a session, connect to an existing Bridge or install a per-user login service.
+  The panel offers a [manual command](../docs/GUIDE.md#starting-the-bridge) when launch fails.
+  Only the manual Windows and Linux installers can download a missing Node runtime.
+
 - The repository README contains a real panel screenshot, as Marketplace asks for.

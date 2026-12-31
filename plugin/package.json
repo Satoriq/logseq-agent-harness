@@ -1,6 +1,6 @@
 {
   "name": "logseq-ai-panel",
-  "version": "0.1.204",
+  "version": "0.1.307",
   "private": true,
   "description": "Local-first AI chat, private graph search, and reviewed AI actions for Logseq DB graphs.",
   "author": "Satoriq",
@@ -27,7 +27,8 @@
   "scripts": {
     "dev": "webpack --mode=development --watch",
     "stage:bridge": "node scripts/stage-bridge.mjs",
-    "build": "npm run stage:bridge && npm run typecheck && webpack --mode=production && npm run build:helper",
+    "build": "npm run stage:bridge && npm run typecheck && npm run bundle",
+    "bundle": "webpack --mode=production && node scripts/third-party-notices.mjs && npm run build:helper",
     "build:helper": "webpack --config webpack.helper.config.js --mode=production",
     "build:ui": "tsc --noEmit -p tsconfig.ui.json && webpack --config webpack.ui.config.js --mode=development",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p evals/tsconfig.json",
@@ -39,6 +40,7 @@
     "evals:seed": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON evals/seed-notes.ts",
     "evals:show": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON evals/run-show.ts",
     "evals:tools": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON evals/run-tool-evals.ts",
+    "evals:demo": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON evals/demo/run.ts",
     "evals:work": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON evals/run-work-evals.ts",
     "test": "node --test \"test/**/*.test.ts\"",
     "test:ui": "playwright test -c playwright.config.ts",
