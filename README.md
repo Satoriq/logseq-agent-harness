@@ -53,7 +53,11 @@ with links to the code.
 
 Green is your computer and blue is the internet. Follow the numbers from 1 to 7.
 
-[![The whole app in two zones. On your computer: you ask in the panel, by voice, in the Logseq AI app, with @ai or with a job. The Bridge checks the message in, gathers the supplied context, and applies the privacy rules. The model you picked answers. When needed, its tools search notes by meaning and words, with another privacy check, or propose a change, which waits on an approval card. A small model inside Logseq can answer without the Bridge. On the internet: online models, web search, connected MCP servers, the models of connected apps, and downloads. Two lists show what stays on your computer and what goes out. Below are details of note search, Kraken, jobs and the code folders.](docs/architecture/architecture.png)](docs/architecture/architecture.png?raw=true)
+[![The whole app in two zones. On your computer: you ask in the panel, by voice, in the Logseq AI app, with @ai or with a job. The Bridge checks the message in, gathers the supplied context, and applies the privacy rules. The model you picked answers. When needed, its tools search notes by meaning and words, with another privacy check, or propose a change, which waits on an approval card. A small model inside Logseq can answer without the Bridge. On the internet: online models, web search, connected MCP servers, the models of connected apps, and downloads.](docs/architecture/architecture.png)](docs/architecture/architecture.png?raw=true)
+
+### What stays on your computer
+
+[![Two lists: what stays on your computer, and what goes to the internet, when and to whom.](docs/architecture/what-leaves-your-computer.png)](docs/architecture/what-leaves-your-computer.png?raw=true)
 
 ### Note search
 

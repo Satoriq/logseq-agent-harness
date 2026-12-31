@@ -1,4 +1,4 @@
-/* Places are for a picture of 4450 × 7200. Blue is the internet, green your computer, and amber protects notes. */
+/* Places are for a picture of 4450 × 3480. Blue is the internet, green your computer, and amber protects notes. */
 
 :root {
   --ink: #0b1f4b;
@@ -34,7 +34,7 @@ body {
 #diagram {
   position: relative;
   width: 4450px;
-  height: 7200px;
+  height: 3480px;
 }
 
 #diagram > *,
@@ -96,27 +96,6 @@ h2 b,
   font-size: 44px;
 }
 
-h2 i,
-h3 i {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 74px;
-  height: 74px;
-  border-radius: 16px;
-  background: var(--crimson);
-  color: #fff;
-  font-size: 46px;
-  font-style: normal;
-}
-
-h3 i {
-  width: 42px;
-  height: 42px;
-  border-radius: 10px;
-  font-size: 27px;
-}
-
 /* Boxes */
 
 article {
@@ -150,8 +129,7 @@ article {
 }
 
 .place > article p,
-.stage > article p,
-.steps p {
+.stage > article p {
   font-size: 33px;
 }
 
@@ -209,10 +187,6 @@ article {
   color: var(--ink);
 }
 
-.aside {
-  padding: 4px 6px;
-}
-
 .fine {
   font-size: 25px;
 }
@@ -257,24 +231,6 @@ article {
 
 .crosses::after {
   border-left-color: var(--online) !important;
-}
-
-.letter-key {
-  display: grid;
-  place-items: center;
-}
-
-.letter-key i {
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 46px;
-  border-radius: 11px;
-  background: var(--crimson);
-  color: #fff;
-  font-size: 30px;
-  font-style: normal;
-  font-weight: 700;
 }
 
 .key {
@@ -449,6 +405,10 @@ article {
   padding-top: 92px;
 }
 
+#kraken {
+  flex: 0 0 auto;
+}
+
 #ollama {
   margin-top: 118px;
 }
@@ -566,10 +526,10 @@ article {
 }
 
 .outside .trio {
-  position: static;
+  display: grid;
   flex: 1;
-  width: auto;
-  height: auto;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
 }
 
 #downloads {
@@ -698,9 +658,14 @@ article {
 
 /* What stays and what goes out */
 
+#lists {
+  display: grid;
+  gap: 50px;
+  width: 2620px;
+  padding: 60px;
+}
+
 .list {
-  top: 3420px;
-  height: 1050px;
   padding: 50px 54px;
   border-radius: 34px;
 }
@@ -710,8 +675,6 @@ article {
 }
 
 #stays {
-  left: 80px;
-  width: 1720px;
   background: var(--leaf);
 }
 
@@ -720,8 +683,6 @@ article {
 }
 
 #leaves {
-  left: 1870px;
-  width: 2500px;
   background: var(--sky);
 }
 
@@ -777,238 +738,7 @@ article {
 }
 
 .promise {
-  position: absolute;
-  bottom: 44px;
-  font-size: 34px;
-  font-weight: 700;
-}
-
-.pill {
-  margin-left: auto;
-  padding: 12px 30px;
-  border-radius: 40px;
-  color: #fff;
-  font-size: 32px;
-}
-
-.pill.here {
-  background: var(--here);
-}
-
-.pill.both {
-  background: linear-gradient(100deg, var(--here) 50%, var(--online) 50%);
-}
-
-/* Details */
-
-.panel {
-  padding: 50px 54px;
-  border-radius: 34px;
-  background: var(--pale);
-}
-
-.panel h2 {
-  font-size: 58px;
-}
-
-.panel .lead {
-  margin: 14px 0 0 92px;
-  font-size: 36px;
-}
-
-.panel.dark {
-  background: var(--ink);
-}
-
-#search {
-  background: var(--leaf);
-  top: 4530px;
-  left: 80px;
-  width: 4290px;
-  height: 1110px;
-}
-
-.steps {
-  display: grid;
-  grid-template-columns: 530px repeat(6, 1fr);
-  gap: 62px;
-  margin-top: 40px;
-}
-
-.steps header {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 10px;
-}
-
-.steps header h3 {
-  justify-content: flex-start;
-  gap: 18px;
-  font-size: 40px;
-}
-
-.steps header b {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 60px;
-  height: 60px;
-  border-radius: 50%;
-  background: var(--ink);
-  color: #fff;
-  font-size: 36px;
-}
-
-.steps article {
-  min-height: 210px;
-}
-
-#asked .cloud {
-  border: 5px solid var(--online);
-  background: var(--sky);
-}
-
-.steps .dark {
-  background: var(--ink);
-  color: #fff;
-}
-
-.steps .guarded {
-  background: var(--amber);
-}
-
-.steps .result {
-  background: var(--crimson);
-  color: #fff;
-}
-
-#kraken-details {
-  top: 5710px;
-  left: 80px;
-  width: 2110px;
-  height: 890px;
-}
-
-#kraken-picture {
-  position: absolute;
-  top: 160px;
-  left: 54px;
-  width: 960px;
-  height: 580px;
-}
-
-#kraken-details ol {
-  position: absolute;
-  top: 170px;
-  left: 1090px;
-  width: 960px;
-  list-style: none;
-}
-
-#kraken-details li {
-  padding: 24px 0;
-  border-top: 3px solid #3c5184;
-  font-size: 34px;
-}
-
-#kraken-details li:first-child {
-  border-top: 0;
-}
-
-#kraken-details li b {
-  display: block;
-  font-size: 38px;
-}
-
-#kraken-details .aside {
-  position: absolute;
-  bottom: 50px;
-  left: 54px;
-  font-size: 34px;
-}
-
-#jobs-details {
-  top: 5710px;
-  left: 2260px;
-  width: 2110px;
-  height: 890px;
-}
-
-.starts {
-  display: grid;
-  position: absolute;
-  top: 210px;
-  left: 54px;
-  gap: 14px;
-  width: 560px;
-}
-
-.starts article {
-  height: 70px;
-  padding: 0 26px;
-}
-
-.starts h3 {
-  font-size: 33px;
-}
-
-#job-run,
-#job-result {
-  position: absolute;
-  top: 210px;
-  width: 610px;
-  height: 322px;
-}
-
-#job-run p,
-#job-result p {
-  font-size: 34px;
-}
-
-#job-run {
-  left: 724px;
-  background: var(--mid);
-}
-
-#job-result {
-  left: 1444px;
-}
-
-.row-title {
-  position: absolute;
-  top: 566px;
-  left: 54px;
-}
-
-.trio {
-  display: grid;
-  position: absolute;
-  top: 624px;
-  left: 54px;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 24px;
-  width: 2002px;
-  height: 212px;
-}
-
-#code {
-  top: 6670px;
-  left: 80px;
-  width: 4290px;
-  height: 400px;
-}
-
-.folders {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 24px;
-  height: 200px;
   margin-top: 34px;
-}
-
-.folders code {
-  color: var(--ink);
   font-size: 34px;
   font-weight: 700;
 }

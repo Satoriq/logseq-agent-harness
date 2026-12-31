@@ -1,13 +1,13 @@
-/** Makes architecture.png from architecture.html, and reports boxes whose words do not fit. */
+/** Makes both pictures of architecture.html, and reports boxes whose words do not fit. */
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const scale = Number(process.argv[2] ?? 1);
-const output = process.argv[3] ?? fileURLToPath(new URL('architecture.png', import.meta.url));
+const pictures = { '#diagram': 'architecture.png', '#lists': 'what-leaves-your-computer.png' };
 
 const { chromium } = createRequire(new URL('../../plugin/package.json', import.meta.url))('@playwright/test');
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 4450, height: 7200 }, deviceScaleFactor: scale });
+const page = await browser.newPage({ viewport: { width: 4450, height: 3480 }, deviceScaleFactor: scale });
 page.on('pageerror', (error) => console.error(error.message));
 await page.goto(new URL('architecture.html', import.meta.url).href);
 await page.evaluate(() => document.fonts.ready);
@@ -23,5 +23,6 @@ const tooFull = await page.$$eval('section, article, .band', (boxes) =>
 );
 if (tooFull.length > 0) console.table(tooFull);
 
-await page.locator('#diagram').screenshot({ path: output });
+for (const [part, file] of Object.entries(pictures))
+  await page.locator(part).screenshot({ path: fileURLToPath(new URL(file, import.meta.url)) });
 await browser.close();

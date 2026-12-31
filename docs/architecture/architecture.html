@@ -24,10 +24,6 @@
         <li><span class="key arrow-key"></span>stays on your computer</li>
         <li><span class="key optional-key"></span>only if you turn it on</li>
         <li><span class="key arrow-key asks"></span>the model asks for more</li>
-        <li>
-          <span class="key letter-key"><i>A</i></span
-          >explained below
-        </li>
       </ul>
 
       <!-- Everything online -->
@@ -132,7 +128,7 @@
             <code>bridge/src/automation</code>
           </article>
           <article>
-            <h3>Jobs<i>C</i></h3>
+            <h3>Jobs</h3>
             <p>Work that starts by itself, at a time or when a note changes.</p>
             <code>bridge/src/automation/jobs</code>
           </article>
@@ -168,7 +164,7 @@
           <h2><b>3</b>Gather</h2>
           <article>
             <h3>Chat context</h3>
-            <p>The conversation goes first. Note search waits for a tool call.</p>
+            <p>The conversation so far. Your notes are searched later, by the tools.</p>
             <code>bridge/src/chats</code>
           </article>
           <article>
@@ -197,11 +193,11 @@
 
         <section class="model" id="model">
           <h2><b>5</b>The model answers</h2>
-          <h4>An AI helper can look first</h4>
+          <h4>First, if you turn it on</h4>
           <article class="optional" id="kraken">
-            <h3>Kraken<i>B</i></h3>
-            <p>The same model follows links and writes a report.</p>
-            <code>chats/kraken</code>
+            <h3>Kraken</h3>
+            <p>The same model follows links between your notes and writes a report.</p>
+            <code>bridge/src/chats/kraken</code>
           </article>
           <h4>Then the model you picked</h4>
           <article class="sky" id="online">
@@ -224,7 +220,7 @@
           <h2><b>6</b>Tools</h2>
           <h4>Look something up</h4>
           <article>
-            <h3>By meaning<i>A</i></h3>
+            <h3>By meaning</h3>
             <p>Finds related ideas in the local index.</p>
             <code>search_knowledge</code>
           </article>
@@ -277,7 +273,7 @@
             <code>plugin/src/engine</code>
           </header>
           <article>
-            <h3>Automatic matches<i>A</i></h3>
+            <h3>Automatic matches</h3>
             <p>Can add related notes before answering.</p>
           </article>
           <article class="guarded">
@@ -295,12 +291,16 @@
         </section>
       </div>
 
-      <!-- What stays and what goes out -->
+      <footer>Drawn from Bridge 0.28.181 and panel 0.30.231, December 2026.</footer>
+    </main>
+
+    <!-- The second picture: what stays and what goes out -->
+    <div id="lists">
       <section class="list" id="stays">
         <h2>Stays on your computer</h2>
         <dl>
           <dt>Your whole graph</dt>
-          <dd>The app never uploads it. Online models get only the notes listed on the right.</dd>
+          <dd>The app never uploads it. Online models get only the notes listed below.</dd>
           <dt>Private notes</dt>
           <dd>Only models on your computer can read #private notes. Notes set to None reach no model.</dd>
           <dt>Note search</dt>
@@ -378,200 +378,7 @@
           OpenAI.
         </p>
       </section>
-
-      <!-- A: search -->
-      <section class="panel" id="search">
-        <h2>
-          <i>A</i>On-demand note search in Bridge chats<span class="pill here">Search runs on your computer</span>
-        </h2>
-        <p class="lead">
-          The model uses the chat first. When it needs notes, it asks for both meaning and word matches. Browser-local
-          models and @ai can still get automatic matches.
-        </p>
-        <div class="steps" id="prepare">
-          <header>
-            <h3><b>1</b>Create a vector database</h3>
-            <p>Made from your knowledge base. You start it in Settings.</p>
-            <code>plugin/src/engine/native-rag</code>
-          </header>
-          <article>
-            <h3>Read</h3>
-            <p>It reads the notes of your graph.</p>
-          </article>
-          <article class="guarded">
-            <h3>Privacy rules</h3>
-            <p>Hidden notes and text with banned words stay out. #private notes may go in, as this model is local.</p>
-          </article>
-          <article>
-            <h3>Cut</h3>
-            <p>Long notes are cut into pieces of about 1,000 characters.</p>
-          </article>
-          <article class="dark">
-            <h3>Local RAG model</h3>
-            <p>EmbeddingGemma 2 by default. It gives similar meanings similar numbers.</p>
-          </article>
-          <article>
-            <h3>Save</h3>
-            <p>The vector database keeps only the numbers and note ids, never the text.</p>
-          </article>
-          <article>
-            <h3>Keep up to date</h3>
-            <p>After 20 quiet seconds, changed notes are done again.</p>
-          </article>
-        </div>
-        <div class="steps" id="demand">
-          <header>
-            <h3><b>2</b>Check the context</h3>
-            <p>Search when you ask or when the chat lacks facts from your graph.</p>
-            <code>bridge/prompts</code>
-          </header>
-          <article>
-            <h3>Your message</h3>
-            <p>The model checks the conversation and attached context.</p>
-          </article>
-          <article class="dark">
-            <h3>Enough detail?</h3>
-            <p>If so, answer directly. Otherwise start both searches.</p>
-          </article>
-          <article>
-            <h3>Two tools together</h3>
-            <p>search_knowledge finds related ideas. search_blocks finds words, names and codes.</p>
-          </article>
-          <article class="guarded">
-            <h3>Privacy rules</h3>
-            <p>The Bridge checks live results for the chosen model and search scope.</p>
-          </article>
-          <article>
-            <h3>Compare results</h3>
-            <p>Wait for both tools. If one fails, use the other and flag important gaps.</p>
-          </article>
-          <article class="result">
-            <h3>Answer</h3>
-            <p>Follow links if needed. Cite the blocks that support each fact.</p>
-          </article>
-        </div>
-        <div class="steps" id="asked">
-          <header>
-            <h3><b>3</b>Inside a search</h3>
-            <p>The meaning search uses the index. Word search works without it.</p>
-            <code>search_knowledge</code>
-          </header>
-          <article>
-            <h3>Search query</h3>
-            <p>The model turns a follow-up into a standalone query.</p>
-          </article>
-          <article class="dark">
-            <h3>Local RAG model</h3>
-            <p>EmbeddingGemma 2 turns the query into a vector.</p>
-          </article>
-          <article>
-            <h3>Rank matches</h3>
-            <p>Compare vectors and boost rare words and exact titles.</p>
-          </article>
-          <article>
-            <h3>Select sources</h3>
-            <p>Favor distinct notes and return block IDs to the Bridge.</p>
-          </article>
-          <article class="guarded">
-            <h3>Privacy rules</h3>
-            <p>Read each block again and check what this model may see.</p>
-          </article>
-          <article class="result">
-            <h3>Tool result</h3>
-            <p>Return the allowed passages with source IDs for citations.</p>
-          </article>
-        </div>
-      </section>
-
-      <!-- B: Kraken -->
-      <section class="panel dark" id="kraken-details">
-        <h2><i>B</i>Kraken: follow the links, then report<span class="pill both">Where your model runs</span></h2>
-        <div class="picture" id="kraken-picture"></div>
-        <ol>
-          <li><b>You turn it on</b>The octopus button sends Kraken first, for one message.</li>
-          <li><b>It searches</b>Up to 4 searches in different words find the starting pages.</li>
-          <li>
-            <b>It follows links</b>Up to the pages that link here and down to the pages it links to, as far as you set.
-          </li>
-          <li><b>It reports</b>The answering model gets this report, not all the pages.</li>
-        </ol>
-        <p class="aside">
-          Kraken is a second AI agent on the model of your chat. It can only read, and it uses the web only if you allow
-          it.
-        </p>
-      </section>
-
-      <!-- C: jobs -->
-      <section class="panel" id="jobs-details">
-        <h2><i>C</i>Jobs: work that starts by itself<span class="pill both">Where your model runs</span></h2>
-        <p class="lead">Jobs run one at a time, while Logseq is open.</p>
-        <div class="starts">
-          <article><h3>Once</h3></article>
-          <article><h3>Again and again</h3></article>
-          <article><h3>When a note changes</h3></article>
-          <article><h3>A #job task set to Doing</h3></article>
-        </div>
-        <article id="job-run">
-          <h3>Same path</h3>
-          <p>The job goes through steps 2 to 7, with the same privacy rules.</p>
-        </article>
-        <article id="job-result">
-          <h3>Result</h3>
-          <p>The answer goes to a chat, a note, the journal or the task of the job.</p>
-        </article>
-        <h3 class="row-title">Also works in the background</h3>
-        <div class="trio">
-          <article>
-            <h3>Investigations</h3>
-            <p>Reads many notes for one question and survives a restart.</p>
-            <code>bridge/src/investigations</code>
-          </article>
-          <article>
-            <h3>Pinned answers</h3>
-            <p>Tells you when newer notes may change an answer you pinned.</p>
-            <code>bridge/src/pinned-answers</code>
-          </article>
-          <article>
-            <h3>Journal summaries</h3>
-            <p>Sums up each finished week and month of your journal.</p>
-            <code>bridge/src/journal-summaries</code>
-          </article>
-        </div>
-      </section>
-
-      <!-- For developers -->
-      <section class="panel" id="code">
-        <h2>Where the code lives</h2>
-        <div class="folders">
-          <article>
-            <code>plugin/</code>
-            <p>Runs inside Logseq: the panel, the settings, the note index and the small models.</p>
-          </article>
-          <article>
-            <code>bridge/</code>
-            <p>The local program: chats, models, tools, jobs and MCP.</p>
-          </article>
-          <article>
-            <code>core/</code>
-            <p>The rules both engines share: privacy, approvals, tools and search.</p>
-          </article>
-          <article>
-            <code>helper/</code>
-            <p>The Logseq AI app, an Electron window around the same panel.</p>
-          </article>
-          <article>
-            <code>plugin/evals/</code>
-            <p>Tests with invented notes that score search, tools, privacy and answers.</p>
-          </article>
-          <article>
-            <code>data folder</code>
-            <p>Chats, settings and logs stay on your computer, API keys in its password store.</p>
-          </article>
-        </div>
-      </section>
-
-      <footer>Drawn from Bridge 0.28.181 and panel 0.30.231, December 2026.</footer>
-    </main>
+    </div>
     <script>
       /* The small characters of the diagram and the helpers that draw them. Every function returns SVG markup. */
 
@@ -590,23 +397,7 @@
         `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="${INK}" stroke-width="${width}"/>`;
       const dot = (x, y, r, fill, opacity = 1) =>
         `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" opacity="${opacity}"/>`;
-      const box = (x, y, w, h, fill, r = 0, width = OUTLINE) =>
-        `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" stroke="${INK}" stroke-width="${width}"/>`;
-      const plain = (x, y, w, h, fill, r = 0, opacity = 1) =>
-        `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" opacity="${opacity}"/>`;
-
       const eye = (x, y, r = 9) => dot(x, y, r, INK) + dot(x + r * 0.35, y - r * 0.38, r * 0.36, '#fff');
-
-      /** Two eyes, a smile and red cheeks, centered on 0,0. */
-      function face(gap = 26, size = 9, cheeks = '#ff9db0') {
-        return [
-          eye(-gap, 0, size),
-          eye(gap, 0, size),
-          line(`M${-gap * 0.36} ${size * 1.1}Q0 ${size * 2.5} ${gap * 0.36} ${size * 1.1}`, INK, size * 0.55),
-          dot(-gap * 1.62, size * 1.5, size * 0.95, cheeks, 0.8),
-          dot(gap * 1.62, size * 1.5, size * 0.95, cheeks, 0.8),
-        ].join('');
-      }
 
       /** Points along a smooth curve through the given ones. */
       function smooth(points, steps = 22) {
@@ -751,26 +542,6 @@
         ].join('');
       }
 
-      function suitcase() {
-        return [
-          line('M-52 122L-58 160L-80 162M50 122L58 160L82 162', INK, 13),
-          line('M-128 24Q-170 30 -166 -20M128 24Q172 20 176 -34', INK, 13),
-          line('M-44 -96L-44 -128Q-44 -142 -28 -142L28 -142Q44 -142 44 -128L44 -96', INK, 22),
-          line('M-44 -96L-44 -128Q-44 -142 -28 -142L28 -142Q44 -142 44 -128L44 -96', '#8a4b22', 10),
-          box(-130, -98, 260, 222, '#d98b45', 30, 8),
-          plain(-126, 50, 252, 20, '#b56a2c'),
-          plain(-92, -94, 26, 214, '#b56a2c'),
-          plain(66, -94, 26, 214, '#b56a2c'),
-          circle(0, -8, 74, '#fffdf7', 8),
-          ...[0, 90, 180, 270].map(
-            (angle) => `<g transform="translate(0 -8) rotate(${angle})">${line('M0 -62L0 -54', INK, 6)}</g>`,
-          ),
-          line('M0 -34L0 -56', '#e8502f', 7),
-          at(0, 0, face(25, 9)),
-          box(-15, 88, 30, 26, GOLD, 5, 5),
-        ].join('');
-      }
-
       function llama() {
         return [
           line('M-66 110L-66 190M-30 116L-30 190M34 116L34 190M66 108L66 190', INK, 32),
@@ -798,7 +569,6 @@
       const PATH = '#0b1f4b';
       const ASKS = '#d81159';
       const ONLINE = '#1769e0';
-      const ON_DARK = '#ffffff';
       const ARROW = { width: 9, head: 34, gap: 8 };
       const CROSSING = { width: 18, head: 58, gap: 8 };
 
@@ -905,49 +675,6 @@
         arrow([lane.right, lane.y], [graph.left, lane.y], { both: true });
       }
 
-      function drawDetails() {
-        chain(all('#prepare article'));
-        chain(all('#demand article'));
-        chain(all('#asked article'));
-        const [run, result] = ['#job-run', '#job-result'].map(place);
-        all('.starts article').forEach((start) => arrow([start.right, start.y], [run.left, start.y]));
-        chain([run, result]);
-      }
-
-      /** Pages around Kraken: two levels that link to the starting pages, two levels they link to. */
-      function drawKrakenLinks() {
-        const { left, top } = place('#kraken-picture');
-        const center = [left + 590, top + 290];
-        const near = [-250, 0, 250];
-        const far = [-330, -170, 0, 170, 330];
-        const parents = [0, 0, 1, 2, 2];
-        for (const side of [-1, 1]) {
-          const nearY = center[1] + side * 158;
-          const farY = center[1] + side * 262;
-          near.forEach((x) => link(center, [center[0] + x, nearY], '#9463e0', 15));
-          far.forEach((x, index) =>
-            link([center[0] + near[parents[index]], nearY], [center[0] + x, farY], '#8fa3d4', 7),
-          );
-          near.forEach((x) => drawing.push(dot(center[0] + x, nearY, 23, '#fff')));
-          far.forEach((x) => drawing.push(dot(center[0] + x, farY, 17, '#cfd9ee')));
-        }
-        drawing.push(at(...center, krakenHead(), 0.45));
-        for (const [y, words] of [
-          [-262, '2 levels up'],
-          [-158, '1 level up'],
-          [0, 'Starting pages'],
-          [158, '1 level down'],
-          [262, '2 levels down'],
-        ]) {
-          label(left, center[1] + y + 10, words, ON_DARK, { anchor: 'start' });
-        }
-      }
-
-      function link([fromX, fromY], [toX, toY], color, width) {
-        const middle = (fromY + toY) / 2;
-        drawing.push(line(`M${fromX} ${fromY}C${fromX} ${middle} ${toX} ${middle} ${toX} ${toY}`, color, width));
-      }
-
       function drawGraph() {
         const { left, top } = place('#graph-picture');
         const pages = [
@@ -985,26 +712,17 @@
       }
 
       function drawMascots() {
-        const [kraken, ollama, rules, run] = ['#kraken', '#ollama', '#rules', '#job-run'].map(place);
+        const [kraken, ollama, rules] = ['#kraken', '#ollama', '#rules'].map(place);
         drawing.push(
           at(kraken.right - 150, kraken.top, krakenOnEdge(), 0.4),
           at(ollama.right - 80, ollama.top - 62, llama(), 0.34),
           at(rules.x, rules.top - 54, owlGuard(), 0.74),
-          at(run.right - 110, run.top - 80, suitcase(), 0.5),
         );
       }
 
-      [
-        drawMainPath,
-        drawToolPath,
-        drawCrossings,
-        drawLocalEngine,
-        drawDetails,
-        drawKrakenLinks,
-        drawGraph,
-        drawLocks,
-        drawMascots,
-      ].forEach((draw) => draw());
+      [drawMainPath, drawToolPath, drawCrossings, drawLocalEngine, drawGraph, drawLocks, drawMascots].forEach((draw) =>
+        draw(),
+      );
       diagram.insertAdjacentHTML('beforeend', `<svg>${drawing.join('')}</svg>`);
     </script>
   </body>
