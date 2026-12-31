@@ -4,7 +4,7 @@ import { isAmongNotes, isOnChatPage, pastChatBlock } from '../../../../core/src/
 import type { PastChatBlock } from '../../../../core/src/rag/past-chat-notes.ts';
 import type { SdkGraphPort } from '../sdk-graph/index.ts';
 import type { IndexedContent } from './index.ts';
-import { DEFAULT_PIECE_SIZE, withNotePieces, type PieceSize } from './note-pieces.ts';
+import { DEFAULT_PIECE_SIZE, pieceStamp, withNotePieces, type PieceSize } from './note-pieces.ts';
 import type { ChatFilter } from './search-options.ts';
 
 /**
@@ -23,7 +23,10 @@ const LETTER = /[\p{L}\p{N}]/gu;
 
 /** Makes a stamp that the earlier index of past chats, with four stamps for each privacy version, never had. */
 const STAMPS_PER_VERSION = 8;
-const FIRST_ANSWER_STAMP = 4;
+/** Goes up by two when long answers are cut in a new way: 4 cut them inside words. */
+const FIRST_ANSWER_STAMP = 6;
+/** Keeps the piece stamp apart from the privacy version. */
+const PIECE_STAMP_RANGE = 1_000;
 
 function saysEnough({ title }: GNode): boolean {
   return (title.slice(USER_MESSAGE_LABEL.length).match(LETTER)?.length ?? 0) >= MIN_QUESTION_LETTERS;
@@ -68,7 +71,8 @@ export function noteContent(
 ): IndexedContent {
   return {
     // Negative stamps distinguish extra pieces from legacy privacy timestamps.
-    stamp: (version) => -(version * 1000 + pieceSize),
+    stamp: (version) => -(version * PIECE_STAMP_RANGE + pieceStamp(pieceSize)),
+    isCutTheSameWay: (stamp) => -stamp % PIECE_STAMP_RANGE === pieceStamp(pieceSize),
     pageIds: () => graph.indexPageIdsComplete(),
     chatPageId: () => chatPageId(graph),
     finds: (node, chats) => {

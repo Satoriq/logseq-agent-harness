@@ -72,6 +72,11 @@ export class StoredIndex {
     );
   }
 
+  /** Pieces cut in another way no longer match the live text, so a search leaves them out. */
+  hasOlderPieces(isCutTheSameWay: (stamp: number) => boolean = () => true): boolean {
+    return Object.values(this.#manifest?.pages ?? {}).some(({ policy }) => !isCutTheSameWay(policy));
+  }
+
   hashOf(chunk: RagChunk): string {
     return fragmentHash(chunk, this.#options.profile.embedding);
   }

@@ -56,6 +56,8 @@ export type IndexedContent = {
   covers?(node: GNode): boolean;
   /** Saved with each page: another number means that it has to be read again. The privacy rules' own by default. */
   stamp?(policyUpdatedAt: number): number;
+  /** Whether a page saved with this stamp has its text cut as a new build would. Without it, always. */
+  isCutTheSameWay?: (stamp: number) => boolean;
   /** The page with the saved chats, if this index has them next to other pages. */
   chatPageId?(): Promise<number | null>;
   /** Whether a search may show this block; every indexed one by default. */
@@ -207,7 +209,9 @@ export class NativeRag {
 
   /** True when the saved vectors were made in an older way; searching them works, a new build is better. */
   async isOutdated(): Promise<boolean> {
-    return (await this.hasIndex()) && this.#index.isOutdated;
+    if (!(await this.hasIndex())) return false;
+
+    return this.#index.isOutdated || this.#index.hasOlderPieces(this.#options.content?.isCutTheSameWay);
   }
 
   /** Loads the index's vectors before the first question needs them. False without an index. */
