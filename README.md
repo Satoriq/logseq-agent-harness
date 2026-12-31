@@ -81,21 +81,30 @@ until the graph closes or changes. Each hit is checked against the live graph be
 
 The Bridge is a local program bundled with the plugin. It runs outside the Logseq plugin sandbox. It runs Claude Code and Codex, calls Ollama and API models, and gives them tools for your graph.
 
-<a href="docs/images/bridge-light.svg?raw=true">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/bridge-dark.svg">
-    <img alt="Map of the Bridge. Messages go from the AI panel in Logseq through a door check and the chat manager to a model. Tool calls come back through the MCP server or the chat manager. Both reach the graph tools only through the privacy guard, so models and MCP apps get filtered notes. Reads use the Logseq CLI. Writes wait on an approval card first." src="docs/images/bridge-light.svg">
-  </picture>
-</a>
+[![How the Bridge works. On your computer, a message goes from Logseq through the door check to the chat manager, and then to the model. The model asks for notes or a change, the Bridge's tools read your graph, and every result passes the privacy guard before the chat manager or the MCP server gets it. Changes wait on an approval card. An example below follows one question through Claude Code, a connected app, an API model and Ollama.](docs/bridge-diagram/bridge.png)](docs/bridge-diagram/bridge.png)
 
-A model never opens your graph itself. It asks the Bridge, and the two yellow boxes decide what happens:
+Click the picture to open it at full size. The dark outline is the Bridge. Purple arrows go out to
+the internet, teal arrows come in, and yellow protects your notes.
 
-- **Notes pass the privacy guard on every way out:** in the prompt, in tool results and to connected apps. Claude, Codex, API
-  models and connected apps get the cloud rules. Ollama gets the local rules.
-- **Changes wait on an approval card.** A few things are saved without one, such as an `@ai` answer under its note:
-  see [Privacy, data, and control](#privacy-data-and-control).
-- **MCP is how the tools are called.** Claude Code and Codex get a token that ends with the reply. Claude Desktop and
-  Codex can also connect from outside, with a token of its own for each app and graph. For Ollama and API models the Bridge runs the tools itself.
+A model never opens your graph itself. It asks the Bridge, and the two yellow parts decide what happens:
+
+- **Notes** pass the privacy guard right after the Bridge reads them, before they go into a prompt, a tool result or
+  an MCP app. It takes out notes your privacy rules hide, and text with your banned words unless you accept it on a
+  card. Claude, Codex, API models and MCP apps get the cloud rules, and Ollama gets the local rules. Raw graph tools,
+  off until you turn them on, skip the rules but not the banned words. What you type in a chat is sent as you wrote
+  it.
+- **Writes** wait on an approval card in the panel. By default three things skip it: a memory saved from what you
+  typed, an `@ai` answer written under its note, and progress on a plan you already approved.
+  [Automatic approval](#what-you-can-do) is off until you turn it on.
+- **MCP** is how Claude Code and Codex (CLI) run the Bridge's tools themselves during a chat, with a token that ends
+  with the reply. Claude Desktop and ChatGPT (App) can also connect from outside, each with its own token and always
+  under the cloud rules. Ollama and API models put a tool call (the tool's name and its input) in their reply, and the
+  chat manager runs that tool for them. These are the Bridge's own tools, not the Logseq CLI itself, and notes are
+  filtered inside them, before a result goes back.
+
+The code is in [`bridge/src/`](bridge/src/README.md), starting from
+[`bridge-runtime/index.ts`](bridge/src/application/bridge-runtime/index.ts). The chat manager in the picture is
+[`turn-runner/`](bridge/src/chats/turn-runner/index.ts).
 
 The **browser-local** engine needs none of this. It runs small models on WebGPU inside Logseq, reads your graph through Logseq's own
 API, and shares the privacy and approval code with the Bridge.
