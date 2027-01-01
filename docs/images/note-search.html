@@ -37,6 +37,15 @@ th{font-weight:700}
 .next .white b{display:block;font-size:26px;margin-top:12px}
 .next small,.foot{font-size:19px}
 .foot{margin-top:30px}
+.benchmark {
+.card{background:white;border-radius:16px;padding:26px}.t{margin:24px 0 26px}
+table{border-collapse:collapse;width:100%;table-layout:fixed}th,td{text-align:left;padding:16px 12px;border-bottom:2px solid #c9d3ea;vertical-align:middle}
+tr:last-child td{border:0}.b{display:flex;align-items:center;gap:14px}.b i{width:290px;height:30px;background:#e6ebf6;border-radius:6px;overflow:hidden}
+.b u{display:block;height:100%;background:#0b1f4b;border-radius:6px}.hot u{background:#e0115f}.now{background:#ffeef4}.big{color:#e0115f;font-size:24px}
+.c{display:grid;grid-template-columns:repeat(3,1fr);gap:26px}h4{font-size:23.5px;line-height:28px;margin:0 0 6px}
+.f{font-size:19.5px;margin-top:28px}
+h3{font-size:28px;margin-bottom:11px} td,th{border-top:0}
+}
 </style></head><body>
 <h1>How RAG, search and Kraken work together</h1>
 
@@ -135,7 +144,7 @@ th{font-weight:700}
 <tr><th>Searches by meaning and words</th><td>Your question and 1 other wording</td><td>At least 4: your question and 3 other wordings</td></tr>
 <tr><th>Links to follow</th><td>At least 1 level up and 1 down</td><td>At least 2 levels up and 2 down</td></tr>
 <tr><th>What the chat model reads</th><td>The notes it finds</td><td>Only Kraken’s report, then more notes if it needs them</td></tr>
-<tr><th>Works with</th><td>All chat models</td><td>Bridge models only, such as Claude and Codex</td></tr>
+<tr><th>Works with</th><td>All chat models</td><td>Orchestrator models only, such as Claude and Codex</td></tr>
 </table></div>
 <p style="margin:22px 0 34px">Normal and Kraken use the same filter setting. You can set separate limits for word and meaning matches in each chat or save them in a search mode. Both lists are unlimited by default.</p>
 <div style="display:grid;grid-template-columns:980px 1fr;gap:40px">
@@ -175,19 +184,21 @@ th{font-weight:700}
 
 <div class="panel"><h2>How hybrid search selects notes</h2>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px 26px;text-align:center;font-size:24px">
-<div class="white"><strong>BM25F</strong> ranks matches by words</div>
-<div class="white"><strong>Gemma</strong> ranks matches by meaning</div>
+<div class="white"><strong>BM25F</strong> ranks word matches</div>
+<div class="white"><strong>Gemma</strong> ranks meaning matches · Default minimum score 0.69</div>
 <div style="grid-column:span 2;background:#0b1f4b;color:white;border-radius:14px;padding:20px">Check privacy and apply each list’s limit &nbsp; ↓ &nbsp; <strong>Is “Filter search results” on?</strong></div>
 <div class="white" style="border-top:8px solid #e0115f"><h3 style="font-size:29px;color:#c50950">On · Relevance agent</h3>
 Show word matches first, then add unique Gemma matches. The agent reviews every nonempty search, even a single match.<br><strong>No rank fusion or fused result limit</strong></div>
 <div class="white" style="border-top:8px solid #0b1f4b"><h3 style="font-size:29px">Off · Reciprocal Rank Fusion (RRF)</h3>
-Add each note’s rank scores across both lists. Remove weak word-only matches and keep each note once.<br><strong>30 by default · Configurable in Search → Fused results</strong></div>
+Add each note’s rank scores across both lists. Drop word-only matches below 30% of the best BM25F score by default and keep each note once.<br><strong>30 by default · Configurable in Search → Fused results</strong></div>
 </div>
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:26px;margin-top:30px">
-<div class="white"><h3>BM25F: the order of the word list</h3>It gives each note a score for your words.<br><strong>How rare:</strong> a rare word counts more than a common one.<br><strong>How often:</strong> more matches give more points, but each extra one adds less.<br><strong>Where:</strong> the note’s own text counts most (1), then the line above it (0.7), links and tags (0.6), and the page name (0.3). You can change these weights in Settings.</div>
-<div class="white"><h3>How RRF scores notes when filtering is off</h3>RRF looks only at the place of a note in each list. Each list gives it 1 / (10 + place) points.<br><strong>Note A</strong> is 3rd by words and 2nd by meaning: 1/13 + 1/12 = 0.160.<br><strong>Note B</strong> is 1st by words, and not in the meaning list: 1/11 = 0.091.<br>So note A goes first. The 10 in the formula is k. </div>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:26px;margin-top:30px">
+<div class="white"><h3>BM25F: the order of the word list</h3>It gives each note a score for your words.<br><strong>How rare:</strong> a rare word counts more than a common one.<br><strong>How often:</strong> more matches give more points, but each extra one adds less.<br><strong>Where:</strong> the note’s own text counts most (1), then the line above it (0.7), links and tags (0.6), and the page name and child lines (0.3). You can change these weights in Settings.</div>
+<div class="white"><h3>How RRF scores notes when filtering is off</h3>RRF looks only at the place of a note in each list. Each list gives it 1 / (10 + place) points.<br><strong>Note A</strong> is 3rd by words and 2nd by meaning: 1/13 + 1/12 = 0.160.<br><strong>Note B</strong> is 1st by words, and not in the meaning list: 1/11 = 0.091.<br>So note A goes first. The 10 in the formula is k.</div>
+<div class="white"><h3>What the filter agent sees</h3>It reads the question, recent chat and matching notes. It cannot search or edit. The main model gets the selected notes in order, with nearby lines.<br><strong>Model</strong> · Claude Haiku 5.5 or GPT-6 Luna for Codex and OpenAI chats. You can choose another model.<br><strong>If review fails</strong> · The original matches go to the main model.</div>
 </div>
-<p class="foot" style="font-size:21px"><strong>Meaning only:</strong> while the word index is being built, only the search by meaning runs. The same happens when a chat is limited to a project or to dates. There, notes with your exact words get a small bonus.</p>
+<p class="foot" style="font-size:21px">Orchestrator chats can use the filter. Local chats require a local filter model. The app asks before sending results to a different cloud provider.</p>
+<p style="margin-top:12px"><strong>Meaning only:</strong> while the word index is being built, only the search by meaning runs. The same happens when a chat is limited to a project or to dates. There, notes with your exact words get a small bonus.</p>
 <p style="margin-top:12px"><strong>“A or B” questions</strong> are searched three times: the whole question, A and B. The results are then mixed. <strong>Pictures</strong> come on top: up to 10, found by the same model.</p>
 <p style="margin-top:12px"><strong>Past chats</strong> are searched too, if they are saved in Logseq. Chat summaries and your own messages count as notes. The AI’s old answers come on top, up to 10. You can turn this off in Settings.</p>
 </div>
@@ -198,8 +209,8 @@ Add each note’s rank scores across both lists. Remove weak word-only matches a
 <p class="answer">The lowest score a note may have. You set it in Settings.</p>
 <p>The score says how close a note is to the search text in meaning. A note below the limit leaves the meaning list. It can still come in through the word list.</p>
 <table style="margin-top:20px">
-<tr><th style="width:290px">When the model asks</th><td>0.62 recommended. In our test, no right note was lost up to 0.66. Above that, good notes go missing.</td></tr>
-<tr><th>Where notes are still added automatically</th><td>0.69 recommended. It is stricter, because nobody chose to search.</td></tr>
+<tr><th style="width:290px">When the model asks</th><td>0.69 recommended. Lower values let in more weak matches.</td></tr>
+<tr><th>Where notes are still added automatically</th><td>0.69 recommended. </td></tr>
 </table></div>
 <div class="panel"><h2>How search by words only works</h2>
 <table>
@@ -222,23 +233,20 @@ Add each note’s rank scores across both lists. Remove weak word-only matches a
 <div class="panel"><h2>Subagents: our own logseq-assistant</h2>
 <p class="answer">The built-in subagents of Claude and Codex are off. Ours replaces them.</p>
 <table>
-<tr><th style="width:330px">Why</th><td>Security and privacy. The Bridge decides which tools it gets. Codex’s built-in subagent got every tool of the chat, also your saved memory, and this could not be limited.</td></tr>
+<tr><th style="width:330px">Why</th><td>Security and privacy. The Orchestrator decides which tools it gets. Codex’s built-in subagent got every tool of the chat, also your saved memory, and this could not be limited.</td></tr>
 <tr><th>What it can do</th><td>All that research needs: search notes, open pages, follow links, and use the web if the chat’s globe is on. It can also change notes, by the same approval rules as the chat.</td></tr>
 <tr><th>What it can’t do</th><td>Read or change your saved memory, open pages in your window, or start more subagents.</td></tr>
 <tr><th>What comes back</th><td>Only its report. The chat does not get everything it read.</td></tr>
 </table></div></div>
 </div>
-<div class="panel"><h2>December 2026 benchmark · How each step improved search</h2>
-<p class="answer">The chance that a right note is among the first 10 results</p>
-<p style="margin-bottom:24px">We ran the same 1,248 searches with each method. 94.5% means that in 94.5 of 100 searches, a right note was in the first 10. Each step keeps what the step before added.</p>
-<div class="white"><table style="table-layout:fixed" class="res">
-<tr><th style="width:240px">Method</th><th>What it does</th><th style="width:365px">Word searches (749)</th><th style="width:365px">Harder searches (499)</th><th style="width:365px">All searches (1,248)</th><th style="width:125px">Gain, points</th></tr>
-<tr><th>Logseq’s own search</th><td>Looks for your words. Logseq’s semantic search was off.</td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:100%;height:30px;background:#0b1f4b;border-radius:6px"></div></div><strong>100%</strong></div></td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:11.0%;height:30px;background:#0b1f4b;border-radius:6px"></div></div><strong>11.0%</strong></div></td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:64.4%;height:30px;background:#0b1f4b;border-radius:6px"></div></div><strong>64.4%</strong></div></td><td><strong>Start</strong></td></tr><tr><th>1. BM25</th><td>Rare words count more, and each word counts by itself. Not all words have to match.</td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:96.5%;height:30px;background:#0b1f4b;border-radius:6px"></div></div><strong>96.5%</strong></div></td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:64.7%;height:30px;background:#0b1f4b;border-radius:6px"></div></div><strong>64.7%</strong></div></td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:83.8%;height:30px;background:#0b1f4b;border-radius:6px"></div></div><strong>83.8%</strong></div></td><td><strong>+19.4</strong></td></tr><tr><th>2. BM25F</th><td>Also looks at the line above, the page name, links, tags and child lines.</td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:96.7%;height:30px;background:#0b1f4b;border-radius:6px"></div></div><strong>96.7%</strong></div></td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:72.7%;height:30px;background:#0b1f4b;border-radius:6px"></div></div><strong>72.7%</strong></div></td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:87.1%;height:30px;background:#0b1f4b;border-radius:6px"></div></div><strong>87.1%</strong></div></td><td><strong>+3.3</strong></td></tr><tr><th>3. Gemma, 10 + 10</th><td>Adds 10 notes found by meaning, after the 10 found by words.</td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:96.7%;height:30px;background:#0b1f4b;border-radius:6px"></div></div><strong>96.7%</strong></div></td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:80.4%;height:30px;background:#0b1f4b;border-radius:6px"></div></div><strong>80.4%</strong></div></td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:90.1%;height:30px;background:#0b1f4b;border-radius:6px"></div></div><strong>90.1%</strong></div></td><td><strong>+3.0</strong></td></tr><tr style=background:#ffeef4><th>4. RRF, k = 10</th><td>Mixes the same two lists by place. <strong>Used when filtering is off.</strong></td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:96.7%;height:30px;background:#e0115f;border-radius:6px"></div></div><strong>96.7%</strong></div></td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:91.2%;height:30px;background:#e0115f;border-radius:6px"></div></div><strong>91.2%</strong></div></td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:94.5%;height:30px;background:#e0115f;border-radius:6px"></div></div><strong>94.5%</strong></div></td><td><strong>+4.3</strong></td></tr></table></div>
-<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:26px;margin-top:26px">
-<div class="white"><h3>What the two groups are</h3><strong>Word searches</strong> are pairs of words that stand together in only one note. <strong>Harder searches</strong> are mostly questions: in other words, in another language, with typos, or with similar notes that are wrong.</div>
-<div class="white"><h3>What this shows</h3>Logseq is best when you know the exact words: 100%. For harder searches it finds 11.0%, and we find 91.2%. Meaning alone finds 88.6% of these, but only 76.6% of the word searches. So we use both.</div>
-<div class="white"><h3>What RRF costs</h3>The right note is less often in first place: 58.3% of all searches, without RRF 72.9%. In this test, 92.5% of searches had a right note in the first six results.</div>
-</div>
-<p class="foot">Tested on 31 December 2026 with invented notes. The test compares only the order of whole notes. The app also uses small pieces and a second wording, so its results can differ.</p></div>
-<p class="foot">All test numbers come from invented notes, 21 to 31 December 2026. Hybrid search settings updated on 1 January 2027.</p>
+<section class="panel benchmark">
+<h2>How each step improved search</h2><h3>The chance that a right note is among the first 10 results</h3>
+<p>We ran the same 1,248 searches with every method up to RRF. 94.5% means that in 94.5 of 100 searches, a right note was in the first 10. The filter was tested on the 499 harder searches only.</p>
+<div class="card t"><table><colgroup><col style="width:330px"><col style="width:550px"><col style="width:430px"><col><col style="width:150px"></colgroup>
+<tr><th>Method</th><th>What it does</th><th>Harder searches (499)</th><th>All searches (1,248)</th><th>Gain,<br>points</th></tr><tr><td><b>Logseq’s own search</b></td><td>Looks for your words. Logseq’s semantic search was off.</td><td><div class="b "><i><u style="width:11.0%"></u></i><b>11.0%</b></div></td><td><div class="b "><i><u style="width:64.4%"></u></i><b>64.4%</b></div></td><td><b>Start</b></td></tr><tr><td><b>1. BM25</b></td><td>Rare words count more, and each word counts by itself. Not all words have to match.</td><td><div class="b "><i><u style="width:64.7%"></u></i><b>64.7%</b></div></td><td><div class="b "><i><u style="width:83.8%"></u></i><b>83.8%</b></div></td><td><b>+19.4</b></td></tr><tr><td><b>2. BM25F</b></td><td>Also looks at the line above, the page name, links, tags and child lines.</td><td><div class="b "><i><u style="width:72.7%"></u></i><b>72.7%</b></div></td><td><div class="b "><i><u style="width:87.1%"></u></i><b>87.1%</b></div></td><td><b>+3.3</b></td></tr><tr><td><b>3. BM25F + EmbeddingGemma 2 (5 + 5)</b></td><td>Adds 5 notes found by meaning, after the 5 found by words.</td><td><div class="b "><i><u style="width:89.2%"></u></i><b>89.2%</b></div></td><td><div class="b "><i><u style="width:93.5%"></u></i><b>93.5%</b></div></td><td><b>+6.4</b></td></tr><tr><td><b>4. +RRF, k = 10 (10 + 10)</b></td><td>Takes 10 notes from each list and mixes them by place.</td><td><div class="b "><i><u style="width:91.2%"></u></i><b>91.2%</b></div></td><td><div class="b "><i><u style="width:94.5%"></u></i><b>94.5%</b></div></td><td><b>+1.0</b></td></tr><tr class="now"><td><b>5. Relevance filter without RRF</b></td><td>A small model (GPT-6 Luna Medium in this test) reads every note above the score limits and passes on only the relevant ones. In this test, a search averaged 0.1% of the 5-hour limit of a $20 plan. <b>The default filter skips RRF.</b></td><td><div class="b hot"><i><u style="width:95.4%"></u></i><b>95.4%</b></div></td><td><b class="big">81.2% less context pollution</b><br>The main model reads 85 tokens of notes per search compared with 452 for RRF 10 + 10.</td><td><b>+4.2</b><br>harder only</td></tr></table></div>
+<div class="c"><div class="card"><h4>What the searches are</h4><b>Harder searches</b> are mostly questions: in other words, in another language, with typos, or with similar notes that are wrong. <b>All searches</b> also include 749 pairs of exact words. Logseq’s own search finds all of those.</div>
+<div class="card"><h4>What this shows</h4>For harder searches Logseq finds 11.0%, and we find 95.4%. Words alone find 72.7%. Adding meaning brings it to 89.2%, mixing 10 + 10 to 91.2%, and the filter to 95.4%.</div>
+<div class="card"><h4>Why the filter matters</h4>Notes that don’t help pollute the main model’s context: they take space and distract it. The filter reads them in a context of its own, so the main model gets 81.2% fewer tokens than with RRF 10 + 10.</div></div>
+<p class="f">Tested with invented notes. The test compares only the order of whole notes. The app also uses small pieces and a second wording, so its results can differ.</p></section>
+<p class="foot">Hybrid search settings updated 1 January 2027. Other sections reflect the 31 December 2026 release.</p>
 </body></html>
