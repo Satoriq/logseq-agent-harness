@@ -19,7 +19,7 @@ import {
 } from './plugin-entry-constants.ts';
 import { pluginSettingsSchema } from './plugin-shell-settings/index.ts';
 import type { PluginSettings } from './plugin-shell-settings/index.ts';
-import { waitForAcceptedTerms } from './terms-notice/logseq-terms-gate.ts';
+import { hasAcceptedTerms, waitForAcceptedTerms } from './terms-notice/logseq-terms-gate.ts';
 
 /** Plugin entry: settings, toolbar button, commands, and the panel inside Logseq's DOM. */
 
@@ -33,7 +33,7 @@ async function pinCurrent(app: PluginApp, hovered: string | null): Promise<void>
   if (blocks.length) await app.panel.pin(blocks.map((block) => ({ uuid: block.uuid, title: blockTitle(block) })));
 }
 
-function registerCommands(app: PluginApp): void {
+function registerContextShortcut(getApp: () => Promise<PluginApp>): void {
   const pasteBlock = (event: KeyboardEvent): void => {
     if (!isContextShortcut(event)) return;
 
@@ -54,7 +54,9 @@ function registerCommands(app: PluginApp): void {
     event.stopImmediatePropagation();
 
     if (!event.repeat) {
-      void pinCurrent(app, hovered).catch(() => logseq.UI.showMsg('Could not add the block to context.', 'warning'));
+      void getApp()
+        .then((app) => pinCurrent(app, hovered))
+        .catch(() => logseq.UI.showMsg('Could not add the block to context.', 'warning'));
     }
   };
 
@@ -63,20 +65,54 @@ function registerCommands(app: PluginApp): void {
     parent.document.removeEventListener('keydown', pasteBlock, true);
     return Promise.resolve();
   });
-  logseq.provideModel({ lsaiToggle: () => void app.panel.toggle() });
+}
+
+function registerCommands(getApp: () => Promise<PluginApp>): void {
+  registerContextShortcut(getApp);
+  let opening = false;
+
+  const toggle = async (): Promise<void> => {
+    if (opening) return;
+
+    opening = true;
+
+    try {
+      await (await getApp()).panel.toggle();
+    } finally {
+      opening = false;
+    }
+  };
+
+  logseq.provideModel({ lsaiToggle: () => void toggle() });
   logseq.App.registerUIItem('toolbar', TOOLBAR_BUTTON);
-  logseq.App.registerCommandPalette(PALETTE_COMMAND.togglePanel, () => void app.panel.toggle());
-  logseq.App.registerCommandPalette(PALETTE_COMMAND.checkGpu, () => void app.checkGpu());
-  logseq.App.registerCommandPalette(PALETTE_COMMAND.newLocalChat, () => void app.panel.openLocalChat());
-  logseq.App.registerCommandPalette(PALETTE_COMMAND.buildNoteIndex, () => void app.buildNoteIndex());
-  logseq.App.registerCommandPalette(PALETTE_COMMAND.askSelection, () => void pinSelectedBlocks(app));
-  logseq.App.registerCommandPalette(PALETTE_COMMAND.useOrchestratorHere, () => void useOrchestratorHere());
+  logseq.App.registerCommandPalette(PALETTE_COMMAND.togglePanel, () => void toggle());
+  logseq.App.registerCommandPalette(PALETTE_COMMAND.checkGpu, () => void getApp().then((app) => app.checkGpu()));
+  logseq.App.registerCommandPalette(
+    PALETTE_COMMAND.newLocalChat,
+    () => void getApp().then((app) => app.panel.openLocalChat()),
+  );
+  logseq.App.registerCommandPalette(
+    PALETTE_COMMAND.buildNoteIndex,
+    () => void getApp().then((app) => app.buildNoteIndex()),
+  );
+  logseq.App.registerCommandPalette(
+    PALETTE_COMMAND.askSelection,
+    () => void getApp().then((app) => pinSelectedBlocks(app)),
+  );
+  logseq.App.registerCommandPalette(
+    PALETTE_COMMAND.useOrchestratorHere,
+    () => void getApp().then(() => useOrchestratorHere()),
+  );
   logseq.Editor.registerBlockContextMenuItem(ASK_TEXT.blockMenu, async ({ uuid }) => {
+    const app = await getApp();
     const block = await logseq.Editor.getBlock(uuid);
     await app.panel.pin([{ uuid, title: blockTitle(block) }]);
   });
-  logseq.Editor.registerBlockContextMenuItem(ASK_TEXT.forgetMenu, ({ uuid }) => forgetBlock(app.panel, uuid));
+  logseq.Editor.registerBlockContextMenuItem(ASK_TEXT.forgetMenu, async ({ uuid }) =>
+    forgetBlock((await getApp()).panel, uuid),
+  );
   logseq.Editor.registerSlashCommand(ASK_TEXT.slashCommand, async ({ uuid }) => {
+    const app = await getApp();
     const block = await logseq.Editor.getBlock(uuid);
     await logseq.Editor.exitEditingMode();
     await app.panel.pin([{ uuid, title: blockTitle(block) }]);
@@ -112,14 +148,25 @@ export async function main(): Promise<void> {
     })
     .catch(() => undefined);
   logseq.provideStyle({ key: PANEL_STYLE_KEY, style: css });
-  // Logseq's page (the plugin iframe itself stays hidden). Nothing below may run before the terms are accepted.
-  await waitForAcceptedTerms(parent.document, (stop) =>
-    logseq.beforeunload(() => {
-      stop();
-      logseq.provideStyle({ key: PANEL_STYLE_KEY, style: '' });
-      return Promise.resolve();
-    }),
-  );
+  // Register entry points immediately. Only returning users resume background work at startup.
+  const accepted = await hasAcceptedTerms();
+  let startup: Promise<PluginApp> | undefined;
+  const getApp = (): Promise<PluginApp> => (startup ??= startApp(warnings, accepted));
+  registerCommands(getApp);
+  if (accepted) await getApp();
+}
+
+async function startApp(warnings: WarningLog, accepted: boolean): Promise<PluginApp> {
+  if (!accepted) {
+    await waitForAcceptedTerms(parent.document, (stop) =>
+      logseq.beforeunload(() => {
+        stop();
+        logseq.provideStyle({ key: PANEL_STYLE_KEY, style: '' });
+        return Promise.resolve();
+      }),
+    );
+  }
+
   onChatNotification((message) => {
     void logseq.UI.showMsg(`Logseq AI · ${message}`, 'info', CHAT_NOTIFICATION_OPTIONS);
   });
@@ -129,9 +176,9 @@ export async function main(): Promise<void> {
   logseq.useSettingsSchema(pluginSettingsSchema([]));
   const app = new PluginApp(parent.document);
   app.mountSettings();
-  registerCommands(app);
   followLogseq(app, warnings);
-  await app.start();
+  await app.start(accepted);
 
   log.info('ready; plugin origin =', globalThis.location.origin);
+  return app;
 }

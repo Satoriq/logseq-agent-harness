@@ -5489,8 +5489,6 @@ test('The terms can only be accepted, or the plugin deleted', async ({ page }) =
   await page.locator('.lsai-modal-wrap').click({ position: { x: 3, y: 3 } });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Delete plugin' }).click();
-  await expect(html).not.toHaveAttribute('data-terms-deleted');
-  await dialog.getByRole('button', { name: 'Press again to delete' }).click();
   await expect(html).toHaveAttribute('data-terms-deleted', 'yes');
   await expect(html).not.toHaveAttribute('data-terms-accepted');
   await dialog.getByRole('button', { name: 'I accept' }).click();
@@ -5498,6 +5496,19 @@ test('The terms can only be accepted, or the plugin deleted', async ({ page }) =
   await expect(html).toHaveAttribute('data-terms-accepted', 'yes');
   await expect(page.locator('#lsai-panel')).toHaveCount(0);
   await expect(html).toHaveAttribute('data-terms-record', /regulated records/);
+});
+
+test('Separate app terms can be hidden without accepting or uninstalling', async ({ page }) => {
+  await page.goto('/harness.html?state=empty&mounted&terms=app');
+  const dialog = page.getByRole('dialog', { name: 'Plugin terms' });
+  const html = page.locator('html');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(html).toHaveAttribute('data-terms-hidden', 'yes');
+  await expect(html).not.toHaveAttribute('data-terms-accepted');
+  await expect(html).not.toHaveAttribute('data-terms-deleted');
+  await dialog.getByRole('button', { name: 'I accept' }).click();
+  await expect(html).toHaveAttribute('data-terms-record', 'app');
+  await expect(dialog).toBeHidden();
 });
 
 test('An acceptance that could not be saved does not count', async ({ page }) => {

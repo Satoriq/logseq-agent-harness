@@ -31,11 +31,21 @@ export type TermsStorage = {
 export type TermsNoticeOptions = {
   doc: Document;
   host: HTMLElement;
-  storage: TermsStorage;
-  backup?: TermsStorage;
+  checkOnFocus?: () => Promise<boolean>;
   openLink: (url: string) => void;
-  onDelete: () => void;
   onSaveFailed: () => void;
-  /** Facts about this install, filled into the record when "I accept" is pressed. */
-  environment: () => Promise<Pick<TermsAcceptance, 'pluginVersion' | 'panelVersion' | 'logseqVersion' | 'platform'>>;
-};
+} & (
+  | {
+      storage: TermsStorage;
+      backup?: TermsStorage;
+      onDelete: () => void;
+      /** Facts about this install, filled into the record when "I accept" is pressed. */
+      environment: () => Promise<
+        Pick<TermsAcceptance, 'pluginVersion' | 'panelVersion' | 'logseqVersion' | 'platform'>
+      >;
+    }
+  | {
+      onClose: () => void;
+      saveAcceptance: () => Promise<void>;
+    }
+);

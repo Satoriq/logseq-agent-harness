@@ -6,7 +6,7 @@ import { panelSideFromSettings, panelSizeFromSettings } from '../plugin-shell-se
 import { deletePlugin } from './delete-plugin.ts';
 import { askForTerms, isTermsAccepted } from './index.ts';
 import { TERMS_NOTICE_DIALOG } from './terms-notice-constants.ts';
-import type { TermsNoticeOptions, TermsStorage } from './types.ts';
+import type { TermsStorage } from './types.ts';
 
 const UNKNOWN_VERSION = 'unknown';
 const { text: TEXT } = TERMS_NOTICE_DIALOG;
@@ -20,7 +20,7 @@ const settingsBackup: TermsStorage = {
   },
 };
 
-async function logseqEnvironment(): ReturnType<TermsNoticeOptions['environment']> {
+async function logseqEnvironment() {
   const baseInfo = logseq.baseInfo as { version?: unknown } | undefined;
   const logseqVersion: unknown = await logseq.App.getInfo('version').catch(() => null);
   return {
@@ -39,12 +39,16 @@ async function deleteFromLogseq(): Promise<void> {
   if (!isDeleted) void logseq.UI.showMsg(TEXT.removeFailed, 'warning');
 }
 
+export function hasAcceptedTerms(): Promise<boolean> {
+  return isTermsAccepted(logseq.FileStorage, settingsBackup);
+}
+
 /**
  * Waits until the terms are accepted. Nothing else of the plugin may start before this resolves. The dialog stands
  * where the panel will be, so Logseq itself stays usable. `onUnload` is told how to take it away again.
  */
 export async function waitForAcceptedTerms(doc: Document, onUnload: (stop: () => void) => void): Promise<void> {
-  if (await isTermsAccepted(logseq.FileStorage, settingsBackup)) return;
+  if (await hasAcceptedTerms()) return;
 
   const settings = currentSettings();
   const mount = mountPanel(doc, {
@@ -58,6 +62,7 @@ export async function waitForAcceptedTerms(doc: Document, onUnload: (stop: () =>
   await askForTerms({
     doc,
     host: mount.root,
+    checkOnFocus: hasAcceptedTerms,
     storage: logseq.FileStorage,
     backup: settingsBackup,
     openLink: (url) => void logseq.App.openExternalLink(url),

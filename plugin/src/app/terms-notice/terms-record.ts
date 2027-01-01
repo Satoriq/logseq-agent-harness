@@ -1,7 +1,26 @@
 import { parseJsonObject } from '../../shared/json-utils.ts';
 import { TERMS_VERSION } from '../../../../core/src/contracts/terms.ts';
-import { TERMS_RECORD_FILE, TERMS_RECORD_FORMAT } from './terms-notice-constants.ts';
+import {
+  TERMS_DISCLAIMER_URL,
+  TERMS_NOTICE_DIALOG,
+  TERMS_RECORD_FILE,
+  TERMS_RECORD_FORMAT,
+} from './terms-notice-constants.ts';
 import type { TermsAcceptance, TermsRecord, TermsStorage } from './types.ts';
+
+export function currentAcceptance(
+  environment: Pick<TermsAcceptance, 'pluginVersion' | 'panelVersion' | 'logseqVersion' | 'platform'>,
+): TermsAcceptance {
+  const { notice, requirement, disclaimer } = TERMS_NOTICE_DIALOG.text;
+  return {
+    termsVersion: TERMS_VERSION,
+    noticeText: [notice, requirement + disclaimer].join(TERMS_NOTICE_DIALOG.paragraphBreak),
+    disclaimerUrl: TERMS_DISCLAIMER_URL,
+    acceptedAt: new Date().toISOString(),
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    ...environment,
+  };
+}
 
 function isAcceptance(value: unknown): value is TermsAcceptance {
   return (

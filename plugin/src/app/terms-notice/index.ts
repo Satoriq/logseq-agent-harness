@@ -1,8 +1,8 @@
 import { TERMS_VERSION } from '../../../../core/src/contracts/terms.ts';
 import { createButton } from '../../shared/dom/buttons.ts';
-import { createElement, setChildren, updateElement } from '../../shared/dom/element.ts';
+import { createElement, setChildren } from '../../shared/dom/element.ts';
 import { ModalDialog } from '../../shared/modal-dialog/index.ts';
-import { hasAcceptedCurrentTerms, readTermsRecord, saveTermsAcceptance } from './terms-record.ts';
+import { currentAcceptance, hasAcceptedCurrentTerms, readTermsRecord, saveTermsAcceptance } from './terms-record.ts';
 import { TERMS_DISCLAIMER_URL, TERMS_NOTICE_DIALOG } from './terms-notice-constants.ts';
 import type { TermsAcceptance, TermsNoticeOptions, TermsStorage } from './types.ts';
 
@@ -39,39 +39,16 @@ export async function saveTermsCopies(
   if (results.every((result) => result.status === 'rejected')) throw new Error('No acceptance saved');
 }
 
-async function acceptanceNow(options: TermsNoticeOptions): Promise<TermsAcceptance> {
-  return {
-    termsVersion: TERMS_VERSION,
-    noticeText: TEXT.notice,
-    disclaimerUrl: TERMS_DISCLAIMER_URL,
-    acceptedAt: new Date().toISOString(),
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    ...(await options.environment()),
-  };
-}
-
-/** The first press asks, the second one deletes. */
-function createDeleteButton(options: TermsNoticeOptions, signal: AbortSignal): HTMLButtonElement {
-  let isConfirming = false;
-  const button = createButton(options.doc, {
-    className: CLASS.secondaryButton,
-    label: TEXT.remove,
-    title: TEXT.removeHint,
-    signal,
-    onClick: () => {
-      if (isConfirming) options.onDelete();
-
-      isConfirming = true;
-      updateElement(button, { text: TEXT.removeConfirm });
-    },
-  });
-  return button;
-}
-
 function createActions(options: TermsNoticeOptions, modal: ModalDialog, onAccept: () => void): HTMLButtonElement[] {
   const signal = modal.lifecycleSignal;
   return [
-    createDeleteButton(options, signal),
+    createButton(options.doc, {
+      className: CLASS.secondaryButton,
+      label: 'onClose' in options ? 'Close' : TEXT.remove,
+      title: 'onClose' in options ? 'Hide this window' : TEXT.removeHint,
+      signal,
+      onClick: 'onClose' in options ? options.onClose : options.onDelete,
+    }),
     createButton(options.doc, {
       className: CLASS.primaryButton,
       label: TEXT.accept,
@@ -82,9 +59,25 @@ function createActions(options: TermsNoticeOptions, modal: ModalDialog, onAccept
   ];
 }
 
+function watchAcceptance(options: TermsNoticeOptions, modal: ModalDialog, finish: () => void): void {
+  if (options.checkOnFocus) {
+    const check = options.checkOnFocus;
+    options.doc.defaultView?.addEventListener(
+      'focus',
+      () => {
+        void check()
+          .then((accepted) => {
+            if (accepted && !modal.lifecycleSignal.aborted) finish();
+          })
+          .catch(() => undefined);
+      },
+      { signal: modal.lifecycleSignal },
+    );
+  }
+}
+
 /**
- * Shows the terms and resolves once they are accepted. The dialog can't be dismissed: the user accepts or deletes
- * the plugin. Only a saved acceptance counts, so if saving fails, the dialog stays open and says so.
+ * Shows the terms and resolves once they are accepted. Only a saved acceptance counts, so if saving fails, the dialog stays open and says so.
  */
 export function askForTerms(options: TermsNoticeOptions): Promise<void> {
   return new Promise((resolve) => {
@@ -97,22 +90,27 @@ export function askForTerms(options: TermsNoticeOptions): Promise<void> {
       instanceKey: TERMS_NOTICE_DIALOG.instanceKey,
     });
 
+    const finish = (): void => {
+      modal.close();
+      resolve();
+    };
+
+    watchAcceptance(options, modal, finish);
+
     const accept = async (): Promise<void> => {
       try {
-        await saveTermsCopies(options.storage, await acceptanceNow(options), options.backup);
+        if ('saveAcceptance' in options) await options.saveAcceptance();
+        else await saveTermsCopies(options.storage, currentAcceptance(await options.environment()), options.backup);
       } catch {
         options.onSaveFailed();
         return;
       }
 
-      modal.close();
-      resolve();
+      finish();
     };
 
-    setChildren(modal.body, [
-      ...TEXT.notice
-        .split(TERMS_NOTICE_DIALOG.paragraphBreak)
-        .map((text) => createElement(options.doc, 'div', { className: CLASS.text, text })),
+    const requirement = createElement(options.doc, 'div', { className: CLASS.text, text: TEXT.requirement });
+    requirement.append(
       createButton(options.doc, {
         className: CLASS.linkButton,
         label: TEXT.disclaimer,
@@ -120,6 +118,12 @@ export function askForTerms(options: TermsNoticeOptions): Promise<void> {
         signal: modal.lifecycleSignal,
         onClick: () => options.openLink(TERMS_DISCLAIMER_URL),
       }),
+    );
+    setChildren(modal.body, [
+      ...TEXT.notice
+        .split(TERMS_NOTICE_DIALOG.paragraphBreak)
+        .map((text) => createElement(options.doc, 'div', { className: CLASS.text, text })),
+      requirement,
     ]);
     setChildren(
       modal.actions,

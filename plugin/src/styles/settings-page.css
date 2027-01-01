@@ -104,12 +104,12 @@
 }
 
 /* Logseq normally gives every plugin a 600px minimum. Only our own page can reflow below it. */
-.cp__plugins-settings article .panel-wrap[data-id='logseq-ai-panel'] {
+.cp__plugins-settings article .panel-wrap[data-id='logseq-agent-harness'] {
   min-width: 0;
 }
 
 /* provideStyle is global. Keep the host's form overrides inside this plugin's settings. */
-[data-id='logseq-ai-panel'] .cp__plugins-settings-inner:not([data-mode='code']) {
+[data-id='logseq-agent-harness'] .cp__plugins-settings-inner:not([data-mode='code']) {
   --lsai-settings-fg: var(--lx-gray-12, var(--rx-gray-12, currentColor));
   --lsai-settings-bg: var(--lx-gray-01, var(--ls-primary-background-color, var(--rx-gray-01)));
   --lsai-settings-surface: var(--lx-gray-02, var(--ls-secondary-background-color, var(--rx-gray-02)));

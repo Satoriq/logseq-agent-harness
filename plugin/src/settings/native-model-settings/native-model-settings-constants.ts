@@ -46,7 +46,7 @@ export const NATIVE_MODEL_TEXT = {
   speechCredits:
     'Parakeet Ultra: by Moondream, from NVIDIA Parakeet TDT 0.6B v3; ONNX conversion by maaaaat and ryusei.io; CC BY 4.0. Cohere Transcribe 2 Nano: by Cohere; ONNX conversion by onnx-community; Apache 2.0.',
   noteSearchAbout:
-    'Build the index once for each graph; after that it follows your edits. The model turns each block into a list of numbers, and notes with similar meaning get similar numbers. Pictures are included and take about 3 seconds each, once. The index stays in Logseq’s plugin storage on this computer (~/.logseq/storages/logseq-ai-panel) and holds no note text. A found note is read from the graph again and checked against your privacy rules before a model sees it.',
+    'Build the index once for each graph; after that it follows your edits. The model turns each block into a list of numbers, and notes with similar meaning get similar numbers. Pictures are included and take about 3 seconds each, once. The index stays in Logseq’s plugin storage on this computer (~/.logseq/storages/logseq-agent-harness) and holds no note text. A found note is read from the graph again and checked against your privacy rules before a model sees it.',
   step: (position: number, phase: NoteSearchStep) => `${position}. ${NOTE_SEARCH_STEP_NAME[phase]}`,
   working: {
     download: 'Loading embedding…',

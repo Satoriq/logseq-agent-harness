@@ -1,6 +1,6 @@
 {
   "name": "logseq-agent-harness",
-  "version": "0.1.310",
+  "version": "0.1.311",
   "private": true,
   "description": "",
   "author": "Satoriq",
@@ -49,8 +49,8 @@
     "release:package": "npm run build && npm test && node scripts/package-release.mjs"
   },
   "logseq": {
-    "id": "logseq-ai-panel",
-    "title": "logseq-agent-harness",
+    "id": "logseq-agent-harness",
+    "title": "Logseq Agent Harness",
     "icon": "./icon.svg",
     "effect": true,
     "supportsDB": true,

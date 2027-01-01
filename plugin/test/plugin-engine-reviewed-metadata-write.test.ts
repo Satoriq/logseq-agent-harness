@@ -78,7 +78,7 @@ const website: PropertyInfo = {
 };
 const agentInstruction: PropertyInfo = {
   id: 46,
-  ident: 'plugin.property.logseq-ai-panel/agentinstruction',
+  ident: 'plugin.property.logseq-agent-harness/agentinstruction',
   title: AGENT_INSTRUCTION_PROPERTY,
   type: 'default',
   many: false,

@@ -104,25 +104,15 @@ export class IndexNotice {
     this.#status = status;
     const root = this.#root;
 
-    if (!root || this.#dismissed || status.state === 'ready' || status.state === 'idle') {
+    if (!root || this.#dismissed || status.state !== 'failed') {
       this.#element?.remove();
       return;
     }
 
-    this.#display(root, status);
-  }
-  #display(root: HTMLElement, status: Status) {
-    const bar = this.#element?.querySelector('progress');
-
-    if (this.#element?.parentElement === root && status.state === 'building' && bar) {
-      bar.value = status.progress;
-      return;
-    }
-
     this.#element?.remove();
-    this.#show(root, status);
+    this.#show(root);
   }
-  #show(root: HTMLElement, status: Status) {
+  #show(root: HTMLElement) {
     const doc = root.ownerDocument;
     const card = createElement(doc, 'aside', { attributes: { role: 'status' } });
     this.#element = card;
@@ -139,25 +129,12 @@ export class IndexNotice {
     };
 
     const title = createElement(doc, 'strong');
-    title.textContent = status.state === 'failed' ? copy.paused : copy.building;
-    card.append(close, title);
-
-    if (status.state === 'building') {
-      const bar = createElement(doc, 'progress', { attributes: { 'aria-label': copy.progress } });
-      bar.max = 100;
-      bar.value = status.progress;
-      bar.style.cssText = 'display:block;margin:12px 0;width:100%';
-
-      card.append(bar);
-    } else {
-      const retry = createElement(doc, 'button');
-      retry.textContent = copy.retry;
-      retry.onclick = this.#retry;
-      retry.style.display = 'block';
-      card.append(retry);
-    }
-
-    card.append(copy.hint);
+    title.textContent = copy.paused;
+    const retry = createElement(doc, 'button');
+    retry.textContent = copy.retry;
+    retry.onclick = this.#retry;
+    retry.style.display = 'block';
+    card.append(close, title, retry, copy.hint);
     root.append(card);
   }
 }

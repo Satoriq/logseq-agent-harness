@@ -40,9 +40,9 @@ dialog.lsai-mode-prompt {
 dialog.lsai-mode-prompt,
 [data-lsai-memory-suggestions],
 .lsai-settings-card,
-[data-id='logseq-ai-panel'] .cp__settings-inner,
-.cp__settings-inner:has([data-id='logseq-ai-panel'] .cp__plugins-settings-inner),
-[data-id='logseq-ai-panel'] .cp__plugins-settings-inner {
+[data-id='logseq-agent-harness'] .cp__settings-inner,
+.cp__settings-inner:has([data-id='logseq-agent-harness'] .cp__plugins-settings-inner),
+[data-id='logseq-agent-harness'] .cp__plugins-settings-inner {
   scrollbar-color: color-mix(in srgb, var(--lsai-fg, var(--rx-gray-12, currentColor)) 50%, transparent) transparent;
 }
 

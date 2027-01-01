@@ -1841,10 +1841,19 @@ if (query.has('terms')) {
   };
   if (host) {
     void askForTerms({
-      ...{ doc: document, host, environment: async () => environment },
-      storage: { getItem: async () => null, hasItem: async () => false, setItem },
+      doc: document,
+      host,
+      ...(query.get('terms') === 'app'
+        ? {
+            onClose: () => (dataset.termsHidden = 'yes'),
+            saveAcceptance: async () => setItem('', 'app'),
+          }
+        : {
+            environment: async () => environment,
+            storage: { getItem: async () => null, hasItem: async () => false, setItem },
+            onDelete: () => (dataset.termsDeleted = 'yes'),
+          }),
       openLink: (url) => (dataset.termsLink = url),
-      onDelete: () => (dataset.termsDeleted = 'yes'),
       onSaveFailed: () => (dataset.termsUnsaved = 'yes'),
     }).then(() => {
       mount.destroy();

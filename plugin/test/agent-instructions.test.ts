@@ -8,7 +8,7 @@ import type { SdkGraphPort } from '../src/engine/sdk-graph/index.ts';
 
 const uuid = (id: number): string => `00000000-0000-4000-8000-${String(id).padStart(12, '0')}`;
 const PAGE = 1;
-const IDENT = 'plugin.property.logseq-ai-panel/Agentinstruction';
+const IDENT = 'plugin.property.logseq-agent-harness/Agentinstruction';
 const PROPERTY_UUID = uuid(90);
 
 const property = (title: string, ident = IDENT): PropertyInfo => ({
@@ -90,7 +90,10 @@ test('a property that is there is used as the user set it up, and a complete pag
   assert.deepEqual([complete.calls, complete.written], [[], []]);
 });
 
-const PROJECT_RULES = property(PROJECT_INSTRUCTIONS_PROPERTY, 'plugin.property.logseq-ai-panel/Projectinstructions');
+const PROJECT_RULES = property(
+  PROJECT_INSTRUCTIONS_PROPERTY,
+  'plugin.property.logseq-agent-harness/Projectinstructions',
+);
 
 /** A project's page. Like Logseq 2.0.4, it keeps the block of the old value when a property gets a new one. */
 function fakeProject(texts: readonly string[] = [], known: PropertyInfo[] = []) {

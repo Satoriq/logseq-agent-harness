@@ -270,7 +270,7 @@ export class PluginApp {
     ];
   }
 
-  async start(): Promise<void> {
+  async start(restorePanel = true): Promise<void> {
     this.#listeners.signal.addEventListener(
       'abort',
       orchestratorWindow.onChange(() => this.#reconnect()),
@@ -292,7 +292,7 @@ export class PluginApp {
     ensureSkillsPage();
     this.#stopUpdateNotice = watchOrchestratorUpdate(this.#orchestratorService);
     watchForOrchestrator(this.#listeners.signal);
-    if (currentSettings().panelOpen) await this.#host.openHere();
+    if (restorePanel && currentSettings().panelOpen) await this.#host.openHere();
   }
 
   stop(): void {

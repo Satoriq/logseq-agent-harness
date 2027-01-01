@@ -65,22 +65,26 @@ test('a storage that fails counts as not accepted', async () => {
   assert.equal(await isTermsAccepted(failing), false);
 });
 
-test('nothing of the plugin starts above the terms', () => {
+test('installation registers commands but only resumes an accepted plugin', () => {
   const entry = readFileSync(new URL('../src/app/plugin-entry.ts', import.meta.url), 'utf8');
-  const main = entry.slice(entry.indexOf('export async function main'));
-  const gate = main.indexOf('await waitForAcceptedTerms(');
+  const main = entry.slice(entry.indexOf('export async function main'), entry.indexOf('async function startApp'));
+  assert.match(main, /registerCommands\(getApp\)/);
+  assert.match(main, /if \(accepted\) await getApp\(\)/);
+  assert.doesNotMatch(main, /waitForAcceptedTerms\(|new PluginApp/);
+  const startup = entry.slice(entry.indexOf('async function startApp'));
+  const gate = startup.indexOf('await waitForAcceptedTerms(');
   assert.ok(gate > 0);
-  for (const start of ['useSettingsSchema(', 'new PluginApp(', 'registerCommands(', 'followLogseq(', 'app.start(']) {
-    assert.ok(main.indexOf(start) > gate, `${start} waits for the terms`);
+  for (const start of ['useSettingsSchema(', 'new PluginApp(', 'followLogseq(', 'app.start(']) {
+    assert.ok(startup.indexOf(start) > gate);
   }
 });
 
 test("deleting uses Logseq's own uninstall, and says when this Logseq has none", async () => {
   const removed: string[] = [];
   const unregister = async (id: string) => void removed.push(id);
-  assert.equal(await deletePlugin({ LSPluginCore: { unregister } }, 'logseq-ai-panel'), true);
-  assert.deepEqual(removed, ['logseq-ai-panel']);
-  assert.equal(await deletePlugin({}, 'logseq-ai-panel'), false);
+  assert.equal(await deletePlugin({ LSPluginCore: { unregister } }, 'logseq-agent-harness'), true);
+  assert.deepEqual(removed, ['logseq-agent-harness']);
+  assert.equal(await deletePlugin({}, 'logseq-agent-harness'), false);
 });
 
 test('acceptance survives loss of either copy and restores the original click', async () => {

@@ -20,7 +20,7 @@ export const GRAPH_NAME_PREFIX = 'logseq_db_';
 export const EVAL_UUID_PREFIX = 'e7a1da7a';
 
 export const DEVTOOLS_TARGETS_URL = 'http://127.0.0.1:9223/json';
-export const PLUGIN_FRAME_ID = 'logseq-ai-panel_iframe';
+export const PLUGIN_FRAME_ID = 'logseq-agent-harness_iframe';
 
 export const TASK_TAG = 'logseq.class/Task';
 export const STATUS_PROPERTY = 'logseq.property/status';

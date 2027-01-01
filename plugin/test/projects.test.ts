@@ -66,7 +66,7 @@ const ruleOf = (info: PropertyInfo, id: number, text: string): Partial<GNode> =>
   properties: [{ info, values: [{ text, raw: text, target: null, refs: [], blockId: id }] }],
 });
 const property = (id: number, title: string): PropertyInfo => ({
-  ...{ id, ident: `plugin.property.logseq-ai-panel/${title.replaceAll(' ', '')}`, title },
+  ...{ id, ident: `plugin.property.logseq-agent-harness/${title.replaceAll(' ', '')}`, title },
   ...{ type: 'default', many: false, builtIn: false, choices: [] },
 });
 const PROJECT_RULES = property(91, PROJECT_INSTRUCTIONS_PROPERTY);
