@@ -174,6 +174,7 @@ export type OrchestratorEventPayloads = {
     hybridVectors?: number;
     bm25Cutoff?: number;
     gemmaCutoff?: number;
+    rrfLimit?: number;
     rrf?: boolean;
     notes?: number;
     pictures?: number;

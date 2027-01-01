@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>How RAG, search and Kraken work together</title>
+<style>
+@page{margin:0}
+*{box-sizing:border-box;margin:0}
+body{width:2200px;padding:60px;background:#fff;color:#0b1f4b;font:21px/1.42 -apple-system,"Helvetica Neue","Segoe UI",Arial,sans-serif;-webkit-print-color-adjust:exact}
+h1{font-size:60px;line-height:1.1;letter-spacing:-.01em;margin-bottom:44px}
+h2{font-size:34px;line-height:1.2;margin-bottom:22px}
+h3{font-size:23px;line-height:1.3;margin-bottom:6px}
+svg{display:block;font-family:inherit}
+.panel{background:#e6ebf6;border-radius:24px;padding:38px 40px;margin-top:40px}
+.white{background:#fff;border-radius:16px;padding:24px 26px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:40px;align-items:stretch}
+.two .panel{margin-top:0}
+.navy{background:#0b1f4b;color:#fff}
+.pink{color:#c00d50}
+.steps{display:grid;grid-template-columns:repeat(5,1fr);gap:46px}
+.steps>div{position:relative}
+.steps>div:not(:last-child)::after,.funnel>div:not(:last-child)::after{content:"";position:absolute;right:-34px;top:50%;border:12px solid transparent;border-left:18px solid #0b1f4b;border-right:0;transform:translateY(-50%)}
+.cards{display:grid}
+.funnel{display:grid;grid-template-columns:repeat(5,1fr);gap:46px}
+.funnel>div{position:relative}
+.funnel>div:not(:last-child)::after{top:100px}
+.bar{height:200px;display:flex;align-items:center}
+.bar b{width:100%;border-radius:12px;background:#0b1f4b;color:#fff;font-size:27px;display:flex;align-items:center;justify-content:center}
+.bar b.hot{background:#e0115f}
+.funnel p{margin-top:12px}
+code{font:.92em ui-monospace,Menlo,monospace}
+table{border-collapse:collapse;width:100%}
+td,th{text-align:left;vertical-align:top;padding:12px 18px 12px 0;border-top:2px solid #c9d3ea}
+tr:first-child>*{border-top:0;padding-top:0}
+td:last-child{padding-right:0}
+th{font-weight:700}
+.answer{font-size:28px;font-weight:700;line-height:1.3;margin-bottom:12px}
+.res td,.res th{vertical-align:middle;padding:16px 16px 16px 12px}
+.next{display:grid;grid-template-columns:1fr 1fr 1fr;gap:26px}
+.next .white b{display:block;font-size:26px;margin-top:12px}
+.next small,.foot{font-size:19px}
+.foot{margin-top:30px}
+</style></head><body>
+<h1>How RAG, search and Kraken work together</h1>
+
+<svg viewBox="0 0 2080 960" width="2080" height="960" fill="#0b1f4b" font-size="21">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#0b1f4b"/></marker>
+    <marker id="m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 10 5 0 10z" fill="#e0115f"/></marker>
+  </defs>
+  <rect x="370" y="0" width="1240" height="84" rx="20"/>
+  <text x="990" y="53" font-size="30" font-weight="700" fill="#fff" text-anchor="middle">You ask a question</text>
+  
+  <path d="M1390 84V184" stroke="#0b1f4b" stroke-width="5" marker-end="url(#a)"/>
+  <text x="1410" y="145">your words</text>
+
+  <!-- stores -->
+  <rect x="0" y="246" width="300" height="326" rx="16" fill="#c9d3ea"/>
+  <text x="24" y="288" font-size="25" font-weight="700">Two indexes</text>
+  <text x="24" y="330" font-weight="700">For meaning</text>
+  <text x="24" y="358">Numbers for each note,</text><text x="24" y="386">saved without the text</text>
+  <text x="24" y="438" font-weight="700">For words</text>
+  <text x="24" y="466">The words of your notes,</text><text x="24" y="494">kept only in memory</text><text x="24" y="522">while Logseq runs</text>
+  <rect x="0" y="642" width="300" height="148" rx="16" fill="#c9d3ea"/>
+  <text x="24" y="684" font-size="25" font-weight="700">Logseq graph</text>
+  <text x="24" y="720">Your pages, journals,</text><text x="24" y="748">tasks and saved chats</text>
+  <path d="M150 642V580" stroke="#0b1f4b" stroke-width="5" marker-end="url(#a)"/>
+  <text x="168" y="617">builds</text>
+
+  <!-- three ways -->
+  <rect x="370" y="190" width="480" height="616" rx="20" fill="#e6ebf6"/>
+  <text x="394" y="227" font-size="25" font-weight="700">Three ways to find notes</text>
+  <g fill="#fff"><rect x="394" y="246" width="432" height="172" rx="14"/><rect x="394" y="432" width="432" height="172" rx="14"/><rect x="394" y="618" width="432" height="172" rx="14"/></g>
+  <text x="416" y="284" font-size="25" font-weight="700">By meaning and words (RAG)</text>
+  <text x="416" y="318">Finds the same idea in other words,</text><text x="416" y="346">and notes with your exact words.</text>
+  <text x="416" y="392" font-size="19">The tool search_knowledge</text>
+  <text x="416" y="470" font-size="25" font-weight="700">By words only</text>
+  <text x="416" y="504">Finds names, codes and phrases.</text><text x="416" y="532">Gives a longer list, up to 50.</text>
+  <text x="416" y="578" font-size="19">The tool search_blocks</text>
+  <text x="416" y="656" font-size="25" font-weight="700">By links</text>
+  <text x="416" y="690">Opens a page, then what it links to</text><text x="416" y="718">and what links to it.</text>
+  <text x="416" y="764" font-size="19">The tools get_pages and get_backlinks</text>
+  <g stroke="#0b1f4b" stroke-width="5"><path d="M300 332H386" marker-end="url(#a)"/><path d="M300 518H386" marker-end="url(#a)"/><path d="M300 704H386" marker-end="url(#a)"/></g>
+
+
+  <!-- privacy -->
+  <rect x="916" y="190" width="190" height="616" rx="20" fill="#fff" stroke="#0b1f4b" stroke-width="4"/>
+  <path d="M990 400v-20a21 21 0 0 1 42 0v20" fill="none" stroke="#0b1f4b" stroke-width="8"/><rect x="978" y="398" width="66" height="52" rx="8"/>
+  <g text-anchor="middle"><text x="1011" y="500" font-size="25" font-weight="700">Privacy</text><text x="1011" y="530" font-size="25" font-weight="700">check</text>
+  <text x="1011" y="574">Private notes</text><text x="1011" y="602">and banned</text><text x="1011" y="630">words stop here</text></g>
+  <g stroke="#0b1f4b" stroke-width="5"><path d="M826 332H908" marker-end="url(#a)"/><path d="M826 518H908" marker-end="url(#a)"/><path d="M826 704H908" marker-end="url(#a)"/><path d="M1108 518H1162" marker-end="url(#a)"/></g>
+
+  <!-- main context -->
+  <rect x="1170" y="190" width="440" height="616" rx="20"/>
+  <g fill="#fff"><text x="1200" y="238" font-size="29" font-weight="700">Main chat context</text>
+  <text x="1200" y="272">What the answering model reads</text></g>
+  <g fill="#fff"><rect x="1200" y="300" width="380" height="62" rx="10"/><rect x="1200" y="374" width="380" height="62" rx="10"/><rect x="1200" y="448" width="380" height="62" rx="10"/></g>
+  <rect x="1200" y="522" width="380" height="62" rx="10" fill="#ffdbe8"/>
+  <text x="1220" y="338">Your question and the chat</text>
+  <text x="1220" y="412">Notes and past chats it finds</text>
+  <text x="1220" y="486">Pages and links it opens</text>
+  <text x="1220" y="560">Reports from Kraken or subagents</text>
+  <g fill="#fff"><text x="1200" y="640" font-size="25" font-weight="700">The model searches first,</text><text x="1200" y="670" font-size="25" font-weight="700">then answers</text>
+  <text x="1200" y="712">If something is missing, it</text><text x="1200" y="740">searches again.</text></g>
+
+  <!-- helpers -->
+  <rect x="1712" y="190" width="368" height="616" rx="20" fill="#ffdbe8"/>
+  <text x="1734" y="227" font-size="25" font-weight="700">Each has its own context</text>
+  <g fill="#fff"><rect x="1732" y="246" width="328" height="218" rx="14"/><rect x="1732" y="478" width="328" height="184" rx="14"/></g>
+  <text x="1754" y="286" font-size="25" font-weight="700">Kraken</text>
+  <text x="1754" y="320">You pick it as the search</text><text x="1754" y="348">mode. It follows links far,</text><text x="1754" y="376">before the main model</text><text x="1754" y="404">answers.</text>
+  <text x="1754" y="518" font-size="25" font-weight="700">Subagents</text>
+  <text x="1754" y="552">Claude or Codex starts our</text><text x="1754" y="580">logseq-assistant when there</text><text x="1754" y="608">is a lot to read.</text>
+  <g font-size="23" font-weight="700" fill="#c00d50"><text x="1734" y="712">Only their reports go to</text><text x="1734" y="742">the main chat, not all the</text><text x="1734" y="772">notes they read.</text></g>
+  <path d="M1712 553H1588" stroke="#e0115f" stroke-width="5" marker-end="url(#m)"/>
+
+  <!-- loop -->
+  <path d="M1896 806V880H626a16 16 0 0 1-16-16V816" fill="none" stroke="#e0115f" stroke-width="5" marker-end="url(#m)"/>
+  <path d="M1390 806V880" stroke="#e0115f" stroke-width="5"/>
+  <text x="640" y="922" font-size="23" font-weight="700" fill="#c00d50">The model, Kraken and subagents all search in the same three ways, through the same privacy check.</text>
+</svg>
+
+<div class="panel" style="margin-top:24px"><h2>What happens when you ask a question</h2>
+<p style="margin:-8px 0 22px">Example: you ask “When does my passport expire?”</p>
+<div class="steps" style="grid-template-columns:repeat(4,1fr)">
+<div class="white"><h3>1. You press Send</h3>Your question goes to the chat model, such as Claude or Codex. No notes have been searched yet.</div>
+<div class="white"><h3>2. The model searches</h3>It searches by meaning and words twice: with your question, and in other words, such as “passport expiry date”. It also searches by words only: “passport”.</div>
+<div class="white"><h3>3. It gets the notes</h3>It gets only notes that pass the privacy check. Then it follows links from them. If the date is still missing, it searches again.</div>
+<div class="white"><h3>4. It answers</h3>“In March 2029 [1].” Click the number to open the note with the date.</div>
+</div>
+<p class="foot"><strong>Exception:</strong> small models that run inside Logseq can’t search by themselves. The plugin searches for them and adds the notes to your question. It does the same for @ai, unless Claude or Codex answers.</p></div>
+
+<div class="panel"><h2>Search modes: Normal and Kraken</h2>
+<div class="white"><table>
+<tr><th style="width:340px"></th><th style="width:640px;font-size:24px">Normal</th><th style="font-size:24px">Kraken</th></tr>
+<tr><th>Who searches</th><td>The chat model itself</td><td>A separate agent, before the chat model answers</td></tr>
+<tr><th>Rounds of searching</th><td>1</td><td>Up to 2. The second one uses the names that the first one found.</td></tr>
+<tr><th>Searches by meaning and words</th><td>Your question and 1 other wording</td><td>At least 4: your question and 3 other wordings</td></tr>
+<tr><th>Links to follow</th><td>At least 1 level up and 1 down</td><td>At least 2 levels up and 2 down</td></tr>
+<tr><th>What the chat model reads</th><td>The notes it finds</td><td>Only Kraken’s report, then more notes if it needs them</td></tr>
+<tr><th>Works with</th><td>All chat models</td><td>Bridge models only, such as Claude and Codex</td></tr>
+</table></div>
+<p style="margin:22px 0 34px">Normal and Kraken use the same filter setting. You can set separate limits for word and meaning matches in each chat or save them in a search mode. Both lists are unlimited by default.</p>
+<div style="display:grid;grid-template-columns:980px 1fr;gap:40px">
+<div class="navy" style="border-radius:16px;padding:32px 40px;display:grid;align-items:center"><svg viewBox="0 0 900 560" width="900" height="560" fill="#fff" font-size="20">
+  <g stroke="#8fa0cc" stroke-width="4" fill="none"><path d="M450 280 270 170M450 280 450 170M450 280 630 170M270 170 170 62M270 170 340 62M450 170 450 62M630 170 560 62M630 170 730 62"/><path d="M450 280 270 390M450 280 450 390M450 280 630 390M270 390 170 498M270 390 340 498M450 390 450 498M630 390 560 498M630 390 730 498"/></g>
+  <path d="M450 280 630 170" stroke="#ff4f93" stroke-width="7" fill="none"/>
+  <g><circle cx="270" cy="170" r="20"/><circle cx="450" cy="170" r="20"/><circle cx="170" cy="62" r="16"/><circle cx="340" cy="62" r="16"/><circle cx="450" cy="62" r="16"/><circle cx="560" cy="62" r="16"/><circle cx="730" cy="62" r="16"/><circle cx="270" cy="390" r="20"/><circle cx="450" cy="390" r="20"/><circle cx="630" cy="390" r="20"/><circle cx="170" cy="498" r="16"/><circle cx="340" cy="498" r="16"/><circle cx="450" cy="498" r="16"/><circle cx="560" cy="498" r="16"/><circle cx="730" cy="498" r="16"/></g>
+  <g fill="#ff4f93"><circle cx="630" cy="170" r="20"/></g>
+  <rect x="340" y="246" width="220" height="68" rx="14" fill="#e0115f"/><text x="450" y="287" text-anchor="middle" font-weight="700" font-size="22">Starting pages</text>
+  <g><text x="0" y="69">2 levels up</text><text x="0" y="177">1 level up</text><text x="0" y="397">1 level down</text><text x="0" y="505">2 levels down</text></g>
+  <text x="676" y="164">A later note that</text><text x="676" y="190">corrects the first one</text>
+  <g font-weight="700"><text x="0" y="272">Up: pages that link here</text><text x="0" y="302">Down: pages it links to</text></g>
+</svg></div>
+<div class="white"><h3>How Kraken works</h3><table>
+<tr><th style="width:220px">1. You pick it</th><td>Choose Kraken as the search mode of a chat. It then runs before each reply.</td></tr>
+<tr><th style="width:220px">2. It gets the chat</th><td>As it is, or as a summary if the chat fills over 25% of the model’s window.</td></tr>
+<tr><th style="width:220px">3. It searches</th><td>The searches by meaning and words find the starting pages.</td></tr>
+<tr><th style="width:220px">4. It follows links</th><td>You can set 0 to 10 levels, or no limit. Then it stops when no new page is left.</td></tr>
+<tr><th style="width:220px">5. It reports</th><td>Facts, dates, links between pages and gaps. Up to 100,000 tokens (configurable), and never over half of the window. You can ask for a short summary instead.</td></tr>
+</table>
+<p style="margin-top:18px"><strong>Limits:</strong> it uses the same model as the chat, and only reads. One page is opened at most 3 times, so links in a circle can’t trap it. It searches the web only if the chat’s globe is on. If it fails, you still get a normal answer.</p></div></div>
+<div class="white" style="margin-top:40px"><h3>Test with Claude Sonnet, 22 December</h3><table>
+<tr><th style="width:280px">Test</th><th style="width:720px">What is hard</th><th style="width:240px">Normal, right</th><th style="width:240px">Kraken, right</th><th>Time for a question</th></tr>
+<tr><th>10 hard questions</th><td>The first note found is wrong, because a later note corrects it</td><td>6 of 10</td><td><strong>10 of 10</strong></td><td>Normal 28 s, Kraken 43 s</td></tr>
+</table>
+<p style="margin-top:18px"><strong>Why Kraken won:</strong> Normal stopped at the first note with an answer. Kraken also read what links to that page or day, and found the later correction. 7 hard questions were asked twice, with the same result. Both modes have changed since then, so the difference can be smaller or larger today.</p></div></div>
+
+<div class="panel"><h2>RAG, part 1: preparing your notes</h2>
+<div class="steps">
+<div class="white"><h3>1. Read the notes</h3>You start it once in Settings, under Note search.</div>
+<div class="white"><h3>2. Cut into pieces</h3>A note over 600 characters also gets small pieces of about 200 characters. You can change the size in Settings.</div>
+<div class="white"><h3>3. Turn into numbers</h3>EmbeddingGemma 2 does this on your Mac. Similar meanings get similar numbers.</div>
+<div class="white"><h3>4. Save</h3>For each piece: its numbers, the note’s id and a fingerprint of the text. Never the text itself.</div>
+<div class="white"><h3>5. Keep up to date</h3>After 20 quiet seconds, the changed page is read again from Logseq. Pieces with a new fingerprint get new numbers.</div>
+</div>
+<p class="foot" style="font-size:21px"><strong>The word index</strong> is separate and needs no model. The plugin builds it in memory when Logseq runs, and updates it about 5 seconds after an edit. There are two copies, one for local models and one for cloud models. Notes that a model may not see are not in its copy, and are not counted.</p></div>
+
+<div class="panel"><h2>How hybrid search selects notes</h2>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:18px 26px;text-align:center;font-size:24px">
+<div class="white"><strong>BM25F</strong> ranks matches by words</div>
+<div class="white"><strong>Gemma</strong> ranks matches by meaning</div>
+<div style="grid-column:span 2;background:#0b1f4b;color:white;border-radius:14px;padding:20px">Check privacy and apply each list’s limit &nbsp; ↓ &nbsp; <strong>Is “Filter search results” on?</strong></div>
+<div class="white" style="border-top:8px solid #e0115f"><h3 style="font-size:29px;color:#c50950">On · Relevance agent</h3>
+Show word matches first, then add unique Gemma matches. The agent reviews every nonempty search, even a single match.<br><strong>No rank fusion or fused result limit</strong></div>
+<div class="white" style="border-top:8px solid #0b1f4b"><h3 style="font-size:29px">Off · Reciprocal Rank Fusion (RRF)</h3>
+Add each note’s rank scores across both lists. Remove weak word-only matches and keep each note once.<br><strong>30 by default · Configurable in Search → Fused results</strong></div>
+</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:26px;margin-top:30px">
+<div class="white"><h3>BM25F: the order of the word list</h3>It gives each note a score for your words.<br><strong>How rare:</strong> a rare word counts more than a common one.<br><strong>How often:</strong> more matches give more points, but each extra one adds less.<br><strong>Where:</strong> the note’s own text counts most (1), then the line above it (0.7), links and tags (0.6), and the page name (0.3). You can change these weights in Settings.</div>
+<div class="white"><h3>How RRF scores notes when filtering is off</h3>RRF looks only at the place of a note in each list. Each list gives it 1 / (10 + place) points.<br><strong>Note A</strong> is 3rd by words and 2nd by meaning: 1/13 + 1/12 = 0.160.<br><strong>Note B</strong> is 1st by words, and not in the meaning list: 1/11 = 0.091.<br>So note A goes first. The 10 in the formula is k. </div>
+</div>
+<p class="foot" style="font-size:21px"><strong>Meaning only:</strong> while the word index is being built, only the search by meaning runs. The same happens when a chat is limited to a project or to dates. There, notes with your exact words get a small bonus.</p>
+<p style="margin-top:12px"><strong>“A or B” questions</strong> are searched three times: the whole question, A and B. The results are then mixed. <strong>Pictures</strong> come on top: up to 10, found by the same model.</p>
+<p style="margin-top:12px"><strong>Past chats</strong> are searched too, if they are saved in Logseq. Chat summaries and your own messages count as notes. The AI’s old answers come on top, up to 10. You can turn this off in Settings.</p>
+</div>
+
+<div class="two">
+<div style="display:grid;gap:40px">
+<div class="panel"><h2>What is the score limit?</h2>
+<p class="answer">The lowest score a note may have. You set it in Settings.</p>
+<p>The score says how close a note is to the search text in meaning. A note below the limit leaves the meaning list. It can still come in through the word list.</p>
+<table style="margin-top:20px">
+<tr><th style="width:290px">When the model asks</th><td>0.62 recommended. In our test, no right note was lost up to 0.66. Above that, good notes go missing.</td></tr>
+<tr><th>Where notes are still added automatically</th><td>0.69 recommended. It is stricter, because nobody chose to search.</td></tr>
+</table></div>
+<div class="panel"><h2>How search by words only works</h2>
+<table>
+<tr><th style="width:210px">Same text</th><td>A note whose whole text is your search text comes first.</td></tr>
+<tr><th>Whole phrase</th><td>Next come notes with the exact phrase.</td></tr>
+<tr><th>Each word</th><td>A long phrase is also split, and each word is looked for separately. BM25F orders these notes.</td></tr>
+<tr><th>Small words</th><td>Words such as “the” or “what” are skipped, also in Ukrainian, Chinese and Japanese.</td></tr>
+<tr><th>Word endings</th><td>English and Cyrillic endings are cut, so “refunds” finds “refund”.</td></tr>
+<tr><th>Result</th><td>Up to 50 results per search. If the word index can’t be used, the graph is searched directly.</td></tr>
+</table></div>
+</div>
+<div style="display:grid;gap:40px;align-content:start"><div class="panel"><h2>Tried, but not used</h2>
+<table>
+<tr><th style="width:330px">Specialized models</th><td>One for images and one for text did not improve the test results consistently or noticeably. Gemma now does both.</td></tr>
+<tr><th style="width:330px">Source diversity</th><td>It moved a note down if its page was already in the list, or if it repeated the same words. Now it is off by default, and notes stay in order of score. You can turn it on in Settings.</td></tr>
+<tr><th style="width:330px">RRF with k = 60</th><td>With 10 notes from each list, the result is the same as with k = 10. With 200 from each list it is worse: 90.9% instead of 94.9% in the top 10.</td></tr>
+<tr><th style="width:330px">Cutting where scores drop most</th><td>Found only 78% of the right notes, instead of 92%.</td></tr>
+<tr><th style="width:330px">Less repeated text in a piece</th><td>Better for 28 questions, worse for 58 (Qwen3).</td></tr>
+</table></div>
+<div class="panel"><h2>Subagents: our own logseq-assistant</h2>
+<p class="answer">The built-in subagents of Claude and Codex are off. Ours replaces them.</p>
+<table>
+<tr><th style="width:330px">Why</th><td>Security and privacy. The Bridge decides which tools it gets. Codex’s built-in subagent got every tool of the chat, also your saved memory, and this could not be limited.</td></tr>
+<tr><th>What it can do</th><td>All that research needs: search notes, open pages, follow links, and use the web if the chat’s globe is on. It can also change notes, by the same approval rules as the chat.</td></tr>
+<tr><th>What it can’t do</th><td>Read or change your saved memory, open pages in your window, or start more subagents.</td></tr>
+<tr><th>What comes back</th><td>Only its report. The chat does not get everything it read.</td></tr>
+</table></div></div>
+</div>
+<div class="panel"><h2>December 2026 benchmark · How each step improved search</h2>
+<p class="answer">The chance that a right note is among the first 10 results</p>
+<p style="margin-bottom:24px">We ran the same 1,248 searches with each method. 94.5% means that in 94.5 of 100 searches, a right note was in the first 10. Each step keeps what the step before added.</p>
+<div class="white"><table style="table-layout:fixed" class="res">
+<tr><th style="width:240px">Method</th><th>What it does</th><th style="width:365px">Word searches (749)</th><th style="width:365px">Harder searches (499)</th><th style="width:365px">All searches (1,248)</th><th style="width:125px">Gain, points</th></tr>
+<tr><th>Logseq’s own search</th><td>Looks for your words. Logseq’s semantic search was off.</td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:100%;height:30px;background:#0b1f4b;border-radius:6px"></div></div><strong>100%</strong></div></td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:11.0%;height:30px;background:#0b1f4b;border-radius:6px"></div></div><strong>11.0%</strong></div></td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:64.4%;height:30px;background:#0b1f4b;border-radius:6px"></div></div><strong>64.4%</strong></div></td><td><strong>Start</strong></td></tr><tr><th>1. BM25</th><td>Rare words count more, and each word counts by itself. Not all words have to match.</td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:96.5%;height:30px;background:#0b1f4b;border-radius:6px"></div></div><strong>96.5%</strong></div></td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:64.7%;height:30px;background:#0b1f4b;border-radius:6px"></div></div><strong>64.7%</strong></div></td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:83.8%;height:30px;background:#0b1f4b;border-radius:6px"></div></div><strong>83.8%</strong></div></td><td><strong>+19.4</strong></td></tr><tr><th>2. BM25F</th><td>Also looks at the line above, the page name, links, tags and child lines.</td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:96.7%;height:30px;background:#0b1f4b;border-radius:6px"></div></div><strong>96.7%</strong></div></td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:72.7%;height:30px;background:#0b1f4b;border-radius:6px"></div></div><strong>72.7%</strong></div></td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:87.1%;height:30px;background:#0b1f4b;border-radius:6px"></div></div><strong>87.1%</strong></div></td><td><strong>+3.3</strong></td></tr><tr><th>3. Gemma, 10 + 10</th><td>Adds 10 notes found by meaning, after the 10 found by words.</td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:96.7%;height:30px;background:#0b1f4b;border-radius:6px"></div></div><strong>96.7%</strong></div></td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:80.4%;height:30px;background:#0b1f4b;border-radius:6px"></div></div><strong>80.4%</strong></div></td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:90.1%;height:30px;background:#0b1f4b;border-radius:6px"></div></div><strong>90.1%</strong></div></td><td><strong>+3.0</strong></td></tr><tr style=background:#ffeef4><th>4. RRF, k = 10</th><td>Mixes the same two lists by place. <strong>Used when filtering is off.</strong></td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:96.7%;height:30px;background:#e0115f;border-radius:6px"></div></div><strong>96.7%</strong></div></td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:91.2%;height:30px;background:#e0115f;border-radius:6px"></div></div><strong>91.2%</strong></div></td><td><div style="display:flex;align-items:center;gap:14px"><div style="width:250px;background:#e6ebf6;border-radius:6px"><div style="width:94.5%;height:30px;background:#e0115f;border-radius:6px"></div></div><strong>94.5%</strong></div></td><td><strong>+4.3</strong></td></tr></table></div>
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:26px;margin-top:26px">
+<div class="white"><h3>What the two groups are</h3><strong>Word searches</strong> are pairs of words that stand together in only one note. <strong>Harder searches</strong> are mostly questions: in other words, in another language, with typos, or with similar notes that are wrong.</div>
+<div class="white"><h3>What this shows</h3>Logseq is best when you know the exact words: 100%. For harder searches it finds 11.0%, and we find 91.2%. Meaning alone finds 88.6% of these, but only 76.6% of the word searches. So we use both.</div>
+<div class="white"><h3>What RRF costs</h3>The right note is less often in first place: 58.3% of all searches, without RRF 72.9%. In this test, 92.5% of searches had a right note in the first six results.</div>
+</div>
+<p class="foot">Tested on 31 December 2026 with invented notes. The test compares only the order of whole notes. The app also uses small pieces and a second wording, so its results can differ.</p></div>
+<p class="foot">All test numbers come from invented notes, 21 to 31 December 2026. Hybrid search settings updated on 1 January 2027.</p>
+</body></html>

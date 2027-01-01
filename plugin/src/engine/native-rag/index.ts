@@ -1,4 +1,3 @@
-import { NORMAL_SEARCH } from '../../../../core/src/contracts/search-settings.ts';
 import { lexical } from '../lexical/service.ts';
 import { searchProject, splitQuestion } from '../../../../core/src/tools/search-scope.ts';
 import { chatBlocks, searchWithin } from './project-filter.ts';
@@ -72,7 +71,6 @@ export type NativeRagOptions = {
   content?: IndexedContent;
   /** Pages that are never indexed; those that a note search leaves out by default. */
   withheldPages?: readonly string[];
-  defaultRrf?: () => boolean;
   bm25Cutoff?: () => number;
   /** Prefers notes from different pages; off by default. */
   sourceDiversity?: () => boolean;
@@ -236,9 +234,6 @@ export class NativeRag {
 
     return (this.#options.minScores?.() ?? this.#profile.minScore)[purpose];
   }
-  #useFusion(options: NativeRagSearchOptions) {
-    return options.rrf ?? this.#options.defaultRrf?.() ?? NORMAL_SEARCH.rrf;
-  }
 
   async #lexicalPolicy(options: NativeRagSearchOptions, restricted: boolean) {
     if (restricted || !this.#profile.matchesExactWords || options.allowLexical === false) return undefined;
@@ -266,7 +261,7 @@ export class NativeRag {
     const { graph, bannedWords } = this.#options;
     const sources = { graph, bannedWords, chunker: chunkers[locality], content: this.#options.content };
     const variety = { diverse: this.#diverse(), perItem: within !== undefined, itemPage };
-    const rrf = this.#useFusion(options);
+    const rrf = options.rrf ?? true;
     return selectRankedChunks(rankings, sources, {
       ...options,
       ...{ rrf, limit, scope, variety },

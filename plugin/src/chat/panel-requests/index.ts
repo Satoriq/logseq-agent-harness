@@ -43,6 +43,7 @@ export type PanelRequestDeps = {
     hybridVectors?: number;
     bm25Cutoff?: number;
     gemmaCutoff?: number;
+    rrfLimit?: number;
     rrf?: boolean;
     notes?: number;
     pictures?: number;
@@ -82,6 +83,7 @@ type NoteSearchRequest = {
   hybridVectors?: number;
   bm25Cutoff?: number;
   gemmaCutoff?: number;
+  rrfLimit?: number;
   rrf?: boolean;
   notes?: number;
   pictures?: number;

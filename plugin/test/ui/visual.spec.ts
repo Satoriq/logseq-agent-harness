@@ -622,17 +622,14 @@ test.describe('how a chat searches', () => {
     });
   }
 
-  test('relevance filter keeps the chosen trigger for this chat', async ({ page }) => {
+  test('relevance filter has no minimum result count', async ({ page }) => {
     const dialog = await openSearch(page);
     const toggle = dialog.getByRole('switch', { name: 'Filter search results' });
     await expect(toggle).toBeChecked();
-    const threshold = dialog.getByRole('textbox', { name: 'Filter at' });
-    await expect(threshold).toHaveValue('10');
-    await threshold.fill('37');
+    await expect(dialog.getByRole('textbox', { name: 'Filter at' })).toHaveCount(0);
     await page.keyboard.press('Escape');
     expect((await sentSearch(page)).settings).toMatchObject({
       filterResults: true,
-      filterThreshold: 37,
       filterProvider: 'claude',
       filterModel: 'claude-haiku-5-5',
       filterEffort: 'medium',
@@ -655,9 +652,9 @@ test.describe('how a chat searches', () => {
     });
   });
 
-  test('hybrid limits survive switching to fusion and back', async ({ page }) => {
+  test('hybrid limits survive switching to filtering and back', async ({ page }) => {
     const dialog = await openSearch(page);
-    const fusion = dialog.getByRole('switch', { name: 'Reciprocal Rank Fusion' });
+    const filterSwitch = dialog.getByRole('switch', { name: 'Filter search results' });
     const words = dialog.getByRole('textbox', { name: 'Word results (BM25F)' });
     const vectors = dialog.getByRole('textbox', { name: 'Gemma results' });
     await expect(words).toHaveValue('');
@@ -668,16 +665,19 @@ test.describe('how a chat searches', () => {
     await vectors.fill('7');
     await dialog.getByRole('textbox', { name: 'Gemma cutoff' }).fill('0.81');
     await dialog.getByRole('textbox', { name: 'BM25F cutoff' }).fill('0.6');
-    await expect(fusion).toBeChecked();
+    await expect(filterSwitch).toBeChecked();
     await expect(dialog.getByRole('textbox', { name: 'Fused results' })).toHaveCount(0);
-    await fusion.click();
-    await expect(dialog.getByRole('textbox', { name: 'Fused results' })).toHaveCount(0);
+    await filterSwitch.click();
+    const fused = dialog.getByRole('textbox', { name: 'Fused results' });
+    await expect(fused).toHaveValue('30');
+    await fused.fill('45');
     await expect(words).toHaveValue('4');
     await expect(vectors).toHaveValue('7');
-    await fusion.click();
+    await filterSwitch.click();
     await page.keyboard.press('Escape');
     expect((await sentSearch(page)).settings).toMatchObject({
-      rrf: true,
+      filterResults: true,
+      rrfLimit: 45,
       hybridWords: 4,
       hybridVectors: 7,
       gemmaCutoff: 0.81,
@@ -2047,7 +2047,7 @@ for (const [state, buttons] of Object.entries(SERVICE_BUTTONS)) {
     const settings = page.locator('[data-fixture="orchestrator-service-card"]');
     await expect(settings.getByRole('link', { name: 'How the Orchestrator starts' })).toHaveAttribute(
       'href',
-      'https://github.com/Satoriq/logseq-llm#how-the-orchestrator-starts',
+      'https://github.com/Satoriq/logseq-agent-harness#how-the-orchestrator-starts',
     );
     await expect(settings.getByRole('button')).toHaveText([...buttons, 'Open Error logs']);
     await settings.getByRole('button', { name: 'Open Error logs' }).click();
@@ -2215,7 +2215,7 @@ test('on macOS a microphone of exact zeros stops dictation and explains the laun
   );
   await dialog.getByRole('button', { name: 'Open the guide' }).click();
   expect(await page.evaluate(() => window.__lsaiFixture?.editorCalls.at(-1))).toBe(
-    'external https://github.com/Satoriq/logseq-llm#voice-input',
+    'external https://github.com/Satoriq/logseq-agent-harness#voice-input',
   );
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);

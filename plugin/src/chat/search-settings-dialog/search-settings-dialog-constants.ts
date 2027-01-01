@@ -29,9 +29,9 @@ export const CUTOFF_FIELDS = {
 };
 
 export const SEARCH_NUMBER_TEXT: Readonly<Record<NumberFieldKey, FieldText>> = {
-  filterThreshold: {
-    label: 'Filter at',
-    hint: 'Run only when one combined search returns at least this many visible sources. Zero filters every nonempty search.',
+  rrfLimit: {
+    label: 'Fused results',
+    hint: 'Maximum results per hybrid search after Reciprocal Rank Fusion (RRF). Applies to the chat and its search agent.',
   },
   passes: {
     label: 'Passes',
@@ -98,15 +98,11 @@ export const FILTER_TEXT = {
 export const SEARCH_SWITCH_TEXT: Readonly<Record<SearchSwitchKey, FieldText>> = {
   filterResults: {
     label: 'Filter search results',
-    hint: 'Filter sends the question, recent chat and matches to the selected Orchestrator model. Large searches may use several paid calls. Local chats require a local filter.',
+    hint: 'On reviews every nonempty hybrid search without fusion. Off ranks matches by Reciprocal Rank Fusion. The filter sends the question, recent chat and matches to the selected Orchestrator model. Large searches may use several paid calls. Local chats require a local filter.',
   },
   agent: {
     label: 'Separate search agent',
     hint: 'Kraken searches before each reply. Enabling it switches Normal to Kraken. The main chat agent receives only the search agent’s report or summary. This uses many more tokens.',
-  },
-  rrf: {
-    label: 'Reciprocal Rank Fusion',
-    hint: 'On ranks both lists together and returns all matches that pass the relevance filter. Off combines both lists, words first.',
   },
   agentWeb: { label: 'Agent searches the web', hint: 'After the notes, when web search is on. For Claude and Codex.' },
 };

@@ -59,7 +59,10 @@ export type NoteSearchRequest = {
   projectChats?: string[] | undefined;
   /** The chat's own numbers. Left out, the panel finds as much as for every search. */
   limits?:
-    | Pick<FoundLimits, 'notes' | 'pictures' | 'hybridWords' | 'hybridVectors' | 'rrf' | 'gemmaCutoff' | 'bm25Cutoff'>
+    | Pick<
+        FoundLimits,
+        'notes' | 'pictures' | 'hybridWords' | 'hybridVectors' | 'rrf' | 'rrfLimit' | 'gemmaCutoff' | 'bm25Cutoff'
+      >
     | undefined;
 };
 
@@ -178,6 +181,7 @@ function askedFor({ purpose, project, pastChats, askingChat, projectChats, limit
           bm25Cutoff: limits.bm25Cutoff ?? undefined,
           gemmaCutoff: limits.gemmaCutoff ?? undefined,
           rrf: limits.rrf,
+          rrfLimit: limits.rrfLimit,
         }
       : {}),
   });

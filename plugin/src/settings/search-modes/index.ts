@@ -39,7 +39,6 @@ function savedLimits(stored: StoredSearchModes): WorkLimits {
 function builtInModes(stored: StoredSearchModes): SearchMode[] {
   const limits = savedLimits(stored);
   const found = {
-    rrf: typeof stored.rrf === 'boolean' ? stored.rrf : NORMAL_SEARCH.rrf,
     pictures: Math.min(maxPicturesForSettings(stored), SEARCH_RANGE.pictures.max),
     chatAnswers: limits.chatAnswersPerSearch,
   };

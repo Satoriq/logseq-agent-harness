@@ -97,7 +97,7 @@ export const ORCHESTRATOR_SERVICE_CARD_TEXT = {
   },
   fallbackHint: 'The background launch failed. Trying the same action in a terminal…',
   help: 'How the Orchestrator starts',
-  helpUrl: 'https://github.com/Satoriq/logseq-llm#how-the-orchestrator-starts',
+  helpUrl: 'https://github.com/Satoriq/logseq-agent-harness#how-the-orchestrator-starts',
   progressHint: 'This takes a few seconds.',
   linkHint: 'Logseq asks whether to open a link: press OK. The rest takes a few seconds.',
   confirmUninstall:

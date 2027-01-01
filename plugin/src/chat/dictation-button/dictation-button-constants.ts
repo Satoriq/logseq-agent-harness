@@ -77,7 +77,7 @@ export const DICTATION_TEXT = {
 /** How long the mic must stay all zeros before dictation stops and explains why. */
 export const BLOCKED_MICROPHONE_CHECK_MS = 1500;
 
-export const VOICE_INPUT_GUIDE_URL = 'https://github.com/Satoriq/logseq-llm#voice-input';
+export const VOICE_INPUT_GUIDE_URL = 'https://github.com/Satoriq/logseq-agent-harness#voice-input';
 
 /** What the dialog offers: the Orchestrator's one click, the launcher already built, or the Terminal command. */
 export type LauncherOffer = 'orchestrator' | 'installed' | 'terminal';

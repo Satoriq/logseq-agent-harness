@@ -435,18 +435,15 @@ test('source diversity is off by default, also before model settings load', () =
   assert.equal(toggle?.type, 'boolean');
 });
 
-test('Search results defaults to fusion on and source diversity off', () => {
+test('Search results defaults to source diversity off', () => {
   const settings = globalSchema([]);
   const start = settings.findIndex((item) => item.key === 'headingSearchResults');
   assert.ok(start >= 0);
   assert.deepEqual(
-    settings.slice(start + 1, start + 3).map(({ key, default: value }) => [key, value]),
-    [
-      ['rrf', true],
-      ['preferDifferentPages', false],
-    ],
+    settings.slice(start + 1, start + 2).map(({ key, default: value }) => [key, value]),
+    [['preferDifferentPages', false]],
   );
-  assert.equal(settings[start + 3]?.key, 'headingLexical');
+  assert.equal(settings[start + 2]?.key, 'headingLexical');
 });
 
 test('the score limits show the numbers that count', () => {

@@ -159,6 +159,7 @@ test("the chat's own numbers go to the panel with the search, and past AI answer
     hybridVectors: 4,
     gemmaCutoff: 0.81,
     bm25Cutoff: 0,
+    rrfLimit: 45,
     rrf: false,
   };
   const { ctx, events } = context({ searchLimits });
@@ -166,8 +167,8 @@ test("the chat's own numbers go to the panel with the search, and past AI answer
   await new Promise((resolve) => setImmediate(resolve));
   const data = events[0]?.data;
   assert.deepEqual(
-    [data?.notes, data?.pictures, data?.hybridWords, data?.hybridVectors, data?.rrf],
-    [3, 0, 7, 4, false],
+    [data?.notes, data?.pictures, data?.hybridWords, data?.hybridVectors, data?.rrf, data?.rrfLimit],
+    [3, 0, 7, 4, false, 45],
   );
   assert.deepEqual([data?.gemmaCutoff, data?.bm25Cutoff], [0.81, 0]);
   search.complete(String(events[0]?.data.id), { refs: [{ uuid: SECRET, ordinal: 0 }] });

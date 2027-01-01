@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readLimitsFor } from '../src/chats/turn-runner/read-limits.ts';
+import type { PreparedTurn } from '../src/chats/turn-runner/types.ts';
 import { readSearchSettings } from '../../core/src/contracts/search-settings.ts';
 import type { RunningTurn, TurnRunnerOptions } from '../src/chats/turn-runner/types.ts';
 import { resultFilter, searchReviewer } from '../src/chats/turn-runner/search-review.ts';
@@ -50,11 +52,16 @@ function fixture(reply = '{"keep":[2,2]}') {
   return { filter, settings, input, calls, notices, controller, questions, provider };
 }
 
-test('inclusive trigger, opt-out, reviewed chat, model and effort', async () => {
+test('a legacy threshold cannot skip a single visible source', async () => {
+  const { filter, input, calls } = fixture('{"keep":[1]}');
+  assert.deepEqual(await filter({ ...input, sources: input.sources.slice(0, 1) }), new Set([1]));
+  assert.equal(calls.length, 1);
+});
+
+test('empty searches, opt-out, reviewed chat, model and effort', async () => {
   const { filter, input, settings, calls } = fixture();
   assert.equal(readSearchSettings({}).filterResults, true);
-  assert.throws(() => readSearchSettings({ filterThreshold: -1 }));
-  assert.equal(await filter({ ...input, sources: input.sources.slice(0, 1) }), undefined);
+  assert.equal(await filter({ ...input, sources: [] }), undefined);
   assert.equal(await filter({ ...input, locality: 'local' }), undefined);
   settings.filterResults = false;
   assert.equal(await filter(input), undefined);
@@ -85,7 +92,7 @@ test('one invalid batch discards all selections', async () => {
   assert.ok(calls.every((call) => call.question.length <= 24000));
 });
 
-test('Filter runs in all chat search modes at 10 visible sources and accepts a custom prompt', async () => {
+test('Filter runs in all chat search modes and accepts a custom prompt', async () => {
   const { questions, provider, controller, calls, input } = fixture();
   const settings = readSearchSettings({ filterResults: true });
   const reviewer = (mode: string, kraken = false) =>
@@ -104,10 +111,7 @@ test('Filter runs in all chat search modes at 10 visible sources and accepts a c
   assert.ok(reviewer('custom'));
   const filter = reviewer('normal');
   assert.ok(filter);
-  const sources = Array.from({ length: 10 }, (_, i) => ({ text: String(i), uuids: [String(i)] }));
-  assert.equal(await filter({ ...input, sources: sources.slice(0, 9) }), undefined);
-  assert.equal(calls.length, 0);
-  assert.deepEqual(await filter({ ...input, sources }), new Set([2]));
+  assert.deepEqual(await filter(input), new Set([2]));
   assert.equal(calls.length, 1);
   assert.match(calls[0]?.systemPrompt ?? '', /custom filter.*keep/su);
 });
@@ -184,3 +188,17 @@ for (const id of ['codex', 'claude']) {
     assert.doesNotMatch(calls[1]!.question, /first query/u);
   });
 }
+
+test('filter setting overrides legacy fusion preferences for chat and agent searches', () => {
+  for (const filterResults of [true, false]) {
+    const settings = readSearchSettings({ filterResults, rrf: filterResults, rrfLimit: 45, agentLimits: {} });
+    const limits = readLimitsFor({
+      provider: { id: 'anthropic' },
+      options: { search: { mode: 'kraken', settings } },
+    } as PreparedTurn);
+    assert.equal(limits.searchLimits?.rrf, !filterResults);
+    assert.equal(limits.searchLimits?.rrfLimit, 45);
+    assert.equal(limits.agentSearchLimits?.rrfLimit, 45);
+    assert.equal(limits.agentSearchLimits?.rrf, !filterResults);
+  }
+});

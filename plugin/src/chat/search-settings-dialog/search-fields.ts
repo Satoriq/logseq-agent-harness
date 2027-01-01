@@ -144,7 +144,6 @@ function agentLimitsPanel(form: SearchFieldContext): HTMLDetailsElement {
       change: (patch) => form.change(patchLimits(patch)),
     },
     switchField(form, 'agentWeb'),
-    true,
   );
   const panel = createElement(doc, 'details', {
     className: SEARCH_SETTINGS_CLASS.agentLimits,
@@ -154,7 +153,7 @@ function agentLimitsPanel(form: SearchFieldContext): HTMLDetailsElement {
   return panel;
 }
 
-function limitFields(form: SearchFieldContext, webToggle: HTMLElement, agent = false): HTMLElement[] {
+function limitFields(form: SearchFieldContext, webToggle: HTMLElement): HTMLElement[] {
   const { doc } = form;
   return [
     section(doc, TEXT.notes, [
@@ -162,7 +161,6 @@ function limitFields(form: SearchFieldContext, webToggle: HTMLElement, agent = f
       numberField(form, 'rephrasings'),
       createStatusLine(doc, TEXT.guidance),
       numberField(form, 'searches'),
-      ...(agent ? [] : [switchField(form, 'rrf')]),
       numberField(form, 'hybridWords'),
       cutoffField(form, 'bm25Cutoff'),
       numberField(form, 'hybridVectors'),
@@ -199,11 +197,10 @@ function filterOptions({ settings, providers }: SearchFieldContext) {
 
 function filterFields(form: SearchFieldContext): HTMLElement[] {
   const { doc, settings, change } = form;
-  if (!settings.filterResults) return [];
+  if (!settings.filterResults) return [numberField(form, 'rrfLimit')];
 
   const { models, current, efforts, fallback } = filterOptions(form);
   return [
-    numberField(form, 'filterThreshold'),
     settingsChoice(doc, {
       label: FILTER_TEXT.model,
       hint: FILTER_TEXT.modelHint,

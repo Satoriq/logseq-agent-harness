@@ -181,14 +181,6 @@ function localModelSettings(): SettingSchemaDesc[] {
 function searchResultSettings(): SettingSchemaDesc[] {
   return [
     settingHeading('headingSearchResults', SETTING_TEXT.searchResults),
-    switchSetting(
-      'rrf',
-      [
-        'Reciprocal Rank Fusion',
-        'Rank qualifying BM25F and Gemma matches together by default in new Normal and Kraken chats. Turn off for word matches first. Adjust the limits in chat search settings.',
-      ],
-      true,
-    ),
     switchSetting('preferDifferentPages', SETTING_TEXT.preferDifferentPages, false),
     settingHeading('headingLexical', [
       'BM25 lexical search',

@@ -40,11 +40,9 @@ test('without anything saved there are two modes, and new chats search as Normal
   );
   assert.equal(modes.defaultId, SEARCH_MODE.normal);
   for (const mode of modes.list) {
-    assert.equal(mode.settings.rrf, true);
     assert.equal(mode.settings.hybridWords, 0);
     assert.equal(mode.settings.hybridVectors, 0);
   }
-  assert.ok(readSearchModes({ rrf: false }).list.every((mode) => !mode.settings.rrf));
 });
 
 test('the separate filter starts with the chat provider and respects saved choices', () => {

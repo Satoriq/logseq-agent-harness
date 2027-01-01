@@ -36,7 +36,7 @@ export function terminalHelp(doc: Document, setup: OrchestratorSetupCommands, ta
       createElement(doc, 'a', {
         text: 'Review the scripts on GitHub',
         attributes: {
-          href: 'https://github.com/Satoriq/logseq-llm/tree/main/plugin/scripts',
+          href: 'https://github.com/Satoriq/logseq-agent-harness/tree/main/plugin/scripts',
           target: '_blank',
           rel: 'noopener noreferrer',
         },

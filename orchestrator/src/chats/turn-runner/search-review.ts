@@ -163,7 +163,7 @@ async function select(questions: BackgroundQuestions, context: Context, input: I
 export function resultFilter(questions: BackgroundQuestions, context: Context): SearchReview {
   return async (input) => {
     const total = input.sources.length;
-    if (!context.settings.filterResults || total === 0 || total < context.settings.filterThreshold) return undefined;
+    if (!context.settings.filterResults || total === 0) return undefined;
 
     try {
       const keep = await select(questions, context, input);

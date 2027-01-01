@@ -1,10 +1,9 @@
-import { NORMAL_SEARCH } from '../../../../core/src/contracts/search-settings.ts';
 import { readPieceSize, type PieceSize } from '../../engine/native-rag/note-pieces.ts';
 import { CHAT_PAGE } from '../../../../core/src/contracts/chat-memory.ts';
 import { recordWarning } from '../../shared/warning-log/index.ts';
 import { displayText } from '../../../../core/src/shared/text-format.ts';
 import { errorMessage } from '../../../../core/src/shared/errors.ts';
-import { readBoolean, readRecord } from '../../../../core/src/shared/field-readers.ts';
+import { readRecord } from '../../../../core/src/shared/field-readers.ts';
 import { PICTURE_EMBEDDING_MODEL } from '../../engine/gpu/search-models.ts';
 import { NativeRagRefreshScheduler, startRagStoreConnection } from '../../engine/native-rag.ts';
 import type { NoteSearch, RagStoreConnection } from '../../engine/native-rag.ts';
@@ -237,7 +236,6 @@ export class NoteIndex {
     const store = (this.#store ??= startRagStoreConnection());
     const shared = {
       bm25Cutoff: () => bm25CutoffForSettings(currentSettings()),
-      defaultRrf: () => readBoolean(logseq.settings?.rrf) ?? NORMAL_SEARCH.rrf,
       sourceDiversity: () => logseq.settings?.preferDifferentPages === true,
       graphName: graph,
       graph: nativeGraph,

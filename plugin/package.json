@@ -1,16 +1,16 @@
 {
-  "name": "logseq-ai-panel",
+  "name": "logseq-agent-harness",
   "version": "0.1.310",
   "private": true,
-  "description": "Local-first AI chat, private graph search, and reviewed AI actions for Logseq DB graphs.",
+  "description": "",
   "author": "Satoriq",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Satoriq/logseq-llm.git"
+    "url": "https://github.com/Satoriq/logseq-agent-harness.git"
   },
-  "homepage": "https://github.com/Satoriq/logseq-llm#readme",
+  "homepage": "https://github.com/Satoriq/logseq-agent-harness#readme",
   "bugs": {
-    "url": "https://github.com/Satoriq/logseq-llm/issues"
+    "url": "https://github.com/Satoriq/logseq-agent-harness/issues"
   },
   "keywords": [
     "logseq",
@@ -50,7 +50,7 @@
   },
   "logseq": {
     "id": "logseq-ai-panel",
-    "title": "Logseq AI",
+    "title": "logseq-agent-harness",
     "icon": "./icon.svg",
     "effect": true,
     "supportsDB": true,

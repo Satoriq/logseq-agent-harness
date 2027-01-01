@@ -57,7 +57,7 @@ verify its origin and activity. For older versions without these checks, use **R
 
 If setup fails, review `setup.log` in `~/Library/Application Support/logseq-ai/logs` on macOS,
 `~/.local/share/logseq-ai/logs` on Linux or `%LOCALAPPDATA%\LogseqAI` on Windows. Please
-[report issues](https://github.com/Satoriq/logseq-llm/issues) with your system version and the error.
+[report issues](https://github.com/Satoriq/logseq-agent-harness/issues) with your system version and the error.
 Remove private paths and tokens before sharing logs.
 
 ### What the Orchestrator does
@@ -203,10 +203,7 @@ page titles, parent blocks, linked names, tags and children under **BM25 lexical
 Changes apply to the next query. See [word indexing and hybrid ranking](lexical-search.md).
 
 **Hybrid search.** Open the search icon in a chat to change **Word results (BM25F)** and **Gemma results**.
-Both default to **No limit**. Enter a positive number to cap either list, or clear the field to remove its cap. A block in both lists appears once. **Reciprocal Rank Fusion** ranks both lists together
-and returns every match that passes the relevance checks. Turn fusion off for word matches first, followed
-by semantic matches.
-The plugin setting of the same name sets the default for new Normal and Kraken chats.
+Both default to **No limit**. A block in both lists appears once. With **Filter search results** on, word matches come first, followed by semantic matches, without fusion. With filtering off, **Reciprocal Rank Fusion** ranks both lists together and keeps the top 30 qualifying matches by default. Open the search icon, turn off **Filter search results**, and set **Fused results** to a positive number. This limit applies to both the chat and its search agent.
 
 **Chat cutoffs.** Use **BM25F cutoff** and **Gemma cutoff** in the search menu to override the plugin thresholds
 for this chat. Enter a decimal from 0 to 1. Clear either field to follow the plugin setting again.

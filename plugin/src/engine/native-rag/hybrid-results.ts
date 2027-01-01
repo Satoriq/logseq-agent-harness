@@ -103,7 +103,7 @@ async function rankChunks(
   const scores = new Map(qualified.map(({ chunk, score }) => [chunk, score]));
   const selected = selectSources(
     qualified.map(({ chunk }) => chunk),
-    hybrid ? qualified.length : limit,
+    hybrid ? (options.rrfLimit ?? NORMAL_SEARCH.rrfLimit) : limit,
     variety,
   );
   return selected.map((chunk) => ({ chunk, score: scores.get(chunk) ?? 0 }));

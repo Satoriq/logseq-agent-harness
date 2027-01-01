@@ -229,6 +229,7 @@ const READERS: { [Type in OrchestratorEventType]: PayloadReader<Type> } = {
       hybridVectors: searchNumber('hybridVectors', data.hybridVectors) ?? undefined,
       bm25Cutoff: optionalCutoff(data.bm25Cutoff),
       gemmaCutoff: optionalCutoff(data.gemmaCutoff),
+      rrfLimit: searchNumber('rrfLimit', data.rrfLimit) ?? undefined,
       rrf: readBoolean(data.rrf),
       notes: searchNumber('notes', data.notes) ?? undefined,
       pictures: searchNumber('pictures', data.pictures) ?? undefined,

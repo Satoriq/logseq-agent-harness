@@ -11,7 +11,6 @@ export type SearchModes = { list: readonly SearchMode[]; defaultId: string };
 export type StoredSearchModes = PictureLimitSettings & {
   /** The user's own modes and the default one, as JSON. */
   prefSearchModes?: string;
-  rrf?: unknown;
   chatAnswersPerSearch?: unknown;
   krakenLevelsUp?: unknown;
   krakenLevelsDown?: unknown;

@@ -49,10 +49,10 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           VERSION="$(node -p "require('./package.json').version")"
-          ZIP="release/logseq-ai-panel-${VERSION}.zip"
+          ZIP="release/logseq-agent-harness-${VERSION}.zip"
           CHECKSUM="${ZIP}.sha256"
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" "$ZIP" "$CHECKSUM" --clobber --repo "$GITHUB_REPOSITORY"
           else
-            gh release create "$RELEASE_TAG" "$ZIP" "$CHECKSUM" --title "Logseq AI ${VERSION}" --generate-notes --repo "$GITHUB_REPOSITORY"
+            gh release create "$RELEASE_TAG" "$ZIP" "$CHECKSUM" --title "logseq-agent-harness ${VERSION}" --generate-notes --repo "$GITHUB_REPOSITORY"
           fi

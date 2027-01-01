@@ -1051,15 +1051,13 @@ test('unlimited hybrid lists cross the old 200-hit boundary and support independ
   t.mock.method(lexical, 'search', async () =>
     [212, 213].map((id) => ({ uuid: uuid(id), heading: false, phrase: false, score: id === 212 ? 10 : 6 })),
   );
-  assert.equal((await instance.search('launch')).length, 211);
-  assert.equal((await instance.search('launch', { bm25Cutoff: 0 })).length, 212);
-  assert.equal((await instance.search('launch', { gemmaCutoff: 0 })).length, 212);
-  assert.equal((await instance.search('launch')).length, 211);
+  assert.equal((await instance.search('launch', { rrf: false, rrfLimit: 1 })).length, 212);
+  assert.equal((await instance.search('launch')).length, 30);
+  assert.equal((await instance.search('launch', { rrfLimit: 45 })).length, 45);
   assert.equal((await instance.search('launch', { allowLexical: false, hybridVectors: 0 })).length, 210);
   assert.equal((await instance.search('launch', { allowLexical: false, hybridVectors: 4 })).length, 4);
   cutoff = 0.5;
-  assert.equal((await instance.search('launch')).length, 212);
-  assert.equal((await instance.search('launch', { hybridWords: 1, hybridVectors: 0 })).length, 211);
+  assert.equal((await instance.search('launch', { hybridWords: 1, hybridVectors: 0 })).length, 30);
   assert.equal((await instance.search('launch', { hybridVectors: 3, hybridWords: 0 })).length, 5);
 });
 

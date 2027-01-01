@@ -1,8 +1,8 @@
 {
-  "title": "Logseq AI",
-  "description": "Local-first AI chat, private graph search, and reviewed AI actions for Logseq DB graphs.",
+  "title": "logseq-agent-harness",
+  "description": "",
   "author": "Satoriq",
-  "repo": "Satoriq/logseq-llm",
+  "repo": "Satoriq/logseq-agent-harness",
   "icon": "./plugin/icon.svg",
   "theme": false,
   "web": false,

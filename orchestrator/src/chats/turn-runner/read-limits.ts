@@ -1,5 +1,9 @@
 import type { ProjectAccess, SearchReview } from '../../../../core/src/contracts/tool.ts';
-import type { FoundLimits } from '../../../../core/src/contracts/search-settings.ts';
+import {
+  searchSettingsOf,
+  type FoundLimits,
+  type SearchSettings,
+} from '../../../../core/src/contracts/search-settings.ts';
 import type { SearchScope } from '../../../../core/src/tools/search-scope.ts';
 import { splitQuestion } from '../../../../core/src/tools/search-scope.ts';
 import type { Locality } from '../../../../core/src/policy/privacy-policy.ts';
@@ -43,17 +47,10 @@ export function searchLimitsOf(
   };
 }
 
-function foundLimits({
-  notes,
-  pictures,
-  chatAnswers,
-  wordResults,
-  hybridWords,
-  hybridVectors,
-  bm25Cutoff,
-  gemmaCutoff,
-  rrf,
-}: FoundLimits): FoundLimits {
+function foundLimits(
+  { notes, pictures, chatAnswers, wordResults, hybridWords, hybridVectors, bm25Cutoff, gemmaCutoff }: FoundLimits,
+  { filterResults, rrfLimit }: Pick<SearchSettings, 'filterResults' | 'rrfLimit'>,
+): FoundLimits {
   return {
     notes,
     pictures,
@@ -61,20 +58,19 @@ function foundLimits({
     wordResults,
     hybridWords,
     hybridVectors,
-    rrf,
+    rrf: !filterResults,
+    rrfLimit,
     bm25Cutoff: bm25Cutoff ?? null,
     gemmaCutoff: gemmaCutoff ?? null,
   };
 }
 
 export function readLimitsFor(turn: PreparedTurn): ReadLimits {
-  const settings = turn.options.search?.settings;
+  const settings = searchSettingsOf(turn.options);
   return {
     toolChars: toolBudget(turn),
-    ...(settings ? { searchLimits: foundLimits(settings) } : {}),
-    ...(settings?.agentLimits
-      ? { agentSearchLimits: foundLimits({ ...settings.agentLimits, rrf: settings.rrf }) }
-      : {}),
+    searchLimits: foundLimits(settings, settings),
+    ...(settings.agentLimits ? { agentSearchLimits: foundLimits(settings.agentLimits, settings) } : {}),
     ...(turn.kraken ? { krakenReads: new KrakenReads(krakenReadBudget(turn)) } : {}),
   };
 }

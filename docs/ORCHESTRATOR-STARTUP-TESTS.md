@@ -81,7 +81,7 @@ preserve the user's login choice. A browser-local chat should never trigger Orch
   also disable Node in workers. The [shell allowlist](https://github.com/logseq/logseq/blob/2.0.4/src/electron/electron/shell.cljs#L10-L21)
   excludes Node by default. Keep it that way. Logseq runs its own [embedding server](https://github.com/logseq/logseq/blob/2.0.4/src/electron/electron/embedding_server.cljs#L208-L224)
   from the main process. A similar, permission-based plugin API would require support from Logseq.
-- An isolated copy of the 0.1.153 release ran with the 0.1.151 start-only app from [52fb902](https://github.com/Satoriq/logseq-llm/tree/52fb902/plugin/scripts).
+- An isolated copy of the 0.1.153 release ran with the 0.1.151 start-only app from [52fb902](https://github.com/Satoriq/logseq-agent-harness/tree/52fb902/plugin/scripts).
   The test used macOS `open`, Logseq Helper, a temporary home, private data and a separate configured port.
   The test shell script set the environment and recorded its child PID. The graph CLI was set to
   `/usr/bin/false`, no graphs were writable and no model was called.

@@ -61,11 +61,10 @@ const FILTER_EFFORTS = [
 
 export type SearchSettings = SearchLimits & {
   filterResults: boolean;
-  filterThreshold: number;
+  rrfLimit: number;
   filterProvider: string;
   filterModel: string;
   filterEffort: (typeof FILTER_EFFORTS)[number];
-  rrf: boolean;
   /** Absent when the search agent follows the chat's limits. */
   agentLimits?: SearchLimits | undefined;
   /** A separate agent on the same model searches first, and the chat's model gets only what it returns. */
@@ -89,7 +88,7 @@ export type SearchSwitchKey = KeysOf<boolean>;
 /** What the tools apply to each search. The rest is about how the model works. */
 export type FoundLimits = Pick<SearchSettings, 'notes' | 'pictures' | 'chatAnswers' | 'wordResults'> &
   Partial<HybridSettings & Pick<SearchLimits, 'gemmaCutoff' | 'bm25Cutoff'>>;
-export type HybridSettings = Pick<SearchSettings, 'hybridWords' | 'hybridVectors' | 'rrf'>;
+export type HybridSettings = Pick<SearchSettings, 'hybridWords' | 'hybridVectors' | 'rrfLimit'> & { rrf: boolean };
 
 /** A chat's search: the mode it was picked from, and the settings it has now. */
 export type SearchChoice = { mode: string; settings: SearchSettings };
@@ -111,7 +110,7 @@ export const SEARCH_RANGE: Readonly<Record<SearchNumberKey, { min: number; max: 
   rephrasings: { min: 0, max: MAX_REPHRASINGS },
   searches: { min: 0, max: MAX_SEARCHES },
   wordSearches: { min: 0, max: MAX_SEARCHES },
-  filterThreshold: { min: 0, max: MAX_INPUT_NUMBER },
+  rrfLimit: { min: 1, max: MAX_INPUT_NUMBER },
   hybridWords: { min: 0, max: MAX_INPUT_NUMBER },
   hybridVectors: { min: 0, max: MAX_INPUT_NUMBER },
   notes: { min: 1, max: MOST_NOTES_PER_SEARCH },
@@ -134,11 +133,10 @@ export const NORMAL_SEARCH: Readonly<SearchSettings> = {
   searches: 0,
   wordSearches: 0,
   filterResults: true,
-  filterThreshold: 10,
+  rrfLimit: 30,
   filterProvider: 'anthropic',
   filterModel: 'claude-haiku-5-5',
   filterEffort: 'medium',
-  rrf: true,
   hybridWords: 0,
   hybridVectors: 0,
   bm25Cutoff: null,
@@ -218,7 +216,7 @@ export function agentSearchSettings(settings: SearchSettings): SearchSettings {
   return settings.agentLimits ? { ...settings, ...settings.agentLimits } : settings;
 }
 
-const SEARCH_SWITCH_KEYS: readonly SearchSwitchKey[] = ['agent', 'agentWeb', 'rrf', 'filterResults'];
+const SEARCH_SWITCH_KEYS: readonly SearchSwitchKey[] = ['agent', 'agentWeb', 'filterResults'];
 
 /** The number as it may be used, or null when it is no whole number or out of range. */
 export function searchNumber(key: SearchNumberKey, value: unknown): number | null {

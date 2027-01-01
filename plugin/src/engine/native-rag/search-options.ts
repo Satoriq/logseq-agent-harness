@@ -16,6 +16,7 @@ export type NativeRagSearchOptions = ChatFilter & {
   hybridVectors?: number;
   bm25Cutoff?: number;
   gemmaCutoff?: number;
+  rrfLimit?: number;
   rrf?: boolean;
   allowLexical?: boolean;
   limit?: number;

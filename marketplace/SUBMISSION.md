@@ -11,7 +11,7 @@
    Check the panel and the bundled Orchestrator before publishing.
 4. Once the release commit is on `main`, push its exact `v<version>` tag. The
    [publish workflow](../.github/workflows/publish.yml) runs [CI](../.github/workflows/ci.yml),
-   checks ancestry and version, rebuilds, then attaches `logseq-ai-panel-<version>.zip` and
+   checks ancestry and version, rebuilds, then attaches `logseq-agent-harness-<version>.zip` and
    its `.sha256` file to the GitHub release.
 
 ## Marketplace pull request

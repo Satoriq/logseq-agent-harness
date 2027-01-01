@@ -59,14 +59,13 @@ and `search_blocks` for words. Browser-local chats can get automatic matches. Cl
 When a graph opens, two background workers build independent BM25F word indexes in RAM for local and cloud models.
 A block can match through its page, parents, children, tags or links. Adjust the weights in **Plugin settings → BM25 lexical search**.
 Word search works while the workers start, even without an embedding model. With the vector index available,
-`search_knowledge` takes up to 10 word matches and 10 vector matches by default, showing duplicates once.
-Open the chat search icon to change either limit or enable **Reciprocal Rank Fusion** for a single ranked list.
+`search_knowledge` combines word and vector matches, showing duplicates once. With **Filter search results** on, the relevance agent reviews every nonempty search, with word matches first and then vector matches. With it off, Reciprocal Rank Fusion returns up to 30 matches by default. Open the search icon and adjust **Fused results** to change this limit.
 
 The persistent index stores vectors, visibility markers, hashes and block IDs. Rebuild older indexes once for cloud vector search. The temporary indexes hold filtered text and word statistics
 until the graph closes or changes. Each hit is checked against the live graph before the model sees it.
 [See how the workers handle updates and privacy](docs/lexical-search.md).
 
-[![How note search works: finding notes by meaning, words and links, the privacy check, the Normal and Kraken search modes, how notes are prepared and ranked, subagents, and how each step improved the test results.](docs/images/note-search.png)](docs/images/note-search.png?raw=true)
+[![How Normal and Kraken search notes. With the relevance filter on, word matches come first and fusion is skipped. With it off, Reciprocal Rank Fusion uses a configurable limit of 30 matches by default.](docs/images/note-search.png)](docs/images/note-search.png?raw=true)
 
 ### What the harness adds
 
@@ -136,9 +135,69 @@ You need Logseq Desktop with a **DB graph**. Logseq Web and file-based graphs ar
 ### 1. Install the plugin
 
 Install **Logseq AI** from Logseq's Marketplace when it is available there. Until then, download
-`logseq-ai-panel-<version>.zip` from [GitHub Releases](https://github.com/Satoriq/logseq-llm/releases), unpack it, turn on
+`logseq-agent-harness-<version>.zip` from [GitHub Releases](https://github.com/Satoriq/logseq-agent-harness/releases), unpack it, turn on
 Logseq's Developer mode, and choose **Plugins → Load unpacked plugin**. Select the unpacked folder containing
 `package.json`. Review the first-run terms. The panel, commands and background work require acceptance.
+
+#### Install the latest release from a terminal
+
+Use this option to skip the browser download and avoid having to run individual scripts from the plugin folder.
+Paste **one block** into a terminal from any folder. It downloads the latest release, checks its SHA-256 checksum
+and unpacks it into a new folder in your home directory. No administrator rights are needed.
+
+**macOS or Linux** (Terminal with Bash, curl, unzip and either shasum or sha256sum)
+
+```bash
+bash <<'INSTALL'
+set -eu
+repo=https://github.com/Satoriq/logseq-agent-harness/releases
+latest=$(curl -fsSL -o /dev/null -w '%{url_effective}' "$repo/latest")
+tag=${latest##*/}
+[[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+zip="logseq-agent-harness-${tag#v}.zip"
+folder="$HOME/Logseq-AI-${tag#v}"
+cd "$(mktemp -d)"
+curl -fsSLO "$repo/download/$tag/$zip"
+curl -fsSLO "$repo/download/$tag/$zip.sha256"
+if command -v sha256sum >/dev/null; then
+  sha256sum -c "$zip.sha256"
+else
+  shasum -a 256 -c "$zip.sha256"
+fi
+mkdir "$folder"
+unzip -q "$zip" -d "$folder"
+echo "Load this folder in Logseq: $folder"
+INSTALL
+```
+
+**Windows** (PowerShell)
+
+```powershell
+& {
+  $ErrorActionPreference = 'Stop'
+  $release = Invoke-RestMethod 'https://api.github.com/repos/Satoriq/logseq-agent-harness/releases/latest'
+  $version = $release.tag_name -replace '^v', ''
+  if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Unexpected release version' }
+  $name = "logseq-agent-harness-$version.zip"
+  $zip = Join-Path $env:TEMP "$([guid]::NewGuid()).zip"
+  $folder = Join-Path $HOME "Logseq-AI-$version"
+  $url = ($release.assets | Where-Object name -eq $name).browser_download_url
+  Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip
+  Invoke-WebRequest -UseBasicParsing -Uri "$url.sha256" -OutFile "$zip.sha256"
+  $expected = (Get-Content -LiteralPath "$zip.sha256" -Raw) -split '\s+'
+  if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected[0]) { throw 'Checksum mismatch' }
+  New-Item -ItemType Directory -Path $folder | Out-Null
+  Expand-Archive -LiteralPath $zip -DestinationPath $folder
+  Write-Host "Load this folder in Logseq: $folder"
+}
+```
+
+In Logseq Desktop, enable **Developer mode**, choose **Plugins → Load unpacked plugin** and select the folder
+printed at the end. Review the first-run terms. Keep the folder in place because Logseq runs the plugin from it.
+If that version's folder already exists, the commands stop before overwriting it.
+
+In **Plugin settings**, choose **Install** under **Orchestrator service**. If your release offers a separate app window, you can install it from the same settings page once
+the Orchestrator connects. You can close the terminal after loading the plugin.
 
 ### 2. Start the Orchestrator
 

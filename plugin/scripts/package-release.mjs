@@ -83,19 +83,22 @@ function validateMetadata() {
   );
   expect(packageJson.main === 'index.html', 'main must point to index.html');
   expect(isRecord(packageJson.logseq), 'missing logseq metadata');
-  expect(packageJson.logseq.id === packageJson.name, 'logseq.id must match package name');
+  // Existing settings and graph properties are scoped to the original Logseq ID.
+  expect(packageJson.logseq.id === 'logseq-ai-panel', 'keep the installed plugin ID stable');
   expect(packageJson.logseq.effect === true, 'effect must stay true: the panel intentionally uses Logseq host UI');
   expect(
     packageJson.logseq.supportsDB === true && packageJson.logseq.supportsDBOnly === true,
     'the package must declare DB-only support',
   );
   expect(
-    packageJson.repository?.url === 'https://github.com/Satoriq/logseq-llm.git',
+    packageJson.repository?.url === 'https://github.com/Satoriq/logseq-agent-harness.git',
     'repository URL is not the public source repository',
   );
 
   expect(isRecord(manifest), 'marketplace/manifest.json must be an object');
-  expect(manifest.repo === 'Satoriq/logseq-llm', 'marketplace manifest repo does not match package repository');
+  expect(manifest.title === packageJson.logseq.title, 'marketplace and plugin titles must match');
+  expect(manifest.description === packageJson.description, 'marketplace and plugin descriptions must match');
+  expect(manifest.repo === 'Satoriq/logseq-agent-harness', 'marketplace manifest repo does not match package repository');
   expect(manifest.effect === true, 'marketplace manifest must disclose effect mode');
   expect(
     manifest.supportsDB === true && manifest.supportsDBOnly === true,
