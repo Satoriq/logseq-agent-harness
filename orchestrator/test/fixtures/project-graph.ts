@@ -21,7 +21,7 @@ export const SECRET_PAGE = 236;
 export const uuid = (id: number): string => `00000000-0000-4000-8000-${String(id).padStart(12, '0')}`;
 export const day = (month: number, date: number): number => new Date(2026, month - 1, date, 10).getTime();
 
-const ownIdent = (name: string): string => `plugin.property.logseq-ai-panel/${name}`;
+const ownIdent = (name: string): string => `plugin.property.logseq-agent-harness/${name}`;
 export const PROJECT_RULES_IDENT = ownIdent('Projectinstructions');
 
 /** The sample graph with two projects. "Garden" has every main heading, an own block and instructions. */

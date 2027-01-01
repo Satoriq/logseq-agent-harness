@@ -777,8 +777,8 @@ review the log excerpt and copy a report. Remove sensitive details before sharin
 data leaks [privately](../SECURITY.md).
 
 For panel warnings, look for `warnings.jsonl` in Logseq’s plugin storage folder.
-It is `~/.logseq/storages/logseq-ai-panel/`: on macOS, open Finder, press **Shift + Command + G** and
-enter that path; on Windows, enter `%USERPROFILE%\.logseq\storages\logseq-ai-panel` in File Explorer's
+It is `~/.logseq/storages/logseq-agent-harness/`: on macOS, open Finder, press **Shift + Command + G** and
+enter that path; on Windows, enter `%USERPROFILE%\.logseq\storages\logseq-agent-harness` in File Explorer's
 address bar; on Linux, open it in your file manager. Review the file and share only relevant, redacted lines.
 
 The file contains one JSON record per warning, including UTC time, warning source,

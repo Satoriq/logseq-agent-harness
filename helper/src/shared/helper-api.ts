@@ -8,6 +8,8 @@ import type { ShortcutState } from '../../../core/src/contracts/helper-app.ts';
 export const HELPER_API_NAME = 'logseqAiHelper';
 
 export const HELPER_CHANNEL = {
+  hasAcceptedTerms: 'logseq-ai-helper:has-accepted-terms',
+  acceptTerms: 'logseq-ai-helper:accept-terms',
   config: 'logseq-ai-helper:config',
   pin: 'logseq-ai-helper:pin',
   hide: 'logseq-ai-helper:hide',
@@ -41,6 +43,8 @@ export type HelperChecks = {
 export type CombinationPress = { wasHidden: boolean };
 
 export type HelperWindowApi = {
+  hasAcceptedTerms: () => Promise<boolean>;
+  acceptTerms: () => Promise<void>;
   config: () => Promise<HelperWindowConfig>;
   pin: (pinned: boolean) => void;
   hide: () => void;

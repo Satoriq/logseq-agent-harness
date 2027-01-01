@@ -128,7 +128,7 @@ test('@ai on the skills page gets no reply: the AI follows that page, and replie
 
 test("@ai under a project's instructions gets no reply, and on the rest of that page it does", async () => {
   const property = nextId;
-  const ident = 'plugin.property.logseq-ai-panel/Projectinstructions';
+  const ident = 'plugin.property.logseq-agent-harness/Projectinstructions';
   const own = { page: undefined, parent: undefined };
   block('Project instructions', { name: 'project instructions', ident, ptype: 'default', ...own });
   const page = nextId;

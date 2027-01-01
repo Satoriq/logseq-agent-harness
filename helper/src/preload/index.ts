@@ -7,6 +7,8 @@ import type { HelperChecks, HelperWindowApi, HelperWindowConfig } from '../share
  * through, and nothing from Node or Electron reaches the page.
  */
 const api: HelperWindowApi = {
+  hasAcceptedTerms: () => ipcRenderer.invoke(HELPER_CHANNEL.hasAcceptedTerms) as Promise<boolean>,
+  acceptTerms: () => ipcRenderer.invoke(HELPER_CHANNEL.acceptTerms) as Promise<void>,
   config: () => ipcRenderer.invoke(HELPER_CHANNEL.config) as Promise<HelperWindowConfig>,
   pin: (pinned) => ipcRenderer.send(HELPER_CHANNEL.pin, pinned),
   hide: () => ipcRenderer.send(HELPER_CHANNEL.hide),

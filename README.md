@@ -137,7 +137,7 @@ You need Logseq Desktop with a **DB graph**. Logseq Web and file-based graphs ar
 Install **Logseq AI** from Logseq's Marketplace when it is available there. Until then, download
 `logseq-agent-harness-<version>.zip` from [GitHub Releases](https://github.com/Satoriq/logseq-agent-harness/releases), unpack it, turn on
 Logseq's Developer mode, and choose **Plugins → Load unpacked plugin**. Select the unpacked folder containing
-`package.json`. Review the first-run terms. The panel, commands and background work require acceptance.
+`package.json`. Open chat in Logseq or the separate app to review the terms. The panel, commands and background work require acceptance.
 
 #### Install the latest release from a terminal
 
@@ -193,7 +193,7 @@ INSTALL
 ```
 
 In Logseq Desktop, enable **Developer mode**, choose **Plugins → Load unpacked plugin** and select the folder
-printed at the end. Review the first-run terms. Keep the folder in place because Logseq runs the plugin from it.
+printed at the end. Open chat in Logseq or the separate app to review the terms. Keep the folder in place because Logseq runs the plugin from it.
 If that version's folder already exists, the commands stop before overwriting it.
 
 In **Plugin settings**, choose **Install** under **Orchestrator service**. If your release offers a separate app window, you can install it from the same settings page once

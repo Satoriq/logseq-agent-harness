@@ -17,7 +17,7 @@
 ## Marketplace pull request
 
 1. Fork [`logseq/marketplace`](https://github.com/logseq/marketplace).
-2. Create `packages/logseq-ai-panel/manifest.json` in the fork.
+2. Create `packages/logseq-agent-harness/manifest.json` in the fork.
 3. Copy the contents of this directory's `manifest.json` into it.
 4. Open a pull request to `logseq/marketplace`.
 

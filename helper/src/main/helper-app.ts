@@ -6,6 +6,7 @@ import type {
   HelperReport,
   HelperSettings,
 } from '../../../core/src/contracts/helper-app.ts';
+import { acceptTerms, hasAcceptedTerms } from './helper-terms.ts';
 import { HELPER_CHANNEL } from '../shared/helper-api.ts';
 import type { HelperChecks, HelperWindowConfig } from '../shared/helper-api.ts';
 import { OrchestratorLink } from './orchestrator-link.ts';
@@ -115,6 +116,8 @@ export class HelperApp {
       <T>(answer: () => T) =>
       (event: IpcMainEvent) =>
         isOwnSender(event) ? answer() : null;
+    ipcMain.handle(HELPER_CHANNEL.hasAcceptedTerms, own(hasAcceptedTerms));
+    ipcMain.handle(HELPER_CHANNEL.acceptTerms, own(acceptTerms));
     ipcMain.handle(
       HELPER_CHANNEL.config,
       own(() => this.#windowConfig()),

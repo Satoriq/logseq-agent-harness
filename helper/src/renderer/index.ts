@@ -12,10 +12,22 @@ const doc = view.document;
 if (api && view.location.hash === SELF_CHECK_HASH) {
   void showSelfCheck(doc, api);
 } else if (api) {
-  const mounted = HelperPanel.mount({ doc, api, storage: view.localStorage });
-  // The shortcut can open the window for the first time: that press waits for the panel.
-  api.onVoice(() => void mounted.then((panel) => panel.toggleMicrophone()));
-  api.onCombination((press) => void mounted.then((panel) => panel.continueCombination(press)));
+  const options = { doc, api, storage: view.localStorage };
+  const accepted = api.hasAcceptedTerms().catch(() => false);
+  let ready = false;
+  const mounted = accepted.then(async (allowed) => {
+    await HelperPanel.prepare(options, allowed);
+    ready = true;
+    return HelperPanel.mount(options);
+  });
+
+  // Never replay microphone or combination shortcuts pressed before consent.
+  const shortcut = async (action: (panel: HelperPanel) => Promise<void>): Promise<void> => {
+    if (ready || (await accepted)) await action(await mounted);
+  };
+
+  api.onVoice(() => void shortcut((panel) => panel.toggleMicrophone()));
+  api.onCombination((press) => void shortcut((panel) => panel.continueCombination(press)));
   void mounted.then((panel) => {
     api.onShown(() => void panel.shown());
     view.addEventListener('focus', () => void panel.refresh());

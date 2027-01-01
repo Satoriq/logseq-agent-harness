@@ -1863,7 +1863,7 @@ test('Projects • a model gets only a listed project, by the rules for notes, a
   f.put(600, 'AI Projects', { name: 'ai projects' });
   f.put(601, `[[${uuid(610)}]]`, { page: 600, parent: 600, order: 'a0', refs: [610] });
   f.put(602, `[[${uuid(620)}]]`, { page: 600, parent: 600, order: 'a1', refs: [620] });
-  const forAll = 'plugin.property.logseq-ai-panel/Projectinstructions';
+  const forAll = 'plugin.property.logseq-agent-harness/Projectinstructions';
   f.put(614, 'Project instructions', { name: 'project instructions', ident: forAll, ptype: 'default' });
   f.put(610, 'Garden', { name: 'garden', props: { [forAll]: 615 } });
   f.put(611, 'Current state', { page: 610, parent: 610, order: 'a0' });
@@ -1873,7 +1873,7 @@ test('Projects • a model gets only a listed project, by the rules for notes, a
   f.put(616, 'Private rule', { page: 610, parent: 615, order: 'a1', tags: [195] });
   f.put(617, 'Follow the old rule', { page: 610, parent: 610, order: 'a2', createdFromProperty: 614 });
   // The rule of a field: a property of its heading, whose text is a block of its own.
-  const ruleIdent = 'plugin.property.logseq-ai-panel/Agentinstruction';
+  const ruleIdent = 'plugin.property.logseq-agent-harness/Agentinstruction';
   f.put(630, 'Agent instruction', { name: 'agent instruction', ident: ruleIdent, ptype: 'default' });
   f.put(631, 'Name every tree by its kind', { page: 610, parent: 611, order: 'z0', createdFromProperty: 630 });
   f.put(632, 'Ask the private seller', { page: 610, parent: 631, order: 'a0', tags: [195] });

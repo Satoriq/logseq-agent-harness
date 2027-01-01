@@ -151,7 +151,7 @@ in the panel also have their own [store](../orchestrator/src/configuration/orche
 | `chats/`, `instructions.md`, `rules.md`, `rules-companion-and-tasks.md`, `rules-tasks.md`, `chat-memory.json`, `memory-suggestions.json`, `memory-backup.json` | Conversation and memory state. These files may contain private text.                                            |
 | `jobs.json`, `scheduled-jobs.json`, `task-jobs.json`, `imports.json`, `investigations/`                                                                        | Background work, imports and checkpoints.                                                                       |
 | `logs/`, `audit.jsonl`, `traces.jsonl`, `run/`                                                                                                                 | Diagnostics, audit receipts, timing data and sensitive runtime files.                                           |
-| `~/.logseq/storages/logseq-ai-panel/`                                                                                                                          | Plugin storage including browser-local state, privacy snapshots, search indexes, terms acceptance and warnings. |
+| `~/.logseq/storages/logseq-agent-harness/`                                                                                                                     | Plugin storage including browser-local state, privacy snapshots, search indexes, terms acceptance and warnings. |
 
 ## Local diagnostics
 

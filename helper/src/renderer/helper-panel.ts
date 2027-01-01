@@ -1,3 +1,5 @@
+import { askForTerms } from '../../../plugin/src/app/terms-notice/index.ts';
+import { TERMS_NOTICE_DIALOG } from '../../../plugin/src/app/terms-notice/terms-notice-constants.ts';
 import { applyActivityDefault } from '../../../plugin/src/chat/chat-view/activity-disclosure.ts';
 import type {
   OrchestratorSetupCommands,
@@ -143,10 +145,30 @@ export class HelperPanel {
     this.#root = createRoot(options.doc);
   }
 
-  static async mount(options: HelperPanelOptions): Promise<HelperPanel> {
+  static async prepare(options: HelperPanelOptions, accepted: boolean): Promise<void> {
     prepareWindow(options.doc, [POPOUT_CLASS.window]);
-    const helper = new HelperPanel(options, await options.api.config());
-    options.doc.body.append(helper.#root);
+    const { doc, api } = options;
+
+    if (!accepted) {
+      const host = createRoot(doc);
+      doc.body.append(host);
+      await askForTerms({
+        doc,
+        host,
+        checkOnFocus: api.hasAcceptedTerms,
+        onClose: api.hide,
+        openLink: api.openExternal,
+        saveAcceptance: api.acceptTerms,
+        onSaveFailed: () => doc.defaultView?.alert(TERMS_NOTICE_DIALOG.text.saveFailed),
+      });
+      host.remove();
+    }
+  }
+
+  static async mount(options: HelperPanelOptions): Promise<HelperPanel> {
+    const { doc, api } = options;
+    const helper = new HelperPanel(options, await api.config());
+    doc.body.append(helper.#root);
     await helper.#takeSharedState();
     await helper.#build();
     return helper;
