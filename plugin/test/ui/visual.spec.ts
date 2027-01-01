@@ -669,7 +669,7 @@ test.describe('how a chat searches', () => {
     await expect(dialog.getByRole('textbox', { name: 'Fused results' })).toHaveCount(0);
     await filterSwitch.click();
     const fused = dialog.getByRole('textbox', { name: 'Fused results' });
-    await expect(fused).toHaveValue('30');
+    await expect(fused).toHaveValue('10');
     await fused.fill('45');
     await expect(words).toHaveValue('4');
     await expect(vectors).toHaveValue('7');

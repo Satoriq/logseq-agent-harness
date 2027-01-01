@@ -190,7 +190,7 @@ h3{font-size:28px;margin-bottom:11px} td,th{border-top:0}
 <div class="white" style="border-top:8px solid #e0115f"><h3 style="font-size:29px;color:#c50950">On · Relevance agent</h3>
 Show word matches first, then add unique Gemma matches. The agent reviews every nonempty search, even a single match.<br><strong>No rank fusion or fused result limit</strong></div>
 <div class="white" style="border-top:8px solid #0b1f4b"><h3 style="font-size:29px">Off · Reciprocal Rank Fusion (RRF)</h3>
-Add each note’s rank scores across both lists. Drop word-only matches below 30% of the best BM25F score by default and keep each note once.<br><strong>30 by default · Configurable in Search → Fused results</strong></div>
+Add each note’s rank scores across both lists. Drop word-only matches below 30% of the best BM25F score by default and keep each note once.<br><strong>10 by default · Configurable in Search → Fused results</strong></div>
 </div>
 <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:26px;margin-top:30px">
 <div class="white"><h3>BM25F: the order of the word list</h3>It gives each note a score for your words.<br><strong>How rare:</strong> a rare word counts more than a common one.<br><strong>How often:</strong> more matches give more points, but each extra one adds less.<br><strong>Where:</strong> the note’s own text counts most (1), then the line above it (0.7), links and tags (0.6), and the page name and child lines (0.3). You can change these weights in Settings.</div>

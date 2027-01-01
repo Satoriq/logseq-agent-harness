@@ -59,13 +59,13 @@ and `search_blocks` for words. Browser-local chats can get automatic matches. Cl
 When a graph opens, two background workers build independent BM25F word indexes in RAM for local and cloud models.
 A block can match through its page, parents, children, tags or links. Adjust the weights in **Plugin settings → BM25 lexical search**.
 Word search works while the workers start, even without an embedding model. With the vector index available,
-`search_knowledge` combines word and vector matches, showing duplicates once. With **Filter search results** on, the relevance agent reviews every nonempty search, with word matches first and then vector matches. With it off, Reciprocal Rank Fusion returns up to 30 matches by default. Open the search icon and adjust **Fused results** to change this limit.
+`search_knowledge` combines word and vector matches, showing duplicates once. With **Filter search results** on, the relevance agent reviews every nonempty search, with word matches first and then vector matches. With it off, Reciprocal Rank Fusion returns up to 10 matches by default. Open the search icon and adjust **Fused results** to change this limit.
 
 The persistent index stores vectors, visibility markers, hashes and block IDs. Rebuild older indexes once for cloud vector search. The temporary indexes hold filtered text and word statistics
 until the graph closes or changes. Each hit is checked against the live graph before the model sees it.
 [See how the workers handle updates and privacy](docs/lexical-search.md).
 
-[![How Normal and Kraken search notes. With the relevance filter on, word matches come first and fusion is skipped. With it off, Reciprocal Rank Fusion uses a configurable limit of 30 matches by default.](docs/images/note-search.png)](docs/images/note-search.png?raw=true)
+[![How Normal and Kraken search notes. With the relevance filter on, word matches come first and fusion is skipped. With it off, Reciprocal Rank Fusion uses a configurable limit of 10 matches by default.](docs/images/note-search.png)](docs/images/note-search.png?raw=true)
 
 ### What the harness adds
 

@@ -133,7 +133,7 @@ export const NORMAL_SEARCH: Readonly<SearchSettings> = {
   searches: 0,
   wordSearches: 0,
   filterResults: true,
-  rrfLimit: 30,
+  rrfLimit: 10,
   filterProvider: 'anthropic',
   filterModel: 'claude-haiku-5-5',
   filterEffort: 'medium',

@@ -203,7 +203,7 @@ page titles, parent blocks, linked names, tags and children under **BM25 lexical
 Changes apply to the next query. See [word indexing and hybrid ranking](lexical-search.md).
 
 **Hybrid search.** Open the search icon in a chat to change **Word results (BM25F)** and **Gemma results**.
-Both default to **No limit**. A block in both lists appears once. With **Filter search results** on, word matches come first, followed by semantic matches, without fusion. With filtering off, **Reciprocal Rank Fusion** ranks both lists together and keeps the top 30 qualifying matches by default. Open the search icon, turn off **Filter search results**, and set **Fused results** to a positive number. This limit applies to both the chat and its search agent.
+Both default to **No limit**. A block in both lists appears once. With **Filter search results** on, word matches come first, followed by semantic matches, without fusion. With filtering off, **Reciprocal Rank Fusion** ranks both lists together and keeps the top 10 qualifying matches by default. Open the search icon, turn off **Filter search results**, and set **Fused results** to a positive number. This limit applies to both the chat and its search agent.
 
 **Chat cutoffs.** Use **BM25F cutoff** and **Gemma cutoff** in the search menu to override the plugin thresholds
 for this chat. Enter a decimal from 0 to 1. Clear either field to follow the plugin setting again.
